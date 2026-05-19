@@ -20,7 +20,7 @@ async def get_agent():
 
   toolset = McpToolset(
     connection_params=StreamableHTTPConnectionParams(
-      url = "http://localhost:8000/mcp" #use sse for sse method
+      url = "http://hf.co/mcp" #use sse for sse method
     )
   )
 
@@ -79,7 +79,7 @@ async def main(query: str):
   return last_response
 
 if __name__ == "__main__":
-  asyncio.run(main("How is the wheather in Sao Paulo, Brazil now?"))
+  asyncio.run(main("What MCP servers do you have access to?"))
 
 
 
