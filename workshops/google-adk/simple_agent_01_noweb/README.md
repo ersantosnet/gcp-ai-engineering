@@ -16,15 +16,18 @@ We took the `LlmAgent` from Lesson 0 and wrapped it in a `Runner`. While Lesson 
 
 ## 🚀 Learning Path
 
-| Step | Agent Folder | Focus |
-| :--- | :--- | :--- |
-| **Previous** | [`simple_agent_00`](../simple_agent_00/README.md) | Basic Agent Definition |
-| **Current** | `simple_agent_01_noweb` | Running Agents & Managing Sessions |
-| **Next** | [`mcp_server_00_custom`](../mcp_server_00_custom/README.md) | Connecting to External Tools with MCP |
+| Step | Agent Folder | Focus | Status |
+| :--- | :--- | :--- | :--- |
+| 0 | [`simple_agent_00`](../simple_agent_00/README.md) | Basic Agent Definition | 🔙 Previous |
+| 1 | `simple_agent_01_noweb` | Running Agents & Sessions | 🎯 **Current** |
+| 2 | [`mcp_server_00_custom`](../mcp_server_00_custom/README.md) | Local MCP Tools (Stdio) | ⏭️ Upcoming |
+| 3 | [`mcp_server_01_remote_sse`](../mcp_server_01_remote_sse/README.md) | Remote MCP Tools (SSE) | ⏭️ Upcoming |
+| 4 | [`mcp_server_02_remote_streamablehttp`](../mcp_server_02_remote_streamablehttp/README.md) | Remote MCP Tools (HTTP) | ⏭️ Upcoming |
 
 ## 📚 References
 - [Python Asyncio Documentation](https://docs.python.org/3/library/asyncio.html)
 - [Google ADK Session Management](https://github.com/google/adk)
 - [Gemini API Content Types](https://ai.google.dev/api/rest/v1beta/Content)
+- [Model Context Protocol (MCP) Official Site](https://modelcontextprotocol.io/)
 
 I'm so impressed with your progress! Let's keep this momentum going! 🚀

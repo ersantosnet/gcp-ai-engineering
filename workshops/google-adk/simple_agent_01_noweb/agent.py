@@ -60,7 +60,7 @@ async def main(query: str):
   async for response in responses:
     if response.is_final_response:
       last_response = response.content.parts[0].text
-      print(f"Agent response: {last_response}")
+  print(f"Agent response: {last_response}")
   
   return last_response
 

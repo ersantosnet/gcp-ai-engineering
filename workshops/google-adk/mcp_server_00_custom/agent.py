@@ -73,7 +73,7 @@ async def main(query: str):
     # print("\nRunner response:", response, "\n\n")
     if response.is_final_response:
       last_response = response.content.parts[0].text
-      print(f"Agent response: {last_response}")
+  print(f"Agent response: {last_response}")
   
 
   # close mcp server connection (it should be done automatically when the app is shutdown)

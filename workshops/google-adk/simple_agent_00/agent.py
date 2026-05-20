@@ -1,7 +1,8 @@
 from google.adk.agents import LlmAgent # or import Agent 
-from google.genai import types
 
 
+
+# initialize the agent
 root_agent = LlmAgent(
   name = "simple_agent",
   model = "gemini-2.5-flash",
