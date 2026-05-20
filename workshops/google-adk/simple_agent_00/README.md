@@ -13,20 +13,13 @@ In this sub-folder, `simple_agent_00`, you'll find the absolute simplest way to 
 ## 🔗 Connection to the Class
 This agent is the blueprint for everything that follows. In the next lessons, we will take this blueprint and learn how to actually talk to it and give it "hands" to interact with the real world.
 
-## 🚀 Learning Path
-
-| Step | Agent Folder | Focus | Status |
-| :--- | :--- | :--- | :--- |
-| 0 | `simple_agent_00` | Basic Agent Definition | 🎯 **Current** |
-| 1 | [`simple_agent_01_noweb`](../simple_agent_01_noweb/README.md) | Running Agents & Sessions | ⏭️ Upcoming |
-| 2 | [`mcp_server_00_custom`](../mcp_server_00_custom/README.md) | Local MCP Tools (Stdio) | ⏭️ Upcoming |
-| 3 | [`mcp_server_01_remote_sse`](../mcp_server_01_remote_sse/README.md) | Remote MCP Tools (SSE) | ⏭️ Upcoming |
-| 4 | [`mcp_server_02_remote_streamablehttp`](../mcp_server_02_remote_streamablehttp/README.md) | Remote MCP Tools (HTTP) | ⏭️ Upcoming |
+## ⏭️ Next Step
+Ready to see your agent in action? In the next lesson, we'll learn how to actually run this agent and manage a conversation session.
+👉 **[Lesson 1: Bringing Your Agent to Life!](../simple_agent_01_noweb/README.md)**
 
 ## 📚 References
 - [Google Generative AI Documentation](https://ai.google.dev/docs)
 - [Introduction to Gemini Models](https://ai.google.dev/models/gemini)
 - [Google ADK Concepts (Internal)](https://github.com/google/adk)
-- [Model Context Protocol (MCP) Overview](https://modelcontextprotocol.io/introduction)
 
 Keep up the great work! You're doing amazing! 🌟
