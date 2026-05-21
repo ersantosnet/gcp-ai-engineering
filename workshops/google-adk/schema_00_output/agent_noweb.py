@@ -68,6 +68,14 @@ async def main(query: str):
       last_response = response.content.parts[0].text
   print(f"Agent response: {last_response}")
   
+
+  # retrieve and print the answer stored in session state output_key
+  session = await session_service.get_session(app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID)
+  current_state = session.state if session else {}
+  found_capital = current_state.get(root_agent.output_key) # this is the output_key defined in the agent
+  print(f"Agent output_key: {root_agent.output_key} => {found_capital}")
+
+
   return last_response
 
 if __name__ == "__main__":
