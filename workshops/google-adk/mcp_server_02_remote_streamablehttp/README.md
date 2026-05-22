@@ -1,4 +1,4 @@
-# Lesson 7: The Modern Standard - Streamable HTTP 🚀
+# Lesson 9: The Modern Standard - Streamable HTTP 🚀
 
 Congratulations, student! You've reached the final lesson of this series. You are now looking at the gold standard for remote agent tools.
 
@@ -11,7 +11,7 @@ In `mcp_server_02_remote_streamablehttp`, we use **Streamable HTTP**. This is th
 - **Best Practices**: Why this method is preferred for production-grade AI applications.
 
 ## 🔗 Connection to the Class
-You've completed the journey! From a simple blueprint (`00`), to a conversational runner (`01`), through structured data (`02`-`04`), and finally through the evolution of tool transport (`05`-`07`). 
+You've completed the journey! From a simple blueprint (`00`), to conversational teams (`01`-`06`), and finally through the evolution of tool transport (`07`-`09`). 
 
 ## 🏁 Graduation!
 You have successfully completed the Google ADK Workshop! You are now equipped to build sophisticated, tool-using AI agents that can scale.

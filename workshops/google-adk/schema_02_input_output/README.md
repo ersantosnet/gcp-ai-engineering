@@ -14,8 +14,8 @@ In `schema_02_input_output`, we create an agent that is fully deterministic. It 
 This lesson bridges the gap between basic agents and the advanced tool-using agents you'll build next. 
 
 ## ⏭️ Next Step
-Ready for some real power? In the next lesson, we'll learn how to give our agents "hands" to interact with the world using the Model Context Protocol (MCP).
-👉 **[Lesson 5: Giving Your Agent Superpowers with MCP!](../mcp_server_00_custom/README.md)**
+Ready for some real power? In the next lesson, we'll give our agents the ability to *do* things by using standard Python functions as tools.
+👉 **[Lesson 5: Native Python Tools](../tools_00_functiontool/README.md)**
 
 ## 📚 References
 - [Pydantic and LLMs](https://docs.pydantic.dev/latest/blog/pydantic-v2-alpha/#pydantic-and-llms)

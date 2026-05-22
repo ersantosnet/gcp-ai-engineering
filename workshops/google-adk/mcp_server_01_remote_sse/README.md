@@ -1,6 +1,6 @@
-# Lesson 6: Remote Tools with SSE 🌐
+# Lesson 8: Remote Tools with SSE 🌐
 
-Welcome to Lesson 6! We are now moving beyond local processes. What if your tool server is running on a different machine or a cloud instance?
+Welcome to Lesson 8! We are now moving beyond local processes. What if your tool server is running on a different machine or a cloud instance?
 
 ## 🌟 Overview
 In `mcp_server_01_remote_sse`, we use **SSE (Server-Sent Events)** to communicate with our MCP server. This allows our agent to talk to a tool server over a network connection!
@@ -17,7 +17,7 @@ You've graduated from local Stdio to remote connections. This is the first step 
 
 ## ⏭️ Next Step
 It's time for the final evolution! In the last lesson, we'll look at the modern standard for remote MCP: Streamable HTTP.
-👉 **[Lesson 7: The Modern Standard - Streamable HTTP](../mcp_server_02_remote_streamablehttp/README.md)**
+👉 **[Lesson 9: The Modern Standard - Streamable HTTP](../mcp_server_02_remote_streamablehttp/README.md)**
 
 ## 📚 References
 - [MCP Transport: SSE](https://modelcontextprotocol.io/docs/concepts/transports#sse)
