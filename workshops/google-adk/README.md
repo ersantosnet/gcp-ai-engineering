@@ -15,9 +15,11 @@ We have designed a step-by-step curriculum that takes you from "Hello World" to 
 | 2 | **Structured Input** | [`schema_01_input`](./schema_01_input/README.md) | Using Pydantic schemas to define strict agent inputs. |
 | 3 | **Structured Output** | [`schema_00_output`](./schema_00_output/README.md) | Forcing agents to return data in a specific JSON format. |
 | 4 | **The Full Schema** | [`schema_02_input_output`](./schema_02_input_output/README.md) | Combining input and output schemas for deterministic agents. |
-| 5 | **Local Superpowers** | [`mcp_server_00_custom`](./mcp_server_00_custom/README.md) | Connecting to local tools using MCP (Stdio). |
-| 6 | **Going Remote (SSE)** | [`mcp_server_01_remote_sse`](./mcp_server_01_remote_sse/README.md) | Connecting to remote tools via Server-Sent Events. |
-| 7 | **The Gold Standard** | [`mcp_server_02_remote_streamablehttp`](./mcp_server_02_remote_streamablehttp/README.md) | Modern remote tool integration using Streamable HTTP. |
+| 5 | **Native Python Tools** | [`tools_00_functiontool`](./tools_00_functiontool/README.md) | Using standard Python functions as agent tools. |
+| 6 | **Agents as Tools** | [`tools_01_agenttool`](./tools_01_agenttool/README.md) | Multi-agent collaboration by using one agent as a tool for another. |
+| 7 | **Local Superpowers** | [`mcp_server_00_custom`](./mcp_server_00_custom/README.md) | Connecting to local tools using MCP (Stdio). |
+| 8 | **Going Remote (SSE)** | [`mcp_server_01_remote_sse`](./mcp_server_01_remote_sse/README.md) | Connecting to remote tools via Server-Sent Events. |
+| 9 | **The Gold Standard** | [`mcp_server_02_remote_streamablehttp`](./mcp_server_02_remote_streamablehttp/README.md) | Modern remote tool integration using Streamable HTTP. |
 
 ## 🛠️ Prerequisites
 Before we begin, ensure you have:
@@ -30,6 +32,7 @@ Throughout this workshop, we will touch upon:
 - **LlmAgent**: The core building block.
 - **Runner**: How we execute the agent logic.
 - **SessionService**: How agents "remember" things.
+- **AgentTool**: Using other agents as tools.
 - **MCP (Model Context Protocol)**: The open standard for connecting AI models to data and tools.
 
 Let's dive in! Start with **Lesson 0** and let's build something amazing together! 🎓✨
