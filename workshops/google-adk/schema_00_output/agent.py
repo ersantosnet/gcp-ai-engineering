@@ -13,3 +13,9 @@ root_agent = LlmAgent(
   output_schema = Capital,
   output_key = "found_capital", # to be used later when the agent needs to pass data to another agent. In adk web you see that in the "State" tab
 )
+
+"""
+Learning note: If you use output_schema you cannot use tools together with that LLMAgent. 
+ If you need to use both tools and output_schema you need to use a subagent pattern.
+ Exception to this is if you are using Gemini 3 and up as this feature is supported.
+"""
