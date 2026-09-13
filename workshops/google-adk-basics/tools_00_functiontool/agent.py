@@ -1,31 +1,61 @@
-from google.adk.agents import LlmAgent # or import Agent 
+"""Module: tools_00_functiontool / agent.py
+
+Demonstrates how ADK automatically inspects standard Python functions to generate
+Gemini function-calling declarations (JSON schemas).
+
+Concepts Covered:
+  - Python Callable as Tool: Passing standard functions directly into `tools=[...]`.
+  - Automatic Schema Synthesis: ADK extracts function names, docstrings, and type hints
+    to build the underlying `FunctionDeclaration` sent to the model.
+  - Required vs. Optional Parameters:
+      - Parameters without default values (e.g. `city: str`) become `required`.
+      - Parameters with defaults (e.g. `metric: bool = True`) become `optional`.
+  - Dual-entry execution: Run in ADK Web UI (`adk web`) or standalone terminal (`uv run python agent_noweb.py`).
+
+💡 Real-World Use Case:
+  Querying external APIs (weather, CRM, inventory databases, order tracking, internal microservices).
+"""
+
 import requests
+from google.adk.agents import LlmAgent
 
-"""
-Learning note: Any input arguments for tools will be extracted from the user's prompt. 
-   If the input argument does not have a default value it will be considered a required argument. 
-   If it has a default value it will be considered an optional argument.
-"""
+
+# =====================================================================
+# 1. Native Python Function Tool
+# =====================================================================
 def get_weather(city: str) -> str:
-    """Fetches the weather information for a given city in Celsius.
+  """Fetches the current weather information for a given city in Celsius.
 
-    Args:
-        city (str): Name of the city to get weather for
+  Args:
+      city: Name of the city to look up (e.g., 'Paris', 'Tokyo', 'San Francisco').
 
-    Returns:
-        str: Weather information with temperature in Celsius
-    """
-    endpoint = "https://wttr.in"
-    # Adding m for metric units (Celsius)
-    response = requests.get(f"{endpoint}/{city}?m")
-    return response.text
+  Returns:
+      str: Human-readable weather summary from the wttr.in service.
+  """
+  endpoint = "https://wttr.in"
+  try:
+    # Adding m for metric units (Celsius) and format=3 for a concise one-liner output
+    response = requests.get(f"{endpoint}/{city}?m&format=3", timeout=10)
+    response.raise_for_status()
+    return response.text.strip()
+  except Exception as err:
+    return f"Unable to fetch weather for {city}: {err}"
 
 
-# initialize the agent
+# =====================================================================
+# 2. Agent Definition with Tool Attachment
+# =====================================================================
 root_agent = LlmAgent(
-  name = "simple_agent",
-  model = "gemini-2.5-flash",
-  description="a simple agent that responds to user requests",
-  instruction = "You are a helpful assistant.",
-  tools = [get_weather]
+    name="weather_agent",
+    model="gemini-2.5-flash",
+    description="A weather assistant that calls external APIs to retrieve real-time weather.",
+    instruction=(
+        "You are a friendly weather assistant. When the user asks about the weather in any location, "
+        "always use the `get_weather` tool to retrieve current real-time data before answering."
+    ),
+    tools=[get_weather],
+    # 💡 Learning Note: Other Popular & Useful Parameters
+    # - tool_choice / mode: Gemini supports AUTO (model decides), ANY (model must call a tool), or NONE (tools disabled).
+    # - tool_context: Functions can accept `tool_context: ToolContext` as an argument to read/write session state.
+    # - generate_content_config: Adjust temperature (e.g., 0.2 for tool calling precision).
 )

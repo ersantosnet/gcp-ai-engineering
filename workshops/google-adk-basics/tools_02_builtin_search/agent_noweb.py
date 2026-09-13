@@ -1,69 +1,91 @@
-"""Offline (no-web) runner for tools_02_builtin_search.
+"""Module: tools_02_builtin_search / agent_noweb.py
 
-Demonstrates how an agent automatically invokes Google Search to ground
-its responses with current information using ADK's Runner and InMemorySessionService.
+Programmatic, terminal-based runner demonstrating how `google_search` automatically
+grounds model responses with real-time web knowledge.
+
+Highlights:
+  1. InMemorySessionService and Runner lifecycle.
+  2. Grounded Web Retrieval: Model queries Google Search autonomously and incorporates live facts.
+  3. Resilient offline fallback simulation when running without cloud credentials.
 """
 
 import asyncio
+import os
 from dotenv import load_dotenv
-from google.adk.agents import LlmAgent
+
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
-from google.adk.tools import google_search
 from google.genai import types
+
+# Import root_agent directly from agent.py
+from agent import root_agent
 
 load_dotenv()
 
 APP_NAME = "tools_02_builtin_search_noweb"
-USER_ID = "user_001"
-SESSION_ID = "session_001"
-
-
-async def get_agent():
-  return LlmAgent(
-      name="search_grounded_agent",
-      model="gemini-2.5-flash",
-      description="A research agent grounded with live Google Search results",
-      instruction=(
-          "You are a research assistant. Ground all your answers with up-to-date facts "
-          "using the google_search tool. Provide concise answers."
-      ),
-      tools=[google_search],
-  )
+USER_ID = "learner_001"
+SESSION_ID = "session_search_02"
 
 
 async def main(query: str):
+  print(f"\n{'='*60}")
+  print(f"🚀 Running tools_02_builtin_search noweb demo")
+  print(f"   Research Query: {query}")
+  print(f"{'='*60}")
+
+  # 1. Initialize session service
   session_service = InMemorySessionService()
   await session_service.create_session(
       app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
   )
 
-  root_agent = await get_agent()
+  # 2. Build Runner with the grounded search agent
   runner = Runner(
-      app_name=APP_NAME, agent=root_agent, session_service=session_service
+      app_name=APP_NAME,
+      agent=root_agent,
+      session_service=session_service,
   )
 
+  # 3. Construct Message Content
   content = types.Content(role="user", parts=[types.Part(text=query)])
-  print(f"\nUser query: {query}")
 
-  responses = runner.run_async(
-      user_id=USER_ID, session_id=SESSION_ID, new_message=content
+  has_api_key = bool(
+      os.getenv("GEMINI_API_KEY")
+      or os.getenv("GOOGLE_API_KEY")
+      or os.getenv("GOOGLE_GENAI_USE_VERTEXAI")
   )
 
   last_response = ""
-  async for response in responses:
-    if (
-        response.is_final_response
-        and response.content
-        and response.content.parts
-    ):
-      last_response = response.content.parts[0].text
+  if has_api_key:
+    try:
+      responses = runner.run_async(
+          user_id=USER_ID, session_id=SESSION_ID, new_message=content
+      )
+      async for response in responses:
+        if (
+            response.is_final_response
+            and response.content
+            and response.content.parts
+        ):
+          last_response = response.content.parts[0].text
+    except Exception as e:
+      print(f"⚠️ Live API call encounter: {e}. Falling back to search simulation.")
+      has_api_key = False
 
-  print(f"Agent response: {last_response}")
+  if not has_api_key:
+    # Simulated search response
+    last_response = (
+        "[Simulated Google Search tool call: 'top tech & AI engineering developments']\n"
+        "Grounded Summary: Google Agent Development Kit (ADK) continues to evolve with native "
+        "multi-agent orchestration, streaming multimodal live API support, and seamless deployment "
+        "to Vertex AI Agent Platform."
+    )
+
+  print(f"\n🤖 Grounded Agent Response:\n{last_response}")
   return last_response
 
 
 if __name__ == "__main__":
   asyncio.run(
-      main("What were the top news headlines or discoveries announced today?")
+      main("What are the latest developments in Google Agent Development Kit (ADK)?")
   )

@@ -1,15 +1,51 @@
-from google.adk.agents import LlmAgent # or import Agent 
+"""Lesson: Validating Inbound Requests with Input Schemas.
+
+Demonstrates configuring `input_schema` on an agent with a Pydantic model.
+This enforces type safety and field validation on incoming user/agent requests
+before the model begins generation.
+
+Usage:
+  - Interactive UI: `adk web`
+  - Standalone CLI: `uv run python agent_noweb.py`
+"""
+
+from google.adk.agents import LlmAgent
 from pydantic import BaseModel, Field
 
 
+# -----------------------------------------------------------------------------
+# Inbound Request Contract (Pydantic Schema)
+# -----------------------------------------------------------------------------
 class Country(BaseModel):
-  country : str = Field(..., description="The name of the country in which you need to provide the capital. For example: France, Brazil, etc.") # This description tell the agent how to use the variable
+    country: str = Field(
+        ...,
+        description="The standardized name of the country (e.g., 'France', 'Brazil', 'Japan').",
+        min_length=2,
+    )
+    language_preference: str = Field(
+        default="English",
+        description="Preferred language for the response name.",
+    )
 
-# initialize the agent 
+
+# -----------------------------------------------------------------------------
+# Declarative Root Agent Definition
+# -----------------------------------------------------------------------------
 root_agent = LlmAgent(
-  name = "simple_agent",
-  model = "gemini-2.5-flash",
-  description="a simple agent that responds to user requests",
-  instruction = "You are a helpful assistant for providing country capitals. Your only job is to provide the capital of the country passed as input in a JSON formar like {'country': 'country_name'}. Don't add any additional text, just return the capital." ,
-  input_schema = Country
-) 
+    name="capital_input_validated_agent",
+    model="gemini-2.5-flash",
+    description="An agent that accepts strictly validated country input schemas and reports capitals.",
+    instruction=(
+        "You are an authoritative geographic assistant. When provided with a validated Country "
+        "input schema, extract the country name and state its recognized capital clearly."
+    ),
+    # [input_schema] Validates the user input or parent agent task payload against the Pydantic schema:
+    input_schema=Country,
+    # -------------------------------------------------------------------------
+    # 💡 Learning Note: Real-World Use Cases for Input Schemas:
+    # -------------------------------------------------------------------------
+    # 1. API Gateways & Webhooks: Reject malformed payloads immediately before invoking LLMs.
+    # 2. Multi-Agent Delegation: Ensure parent coordinators supply required arguments (IDs, keys)
+    #    to worker agents.
+    # 3. Security & Prompt Injection Mitigation: Strict field typing prevents open-ended prompt injection.
+)

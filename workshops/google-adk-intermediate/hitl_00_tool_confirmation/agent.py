@@ -1,27 +1,40 @@
-"""Lesson: Human-in-the-Loop (HITL) Tool Confirmation.
+"""Module: hitl_00_tool_confirmation / agent.py
 
-Demonstrates wrapping a sensitive side-effect function inside `FunctionTool` with
-`require_confirmation=True`. In ADK Web, execution pauses and prompts the user
-to approve or reject the action before the tool runs.
+Demonstrates Human-in-the-Loop (HITL) approval gates using ADK's `FunctionTool`
+with `require_confirmation=True`.
+
+Concepts Covered:
+  - Human-in-the-Loop (HITL): Halting autonomous execution before high-stakes side effects take place.
+  - `FunctionTool(func=..., require_confirmation=True)`: Enforces that the ADK runtime emits a confirmation
+    request rather than executing the Python code automatically.
+  - User Approval Modal in ADK Web: Renders tool arguments (e.g., recipient account, dollar amount)
+    for user inspection with "Approve" and "Reject" buttons.
+  - Dual-entry execution: Run in ADK Web UI (`adk web`) or standalone terminal (`uv run python agent_noweb.py`).
+
+💡 Real-World Use Case:
+  Financial transactions (fund transfers, invoice refunds), cloud infrastructure operations
+  (deleting databases, restarting servers), sending official customer emails, or executing code.
 """
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool
 
 
-# Sensitive action that modifies financial state
+# =====================================================================
+# 1. High-Stakes Action Function (Side Effect)
+# =====================================================================
 def transfer_funds(recipient_account: str, amount_usd: float) -> dict:
-  """Executes an irreversible fund transfer to a recipient account.
+  """Executes an irreversible financial transfer to a recipient account.
 
   Args:
-      recipient_account (str): The destination account number (e.g.,
-        "ACC-9876").
-      amount_usd (float): The amount in USD to transfer.
+      recipient_account: Destination account identifier (e.g., 'ACC-9876').
+      amount_usd: Amount in US Dollars to transfer.
 
   Returns:
-      dict: Transfer confirmation receipt.
+      dict: Official transfer transaction receipt.
   """
-  print(f"\n⚡ [Tool Execution] Executing transfer of ${amount_usd} to {recipient_account}...")
+  # This code will ONLY execute once the human operator confirms the action!
+  print(f"\n⚡ [Tool Executing] Initiating wire transfer of ${amount_usd:,.2f} to {recipient_account}...")
   return {
       "status": "COMPLETED",
       "transaction_id": "TX-100293",
@@ -30,19 +43,29 @@ def transfer_funds(recipient_account: str, amount_usd: float) -> dict:
   }
 
 
-# Wrap tool with require_confirmation=True to enforce human approval
+# =====================================================================
+# 2. Wrap Tool with Human-in-the-Loop Confirmation Gate
+# =====================================================================
+# Setting `require_confirmation=True` informs ADK that this tool must never run autonomously.
 transfer_tool = FunctionTool(
     func=transfer_funds,
-    require_confirmation=True,  # Engine halts for user approval
+    require_confirmation=True,  # Intercepts execution for human operator sign-off
+    # 💡 Learning Note: Other Useful FunctionTool Options:
+    # - name: Custom string override for the tool name exposed to the LLM.
+    # - description: Explicit string override for the LLM documentation if not using docstrings.
 )
 
+# =====================================================================
+# 3. Agent Definition with Guarded Tool
+# =====================================================================
 root_agent = LlmAgent(
     name="financial_assistant",
     model="gemini-2.5-flash",
-    description="A banking agent capable of initiating fund transfers after operator approval",
+    description="A banking assistant capable of initiating fund transfers after operator approval.",
     instruction=(
-        "You are a banking assistant. When the user asks to transfer money, "
-        "call the transfer_funds tool. Never execute a transfer without the user's explicit request."
+        "You are a helpful banking assistant. When the user asks to transfer money, "
+        "always call the `transfer_funds` tool with the appropriate account and amount. "
+        "Inform the user that human confirmation will be required before the transfer executes."
     ),
     tools=[transfer_tool],
 )

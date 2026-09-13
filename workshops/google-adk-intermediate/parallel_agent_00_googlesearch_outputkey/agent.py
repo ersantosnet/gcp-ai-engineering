@@ -1,64 +1,97 @@
-from google.adk.agents import LlmAgent, SequentialAgent, ParallelAgent
+"""Module: parallel_agent_00_googlesearch_outputkey / agent.py
+
+Demonstrates concurrent multi-agent fan-out and fan-in synthesis using `ParallelAgent`,
+`SequentialAgent`, and session state persistence (`output_key`).
+
+Concepts Covered:
+  - `ParallelAgent`: Executes child agents concurrently via asyncio tasks, drastically reducing total latency.
+  - Fan-Out / Fan-In Pattern:
+      - Fan-Out: Sub-agents concurrently investigate distinct aspects of a domain.
+      - State Storage: Each parallel agent commits findings into a unique `output_key`.
+      - Fan-In: A downstream `MergerAgent` executes sequentially after the parallel phase completes,
+        synthesizing the combined findings via prompt templating (`{key_a}`, `{key_b}`).
+  - Dual-entry execution: Run in ADK Web UI (`adk web`) or standalone terminal (`uv run python agent_noweb.py`).
+
+💡 Real-World Use Case:
+  Financial analysis (parallel stock ticker research), multi-vendor product comparison,
+  comprehensive competitive intelligence reports.
+"""
+
+from google.adk.agents import LlmAgent, ParallelAgent, SequentialAgent
 from google.adk.tools import google_search
 
-# define capital agent
+# =====================================================================
+# 1. Parallel Branch A: Natural Resources Specialist
+# =====================================================================
+# Runs concurrently with Branch B; writes findings to session.state["natural_resources_countries"]
 natural_resource_agent = LlmAgent(
     name="NaturalResourcesAgent",
     model="gemini-2.5-flash",
-    instruction="""You are a research agent.
-    Give me the list of countries based on the given input who are rich in natural resources.
-    Summarize the information in 2 lines.
-    Use the given Google Search tool to achieve the same.
-    """,
+    description="Researches nations with the largest natural resource reserves.",
+    instruction=(
+        "You are a geological and natural resource research specialist. "
+        "Identify the top countries rich in natural resources relevant to the query. "
+        "Summarize the findings concisely in 2-3 lines. Use google_search for grounding."
+    ),
     tools=[google_search],
     output_key="natural_resources_countries",
 )
 
-# population agent
+# =====================================================================
+# 2. Parallel Branch B: GDP Per Capita Specialist
+# =====================================================================
+# Runs concurrently with Branch A; writes findings to session.state["gdp_growth_countries"]
 gdp_percapita_agent = LlmAgent(
     name="GDPPerCapitaResearchAgent",
     model="gemini-2.5-flash",
-    instruction="""You are a research agent. Give me the list of top 5 countries who are having the highest GDP per capita. Use the given Google Search tool to achieve the same.""",
+    description="Researches top economies by GDP per capita.",
+    instruction=(
+        "You are an economic data specialist. Identify the top 5 countries with the highest "
+        "GDP per capita. Summarize the findings concisely in 2-3 lines. Use google_search for grounding."
+    ),
     tools=[google_search],
     output_key="gdp_growth_countries",
 )
 
-
-# define sequential agent that uses capital and population agents
-parallel_agent = ParallelAgent(
-    name="pipeline_agent",
-    description="Run multiple parallel agents in parallel to gather information about countries.",
+# =====================================================================
+# 3. Parallel Fan-Out Block
+# =====================================================================
+# Orchestrates Branch A and Branch B simultaneously.
+parallel_research_block = ParallelAgent(
+    name="ParallelResearchAgent",
+    description="Executes multiple specialist research agents concurrently.",
     sub_agents=[natural_resource_agent, gdp_percapita_agent],
+    # 💡 Learning Note:
+    # Sub-agents running inside ParallelAgent should write to distinct output_key names
+    # to prevent race conditions or state overwrites.
 )
 
-
-# aggregate the results. It will be executed after the parallel agents complete.
+# =====================================================================
+# 4. Fan-In Synthesis Agent
+# =====================================================================
+# Runs after the parallel block finishes; aggregates both state variables into a report.
 merger_agent = LlmAgent(
     name="MergerAgent",
     model="gemini-2.5-flash",
-    instruction=""" You are an AI agent which would help in combining research results from multiple
-resources into structured format.
+    description="Synthesizes findings from parallel research streams into a unified executive brief.",
+    instruction="""You are an economic synthesis analyst.
+Combine and contrast the research findings gathered by the parallel research agents:
 
-**Input Summaries :**
-- Natural Resources Countries: {natural_resources_countries}
-- GDP Growth Countries: {gdp_growth_countries}
+### Raw Findings:
+- Natural Resources Data: {natural_resources_countries}
+- GDP Per Capita Data: {gdp_growth_countries}
 
-**Output Format:**
-
-## Summary of Countries Rich in Natural Resources and GDP Growth
-- Synthesize the information from the input summaries and provide a concise overview of the countries rich in natural resources and high GDP growth. 
-Include key insights and comparisons where relevant.
-""",
-    tools=[google_search],
+### Required Output:
+Synthesize both datasets into a structured brief. Highlight any overlaps between resource wealth
+and high GDP per capita, noting economic diversification insights.""",
 )
 
-
-# define sequential agent that uses parallel agent and merger agent
-sequential_pipeline_agent = SequentialAgent(
-    name="ResearchAndSynthesisAgent",
-    # Run parallel research first, then merge the results
-    description="Run parallel research agents and merge the results into a structured format.",
-    sub_agents=[parallel_agent, merger_agent],
+# =====================================================================
+# 5. Root Pipeline: Sequential Wrap
+# =====================================================================
+# Step 1: Run parallel research block -> Step 2: Run merger synthesis
+root_agent = SequentialAgent(
+    name="ResearchAndSynthesisPipeline",
+    description="Executes parallel research followed by aggregated synthesis.",
+    sub_agents=[parallel_research_block, merger_agent],
 )
-
-root_agent = sequential_pipeline_agent

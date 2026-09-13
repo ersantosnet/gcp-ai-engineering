@@ -1,8 +1,33 @@
+# =============================================================================
+# Google ADK Declarative Agent Configuration Manifest
+# =============================================================================
+# Specifies the agent type, identity, model backend, and system prompts.
+
+# 1. Agent Class: Python class to instantiate (typically LlmAgent)
 agent_class: LlmAgent
+
+# 2. Agent Metadata
 name: declarative_support_agent
-description: A declarative no-code agent configured purely via YAML.
+description: A declarative low-code agent configured purely via YAML.
+
+# 3. Model Identifier
 model: gemini-2.5-flash
+
+# 4. Multi-line System Instructions (YAML block scalar '|')
 instruction: |
   You are an expert technical support assistant.
   Provide clear, step-by-step troubleshooting recommendations.
   Always format your response with structured headings and concise bullet points.
+
+# -----------------------------------------------------------------------------
+# 💡 Learning Note: Other Supported YAML Manifest Keys:
+# -----------------------------------------------------------------------------
+# generate_content_config:
+#   temperature: 0.2
+#   top_p: 0.95
+#   max_output_tokens: 500
+# tools:
+#   - module: my_tools_module
+#     name: fetch_ticket_status
+# sub_agents:
+#   - config_path: ./tier2_escalation_agent.yaml

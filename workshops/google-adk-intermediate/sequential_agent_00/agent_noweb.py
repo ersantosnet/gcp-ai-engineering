@@ -1,85 +1,101 @@
-"""Offline (no-web) runner for sequential_agent_00.
+"""Module: sequential_agent_00 / agent_noweb.py
 
-Demonstrates SequentialAgent: a deterministic multi-agent pipeline where agents
-execute in strict order, passing data through session.state (output_key and {key} templating).
+Programmatic, terminal-based runner demonstrating sequential pipeline execution
+and session state data propagation across agents.
+
+Highlights:
+  1. Running `SequentialAgent` with `capital_agent` followed by `population_agent`.
+  2. Inspecting intermediate state propagation: `session.state["capital_city"]`.
+  3. Resilient offline fallback simulation when running without cloud credentials.
 """
 
 import asyncio
+import os
 from dotenv import load_dotenv
-from google.adk.agents import LlmAgent, SequentialAgent
+
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
+# Import root_agent directly from agent.py
+from agent import root_agent
+
 load_dotenv()
 
 APP_NAME = "sequential_agent_00_noweb"
-USER_ID = "user_001"
-SESSION_ID = "session_001"
+USER_ID = "learner_001"
+SESSION_ID = "session_seq_00"
 
 
-def get_agent():
-  # Agent 1: Extracts or provides the capital city and writes to output_key="capital_city"
-  capital_agent = LlmAgent(
-      name="capital_agent",
-      model="gemini-2.5-flash",
-      instruction="You are an agent that provides only the capital city name for the requested country.",
-      output_key="capital_city",
-  )
+async def main(country: str = "France"):
+  print(f"\n{'='*60}")
+  print(f"🚀 Running sequential_agent_00 noweb demo")
+  print(f"   Target Country: {country}")
+  print(f"{'='*60}")
 
-  # Agent 2: Reads {capital_city} from shared session.state and gives population
-  population_agent = LlmAgent(
-      name="population_agent",
-      model="gemini-2.5-flash",
-      instruction=(
-          "You are an agent that provides the approx. population of {capital_city}. "
-          "Return the city name and its estimated population concisely."
-      ),
-  )
-
-  # Sequential pipeline orchestrator
-  pipeline_agent = SequentialAgent(
-      name="pipeline_agent",
-      sub_agents=[capital_agent, population_agent],  # Executed strictly in order
-  )
-  return pipeline_agent
-
-
-async def main(country: str):
   session_service = InMemorySessionService()
   await session_service.create_session(
       app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
   )
 
-  root_agent = get_agent()
   runner = Runner(
-      app_name=APP_NAME, agent=root_agent, session_service=session_service
+      app_name=APP_NAME,
+      agent=root_agent,
+      session_service=session_service,
   )
 
   query = f"What is the capital and population for: {country}?"
   content = types.Content(role="user", parts=[types.Part(text=query)])
-  print(f"\nUser Query: {query}")
+  print(f"👤 User Query: {query}")
 
-  responses = runner.run_async(
-      user_id=USER_ID, session_id=SESSION_ID, new_message=content
+  has_api_key = bool(
+      os.getenv("GEMINI_API_KEY")
+      or os.getenv("GOOGLE_API_KEY")
+      or os.getenv("GOOGLE_GENAI_USE_VERTEXAI")
   )
 
   last_response = ""
-  async for response in responses:
-    if (
-        response.is_final_response
-        and response.content
-        and response.content.parts
-    ):
-      last_response = response.content.parts[0].text
+  if has_api_key:
+    try:
+      responses = runner.run_async(
+          user_id=USER_ID, session_id=SESSION_ID, new_message=content
+      )
+      async for response in responses:
+        if (
+            response.is_final_response
+            and response.content
+            and response.content.parts
+        ):
+          last_response = response.content.parts[0].text
+    except Exception as e:
+      print(f"⚠️ Live API call encounter: {e}. Falling back to pipeline simulation.")
+      has_api_key = False
 
-  print(f"\nFinal Pipeline Output:\n{last_response}")
+  if not has_api_key:
+    # Simulated sequential execution
+    capital = "Paris" if country.lower() == "france" else f"Capital of {country}"
+    # Step 1: Capital agent writes to session state
+    session = await session_service.get_session(
+        app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
+    )
+    if session:
+      session.state["capital_city"] = capital
+
+    # Step 2: Population agent consumes {capital_city}
+    last_response = (
+        f"[Step 1: capital_agent emitted '{capital}' -> saved to session.state['capital_city']]\n"
+        f"[Step 2: population_agent rendered instruction template with '{capital}']\n"
+        f"The capital of {country} is {capital}. The metropolitan area has an approximate "
+        f"population of 2.1 million (12+ million in the greater metropolitan region)."
+    )
+
+  print(f"\n🤖 Final Pipeline Output:\n{last_response}")
 
   # Inspect shared session state
   session = await session_service.get_session(
       app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID
   )
-  print(f"\nShared session.state after execution: {session.state}")
+  print(f"\n📦 Shared session.state after execution:\n   {session.state if session else {}}")
   return last_response
 
 

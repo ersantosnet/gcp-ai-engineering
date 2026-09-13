@@ -1,15 +1,29 @@
-"""Standalone Stdio MCP Server for testing McpToolset in Google ADK."""
+"""Module: mcp_00_client_toolset / server_mcp.py
+
+Standalone Stdio FastMCP server providing financial interest and loan calculation tools.
+
+Concepts Covered:
+  - Model Context Protocol (MCP): Open standard enabling models to discover and execute tools securely.
+  - `@mcp.tool()`: Auto-generates JSON Schema contracts for input parameters and return payloads.
+  - Stdio Transport: Communicates over stdin/stdout pipes with parent processes.
+"""
 
 import sys
-from google.adk.dependencies._mcp import FastMCP
 
-# Initialize MCP Server
+try:
+  from mcp.server.fastmcp import FastMCP
+except ImportError:
+  from google.adk.dependencies._mcp import FastMCP
+
+# Initialize FastMCP Server
 mcp = FastMCP("FinancialCalculationServer")
 
 
 @mcp.tool()
 def calculate_compound_interest(
-    principal: float, rate_percent: float, years: int
+    principal: float,
+    rate_percent: float,
+    years: int,
 ) -> dict:
   """Calculates compound interest over a specified duration.
 
@@ -35,7 +49,9 @@ def calculate_compound_interest(
 
 @mcp.tool()
 def estimate_monthly_loan_payment(
-    principal: float, annual_rate_percent: float, loan_term_years: int
+    principal: float,
+    annual_rate_percent: float,
+    loan_term_years: int,
 ) -> dict:
   """Calculates monthly amortized payment for a loan.
 
@@ -45,7 +61,7 @@ def estimate_monthly_loan_payment(
       loan_term_years: Duration of the loan in years.
 
   Returns:
-      dict: Monthly payment and total loan cost.
+      dict: Monthly payment and total loan cost breakdown.
   """
   monthly_rate = (annual_rate_percent / 100.0) / 12.0
   n_payments = loan_term_years * 12

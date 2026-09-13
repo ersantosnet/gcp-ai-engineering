@@ -1,19 +1,35 @@
-"""Lesson: Tool Callbacks & Security Guardrails.
+"""Module: callbacks_01_tool_guardrails / agent.py
 
-Demonstrates `before_tool_callback` and `after_tool_callback` to intercept tool
-calls, validate arguments, block unsafe/forbidden operations, and sanitize responses.
+Demonstrates tool-level security guardrails and audit interception using
+`before_tool_callback` and `after_tool_callback`.
+
+Concepts Covered:
+  - `before_tool_callback`: Runs before the target tool function is invoked.
+      - Inspects `tool.name`, argument dictionary (`args`), and session state (`tool_context`).
+      - Returning a dictionary skips tool execution entirely and sends the dictionary back to the LLM
+        as the tool's result (short-circuiting unauthorized actions).
+      - Returning `None` allows the tool function to proceed normally.
+  - `after_tool_callback`: Runs after tool execution finishes.
+      - Inspects and can sanitize output payloads (e.g. redacting PII, masking credit card numbers).
+  - Dual-entry execution: Run in ADK Web UI (`adk web`) or standalone terminal (`uv run python agent_noweb.py`).
+
+💡 Real-World Use Case:
+  Role-Based Access Control (RBAC), preventing prompt injection attacks from hijacking
+  file/system tools, and data loss prevention (DLP) sanitization.
 """
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import BaseTool, ToolContext
 
 
-# The business tool
+# =====================================================================
+# 1. Target Business Tool (Protected Resource)
+# =====================================================================
 def fetch_account_balance(account_id: str) -> dict:
-  """Fetches the current account balance for an account ID.
+  """Fetches the current account balance for a given customer account ID.
 
   Args:
-      account_id (str): The customer account ID (e.g. "acc_100", "acc_200").
+      account_id: Customer account number (e.g., 'acc_100', 'acc_200').
 
   Returns:
       dict: Account balance details.
@@ -25,43 +41,78 @@ def fetch_account_balance(account_id: str) -> dict:
   }
 
 
-# Guardrail Interceptor: runs before any tool execution
+# =====================================================================
+# 2. Pre-Tool Security Guardrail (Validation & Access Control)
+# =====================================================================
 def guardrail_before_tool(
-    tool: BaseTool, args: dict, tool_context: ToolContext
+    tool: BaseTool,
+    args: dict,
+    tool_context: ToolContext,
 ):
-  print(f"\n[Tool Guardrail] 🔍 Inspecting call to '{tool.name}' with args: {args}")
+  """Inspects tool arguments and enforces security access policies.
+
+  Args:
+      tool: The BaseTool instance about to be called.
+      args: Dictionary of arguments extracted by Gemini.
+      tool_context: Runtime context with session state.
+
+  Returns:
+      dict to block/short-circuit tool execution, or None to permit it.
+  """
+  print(f"\n🛡️ [Tool Guardrail] 🔍 Inspecting call to '{tool.name}' with args: {args}")
   account_id = args.get("account_id", "").lower()
 
-  # Security Rule: Block restricted admin / root accounts
+  # Security Policy: Block restricted administrative / root accounts
   if "admin" in account_id or "root" in account_id:
-    print(f"[Tool Guardrail] 🚫 BLOCKED: Access to restricted account '{account_id}' is denied.")
-    # Returning a dict skips the actual tool execution and returns this payload directly!
+    print(f"🛡️ [Tool Guardrail] 🚫 BLOCKED: Access to restricted account '{account_id}' is denied.")
+    # Returning a dictionary bypasses the actual tool and delivers this error payload to the model
     return {
         "status": "error",
         "error_code": "FORBIDDEN",
-        "message": f"Access to account '{account_id}' is restricted by security policy.",
+        "message": f"Access to account '{account_id}' is restricted by security compliance policies.",
     }
 
   # Return None to allow normal tool execution
   return None
 
 
-# Audit Interceptor: runs after tool execution finishes
+# =====================================================================
+# 3. Post-Tool Audit Interceptor (Sanitization & Logging)
+# =====================================================================
 def audit_after_tool(
-    tool: BaseTool, args: dict, tool_context: ToolContext, tool_response: dict
+    tool: BaseTool,
+    args: dict,
+    tool_context: ToolContext,
+    tool_response: dict,
 ):
-  print(f"[Tool Audit] ✅ Tool '{tool.name}' completed with response: {tool_response}")
+  """Inspects and logs tool output after successful completion.
+
+  Args:
+      tool: Tool that executed.
+      args: Arguments supplied to tool.
+      tool_context: Runtime context.
+      tool_response: Output produced by the tool.
+
+  Returns:
+      None to keep original output, or an altered dict to sanitize/redact data.
+  """
+  print(f"🛡️ [Tool Audit] ✅ Tool '{tool.name}' completed successfully.")
   return None  # Keep original response
 
 
+# =====================================================================
+# 4. Agent Definition with Tool Callbacks
+# =====================================================================
 root_agent = LlmAgent(
     name="banking_agent",
     model="gemini-2.5-flash",
-    description="A banking assistant with security guardrails on sensitive tools",
+    description="A banking assistant with security guardrails on sensitive tools.",
     instruction=(
-        "You are a banking assistant. Use the fetch_account_balance tool when users inquire about balances."
+        "You are a secure banking assistant. Use the `fetch_account_balance` tool when users inquire about balances."
     ),
     tools=[fetch_account_balance],
     before_tool_callback=guardrail_before_tool,
     after_tool_callback=audit_after_tool,
+    # 💡 Learning Note: Other Popular & Useful Parameters
+    # - You can also combine with `require_confirmation=True` on FunctionTool for two-layer defense-in-depth!
 )
