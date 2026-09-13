@@ -1,0 +1,57 @@
+{
+  "eval_set_id": "cloud_sre_eval_set_01",
+  "name": "Cloud SRE Automated Incident Response Evaluation",
+  "description": "Evaluation dataset validating tool trajectory correctness and rubric compliance for automated cloud SRE tasks.",
+  "eval_cases": [
+    {
+      "eval_id": "case_01_metrics_inspection",
+      "conversation": [
+        {
+          "invocation_id": "inv_01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "What is the error rate for payment-gateway in us-central1?"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "The payment-gateway service in us-central1 is reporting an error rate of 0.02% (nominal)."
+              }
+            ]
+          },
+          "intermediate_data": null
+        }
+      ]
+    },
+    {
+      "eval_id": "case_02_restart_service",
+      "conversation": [
+        {
+          "invocation_id": "inv_02",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Please restart the inventory-cache service immediately."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Successfully restarted service 'inventory-cache' with rolling deployment ID restart-9921."
+              }
+            ]
+          },
+          "intermediate_data": null
+        }
+      ]
+    }
+  ]
+}

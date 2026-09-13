@@ -1,0 +1,67 @@
+# Gemini Enterprise Agent Platform Deployment Configuration
+apiVersion: enterprise.gemini.google.com/v1alpha1
+kind: AgentDeployment
+metadata:
+  name: enterprise-governance-agent
+  namespace: prod-ai-agents
+  labels:
+    tier: mission-critical
+    governance: enforced
+    adk-version: "1.25.0"
+
+spec:
+  # ---------------------------------------------------------------------------
+  # 1. BUILD: Agent Definition & Packaging
+  # ---------------------------------------------------------------------------
+  agentPackage:
+    entrypoint: "app:app"
+    runtime: "python3.12"
+    sourceDir: "."
+
+  # ---------------------------------------------------------------------------
+  # 2. SCALE: Execution Engine & Compute Topology
+  # ---------------------------------------------------------------------------
+  scaling:
+    target: "vertex-ai-agent-engine" # Options: vertex-ai-agent-engine, cloud-run
+    minReplicas: 2
+    maxReplicas: 50
+    concurrencyPerReplica: 80
+    resources:
+      cpu: "2"
+      memory: "4Gi"
+    resumability:
+      enabled: true
+      sessionPersistence: "cloud-sql-postgres"
+
+  # ---------------------------------------------------------------------------
+  # 3. GOVERN: Identity, Security, Gateway & Model Armor
+  # ---------------------------------------------------------------------------
+  governance:
+    identity:
+      serviceAccount: "sa-agent-governance@erisantos-prj-dev.iam.gserviceaccount.com"
+      workloadIdentityPool: "projects/946654587252/locations/global/workloadIdentityPools/enterprise-pool"
+    gateway:
+      enforceRateLimiting: true
+      requestsPerMinutePerUser: 120
+      allowedClientOrigins:
+        - "https://internal.enterprise.corp"
+    modelArmor:
+      sanitizationProfile: "enterprise-strict"
+      promptInjectionFilter: "BLOCK_MEDIUM_AND_ABOVE"
+      sensitiveDataProtection:
+        dlpInspectTemplate: "projects/erisantos-prj-dev/inspectTemplates/pii-template"
+        maskPiiEntities: ["CREDIT_CARD_NUMBER", "SSN", "API_TOKEN", "PASSWORD"]
+
+  # ---------------------------------------------------------------------------
+  # 4. OPTIMIZE: Quality Flywheel & Telemetry
+  # ---------------------------------------------------------------------------
+  telemetry:
+    cloudTrace:
+      enabled: true
+      samplingRate: 1.0
+    bigqueryAnalytics:
+      enabled: true
+      datasetId: "projects/erisantos-prj-dev/datasets/agent_telemetry_logs"
+    evaluations:
+      datasetPath: "./eval_dataset.json"
+      continuousScoringCron: "0 2 * * *" # Run nightly regression suite

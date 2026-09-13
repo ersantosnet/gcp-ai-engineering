@@ -1,74 +1,138 @@
-# 👑 Google ADK: Advanced Agent Engineering & Protocols
+# 👑 Google ADK Advanced: Enterprise Architecture & Platform Engineering
 
-Welcome to the **Advanced Workshop**! In this tier, you will explore production-grade architectures: type-safe Task Mode delegation contracts, custom orchestrators extending `BaseAgent`, advanced payload-driven Human-in-the-Loop approval, and distributed multi-agent systems powered by the **Agent2Agent (A2A) Protocol**.
+Welcome to the **Google ADK Advanced Workshop**! This workshop explores mission-critical enterprise AI agent engineering across the four foundational pillars of the **Gemini Enterprise Agent Platform**: **Build**, **Scale**, **Govern**, and **Optimize**.
 
 ---
 
-## 🌟 Advanced Architecture Overview
+## 🏛️ Platform Architecture Overview
 
 ```mermaid
 flowchart TD
-    subgraph CONTRACTS["Type-Safe Contracts"]
-        TASK["Task Mode (request_task / finish_task)"]
+    subgraph ClientLayer ["1. Client, Triggers & Multi-Protocol Ingress"]
+        WebUI["Web & Mobile Clients<br/>(A2UI Generative UI)"]
+        Events["Pub/Sub & Eventarc<br/>(Ambient Cloud Triggers)"]
+        A2AClient["External Agent Systems<br/>(Agent2Agent Protocol)"]
+        VoiceMic["Real-Time Audio Input<br/>(Gemini Live API)"]
     end
 
-    subgraph ORCHESTRATION["Custom Orchestration"]
-        BASE["BaseAgent Subclass (_run_async_impl)"]
+    subgraph GovernPillar ["2. GOVERN: Ingress Gateway, Identity & Guardrails"]
+        Gateway["Agent Gateway<br/>(Rate Limiting & Origin Auth)"]
+        ModelArmor["Model Armor<br/>(Prompt Injection & DLP PII Masking)"]
+        HITL["Payload HITL Handshake<br/>(Interactive Human Authorization)"]
+        Identity["Agent Identity<br/>(IAM Service Account)"]
     end
 
-    subgraph PROTOCOLS["Distributed Protocols"]
-        A2A_S["A2A Server (to_a2a)"] <-->|"agent-card.json"| A2A_C["RemoteA2aAgent Client"]
+    subgraph BuildScalePillar ["3. BUILD & SCALE: ADK Engine & Tooling Ecosystem"]
+        direction TB
+        AppContainer["Enterprise App Packaging (google.adk.apps.App)"]
+        GraphWorkflows["Complex Graph Workflows (JoinNode & RequestInput)"]
+        MCP["Model Context Protocol (McpToolset & FastMCP)"]
+        OpenAPI["OpenAPI 3.0 REST Toolsets (RestApiTool)"]
+        MemoryBank["Agent Memory Bank (VertexAiMemoryBankService)"]
+        SessionsDB["Durable Database Sessions (SQLite / Cloud SQL)"]
     end
 
-    subgraph GOVERNANCE["Advanced Governance"]
-        HITL["Payload Confirmation (tool_context.request_confirmation)"]
+    subgraph OptimizePillar ["4. OPTIMIZE: Quality Engineering & Telemetry"]
+        Evals["AgentEvaluator<br/>(Trajectory & Rubric LLM Judges)"]
+        Trace["Cloud Trace<br/>(Distributed Span Latency)"]
+        Analytics["BigQuery Agent Analytics<br/>(Turn Auditing & Quality Flywheel)"]
     end
+
+    WebUI --> Gateway
+    Events --> Gateway
+    A2AClient --> Gateway
+    VoiceMic --> Gateway
+    Gateway --> ModelArmor
+    ModelArmor --> HITL
+    HITL --> AppContainer
+    Identity -.-> AppContainer
+    AppContainer --> GraphWorkflows
+    AppContainer --> MCP
+    AppContainer --> OpenAPI
+    AppContainer <--> MemoryBank
+    AppContainer <--> SessionsDB
+    AppContainer --> Trace
+    AppContainer --> Analytics
+    Analytics --> Evals
 ```
 
 ---
 
-## 🗺️ The Learning Journey
+## 🗺️ Complete 17-Lesson Advanced Curriculum Map
 
-Every lesson follows the **dual-entry pattern**:
-* **`agent.py`**: Declarative definition exposing `root_agent` for the interactive Web UI (`adk web`).
-* **`agent_noweb.py`**: Self-contained offline runner script using `Runner` + `SessionService` to test directly via terminal (`uv run python agent_noweb.py`).
+Every lesson strictly implements the **Dual-Entry Pattern**:
+* **`agent.py`**: Declarative definition exporting `root_agent` (or `app`) for interactive exploration (`adk web`).
+* **`agent_noweb.py`**: Executable standalone verification script testable offline (`uv run python agent_noweb.py`).
+* **`README.md`**: Architectural guide with Mermaid diagrams, code walkthroughs, and official documentation links (`https://adk.dev/...`).
 
-| Step | Lesson | Folder | Focus |
-| :---: | :--- | :--- | :--- |
-| **0** | **Task Mode Contracts** | [`task_mode_00_delegation`](./task_mode_00_delegation/README.md) | Enforcing strict Pydantic schemas via auto-generated `request_task` and `finish_task`. |
-| **1** | **Custom BaseAgent** | [`custom_agent_00_base_agent`](./custom_agent_00_base_agent/README.md) | Subclassing `BaseAgent` and implementing `_run_async_impl` for bespoke control flow. |
-| **2** | **Payload Confirmation** | [`hitl_01_payload_confirmation`](./hitl_01_payload_confirmation/README.md) | Structured two-stage HITL requesting specific user inputs (PINs, codes) before execution. |
-| **3** | **A2A Server Microservice** | [`a2a_00_server`](./a2a_00_server/README.md) | Converting an agent into an A2A service via `to_a2a()` with `agent-card.json`. |
-| **4** | **A2A Distributed Client** | [`a2a_01_client`](./a2a_01_client/README.md) | Consuming remote A2A microservices via `RemoteA2aAgent` within a coordinator. |
+| # | Lesson Directory | Primary Architectural Focus | Reference Pillar |
+| :---: | :--- | :--- | :---: |
+| **00** | [`task_mode_00_delegation`](./task_mode_00_delegation/README.md) | Enforcing strict Pydantic schemas via auto-generated `request_task` and `finish_task`. | **Build** |
+| **01** | [`custom_agent_00_base_agent`](./custom_agent_00_base_agent/README.md) | Bespoke control flow, fallback pyramids, and async streaming subclassing `BaseAgent`. | **Build** |
+| **02** | [`hitl_01_payload_confirmation`](./hitl_01_payload_confirmation/README.md) | Two-stage structured Human-in-the-Loop approval requesting data (PINs, codes). | **Govern** |
+| **03** | [`a2a_00_server`](./a2a_00_server/README.md) | Exposing ADK agents as standard HTTP microservices via `to_a2a()` and `agent-card.json`. | **Build** |
+| **04** | [`a2a_01_client`](./a2a_01_client/README.md) | Consuming remote A2A microservices over HTTP via `RemoteA2aAgent` client proxies. | **Build** |
+| **05** | [`mcp_00_client_toolset`](./mcp_00_client_toolset/README.md) | Model Context Protocol client consuming stdio/SSE tool servers via `McpToolset`. | **Build** |
+| **06** | [`mcp_01_server`](./mcp_01_server/README.md) | Exposing native ADK tools as an open MCP tool server using `FastMCP`. | **Build** |
+| **07** | [`a2ui_00_generative_ui`](./a2ui_00_generative_ui/README.md) | Agent-to-User Interface: Emitting declarative `UiWidget` blueprints for rich clients. | **Build** |
+| **08** | [`workflow_01_complex_graph_suspension`](./workflow_01_complex_graph_suspension/README.md) | Non-linear DAG workflows with parallel branches, `JoinNode`, and `RequestInput` suspension. | **Scale** |
+| **09** | [`ambient_00_event_triggers`](./ambient_00_event_triggers/README.md) | Ambient agents reacting to Cloud Pub/Sub and Eventarc triggers via `adk api_server`. | **Govern** |
+| **10** | [`openapi_00_rest_toolset`](./openapi_00_rest_toolset/README.md) | Automated REST tool generation parsing OpenAPI 3.0 JSON specifications. | **Build** |
+| **11** | [`sessions_00_database_persistence`](./sessions_00_database_persistence/README.md) | Durable session persistence across cold container boots via `DatabaseSessionService`. | **Scale** |
+| **12** | [`memory_00_long_term_memory`](./memory_00_long_term_memory/README.md) | Cross-session persistent knowledge retrieval via Agent Memory Bank & `LoadMemoryTool`. | **Scale** |
+| **13** | [`live_00_audio_voice_streaming`](./live_00_audio_voice_streaming/README.md) | Low-latency bidirectional multimodal audio/voice streaming using `LiveRequestQueue`. | **Scale** |
+| **14** | [`evaluation_00_agent_evaluator`](./evaluation_00_agent_evaluator/README.md) | Systematic testing beyond vibes: Trajectory matching & LLM-as-a-judge rubrics. | **Optimize** |
+| **15** | [`deploy_00_fastapi_server`](./deploy_00_fastapi_server/README.md) | Custom FastAPI microservice with Server-Sent Events (SSE) and `/health` probes. | **Optimize** |
+| **16** | [`agent_platform_00_gemini_enterprise`](./agent_platform_00_gemini_enterprise/README.md) | Enterprise platform packaging (`App`), Model Armor, and `deployment.yaml` governance. | **Scale & Govern** |
 
 ---
 
-## 🛠️ Prerequisites
+## 🛠️ Prerequisites & Setup
 
-* Python 3.12+ (managed via `uv`).
-* Install workspace dependencies:
-  ```bash
-  uv sync
-  ```
-* Ensure your Google Cloud authentication is active:
-  ```bash
-  gcloud auth application-default login
-  ```
+1. **Python 3.12+** (managed via `uv`).
+2. **Install Workshop Dependencies**:
+   ```bash
+   uv sync
+   ```
+3. **Google Cloud Authentication**:
+   ```bash
+   gcloud auth application-default login
+   ```
 
 ---
 
-## 🚀 Running Any Lesson
+## 🚀 How to Run
 
-### Option A: Interactive Web UI
-From the `google-adk-advanced` directory:
+### Option A: Interactive Web UI (`adk web`)
+Launch the visual development UI to interact with any agent:
 ```bash
 adk web
 ```
-Select any lesson from the web dashboard.
 
-### Option B: Standalone Terminal Runner
-Navigate into any lesson folder and run its `agent_noweb.py`:
+### Option B: Standalone Terminal Runner (`agent_noweb.py`)
+Run the self-contained offline verification script in any lesson directory:
 ```bash
-cd task_mode_00_delegation
+cd mcp_00_client_toolset
 uv run python agent_noweb.py
 ```
+
+---
+
+## 🔗 Enterprise Documentation Links Reference
+
+| Pillar | Architectural Domain | Documentation Reference |
+|---|---|---|
+| **Build** | Agent2Agent (A2A) Protocol | [https://adk.dev/a2a/](https://adk.dev/a2a/) |
+| **Build** | Model Context Protocol (MCP) | [https://adk.dev/integrations/mcp/](https://adk.dev/integrations/mcp/) |
+| **Build** | OpenAPI Toolset | [https://adk.dev/integrations/openapi/](https://adk.dev/integrations/openapi/) |
+| **Build** | Task Mode Contracts | [https://adk.dev/agents/task-mode/](https://adk.dev/agents/task-mode/) |
+| **Build** | A2UI Generative UI | [https://adk.dev/integrations/a2ui/](https://adk.dev/integrations/a2ui/) |
+| **Scale** | Complex Graph Workflows & Suspension | [https://adk.dev/workflows/](https://adk.dev/workflows/) |
+| **Scale** | Database Session Persistence | [https://adk.dev/sessions/database/](https://adk.dev/sessions/database/) |
+| **Scale** | Vertex AI Memory Bank | [https://adk.dev/memory/](https://adk.dev/memory/) |
+| **Scale** | Gemini Live API Audio Streaming | [https://adk.dev/live/](https://adk.dev/live/) |
+| **Govern** | Ambient Agents & Event Triggers | [https://adk.dev/deployment/ambient/](https://adk.dev/deployment/ambient/) |
+| **Govern** | Advanced Payload HITL | [https://adk.dev/tools-custom/confirmation/](https://adk.dev/tools-custom/confirmation/) |
+| **Optimize** | Agent Evaluation & LLM Judges | [https://adk.dev/evaluation/](https://adk.dev/evaluation/) |
+| **Optimize** | FastAPI Server Deployment | [https://adk.dev/deployment/fastapi/](https://adk.dev/deployment/fastapi/) |
+| **Platform** | Gemini Enterprise Agent Platform | [https://docs.cloud.google.com/gemini/enterprise/docs/](https://docs.cloud.google.com/gemini/enterprise/docs/) |

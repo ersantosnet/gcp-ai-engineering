@@ -1,49 +1,102 @@
-# 🌐 Lesson: Agent2Agent (A2A) Protocol - Server
+# Agent2Agent (A2A) Protocol - Server Microservice
 
-In standard ADK pipelines, agents share memory and run within the same Python process. However, in enterprise microservice architectures, agents often live in **separate services, repositories, or different languages** (Python, Go, Java, TypeScript).
-
-The **Agent2Agent (A2A) Protocol** is an open standard allowing agents to discover each other, read capability cards, and exchange messages over HTTP.
-
-In this lesson, you will learn how to convert an ADK agent into a standalone A2A microservice using **`to_a2a()`**.
+> **ADK Architecture Pillar:** **Build** — Decoupling agents across network boundaries by exposing ADK agents as standalone HTTP/REST microservices implementing the open **Agent2Agent (A2A)** specification.
 
 ---
 
-## 🌟 Key Concept
+## 🎯 Architectural Purpose
 
-The `to_a2a(agent)` utility wraps any ADK agent into a standard Starlette ASGI application:
+In enterprise systems, AI agents rarely live inside a single monolithic Python runtime:
+1. **Multi-Language Fleets**: Agents written in Python, Go, Java, or TypeScript need to interact seamlessly.
+2. **Independent Lifecycle & Scaling**: Different agent teams maintain separate microservices, deployment pipelines, and scaling characteristics.
+3. **Automated Discovery**: Upstream agents need to discover remote capabilities dynamically by querying standardized metadata cards.
+
+The **Agent2Agent (A2A) Protocol** defines an open standard where agents publish an **Agent Card** at `/.well-known/agent-card.json` and receive conversational tasks over standard HTTP/JSON-RPC.
+
+Google ADK provides `to_a2a(agent)` to wrap any ADK agent into a production-grade Starlette/ASGI application.
+
+---
+
+## 🏗️ Architecture & Server Protocol Flow
+
+```mermaid
+flowchart TD
+    subgraph Client ["Client Agent (Remote Caller)"]
+        DiscoveryReq["GET /.well-known/agent-card.json"]
+        TaskReq["POST /a2a/v1/tasks/send"]
+    end
+
+    subgraph A2AServer ["A2A Microservice (to_a2a)"]
+        CardEndpoint["Starlette ASGI App<br/>(Publish Agent Card)"]
+        TaskEndpoint["RPC Turn Dispatcher"]
+        ADKRunner["ADK Runner Instance"]
+        AgentCore["LlmAgent Core Logic"]
+    end
+
+    DiscoveryReq --> CardEndpoint
+    CardEndpoint -.->|Returns Agent Card JSON| DiscoveryReq
+    TaskReq --> TaskEndpoint
+    TaskEndpoint --> ADKRunner
+    ADKRunner --> AgentCore
+    AgentCore --> ADKRunner
+    ADKRunner --> TaskEndpoint
+    TaskEndpoint -.->|Streams A2A Event Stream| TaskReq
+```
+
+---
+
+## 🔍 Core Component Breakdown
+
+| Component | Function / Class | Purpose |
+|---|---|---|
+| **A2A Wrapper** | `to_a2a(agent, host=..., port=...)` | Converts an ADK agent into a Starlette ASGI microservice. |
+| **Agent Card** | `/.well-known/agent-card.json` | Public metadata specifying agent identity, description, capabilities, and schema endpoints. |
+| **ASGI Engine** | `uvicorn.run(a2a_app)` | Production asynchronous HTTP server hosting the A2A endpoints. |
+
+---
+
+## 💻 Code Walkthrough
+
+### 1. Wrapping the Agent (`agent.py`)
 
 ```python
 from google.adk.a2a.utils.agent_to_a2a import to_a2a
-from google.adk.agents import LlmAgent
+from google.adk.agents import Agent
 
-agent = LlmAgent(
+currency_agent = Agent(
     name="CurrencyExchangeAgent",
     model="gemini-2.5-flash",
-    description="Provides real-time currency conversion rates."
+    description="Provides real-time currency conversion rates.",
+    instruction="Convert currency amounts between USD, EUR, GBP, and JPY.",
 )
 
-app = to_a2a(agent, host="localhost", port=8001, protocol="http")
+# Wrap into Starlette ASGI application
+a2a_app = to_a2a(
+    currency_agent,
+    host="localhost",
+    port=8001,
+    protocol="http",
+)
 ```
-
-When served with `uvicorn`:
-1. It automatically publishes the **Agent Card** at `/.well-known/agent-card.json`.
-2. External client agents (or other ADK instances) fetch this card to understand the agent's name, description, capabilities, and schema endpoints.
-3. It exposes RPC endpoints to receive turns and stream back standardized A2A events.
 
 ---
 
 ## 🚀 How to Run
 
-### 1. Web UI (`adk web`)
-Run the ADK development web UI:
-```bash
-adk web
-```
-Select `a2a_00_server`.
+### Dual-Entry Standard Execution:
 
-### 2. Standalone Terminal (`agent_noweb.py`)
-Run the offline runner script:
 ```bash
+# Option A: Standalone testable verification (In-process ASGI server & agent card test)
 uv run python agent_noweb.py
+
+# Option B: Run live A2A microservice with Uvicorn
+uv run python -m uvicorn agent:a2a_app --port 8001 --reload
 ```
-This script tests local agent execution, launches the ASGI application in-memory, and fetches `/.well-known/agent-card.json`.
+
+---
+
+## 🔗 Official Documentation Links
+
+- [Google ADK A2A Protocol Guide](https://adk.dev/a2a/)
+- [A2A Specification & Agent Cards](https://adk.dev/a2a/specification/)
+- [Deploying ASGI Services on Cloud Run](https://cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-python-service)
