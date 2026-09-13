@@ -4,4 +4,10 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "fastapi>=0.115.0",
+    "google-adk[a2a]>=2.0.0",
+    "google-genai>=1.75.0",
+    "python-dotenv>=1.0.0",
+    "uvicorn>=0.30.0",
+]

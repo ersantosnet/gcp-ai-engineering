@@ -5,9 +5,12 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "aiosqlite>=0.20.0",
     "google-adk>=2.0.0",
     "google-cloud-storage>=3.10.1",
     "google-genai>=1.75.0",
+    "joserfc>=1.6.8",
     "mcp[cli]>=1.27.1",
     "python-multipart>=0.0.29",
+    "sqlalchemy>=2.0.0",
 ]

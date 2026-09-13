@@ -57,3 +57,5 @@ env/
 # OS files
 .DS_Store
 Thumbs.db
+*.db
+authentication-chrome-notebooklm.md
