@@ -1,26 +1,120 @@
-# Lesson 7: Local Superpowers with MCP! 🦸‍♂️
+# 🔌 Lesson 11: Local MCP Integration (FastMCP & Stdio Transport)
 
-Amazing job reaching this level! You've learned how to define an agent, run it with structured data, and even create a team of agents. But what if your agent needs to interact with tools written in other languages or shared across different platforms? That's where **MCP (Model Context Protocol)** comes in!
+The **Model Context Protocol (MCP)** is the open standard for connecting AI agents to tools, data sources, and services. In this lesson, you will connect your ADK agent to a local FastMCP server running over standard input/output (**Stdio**).
 
-## 🌟 Overview
-In `mcp_server_00_custom`, we explore **Advanced Tool Use** via MCP. We've created a custom MCP server (`server.py`) using `FastMCP`. Our agent then uses this protocol to connect to the weather service in a standardized, language-agnostic way.
+---
 
-## 🧠 What You'll Learn
-- **FastMCP**: How to quickly build a server that exposes Python functions as tools via the MCP protocol.
-- **McpToolset**: How to connect your agent to one or more MCP servers.
-- **StdioConnection**: How the agent and the server communicate through standard input/output (local process).
-- **Function Calling**: Witnessing the LLM decide *when* and *how* to use the MCP tool.
+## 🌟 Concept & Motivation
 
-## 🔗 Connection to the Class
-You've gone from internal Python functions and agent delegation to a standardized protocol for tool communication. 
+Instead of hardcoding APIs directly into the agent codebase, MCP decouples the tool implementation into an independent server process:
+- **`server.py`**: A lightweight FastMCP service exposing weather lookup tools.
+- **`McpToolset` + `StdioConnectionParams`**: ADK spawns the MCP server as a subprocess, negotiates JSON-RPC 2.0 handshakes over Stdio pipes, and registers the server's tools with Gemini automatically.
 
-## ⏭️ Next Step
-Local tools are great, but what if your tools are in the cloud? Next, we'll learn how to connect to remote tool servers using Server-Sent Events (SSE).
-👉 **[Lesson 8: Remote Tools with SSE](../mcp_server_01_remote_sse/README.md)**
+---
 
-## 📚 References
-- [Model Context Protocol (MCP) Official Site](https://modelcontextprotocol.io/)
-- [FastMCP GitHub Repository](https://github.com/jlowin/fastmcp)
-- [Google ADK Tooling Guide](https://github.com/google/adk)
+## 🏗️ Architecture Diagram
 
-You're doing fantastic! Let's take these tools to the cloud! 🌟
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Agent as root_agent (ADK)
+    participant Toolset as McpToolset (Stdio)
+    participant Subprocess as FastMCP Server (server.py)
+    participant External as Weather API (wttr.in)
+
+    Note over Agent, Toolset: Agent initializes StdioConnectionParams
+    Toolset->>Subprocess: Spawns 'python server.py' via Stdio pipes
+    Subprocess-->>Toolset: JSON-RPC 2.0 Tool Manifest (get_current_weather)
+    Toolset-->>Agent: Registers get_current_weather with Gemini
+    
+    Agent->>Toolset: Execute Tool: get_current_weather(city="Sao Paulo")
+    Toolset->>Subprocess: JSON-RPC: tools/call
+    Subprocess->>External: GET https://wttr.in/Sao Paulo
+    External-->>Subprocess: Weather forecast string
+    Subprocess-->>Toolset: JSON-RPC Result
+    Toolset-->>Agent: Returns formatted weather text
+```
+
+---
+
+## 🔍 Code Walkthrough
+
+### 1. The FastMCP Server (`server.py`)
+```python
+from mcp.server.fastmcp import FastMCP
+import requests
+
+mcp = FastMCP("Weather Service")
+
+@mcp.tool()
+def get_current_weather(city: str) -> str:
+    """Get current weather in a city."""
+    endpoint = "https://wttr.in"
+    response = requests.get(f"{endpoint}/{city}")
+    return response.text
+
+if __name__ == "__main__":
+    mcp.run(transport="stdio")
+```
+
+### 2. Connecting ADK to Stdio (`agent.py`)
+```python
+import os, sys
+from google.adk.agents import LlmAgent
+from google.adk.tools.mcp_tool import McpToolset, StdioConnectionParams
+
+server_script = os.path.join(os.path.dirname(__file__), "server.py")
+
+toolset = McpToolset(
+    connection_params=StdioConnectionParams(
+        server_params={"command": sys.executable, "args": [server_script]}
+    )
+)
+
+root_agent = LlmAgent(
+    name="mcp_stdio_weather_agent",
+    model="gemini-2.5-flash",
+    description="An agent that uses a local MCP weather service via Stdio.",
+    instruction="You are a weather assistant. Use the MCP weather tool to look up weather information.",
+    tools=[toolset],
+)
+```
+
+### 3. Cleanup in Standalone Runner (`agent_noweb.py`)
+```python
+try:
+    responses = runner.run_async(...)
+    async for response in responses:
+        ...
+finally:
+    # Always close toolset to terminate subprocess cleanly
+    await toolset.close()
+```
+
+---
+
+## 🚀 How to Run
+
+### Option A: Interactive Web UI
+```bash
+adk web
+```
+
+### Option B: Standalone Terminal Runner
+```bash
+uv run python agent_noweb.py
+```
+
+---
+
+## 💡 Key Takeaways & Best Practices
+- Stdio transport is ideal for local CLI tools, filesystem access, and local developer workstations.
+- Always call `await toolset.close()` in scripts to gracefully terminate child subprocesses.
+- Tools are discovered dynamically at startup; any changes to `server.py` are immediately reflected when the agent boots.
+
+---
+
+## 📚 Official Documentation Links
+- [Google ADK MCP Guide](https://adk.dev/mcp/)
+- [Model Context Protocol Specification](https://modelcontextprotocol.io/)
+- [FastMCP Python SDK](https://github.com/jlowin/fastmcp)

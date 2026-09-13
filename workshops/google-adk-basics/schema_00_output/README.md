@@ -1,25 +1,122 @@
-# Lesson 3: Structured Outputs for Deterministic Results 💎
+# 💎 Lesson 02: Structured Output (Pydantic Schema & output_key)
 
-Hello again, brilliant students! We've mastered inputs; now let's talk about the other side of the coin: **Outputs**.
+Unstructured natural language responses can break downstream software pipelines. In this lesson, you will learn how to enforce deterministic, machine-readable JSON responses using **`output_schema`** and store the structured data into session memory using **`output_key`**.
 
-## 🌟 Overview
-In `schema_00_output`, we learn how to force our agent to respond using a specific Pydantic model. No more unpredictable text—just clean, parseable JSON data every single time.
+---
 
-## 🧠 What You'll Learn
-- **output_schema**: How to tell the agent to format its final answer as a Pydantic object.
-- **output_key**: A secret weapon! This allows the agent to store its finding in a specific "state" variable.
-- **Strict Formatting**: Writing instructions that complement the schema.
+## 🌟 Concept & Motivation
 
-## 🔗 Connection to the Class
-You've learned how to give strict instructions (Lesson 2) and now how to get strict results. This is the foundation of building reliable agentic workflows.
+When integrating LLM agents into backend APIs, mobile apps, or databases, you need guaranteed data contracts:
+- **`output_schema`**: A Pydantic `BaseModel` class passed to `LlmAgent`. Gemini uses constrained decoding to guarantee that its output strictly conforms to the JSON schema of your model.
+- **`output_key`**: An optional string identifier. When defined, ADK automatically parses the validated response and saves it into `session.state[output_key]`, allowing other agents or pipeline steps to immediately consume the structured payload.
 
-## ⏭️ Next Step
-Let's put it all together! In the next lesson, we'll create an agent that uses both input and output schemas for total control over the data flow.
-👉 **[Lesson 4: The Best of Both Worlds - Full Schemas](../schema_02_input_output/README.md)**
+---
 
-## 📚 References
-- [Pydantic BaseModel Guide](https://docs.pydantic.dev/latest/usage/models/)
-- [JSON Mode in Gemini](https://ai.google.dev/docs/gemini_api_overview#json)
-- [Google ADK State Management](https://github.com/google/adk)
+## 🏗️ Architecture Diagram
 
-Clean data is happy data! Great job! 💎✨
+```mermaid
+flowchart LR
+    subgraph INPUT["User Prompt"]
+        PROMPT["'Analyze: Apple Inc. (AAPL)'"]
+    end
+
+    subgraph AGENT["LlmAgent"]
+        SCHEMA["output_schema: CompanyAnalysis"]
+        OUT_KEY["output_key: 'company_data'"]
+    end
+
+    subgraph GEMINI["Gemini 2.5 Flash"]
+        CONSTRAINED["Constrained Decoding / JSON Mode"]
+    end
+
+    subgraph OUTPUT["Results & Storage"]
+        JSON_OUT["Strict JSON: {name, ticker, industry, sentiment}"]
+        STATE["session.state['company_data']"]
+    end
+
+    INPUT --> AGENT
+    AGENT -->|"Enforces Schema"| GEMINI
+    GEMINI -->|"Validates"| SCHEMA
+    SCHEMA --> JSON_OUT
+    JSON_OUT -->|"Persisted to"| STATE
+```
+
+---
+
+## 🔍 Code Walkthrough
+
+### 1. Defining the Schema & Agent (`agent.py`)
+```python
+from pydantic import BaseModel, Field
+from google.adk.agents import LlmAgent
+
+class CompanyAnalysis(BaseModel):
+    name: str = Field(description="Full legal name of the company")
+    ticker: str = Field(description="Stock ticker symbol")
+    industry: str = Field(description="Primary industry vertical")
+    summary: str = Field(description="Executive summary of operations")
+    sentiment: str = Field(description="Market sentiment: Bullish, Bearish, or Neutral")
+
+root_agent = LlmAgent(
+    name="structured_output_agent",
+    model="gemini-2.5-flash",
+    description="Analyzes companies and outputs structured JSON data.",
+    instruction="Extract factual company metrics according to the requested schema.",
+    output_schema=CompanyAnalysis,
+    output_key="company_data",
+)
+```
+- **`Field(description=...)`**: Provides schema metadata directly to Gemini, acting as field-level prompting.
+- **`output_schema=CompanyAnalysis`**: Constrains the model's token sampling to output only valid JSON matching this class.
+- **`output_key="company_data"`**: Automatically saves the resulting object to `session.state["company_data"]`.
+
+### 2. Validating the Output Programmatically (`agent_noweb.py`)
+```python
+responses = runner.run_async(user_id=USER_ID, session_id=SESSION_ID, new_message=content)
+async for response in responses:
+    if response.is_final_response:
+        print("Raw JSON Response:", response.content.parts[0].text)
+
+# Inspect session state
+session = await session_service.get_session(app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID)
+print("Persisted State:", session.state.get("company_data"))
+```
+
+---
+
+## 🚀 How to Run
+
+### Option A: Interactive Web UI
+```bash
+adk web
+```
+
+### Option B: Standalone Terminal Runner
+```bash
+uv run python agent_noweb.py
+```
+
+Expected JSON Output:
+```json
+{
+  "name": "Apple Inc.",
+  "ticker": "AAPL",
+  "industry": "Consumer Electronics & Software",
+  "summary": "Apple designs, manufactures, and markets smartphones, personal computers, tablets, wearables, and accessories.",
+  "sentiment": "Bullish"
+}
+```
+
+---
+
+## 💡 Key Takeaways & Best Practices
+- Never parse markdown backticks (` ```json `) manually when you can use `output_schema`.
+- Always provide clear `Field(description=...)` annotations to guide the model on tricky fields (like dates, enums, or nested objects).
+- Pair `output_schema` with `output_key` to build stateful pipelines where each agent populates a piece of the session state.
+
+---
+
+## 📚 Official Documentation Links
+- [Google ADK Structured Output Guide](https://adk.dev/agents/schemas/)
+- [Gemini Structured Outputs with Pydantic](https://ai.google.dev/gemini-api/docs/structured-output)
+- [Pydantic Official Documentation](https://docs.pydantic.dev/latest/)

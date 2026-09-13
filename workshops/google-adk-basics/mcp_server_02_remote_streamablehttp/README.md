@@ -1,25 +1,112 @@
-# Lesson 9: The Modern Standard - Streamable HTTP 🚀
+# 🚀 Lesson 13: Modern Remote Tools (Streamable HTTP Transport)
 
-Congratulations, student! You've reached the final lesson of this series. You are now looking at the gold standard for remote agent tools.
+In Lesson 12, you used Server-Sent Events (SSE). In this lesson, you will use the modern, recommended standard for remote Model Context Protocol integration: **Streamable HTTP**.
 
-## 🌟 Overview
-In `mcp_server_02_remote_streamablehttp`, we use **Streamable HTTP**. This is the recommended way to connect agents to remote tools in the Google ADK ecosystem. It's more robust, efficient, and modern than SSE.
+---
 
-## 🧠 What You'll Learn
-- **Streamable HTTP Transport**: The cutting-edge way to handle long-running tool interactions over the web.
-- **StreamableHTTPConnectionParams**: How to connect your agent to a modern MCP endpoint.
-- **Best Practices**: Why this method is preferred for production-grade AI applications.
+## 🌟 Concept & Motivation
 
-## 🔗 Connection to the Class
-You've completed the journey! From a simple blueprint (`00`), to conversational teams (`01`-`06`), and finally through the evolution of tool transport (`07`-`09`). 
+While SSE requires persistent streaming connections that can struggle through corporate firewalls, reverse proxies, and Cloud Run serverless scale-to-zero architectures:
+- **`StreamableHTTPConnectionParams`**: Uses standard HTTP POST requests with streaming chunked transfer encoding (`http://localhost:8000/mcp`).
+- **Higher Throughput & Reliability**: Bypasses browser connection limits, plays gracefully with load balancers, and minimizes socket exhaustion.
 
-## 🏁 Graduation!
-You have successfully completed the Google ADK Workshop! You are now equipped to build sophisticated, tool-using AI agents that can scale.
-👉 **[Back to Main Syllabus](../../README.md)**
+---
 
-## 📚 References
-- [MCP Transport: Streamable HTTP](https://modelcontextprotocol.io/docs/concepts/transports)
-- [Google ADK Best Practices](https://github.com/google/adk)
-- [Gemini 2.5 Flash Capabilities](https://ai.google.dev/models/gemini)
+## 🏗️ Architecture Diagram
 
-You've done it! I am incredibly proud of your dedication and hard work. Go forth and build amazing things with Google ADK! 🎓🌟🏆
+```mermaid
+flowchart LR
+    subgraph AGENT_HOST["ADK Agent Host"]
+        AGENT["root_agent (LlmAgent)"]
+        TOOLSET["McpToolset (StreamableHTTP)"]
+    end
+
+    subgraph NETWORK["HTTP / Load Balancer"]
+        POST["HTTP POST /mcp (Chunked JSON-RPC)"]
+    end
+
+    subgraph REMOTE_MCP["Remote FastMCP Service (:8000)"]
+        SERVER["FastMCP Server (transport='streamable-http')"]
+        TOOL["get_current_weather"]
+    end
+
+    AGENT --> TOOLSET
+    TOOLSET -->|"Streamable HTTP POST"| POST
+    POST --> SERVER
+    SERVER --> TOOL
+    TOOL -->|"Chunked JSON-RPC Stream"| TOOLSET
+    TOOLSET -->|"Grounded Output"| AGENT
+```
+
+---
+
+## 🔍 Code Walkthrough
+
+### 1. The Streamable HTTP Server (`server.py`)
+```python
+from mcp.server.fastmcp import FastMCP
+import requests
+
+mcp = FastMCP("Weather Service")
+
+@mcp.tool()
+def get_current_weather(city: str) -> str:
+    """Get current weather in a city."""
+    endpoint = "https://wttr.in"
+    return requests.get(f"{endpoint}/{city}").text
+
+if __name__ == "__main__":
+    # Modern recommended standard transport
+    mcp.run(transport="streamable-http")
+```
+
+### 2. Connecting ADK via Streamable HTTP (`agent.py`)
+```python
+import os
+from google.adk.agents import LlmAgent
+from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
+
+mcp_url = os.getenv("MCP_HTTP_URL", "http://localhost:8000/mcp")
+
+toolset = McpToolset(
+    connection_params=StreamableHTTPConnectionParams(url=mcp_url)
+)
+
+root_agent = LlmAgent(
+    name="mcp_streamable_http_weather_agent",
+    model="gemini-2.5-flash",
+    description="An agent that accesses remote MCP weather tools over modern Streamable HTTP.",
+    instruction="You are a weather assistant. Use the remote Streamable HTTP weather tool to look up weather data.",
+    tools=[toolset],
+)
+```
+
+---
+
+## 🚀 How to Run
+
+### Step 1: Start the Streamable HTTP Server
+```bash
+uv run python server.py
+```
+
+### Step 2: Run the Agent
+```bash
+# Option A: Interactive Web UI
+adk web
+
+# Option B: Standalone Terminal Runner
+uv run python agent_noweb.py
+```
+
+---
+
+## 💡 Key Takeaways & Best Practices
+- **Prefer Streamable HTTP**: It is the modern industry standard for remote MCP services, especially when deploying on Google Cloud Run or Kubernetes.
+- It operates over standard HTTP ports without requiring long-lived socket pinning.
+
+---
+
+## 📚 Official Documentation Links
+- [Google ADK MCP Streamable HTTP](https://adk.dev/mcp/)
+- [Model Context Protocol Specification](https://modelcontextprotocol.io/)

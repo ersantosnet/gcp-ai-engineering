@@ -1,45 +1,110 @@
-# 💾 Lesson: Session State & Dynamic Prompt Templating
+# 🧠 Lesson 09: Session State & Dynamic Templating ({key})
 
-In this lesson, you will learn how **session state** enables conversational personalization and data continuity in ADK.
+In conversational workflows, agents must remember user preferences and mutate shared scratchpads. In this lesson, you will master **Session State**, `{key}` prompt substitution, and state mutation via **`ToolContext.state`**.
 
 ---
 
-## 🌟 Key Concepts
+## 🌟 Concept & Motivation
 
-### 1. Dynamic Prompt Templating (`{key}`)
-You can reference any variable stored in `session.state` directly within the agent's `instruction` using curly braces `{variable_name}`:
+Conversation history records what was said, but **State** records what is *true right now*.
 
+ADK provides two powerful state mechanisms:
+1. **Dynamic Prompt Templating (`{key}` and `{key?}`)**: You can insert `{user_name}` directly into your agent's `instruction`. When the agent runs, ADK replaces `{key}` with the live value from `session.state["key"]`. Adding a `?` (`{key?}`) prevents `KeyError` if the key is not yet set.
+2. **`ToolContext.state`**: Custom tools can accept a `tool_context: ToolContext` argument to read and modify `session.state` directly during execution.
+
+---
+
+## 🏗️ Architecture Diagram
+
+```mermaid
+flowchart TD
+    subgraph SESSION["Session Memory (session.state)"]
+        STATE_PREF["preferred_language: 'Python'"]
+        STATE_USER["user_name: 'Alice'"]
+    end
+
+    subgraph PROMPT_ENGINE["Dynamic Prompt Engine"]
+        TEMPLATE["instruction: 'Help {user_name}. Preferred language: {preferred_language?}'"]
+        HYDRATED["Hydrated Instruction: 'Help Alice. Preferred language: Python'"]
+    end
+
+    subgraph TOOL_LAYER["State Mutating Tool"]
+        SET_TOOL["set_preference(language='Rust')"]
+        CONTEXT["tool_context.state['preferred_language'] = 'Rust'"]
+    end
+
+    SESSION -->|"Substitutes into"| TEMPLATE
+    TEMPLATE --> HYDRATED
+    HYDRATED --> AGENT["LlmAgent (Gemini 2.5 Flash)"]
+    AGENT -->|"Calls tool"| SET_TOOL
+    SET_TOOL --> CONTEXT
+    CONTEXT -->|"Updates"| SESSION
+```
+
+---
+
+## 🔍 Code Walkthrough
+
+### 1. Templated Instructions & State Mutating Tools (`agent.py`)
 ```python
+from google.adk.agents import LlmAgent
+from google.adk.tools import ToolContext
+
+def set_preferred_language(language: str, tool_context: ToolContext) -> dict:
+    """Updates the user's preferred programming language in the session state."""
+    # Direct write to session state scratchpad
+    tool_context.state["preferred_language"] = language
+    return {"status": "success", "updated_language": language}
+
 root_agent = LlmAgent(
-    name="personalized_agent",
+    name="stateful_agent",
     model="gemini-2.5-flash",
-    instruction="You are assisting {user_name}. Preferred language: {preferred_language}."
+    description="An agent demonstrating session state templating and mutations.",
+    # Note the {preferred_language?} template syntax!
+    instruction=(
+        "You are a coding assistant. The user's preferred language is: {preferred_language?}. "
+        "When writing code examples, always use their preferred language if set. "
+        "Use set_preferred_language whenever the user mentions a new preference."
+    ),
+    tools=[set_preferred_language],
 )
 ```
-Whenever the runner executes a turn, ADK dynamically resolves `{user_name}` and `{preferred_language}` from `session.state` into the prompt.
 
-### 2. Modifying State via Tools (`ToolContext`)
-Tools can access and modify `session.state` atomically by receiving a `tool_context: ToolContext` argument:
-
+### 2. Multi-Turn State Evolution (`agent_noweb.py`)
 ```python
-def update_language_preference(language: str, tool_context: ToolContext) -> dict:
-    tool_context.state["preferred_language"] = language
-    return {"status": "success", "new_language": language}
+# Turn 1: User specifies a preference
+await ask_agent(runner, "I prefer coding in Python.")
+# The tool runs and sets session.state["preferred_language"] = "Python"
+
+# Turn 2: User asks for an example without mentioning language
+await ask_agent(runner, "Show me how to read a file.")
+# The hydrated instruction now contains "preferred language is: Python", so Gemini writes Python code!
 ```
 
 ---
 
 ## 🚀 How to Run
 
-### 1. Web UI (`adk web`)
-Run the ADK development web UI:
+### Option A: Interactive Web UI
 ```bash
 adk web
 ```
-Select `state_00_session_state`. In the web UI, you can inspect real-time state values in the **State** tab.
+The Web UI side-panel lets you inspect and edit `session.state` live!
 
-### 2. Standalone Terminal (`agent_noweb.py`)
-Run the offline runner to observe initial state interpolation and tool-driven state changes:
+### Option B: Standalone Terminal Runner
 ```bash
 uv run python agent_noweb.py
 ```
+
+---
+
+## 💡 Key Takeaways & Best Practices
+- Use `{key?}` with a question mark whenever the state variable is optional or might not be populated during the first turn.
+- Tools that need state access must accept `tool_context: ToolContext` as an argument.
+- State persists across turns for the entire lifetime of that `session_id`.
+
+---
+
+## 📚 Official Documentation Links
+- [Google ADK Session State Guide](https://adk.dev/sessions/state/)
+- [ToolContext & State Mutation](https://adk.dev/tools-custom/tool-context/)
