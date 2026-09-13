@@ -36,7 +36,7 @@ sequenceDiagram
 
     User->>Mic: "Check the status of cluster prod-us-central1"
     Mic->>Queue: send_activity_start()
-    Mic->>Queue: send_realtime(Blob(audio/pcm;rate=16000))
+    Mic->>Queue: send_realtime(Blob: audio/pcm 16kHz)
     Mic->>Queue: send_content("Check the status of cluster prod-us-central1")
     Mic->>Queue: send_activity_end()
     

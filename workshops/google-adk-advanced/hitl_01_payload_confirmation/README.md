@@ -31,7 +31,7 @@ sequenceDiagram
     
     Note over Tool: Stage 1: Inspect confirmation context
     Tool->>Runner: request_confirmation(hint="Enter 4-digit authorization PIN", payload={"pin": ""})
-    Runner-->>Human: Suspends turn; renders input form for payload fields
+    Runner-->>Human: Suspends turn and renders input form for payload fields
     
     Human->>Runner: Submits payload: {"pin": "4921"}
     Runner->>Tool: Re-invokes tool with tool_confirmation.payload
