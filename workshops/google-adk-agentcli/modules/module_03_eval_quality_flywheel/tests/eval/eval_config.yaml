@@ -1,0 +1,18 @@
+# Evaluation Configuration for agents-cli eval
+version: "1.0"
+judge_model: "gemini-2.5-flash"
+
+metrics:
+  - name: "trajectory_match"
+    threshold: 1.0
+    weight: 0.5
+  - name: "semantic_similarity"
+    threshold: 0.85
+    weight: 0.3
+  - name: "rubric_score"
+    threshold: 0.90
+    weight: 0.2
+
+report:
+  format: "html"
+  output_dir: "artifacts/grade_results"
