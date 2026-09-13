@@ -1,79 +1,111 @@
 # 🚀 Google ADK: Intermediate Multi-Agent Orchestration & Workflows
 
-Welcome to the **Intermediate Workshop**! In this section, you will transition from single-agent fundamentals to multi-agent architectures, deterministic graph workflows, dynamic routing, lifecycle callbacks, and Human-in-the-Loop systems.
+Welcome to the **Intermediate Workshop**! In this module, you will transition from single-agent fundamentals to multi-agent architectures, deterministic graph workflows, dynamic routing, lifecycle and model callbacks, runtime event actions, asynchronous long-running tools, parallel tool execution, and Human-in-the-Loop governance.
 
 ---
 
-## 🌟 Architecture Overview
+## 🌟 Architectural Blueprint
 
-Google ADK supports both **deterministic control flow** (fixed sequences, loops, graphs) and **non-deterministic reasoning** (autonomous LLM-driven delegation):
+Google ADK provides a unified foundation for both **deterministic control flow** (code-controlled sequences, branches, and loops) and **autonomous reasoning** (LLM-directed delegation and tool synthesis):
 
 ```mermaid
 flowchart TD
     subgraph DETERMINISTIC["Deterministic Orchestration (Code Controlled)"]
-        SEQ["SequentialAgent / Workflow"]
-        PAR["ParallelAgent (Fan-out)"]
-        LOOP["Iterative Refinement Loop"]
-        BRANCH["Conditional Router Node"]
+        SEQ["SequentialAgent<br/>Linear Pipeline"]
+        DAG["Workflow DAG<br/>Directed Graph"]
+        PAR["ParallelAgent<br/>Concurrent Fan-Out"]
+        BRANCH["Workflow Router<br/>Conditional Branching"]
+        LOOP["Cyclic Workflow<br/>Iterative Refinement"]
     end
 
     subgraph AUTONOMOUS["Autonomous Coordination (LLM Controlled)"]
-        COORD["Coordinator Agent"] -->|"transfer_to_agent"| SPEC1["Specialist A"]
-        COORD -->|"transfer_to_agent"| SPEC2["Specialist B"]
+        COORD["Coordinator Agent"] -->|"transfer_to_agent"| SPEC1["Billing Specialist"]
+        COORD -->|"transfer_to_agent"| SPEC2["Tech Support Specialist"]
     end
 
-    subgraph GOVERNANCE["Governance & Controls"]
-        CB["Lifecycle & Tool Callbacks"]
-        HITL["Human-in-the-Loop Confirmation"]
+    subgraph INTERCEPTORS["Callbacks & Guardrails"]
+        LIFECYCLE["Lifecycle Callbacks<br/>before/after agent"]
+        TOOLCB["Tool Guardrails<br/>before/after tool"]
+        MODELCB["Model Guardrails & Cache<br/>before/after model"]
+    end
+
+    subgraph RUNTIME_TOOLS["Runtime Control & Advanced Tools"]
+        ACTIONS["EventActions<br/>skip_summarization / escalate"]
+        HITL["Human-in-the-Loop<br/>require_confirmation=True"]
+        ASYNC["LongRunningFunctionTool<br/>Async background jobs"]
+        PARTOOL["Parallel Tool Calling<br/>Concurrent multi-tool turn"]
     end
 ```
 
 ---
 
-## 🗺️ The Learning Journey
+## 🗺️ Complete 14-Lesson Curriculum
 
 Every lesson follows the **dual-entry pattern**:
 * **`agent.py`**: Declarative agent definition exposing `root_agent` for the interactive Web UI (`adk web`).
-* **`agent_noweb.py`**: Self-contained offline runner script using `Runner` + `SessionService` to test directly via terminal (`uv run python agent_noweb.py`).
+* **`agent_noweb.py`**: Self-contained offline runner script using `Runner` + `SessionService` to run and test directly in the terminal (`uv run python agent_noweb.py`).
 
-| Step | Lesson | Folder | Focus |
+| # | Lesson | Directory | Primary Pattern / Key Classes |
 | :---: | :--- | :--- | :--- |
-| **0** | **Linear Pipelines** | [`sequential_agent_00`](./sequential_agent_00/README.md) | Chaining agents in a strict sequence with state passing via `output_key`. |
-| **1** | **Graph Sequences** | [`sequential_agent_00_workflow`](./sequential_agent_00_workflow/README.md) | Building directed sequential pipelines with `google.adk.workflow.Workflow`. |
-| **2** | **Parallel Fan-out** | [`parallel_agent_00_googlesearch_outputkey`](./parallel_agent_00_googlesearch_outputkey/README.md) | Running research sub-agents concurrently using `ParallelAgent`. |
-| **3** | **Autonomous Delegation** | [`routing_00_transfer_to_agent`](./routing_00_transfer_to_agent/README.md) | LLM-driven routing to specialized agents via `transfer_to_agent`. |
-| **4** | **Conditional Branching** | [`workflow_00_conditional_branching`](./workflow_00_conditional_branching/README.md) | Graph router nodes dynamically dispatching along alternative paths. |
-| **5** | **Iterative Refinement Loop** | [`loop_agent_01_workflow`](./loop_agent_01_workflow/README.md) | Graph loops with evaluators (Propose $\rightarrow$ Critique $\rightarrow$ Refine $\rightarrow$ Exit). |
-| **6** | **Lifecycle Callbacks** | [`callbacks_00_lifecycle`](./callbacks_00_lifecycle/README.md) | Intercepting agent startup, completion, timing metrics, and audit logging. |
-| **7** | **Tool Guardrails** | [`callbacks_01_tool_guardrails`](./callbacks_01_tool_guardrails/README.md) | Argument validation, blocking forbidden operations, and redacting outputs. |
-| **8** | **Human-in-the-Loop** | [`hitl_00_tool_confirmation`](./hitl_00_tool_confirmation/README.md) | Pausing execution for operator approval using `require_confirmation=True`. |
-
-*(Note: [`loop_agent_00_deprecated`](./loop_agent_00_deprecated/agent.py) is retained as an educational reference comparing early `LoopAgent` to modern graph workflows).*
+| **00** | **Linear Pipelines** | [`sequential_agent_00`](./sequential_agent_00/README.md) | `SequentialAgent`, `output_key`, prompt interpolation `{key}` |
+| **01** | **Graph Sequences** | [`sequential_agent_00_workflow`](./sequential_agent_00_workflow/README.md) | `google.adk.workflow.Workflow`, directed DAG edge tuples |
+| **02** | **Parallel Fan-out & Merge** | [`parallel_agent_00_googlesearch_outputkey`](./parallel_agent_00_googlesearch_outputkey/README.md) | `ParallelAgent`, `google_search` grounding, map-reduce synthesis |
+| **03** | **Autonomous Routing** | [`routing_00_transfer_to_agent`](./routing_00_transfer_to_agent/README.md) | `transfer_to_agent`, `sub_agents`, description-guided LLM handoff |
+| **04** | **Conditional Branching** | [`workflow_00_conditional_branching`](./workflow_00_conditional_branching/README.md) | `Workflow` router node, dictionary edge routing `{"urgent": A, "standard": B}` |
+| **05** | **Iterative Refinement Loop** | [`loop_agent_01_workflow`](./loop_agent_01_workflow/README.md) | Cyclic `Workflow` graph, evaluator router node, state iteration counter |
+| **06** | **Agent Lifecycle Callbacks** | [`callbacks_00_lifecycle`](./callbacks_00_lifecycle/README.md) | `before_agent_callback`, `after_agent_callback`, `CallbackContext` |
+| **07** | **Tool Guardrails** | [`callbacks_01_tool_guardrails`](./callbacks_01_tool_guardrails/README.md) | `before_tool_callback` (short-circuiting), `after_tool_callback` (auditing) |
+| **08** | **Model Guardrails & Cache** | [`callbacks_02_model_guardrails_cache`](./callbacks_02_model_guardrails_cache/README.md) | `before_model_callback` (cache hit bypass), `after_model_callback` (telemetry) |
+| **09** | **Event Actions Control** | [`actions_00_event_actions`](./actions_00_event_actions/README.md) | `tool_context.actions`, `skip_summarization=True`, `escalate=True` |
+| **10** | **Human-in-the-Loop Approval** | [`hitl_00_tool_confirmation`](./hitl_00_tool_confirmation/README.md) | `FunctionTool(require_confirmation=True)`, operator approval pauses |
+| **11** | **Async Long-Running Tools** | [`tools_04_long_running_async`](./tools_04_long_running_async/README.md) | `LongRunningFunctionTool`, `long_running_tool_ids`, poll & resume |
+| **12** | **Parallel Tool Calling** | [`tools_05_parallel_tool_calling`](./tools_05_parallel_tool_calling/README.md) | Multi-tool invocation in a single turn for latency reduction |
+| **13** | **Iterative Loop (Deprecated)** | [`loop_agent_00_deprecated`](./loop_agent_00_deprecated/README.md) | `LoopAgent` [Deprecated] educational reference vs modern `Workflow` |
 
 ---
 
-## 🛠️ Prerequisites
+## 🛠️ Prerequisites & Setup
 
-* Python 3.10+ installed.
-* Ensure your `.env` is configured with Google Cloud Vertex AI or your API key:
-  ```bash
-  gcloud auth application-default login
-  ```
+Ensure dependencies are installed and Google Cloud authentication is configured:
+
+```bash
+# In the root repository or intermediate directory
+gcloud auth application-default login
+```
+
+Verify your environment contains your project ID or Gemini API key in `.env`:
+```bash
+GOOGLE_GENAI_USE_VERTEXAI=true
+GOOGLE_CLOUD_PROJECT=your-project-id
+GOOGLE_CLOUD_LOCATION=us-central1
+```
 
 ---
 
 ## 🚀 Running Any Lesson
 
-### Option A: Interactive Web UI
-From the `google-adk-intermediate` directory:
+### Option A: Interactive Web UI (`adk web`)
+From the `workshops/google-adk-intermediate` folder, launch the web server:
 ```bash
 adk web
 ```
-Open the browser interface and select any lesson from the dropdown menu.
+Navigate to the local browser URL (usually `http://127.0.0.1:8000`) and select any lesson from the agent dropdown.
 
-### Option B: Standalone Terminal Runner
-Navigate into any lesson folder and run its `agent_noweb.py`:
+### Option B: Headless Terminal Runner (`agent_noweb.py`)
+Each lesson includes an independent offline test script. Navigate to any lesson folder and run:
 ```bash
-cd routing_00_transfer_to_agent
+cd callbacks_02_model_guardrails_cache
 uv run python agent_noweb.py
 ```
+
+---
+
+## 📚 Official Documentation & Resources
+
+* [Google ADK Documentation Home](https://adk.dev/)
+* [Multi-Agent Orchestration](https://adk.dev/agents/multi-agent/)
+* [Workflows & Directed Graphs](https://adk.dev/workflows/)
+* [Agent & Tool Callbacks](https://adk.dev/agents/callbacks/)
+* [Human-in-the-Loop Confirmation](https://adk.dev/tools-custom/confirmation/)
+* [Custom Tools & Async Tools](https://adk.dev/tools-custom/)
+* [Events and State Management](https://adk.dev/events/)

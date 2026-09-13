@@ -1,40 +1,98 @@
-# 🚨 Lesson: Human-in-the-Loop (HITL) Tool Confirmation
+# 🚨 Lesson: Human-in-the-Loop (HITL) Tool Confirmation (`require_confirmation=True`)
 
-Autonomous tools that execute real-world side effects (such as issuing payments, deleting records, or sending external emails) should often require explicit human confirmation before firing.
+In mission-critical autonomous systems, tools that produce irreversible external side effects—such as transferring funds, altering database schemas, or deleting customer files—must not execute purely on LLM discretion.
 
-In this lesson, you will learn how to use **`FunctionTool(require_confirmation=True)`** to enforce Human-in-the-Loop approval.
+In this lesson, you will learn how to use Google ADK's **`FunctionTool(require_confirmation=True)`** to pause execution and require explicit human operator approval before the underlying Python function runs.
 
 ---
 
-## 🌟 Key Concept
+## 🌟 Architecture & Approval Workflow
 
-When you wrap a Python function with `FunctionTool` and set `require_confirmation=True`:
+When an agent calls a tool marked with `require_confirmation=True`, the ADK runner interrupts the execution loop, emits a confirmation challenge, and awaits a user approval or rejection event:
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Operator / User
+    participant WebUI as ADK Web UI / Runner
+    participant Agent as LlmAgent (financial_assistant)
+    participant Tool as FunctionTool (require_confirmation=True)
+    participant Business as transfer_funds()
+
+    User->>WebUI: "Transfer $500 to ACC-9876"
+    WebUI->>Agent: Process request
+    Agent->>Tool: Request transfer_funds(recipient="ACC-9876", amount=500.0)
+    Note over Tool: require_confirmation=True detected!<br/>Execution halts.
+    Tool-->>WebUI: Emit Tool Confirmation Request
+    WebUI-->>User: Render interactive modal: "Approve transfer of $500 to ACC-9876?"
+
+    alt Operator Approves
+        User->>WebUI: Click "Approve"
+        WebUI->>Tool: Resume with Approval
+        Tool->>Business: Execute transfer_funds(...)
+        Business-->>Tool: Return {status: "COMPLETED", transaction_id: "TX-100293"}
+        Tool-->>Agent: Deliver result
+        Agent-->>User: "Successfully transferred $500 to ACC-9876 (TX-100293)."
+    else Operator Rejects
+        User->>WebUI: Click "Reject"
+        WebUI->>Tool: Resume with Rejection
+        Tool-->>Agent: Signal User Cancellation (Tool never called!)
+        Agent-->>User: "Transfer request was cancelled."
+    end
+```
+
+---
+
+## 🔑 Key Concepts
+
+### 1. The `FunctionTool` Wrapper
+Wrapping your standard Python function in `FunctionTool` exposes configuration options, notably `require_confirmation`:
 ```python
+from google.adk.tools import FunctionTool
+
 transfer_tool = FunctionTool(
     func=transfer_funds,
-    require_confirmation=True
+    require_confirmation=True,  # Engine halts execution for operator confirmation
 )
 ```
 
-1. The LLM agent formulates the tool call with arguments as normal.
-2. The ADK execution engine **halts execution** and signals a confirmation request before running the Python function.
-3. In `adk web`, an interactive confirmation dialog is rendered in the UI with **Approve** and **Reject** buttons.
-4. The tool is only executed if the user confirms.
+### 2. Native ADK Web UI Integration
+When running in `adk web`, ADK detects paused confirmation states automatically and renders an interactive prompt directly in the chat interface. The chat UI blocks until the operator clicks **Approve** or **Reject**.
+
+### 3. Headless / Programmatic Resumption (`agent_noweb.py`)
+In programmatic or automated test environments, the runner checks the returned turn events. If a confirmation challenge is pending, the runner responds with an approval event to resume execution.
+
+---
+
+## 📂 Code Structure
+
+* [`agent.py`](./agent.py): Declarative definition configuring `FunctionTool(require_confirmation=True)` on `root_agent`.
+* [`agent_noweb.py`](./agent_noweb.py): Standalone CLI runner showing programmatic approval simulation in headless terminal mode.
 
 ---
 
 ## 🚀 How to Run
 
-### 1. Web UI (`adk web`)
-Run the ADK development web UI:
+### 1. Interactive Web UI (`adk web`)
+From the `workshops/google-adk-intermediate` folder:
 ```bash
 adk web
 ```
-Select `hitl_00_tool_confirmation`. Ask the agent to transfer money, and observe the approval prompt in the web chat window!
+Select **`hitl_00_tool_confirmation`**.
+1. Enter: *"Transfer $250 to ACC-4421."*
+2. Notice the confirmation dialog appear in the web chat!
+3. Click **Approve** and watch the money transfer complete with transaction receipt.
 
-### 2. Standalone Terminal (`agent_noweb.py`)
-Run the offline runner script:
+### 2. Standalone Terminal Runner (`agent_noweb.py`)
+Run the script directly:
 ```bash
 uv run python agent_noweb.py
 ```
+
+---
+
+## 📚 Official Documentation & References
+
+* [Google ADK Tool Confirmation](https://adk.dev/tools-custom/confirmation/)
+* [Human-in-the-Loop Architectures](https://adk.dev/agents/hitl/)
+* [FunctionTool Reference](https://adk.dev/tools-custom/function-tool/)
