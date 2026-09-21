@@ -1,0 +1,26 @@
+[project]
+name = "scikit-learn-ml-workshop"
+version = "1.0.0"
+description = "Comprehensive Foundational-to-Advanced Machine Learning & MLOps Curriculum with Scikit-Learn"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "scikit-learn>=1.6.0",
+    "numpy>=1.26.0",
+    "pandas>=2.2.0",
+    "scipy>=1.13.0",
+    "matplotlib>=3.8.0",
+    "seaborn>=0.13.0",
+    "skops>=0.10.0",
+    "joblib>=1.4.0",
+    "jupyter>=1.0.0",
+    "ipykernel>=6.29.0",
+]
+
+[project.optional-dependencies]
+serving = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "pydantic>=2.9.0",
+    "google-cloud-aiplatform>=1.70.0",
+]

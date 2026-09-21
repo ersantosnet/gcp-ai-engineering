@@ -1,0 +1,80 @@
+# 🔐 Lesson 08.2: Zero-Pickle Model Serialization & Governance Model Cards (`skops`)
+
+## 1. Executive Summary & Architectural Motivation
+
+For over a decade, `pickle` and `joblib` were the default serialization mechanisms for Scikit-Learn models. In modern enterprise security (SLSA, SOC2, NIST AI RMF), **loading a `.pkl` or `.joblib` file from an external registry or untrusted bucket is classified as a Critical Remote Code Execution (RCE) vulnerability (CWE-502)**:
+
+1. **Why `pickle` is a Virtual Machine**: The Python `pickle` protocol is not a passive data format like JSON or Parquet—it is a stack-based bytecode interpreter. Any object implementing `__reduce__()` can instruct the unpickler to call `os.system`, `subprocess.Popen`, or `eval` the instant `pickle.loads()` or `joblib.load()` is invoked—*before* a single line of your validation code runs.
+2. **Zero-Pickle Persistence with `skops.io`**: Maintained by the Scikit-Learn / Hugging Face ecosystem, `skops.io` serializes pipelines into a transparent ZIP container of JSON schema definitions and raw `.npy` arrays. When loading, `skops.io.get_untrusted_types()` inspects every class path inside the archive **without instantiating anything**, requiring explicit allowlisting (`trusted=[...]`) before reconstruction.
+3. **Automated Model Governance (`skops.card`)**: Regulatory frameworks require every production model artifact to be paired with an immutable **Model Card** documenting intended use, evaluation slices, quantitative metrics, and operational limitations.
+
+---
+
+## 2. Security Architecture: `pickle.__reduce__` vs `skops.io`
+
+```mermaid
+flowchart LR
+    subgraph PICKLE["Legacy Pickle / Joblib (Unsafe CWE-502)"]
+        P1["Untrusted .pkl Artifact"] --> P2["pickle.loads() Invokes<br/>__reduce__() Bytecode"]
+        P2 --> P3["Arbitrary Shell / Network Execution<br/>BEFORE Model Returns!"]
+    end
+
+    subgraph SKOPS["Modern skops.io (Zero-Pickle Architecture)"]
+        S1[".skops Archive<br/>(JSON Schema + .npy Weights)"] --> S2["get_untrusted_types()<br/>(Static JSON Inspection)"]
+        S2 --> S3{"All Types in<br/>Allowlist?"}
+        S3 -->|"Yes"| S4["Safe Reconstruction<br/>via skops.io.load()"]
+        S3 -->|"No (Custom/Malicious Type)"| S5["SecurityError Raised!<br/>Zero Code Executed"]
+    end
+```
+
+---
+
+## 3. Production Scikit-Learn & `skops` Implementation Pattern
+
+```python
+from pathlib import Path
+from skops import card, io
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+# 1. Train production pipeline
+pipe = Pipeline([
+    ("scaler", StandardScaler()),
+    ("clf", HistGradientBoostingClassifier(max_iter=100, random_state=42)),
+])
+pipe.fit(X_train, y_train)
+
+# 2. Serialize securely using skops.io (never pickle/joblib)
+artifact_path = Path("churn_pipeline.skops")
+io.dump(pipe, artifact_path)
+
+# 3. Audit untrusted types statically before loading
+untrusted = io.get_untrusted_types(file=artifact_path)
+assert len(untrusted) == 0, f"Blocked untrusted types: {untrusted}"
+loaded_pipe = io.load(artifact_path, trusted=untrusted)
+
+# 4. Generate an automated Governance Model Card
+model_card = card.Card(
+    pipe,
+    metadata=card.metadata_from_config(Path(".")),
+)
+model_card.add(
+    model_description="Enterprise Customer Churn Prediction Pipeline.",
+    limitations="Calibrated on North America / EMEA B2B cohorts ($1k-$250k ARR).",
+)
+model_card.add_metrics(
+    **{"ROC-AUC (Test)": 0.914, "Brier Score": 0.089, "Latency p99 (ms)": 1.8}
+)
+markdown_report = model_card.render()
+```
+
+---
+
+## 4. Production Pitfalls & Engineering Checklist
+
+> [!CAUTION]
+> **Never Pass `trusted=get_untrusted_types(...)` Blindly**: Calling `io.load(path, trusted=io.get_untrusted_types(file=path))` defeats the security boundary! Instead, validate `untrusted_types` against an explicit, immutable organizational allowlist (`ALLOWED_TYPES = {"my_company.transformers.LogClipper"}`) and raise a `SecurityError` if any unexpected module appears.
+
+* **Avoid Lambda Functions in `FunctionTransformer`**: Anonymous `lambda` functions cannot be inspected or safely reconstructed by `skops.io`. Always define named, top-level functions in an importable module or use native Scikit-Learn transformers.
+* **Cryptographic Artifact Signing**: Pair `.skops` serialization with a SHA-256 digest (`hashlib.sha256`) stored in your Model Registry metadata to guarantee artifact integrity between CI/CD build and inference container startup.

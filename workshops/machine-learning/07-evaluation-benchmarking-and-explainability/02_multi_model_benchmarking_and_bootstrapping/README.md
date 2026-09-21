@@ -1,0 +1,111 @@
+# 🏆 Lesson 07.2: Multi-Model Benchmarking, Bootstrap Confidence Intervals & Subgroup Slice Auditing
+
+## 1. Executive Summary & Architectural Motivation
+
+In production machine learning, selecting a champion model solely because its point-estimate validation accuracy or ROC-AUC is `0.003` higher than a simpler baseline is a classic engineering blunder:
+1. **Point Estimates Ignore Sampling Variance**: On a test set of $N=1,000$ rows, a `0.004` ROC-AUC gap frequently falls well inside the **95% Bootstrap Confidence Interval**, meaning the complex ensemble is statistically indistinguishable from a regularized linear model.
+2. **Operational Latency SLAs**: A Support Vector Machine or large Random Forest may achieve slightly higher ROC-AUC than `LogisticRegression` or `HistGradientBoostingClassifier`, yet violate a 5ms real-time p99 latency budget. Mapping the **Pareto Frontier** between inference latency and predictive power exposes which models are dominated.
+3. **Simpson's Paradox & Subgroup Blindness**: A model with an impressive global `0.89` ROC-AUC can suffer catastrophic False Negative Rates (`FNR > 0.45`) or severe miscalibration on an under-represented demographic or high-value enterprise slice.
+
+---
+
+## 2. Mathematical & Statistical Foundations
+
+### 2.1 Non-Parametric Bootstrap Confidence Intervals
+
+Let $D_{\text{test}} = \{(x_i, y_i)\}_{i=1}^N$ be the held-out evaluation dataset, and let $M(D_{\text{test}})$ be any evaluation functional (e.g., ROC-AUC, PR-AUC, F1, or Brier Score). Because the analytical sampling distribution of complex rank metrics on correlated model predictions is intractable, we draw $B$ independent **bootstrap resamples** $D^{*(1)}, \dots, D^{*(B)}$, each of size $N$ sampled **with replacement** from $D_{\text{test}}$:
+
+$$\text{CI}_{95\%}(M) = \left[ \text{Quantile}_{0.025}\left(\{M(D^{*(b)})\}_{b=1}^B\right), \; \text{Quantile}_{0.975}\left(\{M(D^{*(b)})\}_{b=1}^B\right) \right]$$
+
+To test whether Model $A$ significantly outperforms Model $B$ on the exact same test instances, we compute the **paired bootstrap difference** on every resample $b$:
+
+$$\Delta^{(b)} = M_A(D^{*(b)}) - M_B(D^{*(b)})$$
+
+If $0 \notin \text{CI}_{95\%}(\Delta)$, Model $A$'s advantage is statistically significant at $\alpha = 0.05$.
+
+---
+
+### 2.2 The Latency–Performance Pareto Frontier
+
+Each candidate model $m \in \mathcal{M}$ is characterized by a bi-objective vector:
+* Maximize predictive utility $u_m = \text{ROC-AUC}(m)$
+* Minimize inference latency $c_m = \text{Latency}_{\text{ms/1k}}(m)$
+
+Model $m$ lies on the **Pareto Frontier** if and only if no other model $m' \in \mathcal{M}$ dominates it:
+
+$$\nexists m' \in \mathcal{M} \quad \text{such that} \quad u_{m'} \ge u_m \;\land\; c_{m'} \le c_m \;\land\; (u_{m'} > u_m \lor c_{m'} < c_m)$$
+
+```mermaid
+flowchart LR
+    subgraph TOURNAMENT["6-Family Algorithm Tournament"]
+        M1["LogisticRegression<br/>(Ultra-Low Latency)"]
+        M2["HistGradientBoosting<br/>(High AUC, Fast Trees)"]
+        M3["RandomForest<br/>(High AUC, Higher Latency)"]
+        M4["RBF SVC / KNN / DecisionTree<br/>(Dominated Candidates)"]
+    end
+
+    subgraph BOOT["Statistical Rigor"]
+        B1["Paired Bootstrap (B=300)<br/>95% CI on ROC-AUC & Brier"]
+        B2["Pareto Frontier Filter<br/>(Eliminate Dominated Models)"]
+    end
+
+    subgraph SLICE["Subgroup Slice Audit"]
+        S1["Slice by Segment / Cohort"]
+        S2["Flag Slice FNR & Brier Disparity<br/>(>10% Degradation vs Global)"]
+    end
+
+    TOURNAMENT --> BOOT --> SLICE
+```
+
+---
+
+### 2.3 Subgroup Slice Disparity Metrics
+
+Given a partition of the population into mutually exclusive subgroups $G = \{g_1, g_2, \dots, g_K\}$ (e.g., customer tier, region, account tenure), we compute slice-specific **False Negative Rate (FNR)** and **Brier Calibration Loss**:
+
+$$\text{FNR}(g_k) = \frac{\text{FN}_{g_k}}{\text{TP}_{g_k} + \text{FN}_{g_k}}, \qquad \text{Disparity}_{\text{FNR}} = \max_{k} \text{FNR}(g_k) - \min_{k} \text{FNR}(g_k)$$
+
+---
+
+## 3. Production Scikit-Learn Implementation Pattern
+
+```python
+import numpy as np
+from sklearn.metrics import roc_auc_score
+
+def paired_bootstrap_ci(
+    y_true: np.ndarray,
+    prob_a: np.ndarray,
+    prob_b: np.ndarray,
+    n_bootstraps: int = 300,
+    seed: int = 42,
+) -> dict[str, float]:
+    rng = np.random.default_rng(seed)
+    n = len(y_true)
+    aucs_a, aucs_b, diffs = [], [], []
+    for _ in range(n_bootstraps):
+        idx = rng.integers(0, n, size=n)
+        if len(np.unique(y_true[idx])) < 2:
+            continue
+        a = roc_auc_score(y_true[idx], prob_a[idx])
+        b = roc_auc_score(y_true[idx], prob_b[idx])
+        aucs_a.append(a)
+        aucs_b.append(b)
+        diffs.append(a - b)
+    return {
+        "auc_a_low": float(np.percentile(aucs_a, 2.5)),
+        "auc_a_high": float(np.percentile(aucs_a, 97.5)),
+        "diff_low": float(np.percentile(diffs, 2.5)),
+        "diff_high": float(np.percentile(diffs, 97.5)),
+    }
+```
+
+---
+
+## 4. Production Pitfalls & Engineering Checklist
+
+> [!IMPORTANT]
+> **Always Bootstrap on Paired Indices**: When comparing two models via bootstrapping, sample the row indices `idx` **once per iteration** and evaluate both models on the identical resample `idx`. Independent resampling artificially inflates variance by conflating sample noise with model differences.
+
+* **Warm-Up Before Timing Inference Latency**: Always execute 1–2 warm-up `predict_proba` calls before measuring wall-clock latency to avoid counting one-time CPU thread-pool initialization overheads.
+* **Minimum Slice Sample Size**: Report slice sample sizes ($n_g$) alongside subgroup metrics so small-sample variance is not mistaken for structural model bias.
