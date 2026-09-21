@@ -67,3 +67,25 @@ scalable_rbf_svm = make_pipeline(
    - SVMs natively output signed distances from the hyperplane (`decision_function(X)`), **not** probabilities. Setting `probability=True` fits an internal 5-fold Platt scaling (`LogisticRegression` on the decision scores), multiplying training time by **$5\times$** and occasionally causing `predict(X)` (which thresholds `decision_function` at `0.0`) to disagree with `predict_proba(X) >= 0.5` near the boundary! Prefer `CalibratedClassifierCV(LinearSVC())` or `Nystroem` + `LogisticRegression` when fast calibrated probabilities are required.
 2. **Joint Interaction of $(C, \gamma)$ in Grid Search**:
    - Always tune $C \in 10^{[-2..3]}$ and $\gamma \in 10^{[-3..1]}$ on a logarithmic grid after `StandardScaler()`.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Scaling Kernel SVMs beyond $N > 10,000$ (`Nystroem` + `LinearSVC`)**: Exact dual `SVC(kernel='rbf')` scales between $\mathcal{O}(N_{\text{samples}}^2 \cdot d)$ and $\mathcal{O}(N_{\text{samples}}^3)$. Approximating the RBF Gram matrix via `Nystroem(n_components=300)` followed by `LinearSVC(dual='auto')` reduces training to linear $\mathcal{O}(N \cdot m)$ time.
+
+### Official User Guide Links
+- [Support Vector Machines](https://scikit-learn.org/stable/modules/svm.html)
+- [Kernel Approximation (Nystroem & RBFSampler)](https://scikit-learn.org/stable/modules/kernel_approximation.html)
+
+### Primary API Reference Links
+- [`sklearn.svm.SVC`](https://scikit-learn.org/stable/modules/generated/sklearn.svm.SVC.html)
+- [`sklearn.svm.LinearSVC`](https://scikit-learn.org/stable/modules/generated/sklearn.svm.LinearSVC.html)
+- [`sklearn.kernel_approximation.Nystroem`](https://scikit-learn.org/stable/modules/generated/sklearn.kernel_approximation.Nystroem.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Explicit feature map approximation for RBF kernels](https://scikit-learn.org/stable/auto_examples/miscellaneous/plot_kernel_approximation.html)
+- [SVM Margins Example](https://scikit-learn.org/stable/auto_examples/svm/plot_svm_margin.html)

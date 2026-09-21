@@ -83,3 +83,24 @@ tscv = TimeSeriesSplit(n_splits=5, gap=24, test_size=168)
    - **Fix**: Either detrend / difference the target ($Z_t = Y_t - Y_{t-1}$) before fitting a tree model, or use a linear/GLM trend model (`Ridge` + periodic splines).
 2. **Never Impute Lag `NaN`s with Global Mean**:
    - Shifting a series by 24 hours creates 24 initial `NaN` rows at the very start of the dataset. Drop those initial warm-up rows (`df.dropna()`) prior to training rather than imputing them with the future series mean.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Preventing Look-Ahead Bias with `TimeSeriesSplit(gap=...)`**: Standard $k$-fold CV leaks future trends and rolling window targets into past training folds. `TimeSeriesSplit(n_splits=..., max_train_size=..., gap=...)` enforces causal chronological evaluation with an explicit purge buffer (`gap`) between train and test windows.
+
+### Official User Guide Links
+- [TimeSeriesSplit & Cross-validation of time series data](https://scikit-learn.org/stable/modules/cross_validation.html#time-series-split)
+
+### Primary API Reference Links
+- [`sklearn.model_selection.TimeSeriesSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html)
+- [`sklearn.preprocessing.SplineTransformer`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.SplineTransformer.html)
+- [`sklearn.ensemble.HistGradientBoostingRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingRegressor.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Time-related feature engineering](https://scikit-learn.org/stable/auto_examples/applications/plot_cyclical_feature_engineering.html)
+- [Lagged features for time series forecasting](https://scikit-learn.org/stable/auto_examples/applications/plot_time_series_lagged_features.html)

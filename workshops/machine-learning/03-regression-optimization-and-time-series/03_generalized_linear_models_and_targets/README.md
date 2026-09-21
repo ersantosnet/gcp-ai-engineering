@@ -81,3 +81,29 @@ log_target_ridge = TransformedTargetRegressor(
    - If customer $i$ was observed for $E_i$ days and generated $C_i$ events, model the **rate** $y_i = C_i / E_i$ and pass `sample_weight=E_i` to `poisson_pipe.fit(X, y_rate, poissonregressor__sample_weight=E)`. This is mathematically identical to adding a log-exposure offset $\ln(E_i)$!
 3. **Guard Against `y <= 0` in `GammaRegressor`**:
    - `GammaRegressor` requires **strictly positive targets** ($y_i > 0$). If your target includes exact zeros ($y_i = 0$, such as customer spend where non-buyers spend $\$0.00$), use `TweedieRegressor(power=1.5, link="log")` which natively supports $y_i \ge 0$.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Fraction of Tweedie & Pinball Deviance Explained (`d2_tweedie_score`, `d2_pinball_score`)**: Standard $R^2$ (`r2_score`) measures squared Euclidean residuals ($p=0$) and is mathematically misaligned with non-Gaussian GLMs. Use `d2_tweedie_score(y_true, y_pred, power=p)` ($p=1$ for Poisson, $p=2$ for Gamma, $p \in (1,2)$ for compound Poisson-Gamma Tweedie) and `d2_pinball_score(y_true, y_pred, alpha=tau)` for quantile models.
+
+### Official User Guide Links
+- [Generalized Linear Models (Poisson, Gamma, Tweedie)](https://scikit-learn.org/stable/modules/linear_model.html#generalized-linear-models)
+- [Transforming the prediction target (y)](https://scikit-learn.org/stable/modules/compose.html#transforming-target-in-regression)
+
+### Primary API Reference Links
+- [`sklearn.linear_model.PoissonRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.PoissonRegressor.html)
+- [`sklearn.linear_model.GammaRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.GammaRegressor.html)
+- [`sklearn.linear_model.TweedieRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.TweedieRegressor.html)
+- [`sklearn.compose.TransformedTargetRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.compose.TransformedTargetRegressor.html)
+- [`sklearn.metrics.d2_tweedie_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.d2_tweedie_score.html)
+- [`sklearn.metrics.d2_pinball_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.d2_pinball_score.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Poisson regression and non-normal loss](https://scikit-learn.org/stable/auto_examples/linear_model/plot_poisson_regression_non_normal_loss.html)
+- [Tweedie regression on insurance claims](https://scikit-learn.org/stable/auto_examples/linear_model/plot_tweedie_regression_insurance_claims.html)
+- [Effect of transforming the targets in regression model](https://scikit-learn.org/stable/auto_examples/compose/plot_transformed_target.html)

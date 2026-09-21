@@ -101,6 +101,15 @@ def main() -> None:
     cv_auc = cross_val_score(pipe, X, y, cv=cv, scoring="roc_auc")
     print(f"\n5-Fold Leakage-Free Pipeline ROC-AUC: {cv_auc.mean():.4f} (+/- {cv_auc.std():.4f})")
 
+    # NotebookLM P1 & P5 Grounding: Native Polars DataFrame Output (`set_output(transform="polars")`)
+    print("\n--- PART 2: NATIVE POLARS DATAFRAME OUTPUT (`set_output(transform='polars')`) ---")
+    polars_pre = pipe.named_steps["preprocessor"].set_output(transform="polars")
+    X_polars_df = polars_pre.fit_transform(X, y)
+    print(f"    Polars Output Container Type : {type(X_polars_df).__module__}.{type(X_polars_df).__name__}")
+    print(f"    Polars Output Shape & Schema : {X_polars_df.shape} | Columns={X_polars_df.columns[:4]}...")
+    # Reset back to pandas for downstream compatibility
+    pipe.set_output(transform="pandas")
+
 
 if __name__ == "__main__":
     main()

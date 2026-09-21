@@ -30,3 +30,26 @@ If a merchant appears only $n_c = 2$ times in training and both transactions are
 1. **Calling `fit(X_train, y_train).transform(X_train)` Instead of `fit_transform(X_train, y_train)`**:
    In Scikit-Learn's `TargetEncoder`, `.fit_transform(X_train, y_train)` performs out-of-fold cross-fitting, whereas calling `.fit(X_train, y_train)` followed by `.transform(X_train)` uses the full-training mapping (designed only for transforming `X_test`)! Always let `Pipeline` call `fit_transform` automatically during training.
 2. **Crashing on Unseen Categories in Production**: Always configure `OneHotEncoder(handle_unknown="infrequent_if_exist", min_frequency=10)` and `OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)`.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **CRITICAL PITFALL — `TargetEncoder.fit(X, y).transform(X)` Skips Cross-Fitting!**: Calling `.fit(X_train, y_train)` followed by `.transform(X_train)` uses the global target means learned on the entire training set (intended only for unseen test data `X_test`), causing severe target leakage! You **must** call `TargetEncoder.fit_transform(X_train, y_train)` (or wrap `TargetEncoder` in a `Pipeline`, whose `.fit()` calls `.fit_transform()` on intermediate steps).
+- **Continuous & Multiclass `TargetEncoder`**: Supports `target_type='continuous'` (1 column per feature) and `target_type='multiclass'` ($n_{\text{features}} \times n_{\text{classes}}$ output columns).
+
+### Official User Guide Links
+- [Encoding categorical features (OneHotEncoder, OrdinalEncoder, TargetEncoder)](https://scikit-learn.org/stable/modules/preprocessing.html#encoding-categorical-features)
+- [Target Encoder Cross-Fitting & Smoothing](https://scikit-learn.org/stable/modules/preprocessing.html#target-encoder)
+
+### Primary API Reference Links
+- [`sklearn.preprocessing.TargetEncoder`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.TargetEncoder.html)
+- [`sklearn.preprocessing.OneHotEncoder`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.OneHotEncoder.html)
+- [`sklearn.preprocessing.OrdinalEncoder`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.OrdinalEncoder.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Comparing Target Encoder with Other Encoders](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_target_encoder.html)
+- [Target Encoder's Internal Cross-Fitting](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_target_encoder_cross_val.html)

@@ -129,3 +129,25 @@ nested_auc_scores = cross_val_score(
 
 * **Minimum Resource Floor (`min_resources`)**: When using `resource="n_samples"` in `HalvingRandomSearchCV` for classification, ensure `min_resources` is large enough that every inner CV fold contains sufficient minority-class examples (e.g., $\ge 200$ rows).
 * **Pipeline Wrapping**: Always wrap scalers, imputers, and target encoders inside a `Pipeline` *before* passing the estimator to `HalvingRandomSearchCV` so every inner fold fits transformations solely on its inner training split.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Preventing Nested Parallelism & OpenMP/BLAS Thread Oversubscription**: Combining `GridSearchCV(n_jobs=-1)` (`joblib` worker processes) with estimators that spawn internal OpenMP/BLAS threads (`HistGradientBoosting`, `KMeans`, linear algebra routines) creates $N_{\text{workers}} \times N_{\text{threads}}$ CPU thrashing. Wrap outer searches with `threadpoolctl.threadpool_limits(limits=1)` or set `n_jobs=-1` only at the outermost CV level.
+
+### Official User Guide Links
+- [Tuning the hyper-parameters of an estimator (Grid, Randomized, Halving)](https://scikit-learn.org/stable/modules/grid_search.html)
+- [Parallelism, resource management, and configuration](https://scikit-learn.org/stable/computing/parallelism.html)
+
+### Primary API Reference Links
+- [`sklearn.model_selection.HalvingRandomSearchCV`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.HalvingRandomSearchCV.html)
+- [`sklearn.model_selection.RandomizedSearchCV`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.RandomizedSearchCV.html)
+- [`sklearn.model_selection.GridSearchCV`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GridSearchCV.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Nested versus non-nested cross-validation](https://scikit-learn.org/stable/auto_examples/model_selection/plot_nested_cross_validation_iris.html)
+- [Comparison between grid search and successive halving](https://scikit-learn.org/stable/auto_examples/model_selection/plot_successive_halving_heatmap.html)

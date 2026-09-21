@@ -73,3 +73,26 @@ print("Clean Cluster Silhouette:", silhouette_score(X_scaled[non_noise], hdb.lab
    * If `annual_spend` is in `[0, 50000]` and `visit_frequency` is in `[1, 12]`, Euclidean distance $\|x_i - x_j\|_2$ is 99.99% dominated by `annual_spend`. Always standardize or apply `RobustScaler` prior to `KMeans`, `DBSCAN`, or `HDBSCAN`.
 2. **Pitfall: Evaluating `silhouette_score` on Non-Convex Manifolds or Including `-1` Noise**:
    * Standard Euclidean `silhouette_score` penalizes crescent/ring clusters because the Euclidean center of a ring lies in another cluster. Furthermore, always filter out noise (`labels != -1`) when computing cluster compactness for `DBSCAN`/`HDBSCAN`.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P3: Unsupervised & Decomposition (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **`BisectingKMeans`, `OPTICS` & `HDBSCAN` Negative Label Semantics**: Top-down hierarchical `BisectingKMeans(bisecting_strategy='biggest_inertia')` splits clusters recursively and scales faster than standard $k$-Means for large $k$. In `HDBSCAN`, negative labels encode distinct conditions: **`-1` = Noise outlier**, **`-2` = Infinite value (`±inf`)**, and **`-3` = Missing data (`NaN`)**. Moreover, Scikit-Learn's `min_samples` in `DBSCAN`/`HDBSCAN` **includes the core point itself** ($k = \text{min\_samples} - 1$).
+
+### Official User Guide Links
+- [Clustering (KMeans, BisectingKMeans, DBSCAN, OPTICS, HDBSCAN)](https://scikit-learn.org/stable/modules/clustering.html)
+
+### Primary API Reference Links
+- [`sklearn.cluster.KMeans`](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html)
+- [`sklearn.cluster.BisectingKMeans`](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.BisectingKMeans.html)
+- [`sklearn.cluster.DBSCAN`](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.DBSCAN.html)
+- [`sklearn.cluster.OPTICS`](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.OPTICS.html)
+- [`sklearn.cluster.HDBSCAN`](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.HDBSCAN.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Demo of HDBSCAN clustering algorithm](https://scikit-learn.org/stable/auto_examples/cluster/plot_hdbscan.html)
+- [Bisecting K-Means and Regular K-Means Performance Comparison](https://scikit-learn.org/stable/auto_examples/cluster/plot_bisect_kmeans.html)

@@ -121,6 +121,20 @@ def main() -> None:
     mono_time = time.perf_counter() - t0
     mono_auc = roc_auc_score(y_test, monotonic_hgb.predict_proba(X_test)[:, 1])
 
+    # Fit Monotonically + Interaction Constrained HistGradientBoostingClassifier
+    # interaction_cst=[{0, 1}, {2, 3}] allows {income, debt_to_income} and {credit_utilization, employment_sector}
+    # to interact within a tree branch, while prohibiting cross-group interactions!
+    t0 = time.perf_counter()
+    inter_mono_hgb = HistGradientBoostingClassifier(
+        max_iter=150,
+        categorical_features="from_dtype",
+        monotonic_cst=[1, -1, -1, 0],
+        interaction_cst=[{0, 1}, {2, 3}],
+        random_state=42,
+    ).fit(X_train, y_train)
+    inter_time = time.perf_counter() - t0
+    inter_auc = roc_auc_score(y_test, inter_mono_hgb.predict_proba(X_test)[:, 1])
+
     # Audit Monotonicity Violations on `debt_to_income` (-1) and `income` (+1)
     unconstrained_violations = (
         count_monotonicity_violations(unconstrained_hgb, X_test, "income", +1)
@@ -129,6 +143,10 @@ def main() -> None:
     constrained_violations = (
         count_monotonicity_violations(monotonic_hgb, X_test, "income", +1)
         + count_monotonicity_violations(monotonic_hgb, X_test, "debt_to_income", -1)
+    )
+    inter_violations = (
+        count_monotonicity_violations(inter_mono_hgb, X_test, "income", +1)
+        + count_monotonicity_violations(inter_mono_hgb, X_test, "debt_to_income", -1)
     )
 
     summary_df = pd.DataFrame([
@@ -153,9 +171,16 @@ def main() -> None:
             "Monotonic Violations": str(constrained_violations),
             "Test ROC-AUC": f"{mono_auc:.4f}",
         },
+        {
+            "Model": "HistGBDT (monotonic_cst + interaction_cst=[{0,1},{2,3}])",
+            "Fit Time (s)": f"{inter_time:.3f}s",
+            "Native NaNs & Categoricals": "Yes (256 bins)",
+            "Monotonic Violations": str(inter_violations),
+            "Test ROC-AUC": f"{inter_auc:.4f}",
+        },
     ])
 
-    print("\n[2] Benchmark & Regulatory Monotonicity Audit:")
+    print("\n[2] Benchmark & Regulatory Monotonicity + Interaction Constraints Audit:")
     print(summary_df.to_string(index=False))
 
     # 3. Demonstrate HistGradientBoostingRegressor with Monotonic Constraint

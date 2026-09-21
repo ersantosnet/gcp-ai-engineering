@@ -200,6 +200,15 @@ def main() -> None:
     print(f"    Non-Nested CV Best Score (Optimistic): {non_nested_score:.4f}")
     print(f"    Nested CV Outer Mean +/- Std (Unbiased): {nested_mean:.4f} +/- {nested_std:.4f}")
     print(f"    Measured Selection Optimism Inflation : +{optimism_bias:.4f} ROC-AUC")
+
+    # 6. NotebookLM P1 Grounding — Mitigating Nested Parallelism & OpenMP/BLAS Oversubscription
+    import threadpoolctl
+    default_pools = [(p["internal_api"], p["num_threads"]) for p in threadpoolctl.threadpool_info()]
+    with threadpoolctl.threadpool_limits(limits=1):
+        capped_pools = [(p["internal_api"], p["num_threads"]) for p in threadpoolctl.threadpool_info()]
+    print("\n[5] Parallelism Oversubscription Control (`threadpoolctl.threadpool_limits(limits=1)`):")
+    print(f"    Default Native BLAS/OpenMP Thread Pools : {default_pools}")
+    print(f"    Capped Inner Thread Pools (for n_jobs>1): {capped_pools}")
     print("=" * 78)
 
 

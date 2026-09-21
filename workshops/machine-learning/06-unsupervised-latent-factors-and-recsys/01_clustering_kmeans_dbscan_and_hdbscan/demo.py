@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from sklearn.datasets import make_blobs, make_moons
 from sklearn.preprocessing import StandardScaler
-from sklearn.cluster import KMeans, DBSCAN, HDBSCAN
+from sklearn.cluster import BisectingKMeans, DBSCAN, HDBSCAN, KMeans, OPTICS
 from sklearn.metrics import adjusted_rand_score, davies_bouldin_score, silhouette_score
 
 
@@ -126,6 +126,20 @@ def main() -> None:
     ]
     print("\n[3] Actionable Customer Persona Profiling (KMeans k=4 on Scaled Features):")
     print(persona_summary.to_string())
+
+    # 4. NotebookLM P3 Grounding — BisectingKMeans, OPTICS & HDBSCAN Negative Label Semantics (-1, -2, -3)
+    bisect_km = BisectingKMeans(n_clusters=4, bisecting_strategy="biggest_inertia", random_state=42).fit(X_cust_scaled)
+    optics_est = OPTICS(min_samples=15, xi=0.05).fit(X_complex[:400])
+    X_with_special = X_complex[:200].copy()
+    X_with_special[0, 0] = np.nan
+    X_with_special[1, 1] = np.inf
+    hdb_special = HDBSCAN(min_cluster_size=15, copy=True).fit(X_with_special)
+    print("\n[4] BisectingKMeans Hierarchy & HDBSCAN Special Negative Label Conventions:")
+    print(f"    Regular KMeans (k=4) WCSS Inertia          : {cust_km.inertia_:.2f}")
+    print(f"    BisectingKMeans (biggest_inertia) Inertia  : {bisect_km.inertia_:.2f}")
+    print(f"    OPTICS Automatic Clusters Discovered       : {len(set(optics_est.labels_[optics_est.labels_ >= 0]))}")
+    print(f"    HDBSCAN Label for Row 0 (Missing NaN)      : {hdb_special.labels_[0]} (-3 = Missing Data!)")
+    print(f"    HDBSCAN Label for Row 1 (Infinite +inf)    : {hdb_special.labels_[1]} (-2 = Infinite Value!)")
     print("=" * 90)
 
 

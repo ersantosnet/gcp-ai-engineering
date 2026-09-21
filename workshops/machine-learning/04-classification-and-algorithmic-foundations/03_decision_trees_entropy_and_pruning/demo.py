@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.datasets import make_classification
+from sklearn.inspection import DecisionBoundaryDisplay
 from sklearn.metrics import accuracy_score, log_loss, roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.tree import DecisionTreeClassifier, export_text, plot_tree
@@ -168,6 +169,15 @@ def main() -> None:
     plt.savefig(plot_path, dpi=120)
     plt.close(fig)
     print(f"Saved Cost-Complexity Pruning & Tree Visualization to: {plot_path}")
+
+    # 5. NotebookLM P4 Grounding — DecisionBoundaryDisplay.from_estimator on 2D Subspace
+    tree_2d = DecisionTreeClassifier(ccp_alpha=best_alpha, random_state=42).fit(X_train[:, :2], y_train)
+    fig_db, ax_db = plt.subplots(figsize=(6, 4.5))
+    disp = DecisionBoundaryDisplay.from_estimator(
+        tree_2d, X_train[:, :2], response_method="predict_proba", cmap="RdBu", alpha=0.6, ax=ax_db
+    )
+    plt.close(fig_db)
+    print(f"[4] DecisionBoundaryDisplay.from_estimator Grid Shape: {disp.response.shape}")
 
 
 if __name__ == "__main__":

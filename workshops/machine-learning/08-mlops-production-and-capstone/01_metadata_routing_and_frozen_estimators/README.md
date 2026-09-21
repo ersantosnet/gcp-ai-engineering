@@ -98,3 +98,25 @@ with sklearn.config_context(enable_metadata_routing=True):
 > **Use `sklearn.config_context(enable_metadata_routing=True)`**: In modular libraries or multi-tenant services, prefer the context manager `with sklearn.config_context(enable_metadata_routing=True):` (or explicitly reset global config) so legacy third-party estimators that have not implemented SLEP006 metadata routing are unaffected.
 
 * **Unrequested Metadata Raises `UnsetMetadataPassedError`**: Once `enable_metadata_routing=True` is active, Scikit-Learn strictly verifies that every estimator receiving `sample_weight` has explicitly set `.set_fit_request(sample_weight=True)` (or `False` to ignore it). This prevents silent bugs where a user passes `sample_weight` assuming an estimator uses it when it actually ignores it.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P5 (`9aaa2c80-cb83-4671-a340-343b4898c25a`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **SLEP006 Declarative Metadata Routing (`enable_metadata_routing=True`)**: Explicitly route `sample_weight` and `groups` through nested `Pipeline` steps, CV splitters, and weighted scorers via `.set_fit_request()` and `.set_score_request()`.
+- **Scikit-Learn 1.6+ Custom Estimator API (`__sklearn_tags__` & `validate_data`)**: Custom estimators must use `sklearn.utils.validation.validate_data(self, X, reset=...)` and override `__sklearn_tags__(self)` returning a typed `Tags` dataclass.
+
+### Official User Guide Links
+- [Metadata Routing User Guide](https://scikit-learn.org/stable/metadata_routing.html)
+- [Developing scikit-learn estimators (__sklearn_tags__ & validate_data)](https://scikit-learn.org/stable/developers/develop.html)
+
+### Primary API Reference Links
+- [`sklearn.frozen.FrozenEstimator`](https://scikit-learn.org/stable/modules/generated/sklearn.frozen.FrozenEstimator.html)
+- [`sklearn.utils.validation.validate_data`](https://scikit-learn.org/stable/modules/generated/sklearn.utils.validation.validate_data.html)
+- [`sklearn.utils.estimator_checks.check_estimator`](https://scikit-learn.org/stable/modules/generated/sklearn.utils.estimator_checks.check_estimator.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Metadata Routing in Pipelines and Cross-Validation](https://scikit-learn.org/stable/auto_examples/miscellaneous/plot_metadata_routing.html)

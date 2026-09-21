@@ -30,3 +30,25 @@ flowchart LR
    Pandas output requires dense arrays (`sparse_output=False` in `OneHotEncoder`), otherwise `ColumnTransformer` raises a `ValueError: Sparse data was passed, but dense data is required`.
 2. **Forgetting `remainder='drop'` vs `remainder='passthrough'`**:
    By default, `ColumnTransformer` sets `remainder="drop"`, silently discarding any column not matched by a branch! Explicitly verify `preprocessor.get_feature_names_out()` during unit tests.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **DataFrame Container Preservation (`set_output(transform='pandas' | 'polars')`)**: Configuring `set_output(transform='polars')` or `'pandas'` preserves column names and types across multi-branch `ColumnTransformer` DAGs, enabling seamless downstream inspection and native `categorical_features='from_dtype'` in `HistGradientBoosting`.
+- **Transforming Validation Sets (`Pipeline(transform_input=...)`)**: In Scikit-Learn 1.6+, `Pipeline(..., transform_input=['eval_set'])` automatically transforms routed validation sets through all preceding pipeline preprocessing steps before passing them to the final estimator.
+
+### Official User Guide Links
+- [Pipelines and composite estimators (ColumnTransformer & set_output)](https://scikit-learn.org/stable/modules/compose.html)
+
+### Primary API Reference Links
+- [`sklearn.compose.ColumnTransformer`](https://scikit-learn.org/stable/modules/generated/sklearn.compose.ColumnTransformer.html)
+- [`sklearn.compose.make_column_selector`](https://scikit-learn.org/stable/modules/generated/sklearn.compose.make_column_selector.html)
+- [`sklearn.pipeline.Pipeline`](https://scikit-learn.org/stable/modules/generated/sklearn.pipeline.Pipeline.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Column Transformer with Mixed Types](https://scikit-learn.org/stable/auto_examples/compose/plot_column_transformer_mixed_types.html)
+- [Introducing the set_output API](https://scikit-learn.org/stable/auto_examples/miscellaneous/plot_set_output.html)

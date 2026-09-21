@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 from scipy import stats
-from sklearn.covariance import EmpiricalCovariance, MinCovDet
+from sklearn.covariance import EmpiricalCovariance, GraphicalLassoCV, LedoitWolf, MinCovDet, OAS
 from sklearn.linear_model import LinearRegression
 
 
@@ -90,6 +90,41 @@ def main() -> None:
 
     print("\nPost-Pruning VIF Audit:")
     print(compute_vif_table(pruned_df).to_string(index=False))
+
+    # 5. NotebookLM P3 Grounding — High-Dimensional Shrinkage (LedoitWolf, OAS) & GraphicalLassoCV
+    print("\n--- PART 5: HIGH-DIMENSIONAL COVARIANCE SHRINKAGE (LedoitWolf, OAS) & GRAPHICAL LASSO ---")
+    n_hd, p_hd = 40, 25  # Small n relative to p causes severe eigenvalue dispersion in EmpiricalCovariance
+    # Construct sparse tridiagonal true precision matrix Theta = Sigma^-1
+    true_prec = np.eye(p_hd)
+    for idx in range(p_hd - 1):
+        true_prec[idx, idx + 1] = -0.35
+        true_prec[idx + 1, idx] = -0.35
+    true_sigma_hd = np.linalg.inv(true_prec)
+    X_hd = rng.multivariate_normal(np.zeros(p_hd), true_sigma_hd, size=n_hd)
+
+    emp_hd = EmpiricalCovariance().fit(X_hd)
+    lw_hd = LedoitWolf().fit(X_hd)
+    oas_hd = OAS().fit(X_hd)
+    glasso_hd = GraphicalLassoCV(cv=3).fit(X_hd)
+
+    cov_rows = []
+    for name, est, shrink in [
+        ("EmpiricalCovariance (Unregularized)", emp_hd, 0.0),
+        ("LedoitWolf (Analytical L2 Shrinkage)", lw_hd, float(lw_hd.shrinkage_)),
+        ("OAS (Oracle Approximating Shrinkage)", oas_hd, float(oas_hd.shrinkage_)),
+        (f"GraphicalLassoCV (L1 alpha={glasso_hd.alpha_:.3f})", glasso_hd, np.nan),
+    ]:
+        frob_err = np.linalg.norm(est.covariance_ - true_sigma_hd, ord="fro")
+        cond_num = np.linalg.cond(est.covariance_)
+        prec_zeros = float(np.mean(np.abs(est.precision_) < 1e-3))
+        cov_rows.append({
+            "Estimator (n=40, p=25)": name,
+            "Shrinkage Coeff": f"{shrink:.3f}" if not np.isnan(shrink) else "L1 Sparse",
+            "Frobenius Error vs True Σ": f"{frob_err:.3f}",
+            "Condition Number κ(Σ̂)": f"{cond_num:8.1f}",
+            "Precision Sparsity (% Zero)": f"{prec_zeros:.1%}",
+        })
+    print(pd.DataFrame(cov_rows).to_string(index=False))
 
 
 if __name__ == "__main__":

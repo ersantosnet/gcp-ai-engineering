@@ -18,10 +18,13 @@ from sklearn.linear_model import (
     GammaRegressor,
     LinearRegression,
     PoissonRegressor,
+    QuantileRegressor,
     Ridge,
     TweedieRegressor,
 )
 from sklearn.metrics import (
+    d2_pinball_score,
+    d2_tweedie_score,
     mean_absolute_error,
     mean_gamma_deviance,
     mean_poisson_deviance,
@@ -56,12 +59,13 @@ def demo_poisson_counts(rng: np.random.Generator) -> None:
     # Clip OLS predictions to 1e-6 solely so Poisson deviance can be computed
     dev_ols = mean_poisson_deviance(y_test, np.clip(pred_ols, 1e-4, None))
     dev_pois = mean_poisson_deviance(y_test, pred_pois)
+    d2_pois = d2_tweedie_score(y_test, pred_pois, power=1)
 
     print("\n[1] Count Regression (`PoissonRegressor` vs `OLS`):")
     print(f"    OLS Negative Count Predictions on Test Set : {n_neg_ols}/{len(y_test)} ({n_neg_ols/len(y_test):.1%})")
     print(f"    PoissonRegressor Negative Predictions      : 0/{len(y_test)} (0.0%)")
     print(f"    OLS Test Mean Poisson Deviance (clipped)   : {dev_ols:.4f}")
-    print(f"    PoissonRegressor Test Mean Poisson Deviance: {dev_pois:.4f}")
+    print(f"    PoissonRegressor Test Mean Poisson Deviance: {dev_pois:.4f} (D2 Tweedie Score p=1: {d2_pois:.4f})")
 
 
 def demo_gamma_and_jensens_inequality(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -102,6 +106,7 @@ def demo_gamma_and_jensens_inequality(rng: np.random.Generator) -> tuple[np.ndar
                 "Estimator": name,
                 "Test MAE ($)": mean_absolute_error(y_test, preds),
                 "Gamma Deviance": mean_gamma_deviance(y_test, preds_pos),
+                "D2 Tweedie (p=2)": d2_tweedie_score(y_test, preds_pos, power=2),
                 "Predicted Total ($)": pred_total,
                 "Sum Bias vs Actual (%)": 100.0 * (pred_total - actual_total) / actual_total,
             }
@@ -113,7 +118,7 @@ def demo_gamma_and_jensens_inequality(rng: np.random.Generator) -> tuple[np.ndar
 
 
 def demo_tweedie_zero_inflated(rng: np.random.Generator) -> None:
-    """Models zero-inflated compound Poisson-Gamma customer LTV with TweedieRegressor."""
+    """Models zero-inflated compound Poisson-Gamma customer LTV with TweedieRegressor & QuantileRegressor."""
     n = 1500
     X = rng.normal(0.0, 1.0, size=(n, 3))
     # Compound Poisson-Gamma: N_events ~ Poisson(lambda), each event ~ Gamma(shape, scale)
@@ -142,14 +147,21 @@ def demo_tweedie_zero_inflated(rng: np.random.Generator) -> None:
 
     dev_ols = mean_tweedie_deviance(y_test, p_ols, power=1.5)
     dev_tw = mean_tweedie_deviance(y_test, p_tw, power=1.5)
+    d2_tw = d2_tweedie_score(y_test, p_tw, power=1.5)
     actual_sum = float(np.sum(y_test))
     tw_sum = float(np.sum(p_tw))
 
     print(f"\n[3] Zero-Inflated Customer LTV (`TweedieRegressor(power=1.5)` | Exact Zeros = {zero_frac:.1%}):")
     print(f"    OLS Test Tweedie Deviance (p=1.5)     : {dev_ols:.4f}")
-    print(f"    TweedieRegressor Test Deviance (p=1.5): {dev_tw:.4f}")
+    print(f"    TweedieRegressor Test Deviance (p=1.5): {dev_tw:.4f} (D2 Tweedie Score: {d2_tw:.4f})")
     print(f"    Actual Test Portfolio LTV Sum         : ${actual_sum:,.1f}")
     print(f"    TweedieRegressor Predicted LTV Sum    : ${tw_sum:,.1f} (Bias: {100*(tw_sum-actual_sum)/actual_sum:+.2f}%)")
+
+    # 4. NotebookLM P4 Grounding — QuantileRegressor & d2_pinball_score
+    qr_90 = make_pipeline(StandardScaler(), QuantileRegressor(quantile=0.90, alpha=0.02)).fit(X_train, y_train)
+    p_q90 = qr_90.predict(X_test)
+    d2_q90 = d2_pinball_score(y_test, p_q90, alpha=0.90)
+    print(f"    QuantileRegressor (tau=0.90) Test D2 Pinball Score: {d2_q90:.4f}")
 
 
 def main() -> None:

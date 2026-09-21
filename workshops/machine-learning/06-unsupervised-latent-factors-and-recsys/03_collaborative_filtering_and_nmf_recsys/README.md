@@ -72,3 +72,23 @@ distances, neighbor_item_ids = item_knn.kneighbors(item_embeddings[[target_item_
    * Since $\hat{R} = W H$ approximates $R$, the highest entries in $\hat{R}_{u, :}$ will naturally be items user $u$ *already rated highly*! Always set `R_pred[R_train > 0] = -np.inf` before calling `np.argsort` for Top-$K$ recommendation.
 3. **Pitfall: Euclidean Distance on Popularity-Skewed Item Vectors**:
    * Blockbuster items have much larger $L_2$ vector norms $\|v_i\|_2$ than niche items. Always use `metric="cosine"` (or `normalize(..., norm="l2")` before Euclidean search) so recommendations reflect **taste orientation** rather than raw popularity volume.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P3: Unsupervised & Decomposition (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Parts-Based Non-Negative Matrix Factorization (`NMF(beta_loss='kullback-leibler')`)**: Enforcing $W \ge 0, H \ge 0$ yields additive, interpretable user-preference and item-topic factors. Setting `beta_loss='kullback-leibler'` with `solver='mu'` optimizes Poisson deviance for sparse count/click interaction matrices.
+
+### Official User Guide Links
+- [Non-negative matrix factorization (NMF)](https://scikit-learn.org/stable/modules/decomposition.html#non-negative-matrix-factorization-nmf-or-nnmf)
+
+### Primary API Reference Links
+- [`sklearn.decomposition.NMF`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.NMF.html)
+- [`sklearn.metrics.pairwise.cosine_similarity`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html)
+- [`sklearn.metrics.ndcg_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.ndcg_score.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Topic extraction with Non-negative Matrix Factorization and Latent Dirichlet Allocation](https://scikit-learn.org/stable/auto_examples/applications/plot_topics_extraction_with_nmf_lda.html)

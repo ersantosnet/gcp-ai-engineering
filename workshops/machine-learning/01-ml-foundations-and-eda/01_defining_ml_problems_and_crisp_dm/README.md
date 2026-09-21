@@ -62,3 +62,27 @@ profit_scorer = make_scorer(net_retention_profit_per_account, greater_is_better=
 1. **Forgetting `greater_is_better=False` for Cost/Loss Functions**: In Scikit-Learn, scorers always follow the convention that *higher values are better*. When wrapping a loss or cost metric (where lower is better), setting `greater_is_better=False` automatically negates the score (e.g., returning `-cost`) so model selection chooses the minimum-cost estimator.
 2. **Evaluating `DummyRegressor(strategy='mean')` on Heavy-Tailed Targets**: When contract values or house prices are log-normally distributed, the sample mean is pulled upward by extreme outliers. Always compare against `DummyRegressor(strategy='median')` using MAE.
 3. **Hard-Coding Default $0.50$ Classification Thresholds**: With asymmetric costs ($|C_{FN}| \gg |C_{FP}|$), the Bayes-optimal decision threshold is $p^* = \frac{|C_{FP}|}{|C_{FP}| + V_{TP} + |C_{FN}|}$, which is typically much lower than $0.50$ (or achieved via `class_weight='balanced'`).
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Prevalence-Invariant Evaluation (`class_likelihood_ratios`)**: Precision and $F_1$ shift drastically when test/production class prevalence $\pi = P(Y=1)$ differs from training. Positive and Negative Likelihood Ratios ($LR^+ = \frac{\text{sensitivity}}{1 - \text{specificity}}$, $LR^- = \frac{1 - \text{sensitivity}}{\text{specificity}}$) depend solely on conditional rates within each class and are **statistically invariant to base-rate shifts**.
+- **Fraction of Deviance Explained (`d2_log_loss_score`)**: Generalizes $R^2$ to probabilistic classification by measuring the percentage reduction in log-loss relative to a constant prior-probability null model (`DummyClassifier(strategy='prior')`).
+
+### Official User Guide Links
+- [Metrics and scoring: quantifying the quality of predictions](https://scikit-learn.org/stable/modules/model_evaluation.html)
+- [Dummy estimators (baselines)](https://scikit-learn.org/stable/modules/model_evaluation.html#dummy-estimators)
+
+### Primary API Reference Links
+- [`sklearn.metrics.make_scorer`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.make_scorer.html)
+- [`sklearn.metrics.class_likelihood_ratios`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.class_likelihood_ratios.html)
+- [`sklearn.metrics.d2_log_loss_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.d2_log_loss_score.html)
+- [`sklearn.dummy.DummyClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.dummy.DummyClassifier.html)
+- [`sklearn.dummy.DummyRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.dummy.DummyRegressor.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Class Likelihood Ratios to measure classification performance](https://scikit-learn.org/stable/auto_examples/model_selection/plot_likelihood_ratios.html)

@@ -77,3 +77,24 @@ clf.fit(df[["income", "debt_ratio", "volatility", "merchant_tier"]], y)
    * `HistGradientBoosting` grows trees **leaf-wise (best-first)** rather than level-wise. Its primary complexity dial is `max_leaf_nodes` (default `31`) and `min_samples_leaf` (default `20`), not `max_depth`.
 3. **Pitfall: Extrapolation Outside Training Support**:
    * Like all tree models, `HistGradientBoostingRegressor` outputs piecewise-constant step functions and **cannot extrapolate linear trends** beyond the minimum/maximum feature values seen during training.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Feature Interaction Constraints (`interaction_cst`)**: Alongside `monotonic_cst=[1, -1, ...]`, `HistGradientBoostingClassifier` supports `interaction_cst=[{0, 1}, {2, 3}]` (or `'pairwise'` / `'no_interactions'`), restricting which features are permitted to split along the same root-to-leaf path for regulatory compliance and domain modularity.
+- **Native Missing Values & Fisher-Optimal Categorical Splits**: `categorical_features='from_dtype'` sorts categories by target gradient/Hessian statistics at each split in $\mathcal{O}(K \log K)$ without one-hot explosion.
+
+### Official User Guide Links
+- [Histogram-Based Gradient Boosting (Native Categoricals, Monotonic & Interaction Constraints)](https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting)
+
+### Primary API Reference Links
+- [`sklearn.ensemble.HistGradientBoostingClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingClassifier.html)
+- [`sklearn.ensemble.HistGradientBoostingRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingRegressor.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Categorical Feature Support in Gradient Boosting](https://scikit-learn.org/stable/auto_examples/ensemble/plot_gradient_boosting_categorical.html)
+- [Monotonic Constraints in HistGradientBoosting](https://scikit-learn.org/stable/auto_examples/ensemble/plot_monotonic_constraints.html)

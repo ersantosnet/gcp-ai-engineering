@@ -71,3 +71,25 @@ Z_test_iso = iso.transform(X_test_scaled)
    * `PCA` maximizes raw variance $\sigma^2$. A feature measured in milliseconds (`var = 1,000,000`) will completely monopolize PC1 over a feature measured in meters (`var = 1.0`). Always precede `PCA` with `StandardScaler()`.
 2. **Pitfall: Interpreting `TSNE` Global Cluster Distances or Sizes**:
    * `TSNE` adapts its Gaussian bandwidth (`perplexity`) to local point density—it expands dense clusters and shrinks sparse ones, and global distances between far-apart t-SNE islands carry little geometric meaning.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P3: Unsupervised & Decomposition (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Why `TSNE` Lacks a `.transform()` Method**: Unlike `PCA`, `TruncatedSVD`, or `Isomap` (which learn parametric bases or Nyström out-of-sample projections), `TSNE` optimizes point coordinates directly via non-convex KL divergence and cannot project new unseen test rows without re-running optimization.
+
+### Official User Guide Links
+- [Decomposing signals in components (PCA, TruncatedSVD, KernelPCA)](https://scikit-learn.org/stable/modules/decomposition.html)
+- [Manifold learning (TSNE, Isomap, LocallyLinearEmbedding)](https://scikit-learn.org/stable/modules/manifold.html)
+
+### Primary API Reference Links
+- [`sklearn.decomposition.PCA`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html)
+- [`sklearn.decomposition.TruncatedSVD`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.TruncatedSVD.html)
+- [`sklearn.manifold.TSNE`](https://scikit-learn.org/stable/modules/generated/sklearn.manifold.TSNE.html)
+- [`sklearn.manifold.Isomap`](https://scikit-learn.org/stable/modules/generated/sklearn.manifold.Isomap.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Comparison of Manifold Learning methods](https://scikit-learn.org/stable/auto_examples/manifold/plot_compare_methods.html)

@@ -95,3 +95,22 @@ stacker = StackingClassifier(
    * Stacking five slightly different `RandomForestClassifier` instances yields negligible gain over a single larger forest. Stacking shines when combining **linear + kernel/neural + bagging + boosting** architectures.
 3. **Latency vs. Lift Trade-Off in Online Serving**:
    * A 4-model `StackingClassifier` increases CPU inference latency by ~3–4x. In ultra-low-latency microservices (`<5ms` SLA), check whether distilling the stacked ensemble into a single `HistGradientBoostingClassifier` retains 95% of the ROC-AUC gain.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Out-of-Fold Stacking Meta-Features (`StackingClassifier`)**: `StackingClassifier` MUST train its `final_estimator` (`LogisticRegression` / `RidgeCV`) on `cross_val_predict` out-of-fold predictions of the base estimators (`cv=5`). Training the meta-learner on in-sample base predictions assigns $100\%$ weight to whichever base estimator overfit the training data most severely.
+
+### Official User Guide Links
+- [Voting Classifier and Stacked Generalization (StackingClassifier)](https://scikit-learn.org/stable/modules/ensemble.html#stacked-generalization)
+
+### Primary API Reference Links
+- [`sklearn.ensemble.StackingClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.StackingClassifier.html)
+- [`sklearn.ensemble.VotingClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.VotingClassifier.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Combine predictors using stacking](https://scikit-learn.org/stable/auto_examples/ensemble/plot_stack_predictors.html)

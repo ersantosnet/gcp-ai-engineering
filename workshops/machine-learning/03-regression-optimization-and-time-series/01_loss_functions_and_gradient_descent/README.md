@@ -81,3 +81,25 @@ q90_model = make_pipeline(
    - Always align your evaluation metric with the training loss! A median model (`QuantileRegressor(quantile=0.5)`) will beat OLS on **MAE** (`mean_absolute_error`), whereas OLS is mathematically guaranteed to minimize in-sample **MSE** (`mean_squared_error`). Use `mean_pinball_loss(y_true, y_pred, alpha=tau)` when validating quantile models.
 3. **Target Outliers vs Leverage Points (Feature Outliers)**:
    - `HuberRegressor` protects against vertical **target outliers** ($y_i$ corrupted), but extreme horizontal **leverage points** ($\mathbf{x}_i$ far from the centroid) can still tilt the fit unless `RobustScaler` or outlier filtering is applied to $\mathbf{X}$.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Robust Regression (`HuberRegressor`) & Pinball Loss (`QuantileRegressor`)**: When target noise is heavy-tailed, OLS ($L_2$ loss) has an unbounded influence function. `HuberRegressor` transitions from quadratic ($L_2$) to linear ($L_1$) loss beyond $|r| > \epsilon \cdot \hat{\sigma}$, while `QuantileRegressor` minimizes asymmetric pinball loss to estimate conditional quantiles.
+
+### Official User Guide Links
+- [Linear Models: OLS, SGDRegressor, HuberRegressor & QuantileRegressor](https://scikit-learn.org/stable/modules/linear_model.html)
+- [Stochastic Gradient Descent](https://scikit-learn.org/stable/modules/sgd.html)
+
+### Primary API Reference Links
+- [`sklearn.linear_model.SGDRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.SGDRegressor.html)
+- [`sklearn.linear_model.HuberRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.HuberRegressor.html)
+- [`sklearn.linear_model.QuantileRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.QuantileRegressor.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [HuberRegressor vs Ridge on dataset with strong outliers](https://scikit-learn.org/stable/auto_examples/linear_model/plot_huber_vs_ridge.html)
+- [Quantile regression](https://scikit-learn.org/stable/auto_examples/linear_model/plot_quantile_regression.html)

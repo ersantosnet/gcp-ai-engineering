@@ -78,3 +78,24 @@ def calculate_psi(ref: np.ndarray, prod: np.ndarray, n_bins: int = 10, eps: floa
 > **Never Recompute PSI Bin Edges on Production Data**: Always compute decile bin boundaries `bin_edges` **strictly on the reference baseline distribution** (`X_ref`), setting `bin_edges[0] = -np.inf` and `bin_edges[-1] = +np.inf`. Re-computing percentiles on `X_prod` forces $q_b = 0.10$ in every bin, resulting in $\text{PSI} = 0.000$ regardless of how severely the data shifted!
 
 * **Avoid Blind Retraining on Corrupted Upstream Data**: If $\text{PSI} > 1.0$ because an upstream ETL pipeline started sending `0.0` or `NULL` for a critical feature, retraining on the corrupted window will poison the Challenger model. Always pair drift triggers with schema/range sanity checks and a Champion vs. Challenger promotion gate.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Covariate Shift (PSI / KS) vs. Concept Drift (ECE & Rolling Log-Loss)**: When $P(X)$ shifts (PSI $\ge 0.25$) while $P(Y|X)$ remains stable, importance-weighted retraining restores performance; when $P(Y|X)$ drifts (Calibration ECE & Brier degradation), fresh ground-truth labels and champion-challenger retraining are required.
+
+### Official User Guide Links
+- [Common pitfalls and recommended practices (Distribution Shift & Leakage)](https://scikit-learn.org/stable/common_pitfalls.html)
+- [Probability calibration](https://scikit-learn.org/stable/modules/calibration.html)
+
+### Primary API Reference Links
+- [`sklearn.calibration.calibration_curve`](https://scikit-learn.org/stable/modules/generated/sklearn.calibration.calibration_curve.html)
+- [`sklearn.metrics.brier_score_loss`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html)
+- [`sklearn.metrics.log_loss`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.log_loss.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Probability Calibration curves](https://scikit-learn.org/stable/auto_examples/calibration/plot_calibration_curve.html)

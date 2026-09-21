@@ -71,3 +71,23 @@ mlp_clf = make_pipeline(
    * Because backpropagation gradients with respect to $W^{(1)}_{ij}$ are proportional to input magnitude $x_j$ ($\frac{\partial \mathcal{L}}{\partial W^{(1)}_{ij}} = \delta_i^{(1)} x_j$), unscaled features with values in `[1000, 50000]` saturate hidden units immediately and cause exploding/oscillating Adam steps. **Never fit an MLP without `StandardScaler` or `MinMaxScaler`!**
 2. **Pitfall: Using Default `alpha=0.0001` Without `early_stopping=True` on Noisy Tabular Data**:
    * An over-parameterized `(100,)` MLP easily memorizes tabular noise. Increase `alpha` (`0.01` to `0.5`) and enable `early_stopping=True` so training halts at peak validation generalization.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Why `StandardScaler` & `early_stopping=True` are Critical for `MLPClassifier`**: Unscaled features saturate sigmoid/tanh activations or destabilize Adam step sizes across layers, while `early_stopping=True` reserves `validation_fraction=0.1` to restore `best_loss_` weights before overfitting.
+
+### Official User Guide Links
+- [Neural network models (supervised) — Multi-layer Perceptron](https://scikit-learn.org/stable/modules/neural_networks_supervised.html)
+
+### Primary API Reference Links
+- [`sklearn.neural_network.MLPClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.neural_network.MLPClassifier.html)
+- [`sklearn.neural_network.MLPRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.neural_network.MLPRegressor.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Varying regularization in Multi-layer Perceptron](https://scikit-learn.org/stable/auto_examples/neural_networks/plot_mlp_alpha.html)
+- [Compare Stochastic learning strategies for MLPClassifier](https://scikit-learn.org/stable/auto_examples/neural_networks/plot_mlp_training_curves.html)

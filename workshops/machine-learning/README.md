@@ -146,3 +146,18 @@ flowchart TD
    # Or run the complete reference solution:
    python3 02-feature-engineering-and-pipelines/04_heterogeneous_pipelines_and_column_transformer/solution.py
    ```
+
+---
+
+## Grounded NotebookLM Partition Index (1,062 Official Scikit-Learn 1.9 Sources)
+
+Every lecture's `README.md`, `demo.py`, and `demo.ipynb` in this workshop is grounded against the **5 Scikit-Learn 1.9 NotebookLM partitions** (`1,062` official documentation & gallery URLs, `294` audited source citations):
+
+| Partition | NotebookLM Title & ID | Sources | Core Scikit-Learn 1.8 / 1.9 Topics Grounded |
+| :--- | :--- | :---: | :--- |
+| **P1** | **`Scikit-Learn — P1: Core & User Guides`**<br>(`ab0f0742-b5e2-4615-840a-3abea3d77ff7`) | 158 | [`common_pitfalls.html`](https://scikit-learn.org/stable/common_pitfalls.html), `sklearn.base.clone()` RNG semantics (`int` vs `RandomState`), `threadpoolctl` OpenMP/BLAS oversubscription, [`metadata_routing.html`](https://scikit-learn.org/stable/metadata_routing.html), `set_output(transform="pandas" \| "polars")`, [`array_api.html`](https://scikit-learn.org/stable/modules/array_api.html) |
+| **P2** | **`Scikit-Learn — P2: Supervised Learning & Examples`**<br>(`e0e1812b-a97e-4234-840a-c25fd8a04028`) | 247 | `LogisticRegression` v1.8+ unified `l1_ratio` & `solver="newton-cholesky"`, `HistGradientBoosting` (`categorical_features="from_dtype"`, `monotonic_cst`, `interaction_cst`), `CalibratedClassifierCV(method="temperature")`, `TunedThresholdClassifierCV` & `FixedThresholdClassifier` |
+| **P3** | **`Scikit-Learn — P3: Unsupervised & Decomposition`**<br>(`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`) | 212 | `HDBSCAN` special negative labels (`-1` noise, `-2` infinite, `-3` missing `NaN`) & core-point `min_samples`, `BisectingKMeans`, `OPTICS`, covariance shrinkage (`LedoitWolf`, `OAS`), sparse precision (`GraphicalLassoCV`) |
+| **P4** | **`Scikit-Learn — P4: Preprocessing, Pipelines & Metrics`**<br>(`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`) | 238 | `TargetEncoder.fit_transform()` cross-fitting vs `.fit().transform()` leakage trap, `target_type="continuous" \| "multiclass"`, `SplineTransformer(handle_missing="zeros")`, $D^2$ deviance scores (`d2_tweedie_score`, `d2_pinball_score`, `d2_log_loss_score`), prevalence-invariant `class_likelihood_ratios` ($LR^+, LR^-$), and all 9 `Display` classes |
+| **P5** | **`Scikit-Learn — P5: Releases & Dev (v1.4–v1.9)`**<br>(`9aaa2c80-cb83-4671-a340-343b4898c25a`) | 207 | Scikit-Learn 1.6+ custom estimator contract (`__sklearn_tags__()` & `sklearn.utils.validation.validate_data`), `FrozenEstimator`, `Pipeline(transform_input=...)`, out-of-core `HashingVectorizer` + `partial_fit`, and `skops.io` / `skops.card` |
+

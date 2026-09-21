@@ -3,26 +3,37 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import HashingVectorizer, TfidfVectorizer
 from sklearn.feature_selection import RFECV, SelectFromModel
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, SGDClassifier
+from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import LinearSVC
+from sklearn.utils.validation import check_is_fitted
 
 
 class TicketMetadataExtractor(BaseEstimator, TransformerMixin):
-    """Custom Scikit-Learn transformer extracting structural urgency signals from ticket text."""
+    """Custom Scikit-Learn 1.6+ compliant transformer extracting urgency signals from ticket text."""
 
     def __init__(self, urgency_keywords: tuple[str, ...] = ("outage", "breach", "lawyer", "cancel", "down")) -> None:
         self.urgency_keywords = urgency_keywords
 
+    def __sklearn_tags__(self):
+        tags = super().__sklearn_tags__()
+        tags.input_tags.string = True
+        tags.input_tags.allow_nan = True
+        tags.input_tags.two_d_array = True
+        return tags
+
     def fit(self, X, y=None):
-        self.n_features_in_ = 1
+        self.n_features_in_ = 1 if np.asarray(X).ndim == 1 else np.asarray(X).shape[1]
+        self.feature_names_out_ = np.array(["char_length", "exclamation_count", "urgency_keyword_hits"], dtype=object)
         return self
 
     def transform(self, X) -> np.ndarray:
+        check_is_fitted(self, attributes=["n_features_in_", "feature_names_out_"])
         series = pd.Series(np.asarray(X).ravel()).fillna("").astype(str)
         char_len = series.str.len().to_numpy(dtype=float)
         exclamations = series.str.count("!").to_numpy(dtype=float)
@@ -33,7 +44,8 @@ class TicketMetadataExtractor(BaseEstimator, TransformerMixin):
         return np.column_stack([char_len, exclamations, kw_hits])
 
     def get_feature_names_out(self, input_features=None) -> np.ndarray:
-        return np.array(["char_length", "exclamation_count", "urgency_keyword_hits"], dtype=object)
+        check_is_fitted(self, attributes=["feature_names_out_"])
+        return self.feature_names_out_
 
 
 def generate_multimodal_tickets_dataset(n: int = 1200, n_noise_cols: int = 25, random_state: int = 42) -> pd.DataFrame:
@@ -129,6 +141,19 @@ def main() -> None:
     print("\n--- MULTI-MODAL FEATURE SELECTION BENCHMARK ---")
     print(pd.DataFrame(rows).to_string(index=False))
     print("\nTop Retained Signal Features (SelectFromModel L1):", [str(f) for f in kept_l1[:8]])
+
+    # 3. NotebookLM P4 & P5 Grounding: Stateless Out-of-Core Streaming (HashingVectorizer + partial_fit)
+    print("\n--- PART 2: OUT-OF-CORE STREAMING TEXT CLASSIFICATION (HashingVectorizer + partial_fit) ---")
+    hasher = HashingVectorizer(n_features=2**10, alternate_sign=False, ngram_range=(1, 2))
+    stream_clf = SGDClassifier(loss="log_loss", alpha=1e-4, random_state=42)
+    batch_size = 250
+    for start in range(0, 1000, batch_size):
+        X_chunk = hasher.transform(df["ticket_text"].iloc[start : start + batch_size])
+        y_chunk = y[start : start + batch_size]
+        stream_clf.partial_fit(X_chunk, y_chunk, classes=np.array([0, 1]))
+    X_eval_hash = hasher.transform(df["ticket_text"].iloc[1000:])
+    stream_auc = roc_auc_score(y[1000:], stream_clf.predict_proba(X_eval_hash)[:, 1])
+    print(f"    Stateless HashingVectorizer (1,024 buckets) + 4 Mini-Batch partial_fit() Test ROC-AUC: {stream_auc:.4f}")
 
 
 if __name__ == "__main__":

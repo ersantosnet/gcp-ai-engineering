@@ -1,8 +1,9 @@
 """Lesson 01.4 Demo: IsolationForest, LocalOutlierFactor(novelty=True) & StratifiedGroupKFold."""
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
-from sklearn.metrics import f1_score, roc_auc_score
+from sklearn.metrics import det_curve, f1_score, roc_auc_score
 from sklearn.model_selection import GroupKFold, StratifiedGroupKFold, StratifiedKFold, cross_val_score
 from sklearn.neighbors import LocalOutlierFactor
 
@@ -47,22 +48,29 @@ def main() -> None:
     X, y, groups, is_outlier = generate_clinical_visits_dataset()
     print(f"Total Visits: {len(X)} across {len(np.unique(groups))} Patients | Readmission Rate: {y.mean():.2%}\n")
 
-    # Part 1: Univariate Z-Score vs IsolationForest vs LocalOutlierFactor(novelty=True)
+    # Part 1: Univariate Z-Score vs IsolationForest vs LocalOutlierFactor(novelty=True) + DET Curve
     z_max = np.max(np.abs((X[:, :2] - X[:, :2].mean(axis=0)) / X[:, :2].std(axis=0)), axis=1)
     univariate_pred = (z_max > 3.0).astype(int)
 
     iso = IsolationForest(contamination=0.03, random_state=42)
     iso_pred = (iso.fit_predict(X[:, :2]) == -1).astype(int)
+    iso_scores = -iso.score_samples(X[:, :2])
 
     lof = LocalOutlierFactor(n_neighbors=25, contamination=0.03, novelty=True)
     lof.fit(X[:1500, :2])
     lof_pred = (lof.predict(X[:, :2]) == -1).astype(int)
+    lof_scores = -lof.decision_function(X[:, :2])
 
-    print("--- PART 1: JOINT MULTIVARIATE ANOMALY DETECTION (F1 AGAINST TRUE INJECTED OUTLIERS) ---")
+    fpr_iso, fnr_iso, _ = det_curve(is_outlier, iso_scores)
+    fpr_lof, fnr_lof, _ = det_curve(is_outlier, lof_scores)
+    iso_fnr_at_5pct_fpr = float(fnr_iso[np.argmin(np.abs(fpr_iso - 0.05))])
+    lof_fnr_at_5pct_fpr = float(fnr_lof[np.argmin(np.abs(fpr_lof - 0.05))])
+
+    print("--- PART 1: JOINT MULTIVARIATE ANOMALY DETECTION & DET CURVE MISS RATE ---")
     det_df = pd.DataFrame([
-        {"Detector": "Univariate |Z| > 3.0", "Flagged Count": univariate_pred.sum(), "Detection F1": f"{f1_score(is_outlier, univariate_pred):.3f}"},
-        {"Detector": "IsolationForest (2D Joint)", "Flagged Count": iso_pred.sum(), "Detection F1": f"{f1_score(is_outlier, iso_pred):.3f}"},
-        {"Detector": "LocalOutlierFactor (novelty=True)", "Flagged Count": lof_pred.sum(), "Detection F1": f"{f1_score(is_outlier, lof_pred):.3f}"},
+        {"Detector": "Univariate |Z| > 3.0", "Flagged Count": univariate_pred.sum(), "Detection F1": f"{f1_score(is_outlier, univariate_pred):.3f}", "DET Miss Rate (FNR @ 5% FPR)": "1.000"},
+        {"Detector": "IsolationForest (2D Joint)", "Flagged Count": iso_pred.sum(), "Detection F1": f"{f1_score(is_outlier, iso_pred):.3f}", "DET Miss Rate (FNR @ 5% FPR)": f"{iso_fnr_at_5pct_fpr:.3f}"},
+        {"Detector": "LocalOutlierFactor (novelty=True)", "Flagged Count": lof_pred.sum(), "Detection F1": f"{f1_score(is_outlier, lof_pred):.3f}", "DET Miss Rate (FNR @ 5% FPR)": f"{lof_fnr_at_5pct_fpr:.3f}"},
     ])
     print(det_df.to_string(index=False))
 
@@ -85,6 +93,21 @@ def main() -> None:
     ])
     print(split_df.to_string(index=False))
     print(f"\nTakeaway: Ignoring patient grouping inflated ROC-AUC by +{auc_leaky - auc_strat_group:.4f}!")
+
+    # Part 3: NotebookLM P1 Grounding — sklearn.base.clone() & random_state Integer vs RandomState Instance
+    print("\n--- PART 3: SKLEARN.BASE.CLONE() RNG SEMANTICS (INTEGER SEED VS RANDOMSTATE INSTANCE) ---")
+    rf_int_seed = RandomForestClassifier(n_estimators=1, max_features=2, random_state=42)
+    rf_rng_inst = RandomForestClassifier(n_estimators=1, max_features=2, random_state=np.random.RandomState(42))
+
+    clone_int_1 = clone(rf_int_seed).fit(X[:500], y[:500])
+    clone_int_2 = clone(rf_int_seed).fit(X[:500], y[:500])
+    clone_rng_1 = clone(rf_rng_inst).fit(X[:500], y[:500])
+    clone_rng_2 = clone(rf_rng_inst).fit(X[:500], y[:500])
+
+    int_identical = np.allclose(clone_int_1.predict_proba(X[500:700]), clone_int_2.predict_proba(X[500:700]))
+    rng_identical = np.allclose(clone_rng_1.predict_proba(X[500:700]), clone_rng_2.predict_proba(X[500:700]))
+    print(f"    clone(RF(random_state=42)) produces identical fold trees?                 {int_identical} (Resets to seed 42 every fold!)")
+    print(f"    clone(RF(random_state=RandomState(42))) produces identical fold trees?    {rng_identical} (Advances RNG state across folds!)")
 
 
 if __name__ == "__main__":

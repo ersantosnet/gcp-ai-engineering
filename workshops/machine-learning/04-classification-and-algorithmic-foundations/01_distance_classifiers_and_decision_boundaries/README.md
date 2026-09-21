@@ -76,3 +76,25 @@ DecisionBoundaryDisplay.from_estimator(
    - Unlike `LogisticRegression` (which stores $d+1$ floats), `KNeighborsClassifier` serializes the **entire training matrix $\mathbf{X}_{\text{train}}$** inside the `.skops`/`.pkl` artifact! For $N = 1,000,000$, KNN model artifacts are ratusan of megabytes and violate sub-millisecond SLA budgets unless combined with approximate nearest neighbor (ANN) indexes or prototype reduction.
 2. **The Curse of Dimensionality ($d > 30$)**:
    - In high dimensions, the ratio between the distance to the farthest point and the nearest point approaches $1$ ($\lim_{d \to \infty} \frac{d_{\max} - d_{\min}}{d_{\min}} \to 0$). All points sit near the shell of a hypersphere, rendering Euclidean neighborhoods meaningless and causing `KDTree`/`BallTree` to inspect nearly 100% of leaves. Apply `PCA` or feature selection before KNN when $d > 20$.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Visualizing 2D Classifier Surfaces (`DecisionBoundaryDisplay.from_estimator`)**: Rather than manually constructing `np.meshgrid` arrays, use `sklearn.inspection.DecisionBoundaryDisplay.from_estimator(clf, X, response_method='predict_proba')` to plot calibrated posterior contours and decision boundaries.
+
+### Official User Guide Links
+- [Nearest Neighbors Classification](https://scikit-learn.org/stable/modules/neighbors.html)
+- [Linear and Quadratic Discriminant Analysis](https://scikit-learn.org/stable/modules/lda_qda.html)
+- [Naive Bayes](https://scikit-learn.org/stable/modules/naive_bayes.html)
+
+### Primary API Reference Links
+- [`sklearn.neighbors.KNeighborsClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.KNeighborsClassifier.html)
+- [`sklearn.discriminant_analysis.LinearDiscriminantAnalysis`](https://scikit-learn.org/stable/modules/generated/sklearn.discriminant_analysis.LinearDiscriminantAnalysis.html)
+- [`sklearn.inspection.DecisionBoundaryDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.inspection.DecisionBoundaryDisplay.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Classifier comparison (DecisionBoundaryDisplay)](https://scikit-learn.org/stable/auto_examples/classification/plot_classifier_comparison.html)

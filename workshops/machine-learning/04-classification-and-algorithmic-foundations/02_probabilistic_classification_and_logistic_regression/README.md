@@ -73,3 +73,25 @@ ovr_clf = make_pipeline(
    - In modern Scikit-Learn (`>=1.8`), `l1_ratio` controls $L_1$ vs $L_2$ regularization (`l1_ratio=0.0` for pure $L_2$, `l1_ratio=1.0` for pure $L_1$ with `solver="saga"` or `"liblinear"`, and $0 < \text{l1\_ratio} < 1$ for ElasticNet with `solver="saga"`), replacing the legacy `penalty="l1"/"l2"` string argument.
 2. **Complete Separation & Weight Explosion**:
    - If a dataset is perfectly linearly separable, unregularized maximum likelihood drives $\|\mathbf{w}\| \to \infty$ so that $\sigma(\mathbf{w}^T\mathbf{x}) \to 0$ or $1$. Always retain finite $L_2$/$L_1$ regularization ($C \in [0.01, 10.0]$) to guarantee bounded weights and well-calibrated probabilities.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Scikit-Learn 1.8+ Deprecation of `penalty` in `LogisticRegression`**: The legacy `penalty='l1' | 'l2' | 'elasticnet'` parameter is deprecated in Scikit-Learn 1.8+. Regularization is now unified via `l1_ratio` (`0.0` for $L_2$, `1.0` for $L_1$, $0 < \text{l1\_ratio} < 1$ for Elastic-Net) and `C` (`C=np.inf` for unpenalized MLE).
+- **Second-Order `newton-cholesky` Solver**: For datasets where $n_{\text{samples}} \gg n_{\text{features}}$ (especially with one-hot encoded categoricals), `solver='newton-cholesky'` computes exact Hessian Cholesky factorizations and converges significantly faster than `lbfgs` or `saga`.
+
+### Official User Guide Links
+- [Logistic regression (Binary & Multinomial Softmax, Solvers, Regularization)](https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression)
+- [Multiclass and multioutput algorithms](https://scikit-learn.org/stable/modules/multiclass.html)
+
+### Primary API Reference Links
+- [`sklearn.linear_model.LogisticRegression`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html)
+- [`sklearn.linear_model.LogisticRegressionCV`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegressionCV.html)
+- [`sklearn.multiclass.OneVsRestClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.multiclass.OneVsRestClassifier.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [L1 Penalty and Sparsity in Logistic Regression](https://scikit-learn.org/stable/auto_examples/linear_model/plot_logistic_l1_l2_sparsity.html)

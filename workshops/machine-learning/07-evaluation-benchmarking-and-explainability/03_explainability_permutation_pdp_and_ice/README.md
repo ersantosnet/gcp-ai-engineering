@@ -96,3 +96,23 @@ pd_ice = partial_dependence(
 > **Collinearity Dilution in Permutation Importance**: When two features $X_a$ and $X_b$ are strongly correlated ($r > 0.85$), permuting $X_a$ alone allows the tree ensemble to route predictions through $X_b$, making both features appear artificially unimportant. Always inspect feature correlation clusters (`scipy.cluster.hierarchy.ward`) or permute correlated feature groups jointly.
 
 * **Centered ICE (`c-ICE`)**: Subtracting each curve's baseline prediction at the minimum grid point ($\hat{f}_{\text{c-ICE}}^{(i)}(g) = \hat{f}_{\text{ICE}}^{(i)}(g) - \hat{f}_{\text{ICE}}^{(i)}(g_{\min})$) anchors all curves at $0.0$ on the left axis, making slope divergence crystal clear.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Why Impurity-Based Importance (`feature_importances_`) Lies**: Mean Decrease in Impurity (MDI) is computed on training splits and is heavily biased toward high-cardinality continuous/random ID features. Always audit models on held-out test data via `permutation_importance` and inspect heterogeneous interaction curves via `PartialDependenceDisplay.from_estimator(..., kind='both')` (PDP + ICE).
+
+### Official User Guide Links
+- [Inspection: Partial Dependence, ICE & Permutation Feature Importance](https://scikit-learn.org/stable/modules/inspection.html)
+
+### Primary API Reference Links
+- [`sklearn.inspection.permutation_importance`](https://scikit-learn.org/stable/modules/generated/sklearn.inspection.permutation_importance.html)
+- [`sklearn.inspection.PartialDependenceDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.inspection.PartialDependenceDisplay.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Permutation Importance vs Random Forest Feature Importance (MDI)](https://scikit-learn.org/stable/auto_examples/inspection/plot_permutation_importance.html)
+- [Partial Dependence and Individual Conditional Expectation Plots](https://scikit-learn.org/stable/auto_examples/inspection/plot_partial_dependence.html)

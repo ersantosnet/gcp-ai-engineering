@@ -78,3 +78,24 @@ markdown_report = model_card.render()
 
 * **Avoid Lambda Functions in `FunctionTransformer`**: Anonymous `lambda` functions cannot be inspected or safely reconstructed by `skops.io`. Always define named, top-level functions in an importable module or use native Scikit-Learn transformers.
 * **Cryptographic Artifact Signing**: Pair `.skops` serialization with a SHA-256 digest (`hashlib.sha256`) stored in your Model Registry metadata to guarantee artifact integrity between CI/CD build and inference container startup.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P5 (`9aaa2c80-cb83-4671-a340-343b4898c25a`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Zero-Pickle Persistence (`skops.io`) & Model Cards (`skops.card`)**: Python's `pickle` / `joblib` executes arbitrary code via `__reduce__` upon deserialization. `skops.io.get_untrusted_types()` inspects the zip/JSON schema before instantiating any object.
+- **Hardware Portability & Array API Dispatch (`array_api_dispatch=True`)**: Enabling `SCIPY_ARRAY_API=1` and `sklearn.set_config(array_api_dispatch=True)` allows supported Scikit-Learn estimators (`PCA`, `Ridge`, `LinearDiscriminantAnalysis`, scorers) to execute directly on PyTorch/CuPy GPU tensors without host-device round-trips.
+
+### Official User Guide Links
+- [Model persistence (Security, skops, ONNX)](https://scikit-learn.org/stable/model_persistence.html)
+- [Array API support (experimental GPU/Tensor dispatch)](https://scikit-learn.org/stable/modules/array_api.html)
+
+### Primary API Reference Links
+- [`sklearn.set_config`](https://scikit-learn.org/stable/modules/generated/sklearn.set_config.html)
+- [`sklearn.config_context`](https://scikit-learn.org/stable/modules/generated/sklearn.config_context.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Array API support in scikit-learn](https://scikit-learn.org/stable/modules/array_api.html)

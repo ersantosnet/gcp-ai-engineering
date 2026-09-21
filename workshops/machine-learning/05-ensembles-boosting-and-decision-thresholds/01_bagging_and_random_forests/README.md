@@ -88,3 +88,23 @@ et = ExtraTreesClassifier(
    * While `oob_score_` is leak-free with respect to the trees, if you fit a `TargetEncoder` or `KNNImputer` on the entire dataset *before* passing `X` to `RandomForestClassifier(oob_score=True)`, the OOB rows have already leaked through the preprocessor.
 3. **Pitfall: Deep Unconstrained Trees in Memory-Constrained Serving**:
    * Setting `max_depth=None` on 500 trees with $10^6$ noisy rows creates millions of leaf nodes, bloating serialized model sizes (`>500 MB`). Setting `min_samples_leaf=5` or `max_depth=16` typically trims model memory by **80%** while improving test ROC-AUC.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Variance Reduction via De-Correlated Trees ($\rho \sigma^2 + \frac{1-\rho}{B}\sigma^2$)**: Random Forests (`max_features='sqrt'`) and Extremely Randomized Trees (`ExtraTreesClassifier`) reduce pairwise tree correlation $\rho$, driving ensemble variance below any individual CART tree.
+
+### Official User Guide Links
+- [Ensemble methods: Bagging, Random Forests, and Extra-Trees](https://scikit-learn.org/stable/modules/ensemble.html#forests-of-randomized-trees)
+
+### Primary API Reference Links
+- [`sklearn.ensemble.RandomForestClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html)
+- [`sklearn.ensemble.ExtraTreesClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.ExtraTreesClassifier.html)
+- [`sklearn.ensemble.BaggingClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.BaggingClassifier.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [OOB Errors for Random Forests](https://scikit-learn.org/stable/auto_examples/ensemble/plot_ensemble_oob.html)

@@ -81,3 +81,27 @@ enet_pipe = make_pipeline(
 2. **Reading `LearningCurveDisplay`**:
    - **High Bias (Underfitting)**: Both training score and validation score plateau quickly at a poor level with a narrow gap. Adding more training rows will **not** help; you must increase model capacity (e.g., polynomial/spline interactions or non-linear estimators).
    - **High Variance (Overfitting)**: Training score is near-perfect while validation score lags behind with a wide gap. Increasing regularization $\alpha$, pruning noisy features (`Lasso`/`ElasticNet`), or collecting more training samples closes the gap.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Built-In Generalized Cross-Validation (`RidgeCV`) vs Coordinate Descent (`ElasticNetCV`)**: `RidgeCV(scoring=None)` uses analytical Leave-One-Out (LOO) Generalized Cross-Validation in a single matrix decomposition pass, making $\alpha$ tuning nearly as fast as fitting a single Ridge model.
+
+### Official User Guide Links
+- [Ridge regression, Lasso, and Elastic-Net](https://scikit-learn.org/stable/modules/linear_model.html#ridge-regression-and-classification)
+- [Validation curves and Learning curves](https://scikit-learn.org/stable/modules/learning_curve.html)
+
+### Primary API Reference Links
+- [`sklearn.linear_model.RidgeCV`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.RidgeCV.html)
+- [`sklearn.linear_model.LassoCV`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LassoCV.html)
+- [`sklearn.linear_model.ElasticNetCV`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.ElasticNetCV.html)
+- [`sklearn.model_selection.LearningCurveDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.LearningCurveDisplay.html)
+- [`sklearn.model_selection.ValidationCurveDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.ValidationCurveDisplay.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Lasso and Elastic Net for Sparse Signals](https://scikit-learn.org/stable/auto_examples/linear_model/plot_lasso_and_elasticnet.html)
+- [Plotting Learning Curves and Checking Models' Scalability](https://scikit-learn.org/stable/auto_examples/model_selection/plot_learning_curve.html)

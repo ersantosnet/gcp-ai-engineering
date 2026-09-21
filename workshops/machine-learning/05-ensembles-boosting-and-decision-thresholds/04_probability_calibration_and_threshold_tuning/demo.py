@@ -22,7 +22,8 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
-from sklearn.model_selection import TunedThresholdClassifierCV
+from sklearn.frozen import FrozenEstimator
+from sklearn.model_selection import FixedThresholdClassifier, TunedThresholdClassifierCV
 from sklearn.ensemble import RandomForestClassifier
 
 
@@ -75,15 +76,17 @@ def main() -> None:
     raw_rf = RandomForestClassifier(n_estimators=150, max_depth=6, random_state=42, n_jobs=-1)
     raw_rf.fit(X_train, y_train)
 
-    # Calibrated Estimators (Platt Sigmoid vs Isotonic Regression)
+    # Calibrated Estimators (Platt Sigmoid vs Isotonic Regression vs Temperature Scaling + FrozenEstimator)
     cal_sigmoid = CalibratedClassifierCV(estimator=raw_rf, method="sigmoid", cv=5, n_jobs=-1).fit(X_train, y_train)
     cal_isotonic = CalibratedClassifierCV(estimator=raw_rf, method="isotonic", cv=5, n_jobs=-1).fit(X_train, y_train)
+    cal_temp = CalibratedClassifierCV(estimator=FrozenEstimator(raw_rf), method="temperature").fit(X_train, y_train)
 
     cal_rows = []
     for label, clf in [
         ("Uncalibrated RandomForest", raw_rf),
         ("CalibratedClassifierCV (Sigmoid / Platt)", cal_sigmoid),
         ("CalibratedClassifierCV (Isotonic PAVA)", cal_isotonic),
+        ("CalibratedClassifierCV (Temperature + FrozenEstimator)", cal_temp),
     ]:
         probs = clf.predict_proba(X_test)[:, 1]
         cal_rows.append({
@@ -97,8 +100,10 @@ def main() -> None:
     print("\n[1] Calibration Audit (Notice ROC-AUC stays ~constant while Brier/Log-Loss/ECE drop):")
     print(pd.DataFrame(cal_rows).to_string(index=False))
 
-    # 2. Optimize Decision Threshold for Net Dollar Profit via TunedThresholdClassifierCV
+    # 2. Optimize Decision Threshold for Net Dollar Profit via TunedThresholdClassifierCV & FixedThresholdClassifier
     profit_scorer = make_scorer(churn_campaign_net_profit, greater_is_better=True)
+
+    fixed_25_clf = FixedThresholdClassifier(estimator=cal_sigmoid, threshold=0.25).fit(X_train, y_train)
 
     tuned_f1_clf = TunedThresholdClassifierCV(
         estimator=cal_sigmoid,
@@ -116,14 +121,16 @@ def main() -> None:
         random_state=42,
     ).fit(X_train, y_train)
 
-    # Compare Default 0.50 Threshold vs F1-Tuned Threshold vs Profit-Tuned Threshold
+    # Compare Default 0.50 Threshold vs FixedThresholdClassifier(0.25) vs F1-Tuned vs Profit-Tuned
     default_preds = (cal_sigmoid.predict_proba(X_test)[:, 1] >= 0.50).astype(int)
+    fixed_preds = fixed_25_clf.predict(X_test)
     f1_preds = tuned_f1_clf.predict(X_test)
     profit_preds = tuned_profit_clf.predict(X_test)
 
     policy_rows = []
     for policy_name, thr, preds in [
         ("Default Threshold (t = 0.500)", 0.500, default_preds),
+        ("FixedThresholdClassifier (Manual Business Rule t = 0.250)", 0.250, fixed_preds),
         (f"F1-Optimal Threshold (t* = {tuned_f1_clf.best_threshold_:.3f})", tuned_f1_clf.best_threshold_, f1_preds),
         (f"Profit-Optimal Threshold (t* = {tuned_profit_clf.best_threshold_:.3f})", tuned_profit_clf.best_threshold_, profit_preds),
     ]:
@@ -137,7 +144,7 @@ def main() -> None:
             "Test Net Profit ($)": f"${net_dollars:,.0f}",
         })
 
-    print("\n[2] Decision Policy Comparison (TunedThresholdClassifierCV on Held-Out Test Cohort):")
+    print("\n[2] Decision Policy Comparison (TunedThresholdClassifierCV & FixedThresholdClassifier):")
     print(pd.DataFrame(policy_rows).to_string(index=False))
 
     default_profit = churn_campaign_net_profit(y_test, default_preds)

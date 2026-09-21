@@ -32,5 +32,30 @@ To integrate domain-specific feature engineering into `Pipeline` and `GridSearch
 3. Implement `fit(self, X, y=None)` (setting at least one trailing-underscore attribute like `self.n_features_in_ = ...` so `check_is_fitted` succeeds), `transform(self, X)`, and `get_feature_names_out(self, input_features=None)`.
 
 ### Model-Based (`SelectFromModel`) vs Recursive (`RFECV`) Selection
-- **`SelectFromModel(LogisticRegression(penalty='l1', solver='liblinear', C=0.2))`**: Single-pass selection retaining only features with non-zero $L_1$ (Lasso) coefficients or tree importances above a threshold.
+- **`SelectFromModel(LogisticRegression(l1_ratio=1.0, solver='saga', C=0.2))`**: Single-pass selection retaining only features with non-zero $L_1$ (Lasso) coefficients or tree importances above a threshold.
 - **`RFECV(estimator, step=..., cv=5, scoring='roc_auc')`**: Iteratively fits the model, prunes the weakest features, and selects the exact subset cardinality $k^*$ that maximizes cross-validated accuracy.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4 (`cfcd4add-...`) & P5 (`9aaa2c80-cb83-4671-a340-343b4898c25a`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Scikit-Learn 1.6+ Custom Estimator Contract (`__sklearn_tags__` & `check_is_fitted`)**: Custom transformers must declare input/output capabilities via `__sklearn_tags__(self)` returning a modified `super().__sklearn_tags__()` dataclass (`tags.input_tags.string = True`) rather than the deprecated `_more_tags()` dict.
+- **Out-of-Core Streaming Text Classification (`HashingVectorizer` + `partial_fit`)**: Because `HashingVectorizer` is completely stateless (applying the MurmurHash3 trick to map tokens directly to $2^b$ columns without storing an in-memory vocabulary), it pairs with `SGDClassifier.partial_fit(classes=...)` to train on unbounded text streams in constant RAM.
+
+### Official User Guide Links
+- [Text feature extraction (TfidfVectorizer, HashingVectorizer)](https://scikit-learn.org/stable/modules/feature_extraction.html#text-feature-extraction)
+- [Feature selection (SelectFromModel, RFECV)](https://scikit-learn.org/stable/modules/feature_selection.html)
+- [Developing scikit-learn estimators (__sklearn_tags__)](https://scikit-learn.org/stable/developers/develop.html)
+
+### Primary API Reference Links
+- [`sklearn.feature_extraction.text.TfidfVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html)
+- [`sklearn.feature_extraction.text.HashingVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.HashingVectorizer.html)
+- [`sklearn.feature_selection.SelectFromModel`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.SelectFromModel.html)
+- [`sklearn.feature_selection.RFECV`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.RFECV.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Out-of-core classification of text documents](https://scikit-learn.org/stable/auto_examples/applications/plot_out_of_core_classification.html)
+- [Recursive feature elimination with cross-validation](https://scikit-learn.org/stable/auto_examples/feature_selection/plot_rfe_with_cross_validation.html)

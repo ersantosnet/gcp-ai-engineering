@@ -31,3 +31,25 @@ Global high-degree polynomials ($1, x, x^2, \dots, x^d$) suffer from **Runge's P
 
 1. **Using `method='box-cox'` on Zero or Negative Values**: Box-Cox requires strictly positive inputs ($x > 0$) and will crash at inference time if a test observation is $0$ or negative. Prefer `PowerTransformer(method="yeo-johnson")`.
 2. **Setting `n_quantiles` Higher Than `n_samples_train`**: Always set `n_quantiles=min(1000, len(X_train))` in `QuantileTransformer` to avoid interpolation warnings.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Native Missing-Value Routing in B-Splines (`SplineTransformer(handle_missing='zeros')`)**: Modern Scikit-Learn allows `SplineTransformer` to natively encode `NaN` values as all-zero basis rows (`0.0` across all B-spline knots), allowing linear models to learn a dedicated baseline offset when combined with `MissingIndicator`.
+
+### Official User Guide Links
+- [Preprocessing data: Standardization, Non-linear transformation & B-Splines](https://scikit-learn.org/stable/modules/preprocessing.html)
+
+### Primary API Reference Links
+- [`sklearn.preprocessing.RobustScaler`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.RobustScaler.html)
+- [`sklearn.preprocessing.PowerTransformer`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.PowerTransformer.html)
+- [`sklearn.preprocessing.QuantileTransformer`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.QuantileTransformer.html)
+- [`sklearn.preprocessing.SplineTransformer`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.SplineTransformer.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Map data to a normal distribution](https://scikit-learn.org/stable/auto_examples/preprocessing/plot_map_data_to_normal.html)
+- [Polynomial and Spline interpolation](https://scikit-learn.org/stable/auto_examples/linear_model/plot_polynomial_interpolation.html)

@@ -4,7 +4,7 @@ import pandas as pd
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression, Ridge
-from sklearn.metrics import confusion_matrix, make_scorer
+from sklearn.metrics import class_likelihood_ratios, confusion_matrix, d2_log_loss_score, make_scorer, precision_score
 from sklearn.model_selection import StratifiedKFold, cross_validate, KFold
 
 
@@ -66,16 +66,18 @@ def main() -> None:
     print(f"ARR Target Mean: ${y_reg.mean():,.2f} | Median: ${np.median(y_reg):,.2f}\n")
 
     profit_scorer = make_scorer(net_profit_per_customer, greater_is_better=True)
+    d2_logloss_scorer = make_scorer(d2_log_loss_score, response_method="predict_proba")
     scoring = {
         "accuracy": "accuracy",
         "f1": "f1",
         "roc_auc": "roc_auc",
+        "d2_log_loss": d2_logloss_scorer,
         "net_profit_usd": profit_scorer,
     }
 
     models = {
         "Dummy (most_frequent)": DummyClassifier(strategy="most_frequent"),
-        "Dummy (stratified)": DummyClassifier(strategy="stratified", random_state=42),
+        "Dummy (prior)": DummyClassifier(strategy="prior"),
         "Logistic (default 0.5)": LogisticRegression(max_iter=500),
         "Logistic (cost-balanced)": LogisticRegression(class_weight="balanced", max_iter=500),
         "RandomForest (balanced)": RandomForestClassifier(
@@ -92,11 +94,12 @@ def main() -> None:
             "Accuracy": f"{res['test_accuracy'].mean():.4f}",
             "F1-Score": f"{res['test_f1'].mean():.4f}",
             "ROC-AUC": f"{res['test_roc_auc'].mean():.4f}",
+            "D2 Log-Loss": f"{res['test_d2_log_loss'].mean():+.4f}",
             "Exp. Value ($/acct)": f"${res['test_net_profit_usd'].mean():+8.2f}",
         })
 
     results_df = pd.DataFrame(rows)
-    print("--- PART 1: CLASSIFICATION BASELINES VS BUSINESS COST MATRIX ---")
+    print("--- PART 1: CLASSIFICATION BASELINES, D2 DEVIANCE & BUSINESS COST MATRIX ---")
     print(results_df.to_string(index=False))
 
     print("\n--- PART 2: REGRESSION BASELINES ON SKEWED ARR TARGET ---")
@@ -119,8 +122,27 @@ def main() -> None:
             "R2 Score": f"{res['test_r2'].mean():.4f}",
         })
     print(pd.DataFrame(reg_rows).to_string(index=False))
-    print("\nTakeaway: High accuracy (Dummy most_frequent) loses money (-$265/acct),")
-    print("whereas cost-sensitive Logistic Regression turns the system net-profitable!")
+
+    # Part 3: NotebookLM P4 Grounding — Prevalence-Invariant class_likelihood_ratios (LR+, LR-)
+    print("\n--- PART 3: PREVALENCE INVARIANCE OF CLASS LIKELIHOOD RATIOS (LR+, LR-) ---")
+    rng = np.random.default_rng(42)
+    # Fixed diagnostic classifier sensitivity=0.80, specificity=0.90 across two cohorts
+    lr_rows = []
+    for cohort_name, prev in [("Validation Cohort (25% Base Rate)", 0.25), ("Production Cohort (2% Base Rate)", 0.02)]:
+        n_c = 10_000
+        y_c = (rng.uniform(size=n_c) < prev).astype(int)
+        y_hat = np.where(y_c == 1, rng.uniform(size=n_c) < 0.80, rng.uniform(size=n_c) < 0.10).astype(int)
+        lr_plus, lr_minus = class_likelihood_ratios(y_c, y_hat, replace_undefined_by=1.0)
+        lr_rows.append({
+            "Evaluation Environment": cohort_name,
+            "Prevalence": f"{prev:.1%}",
+            "Precision (Prevalence-Sensitive)": f"{precision_score(y_c, y_hat):.4f}",
+            "LR+ (Sens / (1-Spec))": f"{lr_plus:.3f}",
+            "LR- ((1-Sens) / Spec)": f"{lr_minus:.3f}",
+        })
+    print(pd.DataFrame(lr_rows).to_string(index=False))
+    print("\nTakeaway: Precision collapses under base-rate shift (0.72 -> 0.14), whereas LR+ and LR-")
+    print("remain statistically invariant to class prevalence!")
 
 
 if __name__ == "__main__":

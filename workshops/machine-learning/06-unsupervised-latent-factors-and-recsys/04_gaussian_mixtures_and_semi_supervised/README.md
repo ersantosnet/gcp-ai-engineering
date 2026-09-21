@@ -84,3 +84,26 @@ label_spreader = LabelSpreading(kernel="knn", n_neighbors=11, alpha=0.2).fit(X_t
    * If your base classifier is overconfident (producing $\hat{p} > 0.90$ on early mistakes), `SelfTrainingClassifier` will inject incorrect pseudo-labels into iteration 1 and amplify its own errors! Wrap the base model in `CalibratedClassifierCV` or set a strict confidence threshold (`threshold=0.85+`).
 2. **Pitfall: Singularity Collapse in `GaussianMixture(covariance_type="full")`**:
    * If a cluster shrinks to a few collinear points in high dimensions, $\Sigma_k$ becomes singular. Scikit-Learn adds `reg_covar=1e-6` to the diagonal of $\Sigma_k$ by default; increase `reg_covar=1e-4` when fitting GMMs in $p > 30$ dimensions.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P3 (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Variational Dirichlet Process Mixtures (`BayesianGaussianMixture`) & Semi-Supervised Graph Propagation**: `BayesianGaussianMixture(weight_concentration_prior_type='dirichlet_process')` automatically prunes unneeded mixture components to zero weight, while `SelfTrainingClassifier` and `LabelSpreading` leverage unlabeled data ($y = -1$) under low-density separation and manifold smoothness assumptions.
+
+### Official User Guide Links
+- [Gaussian mixture models](https://scikit-learn.org/stable/modules/mixture.html)
+- [Semi-supervised learning (SelfTrainingClassifier, LabelSpreading)](https://scikit-learn.org/stable/modules/semi_supervised.html)
+
+### Primary API Reference Links
+- [`sklearn.mixture.GaussianMixture`](https://scikit-learn.org/stable/modules/generated/sklearn.mixture.GaussianMixture.html)
+- [`sklearn.mixture.BayesianGaussianMixture`](https://scikit-learn.org/stable/modules/generated/sklearn.mixture.BayesianGaussianMixture.html)
+- [`sklearn.semi_supervised.SelfTrainingClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.semi_supervised.SelfTrainingClassifier.html)
+- [`sklearn.semi_supervised.LabelSpreading`](https://scikit-learn.org/stable/modules/generated/sklearn.semi_supervised.LabelSpreading.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Gaussian Mixture Model Selection (BIC & AIC)](https://scikit-learn.org/stable/auto_examples/mixture/plot_gmm_selection.html)
+- [Decision boundary of semi-supervised classifiers versus SVM on the Iris dataset](https://scikit-learn.org/stable/auto_examples/semi_supervised/plot_semi_supervised_versus_svm_iris.html)

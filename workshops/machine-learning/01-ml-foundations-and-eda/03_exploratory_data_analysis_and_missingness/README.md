@@ -40,3 +40,24 @@ To distinguish **MCAR** from **MAR/MNAR** empirically before imputation:
 
 1. **Hidden Sentinel Values Masking as Valid Numbers**: Legacy databases often encode missing values as `-999`, `-1`, `99999`, or `0`. Fitting a linear model or scaler before converting sentinels to `np.nan` corrupts mean/variance estimates.
 2. **Calling `df.dropna()` in Production Inference**: In real-time serving, you cannot "drop" a customer's API request because an optional field is null! Every production pipeline must handle `np.nan` deterministically.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **MCAR, MAR & MNAR Missingness Diagnostics**: Under Missing Not At Random (MNAR), the probability of a missing entry depends on the unobserved value itself. Appending binary missingness flags (`MissingIndicator` or `add_indicator=True`) allows downstream estimators to model informative missingness directly.
+
+### Official User Guide Links
+- [Imputation of missing values](https://scikit-learn.org/stable/modules/impute.html)
+- [Visualizations & Display Objects](https://scikit-learn.org/stable/visualizations.html)
+
+### Primary API Reference Links
+- [`sklearn.impute.MissingIndicator`](https://scikit-learn.org/stable/modules/generated/sklearn.impute.MissingIndicator.html)
+- [`sklearn.impute.SimpleImputer`](https://scikit-learn.org/stable/modules/generated/sklearn.impute.SimpleImputer.html)
+- [`sklearn.feature_selection.mutual_info_classif`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.mutual_info_classif.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Imputing missing values before building an estimator](https://scikit-learn.org/stable/auto_examples/impute/plot_missing_values.html)

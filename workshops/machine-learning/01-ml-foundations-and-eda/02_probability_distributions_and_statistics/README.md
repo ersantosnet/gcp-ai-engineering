@@ -56,3 +56,26 @@ rob_cov = MinCovDet(random_state=42).fit(X)
 
 1. **Using Normal Theory Intervals on Small Skewed Samples ($n < 30$)**: While CLT guarantees asymptotic normality for $\bar{X}_n$, highly skewed distributions (Log-Normal, Pareto) require $n \ge 100$ or bootstrap percentiles before symmetric $1.96 \cdot \text{SE}$ confidence intervals become accurate.
 2. **Dropping High-VIF Features Simultaneously**: If $X_1, X_2, X_3$ all have $\text{VIF} > 20$ because $X_3 \approx X_1 + X_2$, dropping all three destroys the signal! Always prune **iteratively** (remove the single highest-VIF feature, recompute $\mathbf{R}^{-1}$, and repeat until $\max_j \text{VIF}_j \le 5.0$).
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P3: Unsupervised & Decomposition (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **High-Dimensional Covariance Shrinkage (`LedoitWolf` & `OAS`)**: When sample size $n$ is comparable to feature count $p$, `EmpiricalCovariance` suffers severe eigenvalue dispersion and high condition number $\kappa(\hat{\Sigma})$. `LedoitWolf` and Oracle Approximating Shrinkage (`OAS`) compute optimal $L_2$ shrinkage toward a scaled identity matrix.
+- **Sparse Inverse Covariance (`GraphicalLassoCV`)**: Applies an $L_1$ penalty to the precision matrix $\Theta = \Sigma^{-1}$, recovering conditional independence graphs where $\Theta_{ij} = 0$ implies variables $i$ and $j$ are conditionally independent given all others.
+
+### Official User Guide Links
+- [Covariance estimation (Empirical, Shrinkage, Sparse Inverse, Robust)](https://scikit-learn.org/stable/modules/covariance.html)
+
+### Primary API Reference Links
+- [`sklearn.covariance.MinCovDet`](https://scikit-learn.org/stable/modules/generated/sklearn.covariance.MinCovDet.html)
+- [`sklearn.covariance.LedoitWolf`](https://scikit-learn.org/stable/modules/generated/sklearn.covariance.LedoitWolf.html)
+- [`sklearn.covariance.OAS`](https://scikit-learn.org/stable/modules/generated/sklearn.covariance.OAS.html)
+- [`sklearn.covariance.GraphicalLassoCV`](https://scikit-learn.org/stable/modules/generated/sklearn.covariance.GraphicalLassoCV.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Shrinkage covariance estimation: LedoitWolf vs OAS and max-likelihood](https://scikit-learn.org/stable/auto_examples/covariance/plot_covariance_estimation.html)
+- [Robust covariance estimation and Mahalanobis distances relevance](https://scikit-learn.org/stable/auto_examples/covariance/plot_mahalanobis_distances.html)

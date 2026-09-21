@@ -68,3 +68,27 @@ Google Cloud **Vertex AI Prediction Endpoints** enforce a strict JSON envelope:
 
 > [!IMPORTANT]
 > **End-to-End Pipeline Encapsulation**: Never deploy separate preprocessing scripts and model weights. By binding `ColumnTransformer` (including `TfidfVectorizer` and `TargetEncoder`) and `TunedThresholdClassifierCV` into a single Scikit-Learn `Pipeline` serialized via `skops.io`, the Vertex AI container accepts raw JSON dictionaries/DataFrames and outputs profit-optimal decisions in one atomic `.predict()` call.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — All 5 NotebookLM Partitions (`P1`–`P5`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **End-to-End Production Architecture**: Combines `ColumnTransformer(set_output='pandas')`, cross-fitted `TargetEncoder`, `MissingIndicator`, constrained `HistGradientBoostingClassifier`, `CalibratedClassifierCV(FrozenEstimator(...), method='temperature' | 'sigmoid')`, `TunedThresholdClassifierCV`, and `skops.io` persistence.
+
+### Official User Guide Links
+- [Pipelines and composite estimators](https://scikit-learn.org/stable/modules/compose.html)
+- [Tuning the decision threshold for cost-sensitive learning](https://scikit-learn.org/stable/modules/classification_threshold.html)
+- [Model persistence (skops & ONNX)](https://scikit-learn.org/stable/model_persistence.html)
+
+### Primary API Reference Links
+- [`sklearn.ensemble.HistGradientBoostingClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingClassifier.html)
+- [`sklearn.preprocessing.TargetEncoder`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.TargetEncoder.html)
+- [`sklearn.calibration.CalibratedClassifierCV`](https://scikit-learn.org/stable/modules/generated/sklearn.calibration.CalibratedClassifierCV.html)
+- [`sklearn.model_selection.TunedThresholdClassifierCV`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TunedThresholdClassifierCV.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Post-tuning the decision threshold for cost-sensitive learning](https://scikit-learn.org/stable/auto_examples/model_selection/plot_cost_sensitive_learning.html)
+- [Column Transformer with Mixed Types](https://scikit-learn.org/stable/auto_examples/compose/plot_column_transformer_mixed_types.html)

@@ -85,3 +85,28 @@ print(f"Optimal Threshold t*: {profit_tuned_clf.best_threshold_:.3f}")
    * If a model's probabilities are drifted or compressed into `[0.2, 0.7]`, theoretical cost-ratio thresholds ($t^* = \frac{C_{FP}}{C_{TP} + C_{FP}}$) fail unless probabilities are calibrated first. Always place `CalibratedClassifierCV` *inside* `TunedThresholdClassifierCV`.
 2. **Pitfall: Using `class_weight="balanced"` When You Need True Probabilities**:
    * Oversampling (SMOTE) or setting `class_weight="balanced"` artificially inflates the prior $P(Y=1)$ toward `0.50`, destroying probability calibration and worsening Brier Score. Instead, train on the natural class distribution, calibrate with `CalibratedClassifierCV`, and adjust the operating point with `TunedThresholdClassifierCV`!
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`), P4 (`cfcd4add-...`) & P5 (`9aaa2c80-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Temperature Scaling (`CalibratedClassifierCV(method='temperature')`) & `FrozenEstimator`**: Scikit-Learn supports single-parameter `'temperature'` scaling (minimizing log-loss via a scalar temperature $T$, preserving multiclass ranking) alongside `'sigmoid'` (Platt) and `'isotonic'`. To calibrate an already-fitted estimator on a validation set without refitting, wrap it in `FrozenEstimator(model)` (`cv='prefit'` is deprecated).
+- **Cost-Sensitive Thresholding (`TunedThresholdClassifierCV` & `FixedThresholdClassifier`)**: Decouple probability estimation from action selection using `TunedThresholdClassifierCV` (cross-validated custom profit scorer) or `FixedThresholdClassifier` (explicit operational cutoff).
+
+### Official User Guide Links
+- [Probability calibration (Sigmoid, Isotonic, Temperature)](https://scikit-learn.org/stable/modules/calibration.html)
+- [Tuning the decision threshold for class prediction](https://scikit-learn.org/stable/modules/classification_threshold.html)
+
+### Primary API Reference Links
+- [`sklearn.calibration.CalibratedClassifierCV`](https://scikit-learn.org/stable/modules/generated/sklearn.calibration.CalibratedClassifierCV.html)
+- [`sklearn.calibration.CalibrationDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.calibration.CalibrationDisplay.html)
+- [`sklearn.model_selection.TunedThresholdClassifierCV`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TunedThresholdClassifierCV.html)
+- [`sklearn.model_selection.FixedThresholdClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.FixedThresholdClassifier.html)
+- [`sklearn.frozen.FrozenEstimator`](https://scikit-learn.org/stable/modules/generated/sklearn.frozen.FrozenEstimator.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Probability Calibration curves](https://scikit-learn.org/stable/auto_examples/calibration/plot_calibration_curve.html)
+- [Post-tuning the decision threshold for cost-sensitive learning](https://scikit-learn.org/stable/auto_examples/model_selection/plot_cost_sensitive_learning.html)

@@ -16,6 +16,7 @@ import time
 import numpy as np
 import pandas as pd
 import sklearn
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.datasets import make_classification
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -25,6 +26,32 @@ from sklearn.metrics import brier_score_loss, make_scorer, roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.utils.estimator_checks import check_estimator
+from sklearn.utils.validation import check_is_fitted, validate_data
+
+
+class WinsorizerTransformer(TransformerMixin, BaseEstimator):
+    """Scikit-Learn 1.6+ compliant custom transformer using validate_data & __sklearn_tags__."""
+
+    def __init__(self, lower_quantile: float = 0.01, upper_quantile: float = 0.99) -> None:
+        self.lower_quantile = lower_quantile
+        self.upper_quantile = upper_quantile
+
+    def __sklearn_tags__(self):
+        tags = super().__sklearn_tags__()
+        tags.input_tags.allow_nan = True
+        return tags
+
+    def fit(self, X, y=None):
+        X = validate_data(self, X, dtype="numeric", ensure_all_finite="allow-nan", reset=True)
+        self.lower_bounds_ = np.nanquantile(X, self.lower_quantile, axis=0)
+        self.upper_bounds_ = np.nanquantile(X, self.upper_quantile, axis=0)
+        return self
+
+    def transform(self, X):
+        check_is_fitted(self, attributes=["lower_bounds_", "upper_bounds_"])
+        X = validate_data(self, X, dtype="numeric", ensure_all_finite="allow-nan", reset=False)
+        return np.clip(X, self.lower_bounds_, self.upper_bounds_)
 
 
 def generate_enterprise_grouped_data(
@@ -155,6 +182,14 @@ def main() -> None:
     print(f"    FrozenEstimator CalibratedClassifierCV Time: {frozen_ms:.2f} ms ({unfrozen_ms/max(frozen_ms, 0.1):.1f}x Speedup!)")
     print(f"    Dollar-Weighted Test Brier (Pre-Calib)     : {raw_brier:.4f}")
     print(f"    Dollar-Weighted Test Brier (Frozen Calib)  : {cal_brier:.4f}")
+
+    # 4. NotebookLM P5 Grounding — Scikit-Learn 1.6+ Custom Estimator Contract (__sklearn_tags__ & validate_data)
+    winsor = WinsorizerTransformer(lower_quantile=0.02, upper_quantile=0.98)
+    tags = winsor.__sklearn_tags__()
+    X_w = winsor.fit_transform(X_train)
+    print("\n[4] Scikit-Learn 1.6+ Custom Estimator Compliance (`__sklearn_tags__` & `validate_data`):")
+    print(f"    WinsorizerTransformer input_tags.allow_nan : {tags.input_tags.allow_nan}")
+    print(f"    Fitted n_features_in_ (via validate_data)  : {winsor.n_features_in_} | Output shape={X_w.shape}")
     print("=" * 84)
 
 

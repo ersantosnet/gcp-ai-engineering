@@ -51,13 +51,25 @@ def demo_odds_ratios_and_l1_sparsity(rng: np.random.Generator) -> None:
         LogisticRegression(C=1.0, l1_ratio=0.0, solver="lbfgs", max_iter=1000, random_state=42),
     ).fit(X_train, y_train)
 
+    l2_cholesky_pipe = make_pipeline(
+        StandardScaler(),
+        LogisticRegression(C=1.0, l1_ratio=0.0, solver="newton-cholesky", max_iter=1000, random_state=42),
+    ).fit(X_train, y_train)
+
     l1_pipe = make_pipeline(
         StandardScaler(),
         LogisticRegression(C=0.15, l1_ratio=1.0, solver="saga", max_iter=2000, random_state=42),
     ).fit(X_train, y_train)
 
+    enet_pipe = make_pipeline(
+        StandardScaler(),
+        LogisticRegression(C=0.20, l1_ratio=0.5, solver="saga", max_iter=2000, random_state=42),
+    ).fit(X_train, y_train)
+
     w_l2 = l2_pipe[-1].coef_.ravel()
+    w_chol = l2_cholesky_pipe[-1].coef_.ravel()
     w_l1 = l1_pipe[-1].coef_.ravel()
+    w_enet = enet_pipe[-1].coef_.ravel()
 
     df_or = pd.DataFrame(
         {
@@ -73,13 +85,15 @@ def demo_odds_ratios_and_l1_sparsity(rng: np.random.Generator) -> None:
 
     rows_reg = []
     for label, pipe, w_vec in [
-        ("L2 Logistic (C=1.0, lbfgs)", l2_pipe, w_l2),
-        ("L1 Sparse Logistic (C=0.15, saga)", l1_pipe, w_l1),
+        ("L2 Logistic (l1_ratio=0.0, lbfgs)", l2_pipe, w_l2),
+        ("L2 Logistic (l1_ratio=0.0, newton-cholesky)", l2_cholesky_pipe, w_chol),
+        ("ElasticNet Logistic (l1_ratio=0.5, saga)", enet_pipe, w_enet),
+        ("L1 Sparse Logistic (l1_ratio=1.0, saga)", l1_pipe, w_l1),
     ]:
         p_te = pipe.predict_proba(X_test)[:, 1]
         rows_reg.append(
             {
-                "Model": label,
+                "Model (Scikit-Learn 1.8+ Unified l1_ratio API)": label,
                 "Test ROC-AUC": roc_auc_score(y_test, p_te),
                 "Test Log-Loss": log_loss(y_test, p_te),
                 "Test Brier Score": brier_score_loss(y_test, p_te),
@@ -88,7 +102,7 @@ def demo_odds_ratios_and_l1_sparsity(rng: np.random.Generator) -> None:
             }
         )
 
-    print("\n[2] L1 vs L2 Regularized Logistic Regression Sparsity & Calibration:")
+    print("\n[2] Scikit-Learn 1.8+ Unified l1_ratio & newton-cholesky Solver Benchmark:")
     print(pd.DataFrame(rows_reg).to_string(index=False, float_format=lambda v: f"{v:8.4f}"))
 
 

@@ -41,3 +41,29 @@ flowchart TD
 
 1. **Ignoring Entity Grouping (`patient_id`, `customer_id`, `session_id`)**: If the same patient appears 8 times in the dataset and `StratifiedKFold` places 6 visits in `train` and 2 visits in `test`, a high-capacity tree model memorizes the patient's baseline vitals and reports an illusory $0.92$ ROC-AUC that collapses to $0.74$ on new patients. Always use `GroupKFold` or `StratifiedGroupKFold`.
 2. **Filtering Outliers from the Validation/Test Set**: Unless an anomaly is a proven sensor hardware corruption rejected by an upstream API schema gate, test folds must remain unfiltered so evaluation reflects real production traffic.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1: Core & User Guides (`ab0f0742-b5e2-4615-840a-3abea3d77ff7`) & P3 (`2f1e3943-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **`sklearn.base.clone()` & `random_state` Semantics**: Passing an integer seed (`random_state=42`) to a stochastic estimator inside `cross_validate` causes `clone()` to reset the RNG to the **exact same seed** at the start of every fold. Passing `random_state=np.random.RandomState(42)` shares a mutable RNG instance whose state advances across fold clones. Conversely, CV splitters (`StratifiedGroupKFold`) *should* receive integer seeds so candidate models are evaluated on identical splits.
+- **Detection Error Tradeoff (`DetCurveDisplay` / `det_curve`)**: Plots False Negative Rate (Miss Rate) vs. False Positive Rate (False Alarm Rate) on normal deviate axes, providing linear separation for comparing anomaly detectors at strict false-alarm budgets.
+
+### Official User Guide Links
+- [Novelty and Outlier Detection](https://scikit-learn.org/stable/modules/outlier_detection.html)
+- [Cross-validation: evaluating estimator performance](https://scikit-learn.org/stable/modules/cross_validation.html)
+- [Common pitfalls and recommended practices (Randomness & Leakage)](https://scikit-learn.org/stable/common_pitfalls.html)
+
+### Primary API Reference Links
+- [`sklearn.ensemble.IsolationForest`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.IsolationForest.html)
+- [`sklearn.neighbors.LocalOutlierFactor`](https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.LocalOutlierFactor.html)
+- [`sklearn.model_selection.StratifiedGroupKFold`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.StratifiedGroupKFold.html)
+- [`sklearn.metrics.DetCurveDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.DetCurveDisplay.html)
+- [`sklearn.base.clone`](https://scikit-learn.org/stable/modules/generated/sklearn.base.clone.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Comparing anomaly detection algorithms for outlier detection on toy datasets](https://scikit-learn.org/stable/auto_examples/miscellaneous/plot_anomaly_comparison.html)
+- [Visualizing cross-validation behavior in scikit-learn](https://scikit-learn.org/stable/auto_examples/model_selection/plot_cv_indices.html)

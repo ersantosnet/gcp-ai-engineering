@@ -70,3 +70,23 @@ rules_str = export_text(pruned_tree, feature_names=feature_names, max_depth=3)
    - With `max_depth=None` and `min_samples_leaf=1`, every terminal leaf is 100% pure (`[N, 0]` or `[0, N]`), so `predict_proba` outputs hard `0.0` or `1.0`—causing infinite Log-Loss on any misclassified test observation! Setting `ccp_alpha > 0` and `min_samples_leaf >= 5` produces mixed leaves whose smoothed empirical frequencies yield far lower Log-Loss and higher ROC-AUC.
 2. **Axis-Aligned Staircase Weakness on Diagonal Boundaries**:
    - Because CART splits one feature at a time ($x_j \le s$), approximating a 45-degree boundary $x_1 - x_2 = 0$ requires a high-variance staircase of dozens of orthogonal splits. Adding simple engineered ratios/differences ($x_1 - x_2$) or PCA coordinates allows a single depth-1 split to capture diagonal structure.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Minimal Cost-Complexity Pruning (`cost_complexity_pruning_path`)**: Grow a full tree ($T_0$) and prune weakest subtrees sequentially along effective $\alpha_{\text{eff}}$ breakpoints where $R_\alpha(T) = R(T) + \alpha |T|$ ties.
+
+### Official User Guide Links
+- [Decision Trees & Minimal Cost-Complexity Pruning](https://scikit-learn.org/stable/modules/tree.html#minimal-cost-complexity-pruning)
+
+### Primary API Reference Links
+- [`sklearn.tree.DecisionTreeClassifier`](https://scikit-learn.org/stable/modules/generated/sklearn.tree.DecisionTreeClassifier.html)
+- [`sklearn.tree.plot_tree`](https://scikit-learn.org/stable/modules/generated/sklearn.tree.plot_tree.html)
+- [`sklearn.inspection.DecisionBoundaryDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.inspection.DecisionBoundaryDisplay.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Post pruning decision trees with cost complexity pruning](https://scikit-learn.org/stable/auto_examples/tree/plot_cost_complexity_pruning.html)

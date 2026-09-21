@@ -91,6 +91,15 @@ def main() -> None:
         })
     print(pd.DataFrame(basis_rows).to_string(index=False))
 
+    # Part 3: NotebookLM P4 Grounding — SplineTransformer(handle_missing="zeros")
+    print("\n--- PART 3: SPLINETRANSFORMER NATIVE MISSING VALUE ROUTING (handle_missing='zeros') ---")
+    x_with_nan = x_train.copy()
+    x_with_nan[:25, 0] = np.nan
+    spline_nan = SplineTransformer(n_knots=6, degree=3, handle_missing="zeros")
+    B_nan = spline_nan.fit_transform(x_with_nan)
+    print(f"    Spline Basis Matrix Shape with 25 NaNs : {B_nan.shape}")
+    print(f"    Max Absolute Basis Activation on NaN   : {np.max(np.abs(B_nan[:25])):.6f} (All B-spline bases evaluate to 0.0!)")
+
 
 if __name__ == "__main__":
     main()

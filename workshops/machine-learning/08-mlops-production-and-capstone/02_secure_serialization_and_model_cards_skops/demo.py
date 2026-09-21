@@ -152,6 +152,17 @@ def main() -> None:
         print("\n[3] Generated `skops.card.Card` Governance Artifact Preview (First 14 non-empty lines):")
         for line in lines[:14]:
             print(f"    {line}")
+
+        # 4. NotebookLM P1 & P5 Grounding — Array API Dispatch (`array_api_dispatch=True`)
+        import os
+        import sklearn
+        from sklearn.decomposition import PCA
+        os.environ["SCIPY_ARRAY_API"] = "1"
+        with sklearn.config_context(array_api_dispatch=True):
+            pca_arr = PCA(n_components=4, svd_solver="full").fit(X_train)
+            X_proj = pca_arr.transform(X_test)
+        print("\n[4] Array API Dispatch Verification (`sklearn.config_context(array_api_dispatch=True)`):")
+        print(f"    PCA Projected Tensor Shape & Namespace: {X_proj.shape} ({type(X_proj).__module__}.{type(X_proj).__name__})")
     print("=" * 84)
 
 

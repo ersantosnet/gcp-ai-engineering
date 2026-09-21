@@ -65,9 +65,19 @@ def main() -> None:
     train_auc_leaky = roc_auc_score(y_train, clf_leaky.predict_proba(X_train_leaky)[:, 1])
     test_auc_leaky = roc_auc_score(y_test, clf_leaky.predict_proba(X_test_leaky)[:, 1])
 
-    # 2. Scikit-Learn Cross-Fitted TargetEncoder + Infrequent OneHotEncoder + OrdinalEncoder
+    # 2. NotebookLM P1/P4 Critical Pitfall: TargetEncoder().fit(X_train, y_train).transform(X_train)
+    #    Calling .fit() then .transform() on X_train SKIPS internal 5-fold cross-fitting!
+    te_misused = TargetEncoder(cv=5, smooth="auto", random_state=42)
+    te_misused.fit(X_train[["merchant_id"]], y_train)
+    X_train_te_leaked = np.column_stack([te_misused.transform(X_train[["merchant_id"]]), X_train[["tx_amount"]]])
+    X_test_te_leaked = np.column_stack([te_misused.transform(X_test[["merchant_id"]]), X_test[["tx_amount"]]])
+    clf_te_misused = HistGradientBoostingClassifier(max_depth=5, random_state=42).fit(X_train_te_leaked, y_train)
+    train_auc_te_misused = roc_auc_score(y_train, clf_te_misused.predict_proba(X_train_te_leaked)[:, 1])
+    test_auc_te_misused = roc_auc_score(y_test, clf_te_misused.predict_proba(X_test_te_leaked)[:, 1])
+
+    # 3. Scikit-Learn Cross-Fitted TargetEncoder (.fit_transform via Pipeline) + Infrequent OHE + Ordinal
     preprocessor = ColumnTransformer([
-        ("high_card_te", TargetEncoder(cv=5, smooth="auto"), ["merchant_id"]),
+        ("high_card_te", TargetEncoder(cv=5, smooth="auto", random_state=42), ["merchant_id"]),
         ("ordinal_tier", OrdinalEncoder(categories=[["bronze", "silver", "gold", "platinum"]], handle_unknown="use_encoded_value", unknown_value=-1), ["customer_tier"]),
         ("nominal_ohe", OneHotEncoder(handle_unknown="infrequent_if_exist", min_frequency=50, sparse_output=False), ["channel"]),
         ("num", "passthrough", ["tx_amount"]),
@@ -85,14 +95,29 @@ def main() -> None:
             "Overfit Gap (Train-Test)": f"+{train_auc_leaky - test_auc_leaky:.4f}",
         },
         {
-            "Encoding Strategy": "Sklearn Cross-Fitted TargetEncoder + OHE + Ordinal",
+            "Encoding Strategy": "TargetEncoder .fit(X_tr).transform(X_tr) (SKIPS CV!)",
+            "Train ROC-AUC": f"{train_auc_te_misused:.4f}",
+            "Test ROC-AUC": f"{test_auc_te_misused:.4f}",
+            "Overfit Gap (Train-Test)": f"+{train_auc_te_misused - test_auc_te_misused:.4f}",
+        },
+        {
+            "Encoding Strategy": "Pipeline TargetEncoder .fit_transform() (CROSS-FITTED)",
             "Train ROC-AUC": f"{train_auc_clean:.4f}",
             "Test ROC-AUC": f"{test_auc_clean:.4f}",
             "Overfit Gap (Train-Test)": f"+{train_auc_clean - test_auc_clean:.4f}",
         },
     ])
     print(summary.to_string(index=False))
-    print(f"\nTakeaway: Cross-fitted TargetEncoder improved Test ROC-AUC by +{test_auc_clean - test_auc_leaky:.4f} while eliminating rare-merchant memorization!")
+
+    # 4. Demonstrate TargetEncoder target_type='continuous' and 'multiclass' (n_features * n_classes output)
+    te_cont = TargetEncoder(target_type="continuous", cv=5, random_state=42)
+    cont_encoded = te_cont.fit_transform(X_train[["merchant_id", "channel"]], X_train["tx_amount"])
+    te_mc = TargetEncoder(target_type="multiclass", cv=5, random_state=42)
+    mc_encoded = te_mc.fit_transform(X_train[["merchant_id", "channel"]], X_train["customer_tier"])
+    print("\n--- PART 2: TARGETENCODER CONTINUOUS & MULTICLASS OUTPUT DIMENSIONS ---")
+    print(f"    Continuous Target (2 features -> 1 col/feature)  : {cont_encoded.shape}")
+    print(f"    Multiclass Target (2 features x 4 classes = 8)   : {mc_encoded.shape}")
+    print(f"\nTakeaway: Always call TargetEncoder.fit_transform(X_train, y_train) or wrap inside a Pipeline!")
 
 
 if __name__ == "__main__":

@@ -109,3 +109,24 @@ def paired_bootstrap_ci(
 
 * **Warm-Up Before Timing Inference Latency**: Always execute 1–2 warm-up `predict_proba` calls before measuring wall-clock latency to avoid counting one-time CPU thread-pool initialization overheads.
 * **Minimum Slice Sample Size**: Report slice sample sizes ($n_g$) alongside subgroup metrics so small-sample variance is not mistaken for structural model bias.
+
+---
+
+## Official Scikit-Learn Documentation & NotebookLM References
+
+> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+
+### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
+- **Variance-Corrected Nadeau-Bengio Paired $t$-Test & `RocCurveDisplay.from_cv_results`**: Because $k$-fold training sets overlap by $\frac{k-2}{k-1}$, standard paired $t$-tests underestimate variance and inflate Type-I false positives. Apply the Nadeau-Bengio correction factor $\left(\frac{1}{K} + \frac{n_{\text{test}}}{n_{\text{train}}}\right)$ when testing paired fold differences.
+
+### Official User Guide Links
+- [Metrics and scoring: Multi-metric evaluation & Visualization](https://scikit-learn.org/stable/modules/model_evaluation.html)
+
+### Primary API Reference Links
+- [`sklearn.model_selection.cross_validate`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.cross_validate.html)
+- [`sklearn.metrics.RocCurveDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.RocCurveDisplay.html)
+- [`sklearn.metrics.PrecisionRecallDisplay`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.PrecisionRecallDisplay.html)
+
+### Official Scikit-Learn Gallery (`auto_examples`)
+- [Statistical comparison of models using grid search (Nadeau-Bengio test)](https://scikit-learn.org/stable/auto_examples/model_selection/plot_grid_search_stats.html)
+- [ROC Curve with Visualization API](https://scikit-learn.org/stable/auto_examples/miscellaneous/plot_roc_curve_visualization_api.html)
