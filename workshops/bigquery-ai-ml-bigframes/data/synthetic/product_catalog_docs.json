@@ -1,0 +1,26 @@
+[
+  {
+    "doc_id": "DOC-BQ-01",
+    "category": "Generative AI",
+    "title": "Structured Extraction with AI.GENERATE and AI.GENERATE_TABLE",
+    "content": "AI.GENERATE evaluates natural language prompts per row using Vertex AI Gemini endpoints and supports structured outputs via output_schema. AI.GENERATE_TABLE is a Table-Valued Function (TVF) used in the FROM clause requiring a prompt alias."
+  },
+  {
+    "doc_id": "DOC-BQ-02",
+    "category": "Vector Search",
+    "title": "IVF vs TREE_AH Vector Indexes in BigQuery",
+    "content": "CREATE VECTOR INDEX accelerates VECTOR_SEARCH using Inverted File (IVF) or Google ScaNN-based TREE_AH algorithms. Use STORING() to pre-attach payload columns and lexical_search_columns for hybrid semantic + keyword AI.SEARCH."
+  },
+  {
+    "doc_id": "DOC-BQ-03",
+    "category": "Time Series",
+    "title": "Zero-Shot Forecasting with AI.FORECAST (TimesFM 2.5)",
+    "content": "AI.FORECAST runs zero-shot time-series forecasting using Google's TimesFM foundation model directly in SQL without CREATE MODEL training overhead. Pair with AI.EVALUATE using chronological history_data and actual_data splits."
+  },
+  {
+    "doc_id": "DOC-BQ-04",
+    "category": "BigFrames",
+    "title": "Scaling Pandas to Petabytes with bigframes.pandas and bigframes.ml",
+    "content": "BigQuery DataFrames (bigframes) compiles pandas and scikit-learn operations into BigQuery SQL. Enable bpd.options.bigquery.ordering_mode = 'partial' for high-throughput scans and persist trained models via model.to_gbq()."
+  }
+]

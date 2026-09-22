@@ -1,0 +1,37 @@
+[
+  {
+    "ticket_id": "TCK-1001",
+    "customer_tier": "Enterprise",
+    "product_area": "BigQuery Vector Search",
+    "arr_usd": 185000.0,
+    "ticket_text": "Urgent: Our TREE_AH vector index rebuild took 42 minutes after bulk inserting 1.2M embeddings. We need guidance on STORING columns and autonomous embedding generation options(asynchronous=TRUE)."
+  },
+  {
+    "ticket_id": "TCK-1002",
+    "customer_tier": "Enterprise",
+    "product_area": "BigQuery ML Forecasting",
+    "arr_usd": 240000.0,
+    "ticket_text": "We are migrating 4,500 retail SKU forecasts from custom Python ARIMA to AI.FORECAST with TimesFM 2.5 and ARIMA_PLUS_XREG. How do we include promotional discount regressors and holiday_region='US'?"
+  },
+  {
+    "ticket_id": "TCK-1003",
+    "customer_tier": "Mid-Market",
+    "product_area": "BigFrames Python",
+    "arr_usd": 64000.0,
+    "ticket_text": "Calling df.to_pandas() on our 80GB clickstream table crashed our Colab notebook kernel with OutOfMemory. Looking for ordering_mode='partial' and bigframes.ml.cluster.KMeans server-side execution."
+  },
+  {
+    "ticket_id": "TCK-1004",
+    "customer_tier": "Growth",
+    "product_area": "Billing & Slot Reservations",
+    "arr_usd": 28000.0,
+    "ticket_text": "Invoice question: we want to estimate Gemini token costs before running AI.GENERATE across 500,000 customer reviews. Can AI.COUNT_TOKENS help?"
+  },
+  {
+    "ticket_id": "TCK-1005",
+    "customer_tier": "Enterprise",
+    "product_area": "BigLake & Spark",
+    "arr_usd": 310000.0,
+    "ticket_text": "Critical outage risk: Our nightly PySpark stored procedure reading BigLake Iceberg tables on Cloud Storage failed with connection permission errors on the Vertex AI / Spark connection."
+  }
+]

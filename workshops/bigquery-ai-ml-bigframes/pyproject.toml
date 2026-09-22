@@ -1,0 +1,17 @@
+[project]
+name = "bigquery-ai-ml-bigframes-workshop"
+version = "1.0.0"
+description = "Comprehensive 6-Module, 26-Lesson Hands-On Workshop on BigQuery AI (AI.GENERATE, Managed SQL), Vector Search & RAG, BigQuery ML (BQML), Time-Series Forecasting (TimesFM & ARIMA_PLUS), BigFrames (bigframes.pandas & bigframes.ml), and Apache Spark / BigLake."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "bigframes>=2.0.0",
+    "google-cloud-bigquery>=3.25.0",
+    "google-cloud-bigquery-storage>=2.26.0",
+    "pandas>=2.2.0",
+    "pyarrow>=16.0.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
