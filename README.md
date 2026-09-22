@@ -1,1 +1,94 @@
-# gcp-ai-engineering
+# GCP AI Engineering — Workshops, Production Demos & Agentic Engineering
+
+A comprehensive mono-repository of hands-on **Machine Learning**, **Google Agent Development Kit (ADK)**, and **BigQuery AI / Vertex AI** workshops, production-grade reference architectures, and **Agentic Engineering** workflows on Google Cloud.
+
+---
+
+## Repository Architecture
+
+```text
+gcp-ai-engineering/
+├── GEMINI.md                                # Root Gemini context & modular rule imports
+├── AGENTS.md                                # Open vendor-neutral AI agent specification
+├── .gemini/
+│   ├── rules/                               # Modular Markdown rules (auto-loaded by agents)
+│   │   ├── 01-agentic-workflow-and-planning.md
+│   │   ├── 02-grounding-and-notebooklm.md
+│   │   ├── 03-python-ml-and-data-standards.md
+│   │   └── 04-cloudtop-and-ui-standards.md
+│   └── skills/                              # Workspace-scoped skills
+│       └── wget-url-extractor/              # GNU wget --spider URL extractor to JSON for NotebookLM
+├── _agents/
+│   ├── rules.json                           # Antigravity / Jetski rules discovery bridge
+│   └── skills.json                          # Antigravity / Jetski skills discovery bridge
+├── workshops/
+│   ├── machine-learning/                    # 8-Module, 33-Lesson Applied Scikit-Learn 1.9 Curriculum
+│   ├── google-adk-basics/                   # Foundational Google ADK agents, state, & tools
+│   ├── google-adk-intermediate/             # Sequential, Parallel, Loop workflows, callbacks & memory
+│   ├── google-adk-advanced/                 # Custom BaseAgent, MCP servers, context engineering & evals
+│   └── google-adk-agentcli/                 # Agent CLI production scaffolding & deployment
+└── demos/
+    ├── ai-writer-books-articles/            # Multi-agent book & article authoring studio (ADK)
+    └── da-unstructured-insights/            # BigQuery AI unstructured customer & revenue risk analytics
+```
+
+---
+
+## 1. Workshops Catalog (`workshops/`)
+
+| Workshop | Path | Description & Key Topics |
+| :--- | :--- | :--- |
+| **Applied Machine Learning (Scikit-Learn 1.9)** | [`workshops/machine-learning/`](workshops/machine-learning/README.md) | Complete **8-Module, 33-Lesson** curriculum grounded in official Scikit-Learn 1.9 documentation. Covers data prep, leakage-free `Pipeline` + `ColumnTransformer`, `.set_output(transform="pandas")`, `TargetEncoder`, `HistGradientBoostingClassifier` / `Regressor`, `TunedThresholdClassifierCV`, `CalibratedClassifierCV`, `HDBSCAN`, `IsolationForest`, and `permutation_importance`. Every lesson includes a `README.md` with official docs links, a standalone `demo.py`, and an executed `demo.ipynb`. |
+| **Google ADK — Basics** | [`workshops/google-adk-basics/`](workshops/google-adk-basics/README.md) | Foundational Agent Development Kit (ADK) building blocks: single agents, function tools, `BuiltInCodeExecutor`, `GoogleSearchTool`, `VertexAiSearchTool`, structured outputs (`output_schema`), and session state (`state_00_session_state`). |
+| **Google ADK — Intermediate** | [`workshops/google-adk-intermediate/`](workshops/google-adk-intermediate/README.md) | Multi-agent orchestration patterns: `SequentialAgent`, `ParallelAgent`, `LoopAgent`, conditional branching, lifecycle callbacks (`before_agent`, `before_model`, `before_tool`), artifacts, and long-term memory services. |
+| **Google ADK — Advanced** | [`workshops/google-adk-advanced/`](workshops/google-adk-advanced/README.md) | Advanced agent engineering: custom deterministic orchestration (`BaseAgent`), Model Context Protocol (`MCPToolset` client & custom MCP servers), context caching/compaction, global plugins, task delegation (`AgentTool`), and automated evaluation (`adk eval`). |
+| **Google ADK — Agent CLI** | [`workshops/google-adk-agentcli/`](workshops/google-adk-agentcli/README.md) | Scaffolding, packaging, evaluating, and deploying production agents with `agents-cli`. |
+
+---
+
+## 2. End-to-End Demos (`demos/`)
+
+| Demo Application | Path | Architecture & Capabilities |
+| :--- | :--- | :--- |
+| **AI Writer — Books & Articles Studio** | [`demos/ai-writer-books-articles/`](demos/ai-writer-books-articles/) | Multi-agent editorial pipeline built with Google ADK (`SequentialAgent` + iterative critique/revision `LoopAgent`) for researching, outlining, drafting, and fact-checking long-form technical articles and book chapters. |
+| **Unstructured Customer & Revenue Insights** | [`demos/da-unstructured-insights/`](demos/da-unstructured-insights/README.md) | End-to-end data & AI analytics application combining **BigQuery AI** (`AI.GENERATE`, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH`) with an interactive **Streamlit** dashboard to detect churn risk and product defects across support tickets, call transcripts, and CRM telemetry. |
+
+---
+
+## 3. Agentic Engineering Rules & Workspace Skills
+
+This repository enforces a structured **Agentic Engineering & Grounding Protocol** defined in [`GEMINI.md`](GEMINI.md), [`AGENTS.md`](AGENTS.md), and [`.gemini/rules/`](.gemini/rules/):
+
+1. **Plan-Before-Execution & Granular Phased Testing ([`01-agentic-workflow-and-planning.md`](.gemini/rules/01-agentic-workflow-and-planning.md)):**
+   - Agents ask clarifying questions before planning, freely run read-only diagnostics or `scratch/` scripts to verify assumptions, and produce an **8-part implementation plan** with a **Test Plan at the end of every phase**.
+   - Plans are never executed without explicit approval unless requested in the same prompt.
+2. **3-Tier Grounding Hierarchy ([`02-grounding-and-notebooklm.md`](.gemini/rules/02-grounding-and-notebooklm.md)):**
+   - **Tier 1:** **NotebookLM** (via the `notebooklm` skill) $\rightarrow$ **Tier 2:** **Official Documentation / Web Search** $\rightarrow$ **Tier 3:** **Pre-Training Memory**.
+   - Every plan includes a **Source Attribution & Grounding Status** block and displays a prominent warning banner if NotebookLM authentication is unavailable.
+3. **Workspace Skill — `wget-url-extractor` ([`.gemini/skills/wget-url-extractor/SKILL.md`](.gemini/skills/wget-url-extractor/SKILL.md)):**
+   - Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating NotebookLM notebooks:
+     ```bash
+     python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
+       --url "https://docs.cloud.google.com/bigquery/docs/" \
+       --output "docs/url-manifests/bigquery-docs-urls.json"
+     ```
+4. **Cloudtop, VS Code & UI Standards ([`04-cloudtop-and-ui-standards.md`](.gemini/rules/04-cloudtop-and-ui-standards.md)):**
+   - Designed for **Cloudtop + VS Code Remote SSH** automated port forwarding (`127.0.0.1` on unprivileged ports `8000`–`8999`, `5173`, `8501`).
+   - Strictly prohibits blocking browser native alerts (`window.alert()`, `window.confirm()`, `window.prompt()`) in favor of non-blocking toast notifications, inline banners, or accessible modals.
+
+---
+
+## 4. Quickstart
+
+### Running the Machine Learning Workshop (`workshops/machine-learning/`)
+```bash
+# Run any lesson script using the uv virtual environment
+workshops/machine-learning/.venv/bin/python \
+  workshops/machine-learning/04-pipelines-and-column-transformers/03-pandas-output-and-set-config/demo.py
+```
+
+### Running Google ADK Agents (`workshops/google-adk-*`)
+```bash
+# Launch the interactive ADK Web UI (auto-forwarded by VS Code on port 8000)
+uv run --directory workshops/google-adk-basics adk web --host 127.0.0.1 --port 8000
+```

@@ -60,3 +60,27 @@ env/
 Thumbs.db
 *.db
 authentication-chrome-notebooklm.md
+
+# Local-only guides & wget crawl logs
+docs/guides/website-url-extractor-methods.md
+docs/website-url-extractor-methods.md
+docs/url-manifests/*.log
+
+# Gemini & Agentic local state (allowlist versioned rules and workspace skills)
+.gemini/*
+!.gemini/rules/
+!.gemini/rules/**
+!.gemini/skills/
+!.gemini/skills/**
+
+# NotebookLM & Browser Auth Cookies / Credentials
+*cookies*
+.notebooklm/
+
+# Python test, lint, and type-checking caches
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
