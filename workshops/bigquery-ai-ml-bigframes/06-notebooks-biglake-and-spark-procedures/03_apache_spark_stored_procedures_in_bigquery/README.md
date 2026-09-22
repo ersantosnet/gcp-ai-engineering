@@ -1,7 +1,33 @@
 # Sub-Module 06.3: Serverless Apache Spark Stored Procedures in BigQuery (CREATE PROCEDURE ... LANGUAGE PYTHON)
 
+> **Theme:** BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in Live BigQuery
+
+## 💡 Why This Matters
+
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **Sub-Module 06.3: Serverless Apache Spark Stored Procedures in BigQuery (CREATE PROCEDURE ... LANGUAGE PYTHON)** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+
+## 🎯 Learning Objectives
+
+By completing **Sub-Module 06.3: Serverless Apache Spark Stored Procedures in BigQuery (CREATE PROCEDURE ... LANGUAGE PYTHON)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Sub-Module 06.3: Serverless Apache Spark Stored Procedures in BigQuery (CREATE PROCEDURE ... LANGUAGE PYTHON)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to validate SQL syntax and inspect simulated results locally.
+- **Live Google Cloud Mode (BigQuery Studio / Colab Enterprise):**
+  - A Google Cloud Project with the **BigQuery API**, **BigQuery Connection API**, and **Vertex AI API** enabled.
+  - A Cloud Resource Connection (`bq_llm_conn`) and IAM roles: `roles/bigquery.user`, `roles/bigquery.connectionUser`, and `roles/aiplatform.user`.
+
+---
+
 > **Module:** [`06-notebooks-biglake-and-spark-procedures`](../README.md)  
-> **NotebookLM Source:** `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames` (`12841aa1-4b61-4955-9146-ed32fafadf02`)
+> **Theme Source:** `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`
 
 ---
 
@@ -69,14 +95,14 @@ python3 demo.py --dry-run
 
 ---
 
-## Official BigQuery Documentation & NotebookLM References
+## Official BigQuery Documentation References
 
 | Official Documentation Page | Coverage & Grounding |
 | :--- | :--- |
-| [Work with Apache Spark Stored Procedures in BigQuery](https://docs.cloud.google.com/bigquery/docs/spark-procedures) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [CREATE PROCEDURE Statement (Apache Spark Engine)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/data-definition-language#create_procedure) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Create a Spark Connection in BigQuery](https://docs.cloud.google.com/bigquery/docs/connect-to-spark) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Dataproc Serverless Runtime Versions for Spark Procedures](https://docs.cloud.google.com/dataproc-serverless/docs/concepts/versions/dataproc-serverless-versions) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Use the Spark BigQuery Connector with Storage API](https://docs.cloud.google.com/dataproc/docs/tutorials/bigquery-connector-spark-example) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Call Stored Procedures in GoogleSQL (`CALL`)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/procedural-language#call) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Use Spark](https://docs.cloud.google.com/bigquery/docs/use-spark) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
+| [Work with Apache Spark Stored Procedures in BigQuery](https://docs.cloud.google.com/bigquery/docs/spark-procedures) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [CREATE PROCEDURE Statement (Apache Spark Engine)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/data-definition-language#create_procedure) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Create a Spark Connection in BigQuery](https://docs.cloud.google.com/bigquery/docs/connect-to-spark) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Dataproc Serverless Runtime Versions for Spark Procedures](https://docs.cloud.google.com/dataproc-serverless/docs/concepts/versions/dataproc-serverless-versions) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Use the Spark BigQuery Connector with Storage API](https://docs.cloud.google.com/dataproc/docs/tutorials/bigquery-connector-spark-example) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Call Stored Procedures in GoogleSQL (`CALL`)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/procedural-language#call) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Use Spark](https://docs.cloud.google.com/bigquery/docs/use-spark) | Official BigQuery Documentation (`P1` Theme Grounded) |

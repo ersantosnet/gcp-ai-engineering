@@ -1,7 +1,33 @@
 # Sub-Module 06.1: Colab Enterprise Notebooks, %%bigquery Magics & Data Science Agent
 
+> **Theme:** BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in Live BigQuery
+
+## 💡 Why This Matters
+
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **Sub-Module 06.1: Colab Enterprise Notebooks, %%bigquery Magics & Data Science Agent** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+
+## 🎯 Learning Objectives
+
+By completing **Sub-Module 06.1: Colab Enterprise Notebooks, %%bigquery Magics & Data Science Agent**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Sub-Module 06.1: Colab Enterprise Notebooks, %%bigquery Magics & Data Science Agent**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to validate SQL syntax and inspect simulated results locally.
+- **Live Google Cloud Mode (BigQuery Studio / Colab Enterprise):**
+  - A Google Cloud Project with the **BigQuery API**, **BigQuery Connection API**, and **Vertex AI API** enabled.
+  - A Cloud Resource Connection (`bq_llm_conn`) and IAM roles: `roles/bigquery.user`, `roles/bigquery.connectionUser`, and `roles/aiplatform.user`.
+
+---
+
 > **Module:** [`06-notebooks-biglake-and-spark-procedures`](../README.md)  
-> **NotebookLM Source:** `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames` (`12841aa1-4b61-4955-9146-ed32fafadf02`)
+> **Theme Source:** `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`
 
 ---
 
@@ -64,22 +90,22 @@ python3 demo.py --dry-run
 
 ---
 
-## Official BigQuery Documentation & NotebookLM References
+## Official BigQuery Documentation References
 
 | Official Documentation Page | Coverage & Grounding |
 | :--- | :--- |
-| [Create and Manage Notebooks in BigQuery Studio](https://docs.cloud.google.com/bigquery/docs/create-notebooks) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Collaborate & Share Notebooks in BigQuery Studio](https://docs.cloud.google.com/bigquery/docs/collaborate-notebooks) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Manage Notebook Runtime Templates & Idle Shutdown](https://docs.cloud.google.com/bigquery/docs/manage-notebooks) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Schedule Notebooks in BigQuery Studio Pipelines](https://docs.cloud.google.com/bigquery/docs/orchestrate-notebooks) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Troubleshoot BigQuery Studio Notebooks & Runtimes](https://docs.cloud.google.com/bigquery/docs/troubleshoot-notebooks) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Use the Data Science Agent in Colab Enterprise](https://docs.cloud.google.com/bigquery/docs/data-science-agent) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Generate Code with Gemini in BigQuery Studio](https://docs.cloud.google.com/bigquery/docs/write-sql-gemini) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Explore Data with BigQuery DataCanvas](https://docs.cloud.google.com/bigquery/docs/datacanvas) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Colab Agent Tutorial](https://docs.cloud.google.com/bigquery/docs/colab-agent-tutorial) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Colab Data Apps](https://docs.cloud.google.com/bigquery/docs/colab-data-apps) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Colab Data Science Agent](https://docs.cloud.google.com/bigquery/docs/colab-data-science-agent) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Explore Data Colab](https://docs.cloud.google.com/bigquery/docs/explore-data-colab) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Notebooks Introduction](https://docs.cloud.google.com/bigquery/docs/notebooks-introduction) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Quickstarts/Notebook Gallery Quickstart](https://docs.cloud.google.com/bigquery/docs/quickstarts/notebook-gallery-quickstart) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Visualize Data Colab](https://docs.cloud.google.com/bigquery/docs/visualize-data-colab) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
+| [Create and Manage Notebooks in BigQuery Studio](https://docs.cloud.google.com/bigquery/docs/create-notebooks) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Collaborate & Share Notebooks in BigQuery Studio](https://docs.cloud.google.com/bigquery/docs/collaborate-notebooks) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Manage Notebook Runtime Templates & Idle Shutdown](https://docs.cloud.google.com/bigquery/docs/manage-notebooks) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Schedule Notebooks in BigQuery Studio Pipelines](https://docs.cloud.google.com/bigquery/docs/orchestrate-notebooks) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Troubleshoot BigQuery Studio Notebooks & Runtimes](https://docs.cloud.google.com/bigquery/docs/troubleshoot-notebooks) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Use the Data Science Agent in Colab Enterprise](https://docs.cloud.google.com/bigquery/docs/data-science-agent) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Generate Code with Gemini in BigQuery Studio](https://docs.cloud.google.com/bigquery/docs/write-sql-gemini) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Explore Data with BigQuery DataCanvas](https://docs.cloud.google.com/bigquery/docs/datacanvas) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Colab Agent Tutorial](https://docs.cloud.google.com/bigquery/docs/colab-agent-tutorial) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Colab Data Apps](https://docs.cloud.google.com/bigquery/docs/colab-data-apps) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Colab Data Science Agent](https://docs.cloud.google.com/bigquery/docs/colab-data-science-agent) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Explore Data Colab](https://docs.cloud.google.com/bigquery/docs/explore-data-colab) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Notebooks Introduction](https://docs.cloud.google.com/bigquery/docs/notebooks-introduction) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Quickstarts/Notebook Gallery Quickstart](https://docs.cloud.google.com/bigquery/docs/quickstarts/notebook-gallery-quickstart) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Visualize Data Colab](https://docs.cloud.google.com/bigquery/docs/visualize-data-colab) | Official BigQuery Documentation (`P1` Theme Grounded) |

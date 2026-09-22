@@ -1,5 +1,31 @@
 # 📏 Lesson 02.1: Numerical Scaling, Power Transforms & Non-Linear B-Splines
 
+> **Theme:** Scikit-Learn — P4: Preprocessing, Pipelines & Metrics
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 02.1: Numerical Scaling, Power Transforms & Non-Linear B-Splines** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 02.1: Numerical Scaling, Power Transforms & Non-Linear B-Splines**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 02.1: Numerical Scaling, Power Transforms & Non-Linear B-Splines**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Feature Geometry & Non-Linear Basis Expansion
 
 Gradient-based estimators (`LogisticRegression`, `Ridge`, `MLPClassifier`), distance-based models (`KNeighborsClassifier`, `SVC`), and principal component projections (`PCA`) are **not scale-invariant**. If feature $X_1$ is measured in milliseconds ($[0, 10^5]$) and $X_2$ is a utilization ratio ($[0, 1]$), Euclidean distances and $L_2$ regularization penalties $\lambda \|\mathbf{w}\|_2^2$ are completely dominated by $X_1$.
@@ -34,10 +60,9 @@ Global high-degree polynomials ($1, x, x^2, \dots, x^d$) suffer from **Runge's P
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
-
+> **Theme:** Scikit-Learn — P4: Preprocessing, Pipelines & Metrics
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Native Missing-Value Routing in B-Splines (`SplineTransformer(handle_missing='zeros')`)**: Modern Scikit-Learn allows `SplineTransformer` to natively encode `NaN` values as all-zero basis rows (`0.0` across all B-spline knots), allowing linear models to learn a dedicated baseline offset when combined with `MissingIndicator`.
 

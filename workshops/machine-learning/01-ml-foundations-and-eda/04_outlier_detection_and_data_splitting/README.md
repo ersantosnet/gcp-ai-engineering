@@ -1,5 +1,31 @@
 # 🛡️ Lesson 01.4: Multivariate Outlier Detection & Leakage-Free Data Splitting
 
+> **Theme:** Scikit-Learn — P1: Core & User Guides
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 01.4: Multivariate Outlier Detection & Leakage-Free Data Splitting** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 01.4: Multivariate Outlier Detection & Leakage-Free Data Splitting**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 01.4: Multivariate Outlier Detection & Leakage-Free Data Splitting**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Joint Anomalies & Group Leakage
 
 ### Why Univariate Thresholds Fail ($Z$-Score / IQR)
@@ -44,9 +70,9 @@ flowchart TD
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1: Core & User Guides (`ab0f0742-b5e2-4615-840a-3abea3d77ff7`) & P3 (`2f1e3943-...`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P1: Core & User Guides & P3 (`2f1e3943-...`)
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **`sklearn.base.clone()` & `random_state` Semantics**: Passing an integer seed (`random_state=42`) to a stochastic estimator inside `cross_validate` causes `clone()` to reset the RNG to the **exact same seed** at the start of every fold. Passing `random_state=np.random.RandomState(42)` shares a mutable RNG instance whose state advances across fold clones. Conversely, CV splitters (`StratifiedGroupKFold`) *should* receive integer seeds so candidate models are evaluated on identical splits.

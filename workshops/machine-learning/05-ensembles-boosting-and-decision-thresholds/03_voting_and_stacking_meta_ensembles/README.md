@@ -1,5 +1,31 @@
 # 🤝 Lesson 05.3: Voting & Out-Of-Fold Stacking Meta-Ensembles
 
+> **Theme:** Scikit-Learn — P2: Supervised Learning
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 05.3: Voting & Out-Of-Fold Stacking Meta-Ensembles** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 05.3: Voting & Out-Of-Fold Stacking Meta-Ensembles**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 05.3: Voting & Out-Of-Fold Stacking Meta-Ensembles**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Structural Diversity & Meta-Learning
 
 In Lessons 05.1 and 05.2, we saw homogeneous ensembles (`RandomForest`, `HistGradientBoosting`) that combine many instances of the *same* base learner (Decision Trees). However, different algorithm families possess fundamentally orthogonal inductive biases:
@@ -98,10 +124,9 @@ stacker = StackingClassifier(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
-
+> **Theme:** Scikit-Learn — P2: Supervised Learning
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Out-of-Fold Stacking Meta-Features (`StackingClassifier`)**: `StackingClassifier` MUST train its `final_estimator` (`LogisticRegression` / `RidgeCV`) on `cross_val_predict` out-of-fold predictions of the base estimators (`cv=5`). Training the meta-learner on in-sample base predictions assigns $100\%$ weight to whichever base estimator overfit the training data most severely.
 

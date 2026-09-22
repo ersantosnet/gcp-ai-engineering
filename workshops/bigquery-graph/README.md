@@ -1,6 +1,30 @@
 # 🕸️ BigQuery Graph (`CREATE PROPERTY GRAPH`, ISO GQL, Semantic Measures & GraphRAG) Mastery Workshop
 
-Welcome to the **BigQuery Graph Mastery Workshop** (`workshops/bigquery-graph/`), grounded **100%** in the **28 official BigQuery Graph & GQL documentation pages** across your **NotebookLM** knowledge base (`P2`: `91f3fc47-304e-490d-9412-2db96ebc2b5e`, `P5`: `8cba0931-7d32-44cc-860f-b097c9749084`, `P3`: `0b2c12b0-128c-46e7-9bf9-ab6234f1bbad`) and the Google Cloud **`bigquery-graph` Skill**.
+
+> ⏱️ **Estimated Time:** 90–120 mins (Module) | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in BigQuery Studio
+
+## 💡 Why This Matters
+
+Detecting multi-hop relationships—like fraud rings, supply-chain dependencies, or customer knowledge graphs—normally requires complex recursive SQL CTEs or exporting data to a separate graph database. **BigQuery Graph (`CREATE PROPERTY GRAPH`, ISO GQL, Semantic Measures & GraphRAG) Mastery Workshop** lets you query existing BigQuery tables directly as an ISO-standard Property Graph (`GQL`) with zero data duplication.
+
+## 🎯 Learning Objectives
+
+By completing **BigQuery Graph (`CREATE PROPERTY GRAPH`, ISO GQL, Semantic Measures & GraphRAG) Mastery Workshop**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **BigQuery Graph (`CREATE PROPERTY GRAPH`, ISO GQL, Semantic Measures & GraphRAG) Mastery Workshop**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to verify ISO GQL queries and inspect simulated graph paths.
+- **Live Google Cloud Mode (BigQuery Studio):**
+  - A Google Cloud Project with **BigQuery** enabled (`roles/bigquery.dataEditor`, `roles/bigquery.jobUser`).
+  - Run [`00_setup_graph_environment.ipynb`](../00_setup_graph_environment.ipynb) once to create the `bq_graph_workshop` dataset and property graphs.
+
+---
+
+Welcome to the **BigQuery Graph Mastery Workshop** (`workshops/bigquery-graph/`), grounded **100%** in the **28 official BigQuery Graph & GQL documentation pages** (**Theme:** `BigQuery Docs — P2: Standard SQL, GQL & Query Syntax`) and the Google Cloud **`bigquery-graph` Skill**.
 
 ---
 
@@ -15,7 +39,7 @@ Every lesson across all **5 Modules (20 Sub-Modules)** is self-contained in its 
    - Architectural deep dive into ISO/IEC 39075:2024 (GQL) and ISO/IEC 9075-16:2023 (SQL/PGQ) execution in BigQuery.
    - Visual **Mermaid graph topology & execution diagrams**.
    - Production best practices (`PROPERTIES(...)` scoping, safe alphanumeric `AS alias`, PK/FK join pruning, directional traversals with `UNION ALL`, `FILTER EXISTS { GRAPH ... }` subqueries, and `GRAPH_EXPAND` + `AGG()` semantic measures).
-   - **`## Official BigQuery Graph Documentation & NotebookLM References`** table with direct clickable links to the underlying `https://docs.cloud.google.com/bigquery/docs/...` pages.
+   - **`## Official BigQuery Graph Documentation References`** table with direct clickable links to the underlying `https://docs.cloud.google.com/bigquery/docs/...` pages.
 3. 🗄️ **`demo.sql` (Annotated GoogleSQL & ISO GQL Live Demo)**:
    - Production-ready GQL & SQL scripts querying the workshop's three property graphs (`FinGraph`, `CommerceGraph`, and `OrgHierarchyGraph` in `bq_graph_workshop`).
 4. 🐍 **`demo.py` (Executable Python CLI Validator with Offline Dry-Run Mode)**:

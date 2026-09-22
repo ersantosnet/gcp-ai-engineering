@@ -13,15 +13,20 @@ gcp-ai-engineering/
 ├── .gemini/
 │   ├── rules/                               # Modular Markdown rules (auto-loaded by agents)
 │   │   ├── 01-agentic-workflow-and-planning.md
-│   │   ├── 02-grounding-and-notebooklm.md
+│   │   ├── 02-grounding-and-Documentation Theme.md
 │   │   ├── 03-python-ml-and-data-standards.md
 │   │   └── 04-cloudtop-and-ui-standards.md
 │   └── skills/                              # Workspace-scoped skills
-│       └── wget-url-extractor/              # GNU wget --spider URL extractor to JSON for NotebookLM
+│       └── wget-url-extractor/              # GNU wget --spider URL extractor to JSON for Documentation Theme
 ├── _agents/
 │   ├── rules.json                           # Antigravity / Jetski rules discovery bridge
 │   └── skills.json                          # Antigravity / Jetski skills discovery bridge
+├── docs/
+│   └── url-manifests/
+│       ├── bigquery-docs-urls.json          # 1,453 BigQuery documentation URLs (6 Documentation Theme partitions)
+│       └── spark-ml-docs-urls.json          # 308 Apache Spark ML & PySpark ML URLs (1 consolidated Documentation Theme)
 ├── workshops/
+│   ├── apache-spark-ml/                     # 6-Module, 24-Sub-Module Apache Spark ML & PySpark ML Curriculum (308 URLs)
 │   ├── bigquery-ai-ml-bigframes/            # 6-Module, 26-Sub-Module BigQuery AI, BQML, Vector Search & BigFrames Curriculum
 │   ├── bigquery-graph/                      # 5-Module, 20-Sub-Module BigQuery Graph (ISO GQL, Semantic Measures & GraphRAG) Curriculum
 │   ├── machine-learning/                    # 8-Module, 33-Lesson Applied Scikit-Learn 1.9 Curriculum
@@ -40,8 +45,9 @@ gcp-ai-engineering/
 
 | Workshop | Path | Description & Key Topics |
 | :--- | :--- | :--- |
-| **BigQuery AI, BQML, Vector Search & BigFrames** | [`workshops/bigquery-ai-ml-bigframes/`](workshops/bigquery-ai-ml-bigframes/README.md) | Complete **6-Module, 26-Sub-Module** curriculum grounded 100% in the **193 official URLs** of NotebookLM Partition `P1` (`BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`). Covers `AI.GENERATE`, `AI.IF`, `AI.CLASSIFY`, `AI.SCORE`, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH` (`IVF`/`TREE_AH` + hybrid search), `BOOSTED_TREE`/`ARIMA_PLUS_XREG`/`TimesFM`, `ML.EXPLAIN_PREDICT`, `bigframes.pandas` / `bigframes.ml`, BigLake Iceberg, and Apache Spark Stored Procedures. Every sub-module includes `README.md`, `demo.ipynb` (for BigQuery Studio / Colab Enterprise), `demo.sql`, `demo.py`, and `exercise_and_solution.sql`. |
-| **BigQuery Graph (ISO GQL, Semantic Measures & GraphRAG)** | [`workshops/bigquery-graph/`](workshops/bigquery-graph/README.md) | Complete **5-Module, 20-Sub-Module** curriculum grounded 100% in the **28 official BigQuery Graph URLs** across NotebookLM Partitions `P2`, `P5`, and `P3` + the `bigquery-graph` skill. Covers `CREATE PROPERTY GRAPH` DDL, PK/FK join pruning, standalone ISO GQL (`MATCH`, `OPTIONAL MATCH`, `LET`, `FILTER`, `NEXT`), quantified multi-hop paths (`{m, n}`, `TRAIL`, `ACYCLIC`, `ANY SHORTEST`), `GRAPH_TABLE` SQL integration, Semantic Graphs (`MEASURE` + `GRAPH_EXPAND` + `AGG()`), `TO_JSON(p)` visualization, and End-to-End **GraphRAG** (`VECTOR_SEARCH` + `GRAPH_TABLE` + `AI.GENERATE`). Includes 21 interactive `demo.ipynb` notebooks. |
+| **Apache Spark ML & PySpark ML (`spark.ml` & `spark.mllib`)** | [`workshops/apache-spark-ml/`](workshops/apache-spark-ml/README.md) | Complete **6-Module, 24-Sub-Module** curriculum grounded 100% in the **308 official URLs** (**Theme:** `Apache Spark ML & PySpark ML — Guides & Python API Reference`). Covers DataFrame `Pipeline` / `Estimator` / `Transformer`, `vector_to_array`, `pyspark.ml.linalg` & `stat`, all 57 `pyspark.ml.feature` extractors/transformers/LSH (`HashingTF`, `IDF`, `Word2Vec`, `TargetEncoder`, `RobustScaler`, `SQLTransformer`, `RFormula`, `PCA`, `MinHashLSH`), `LogisticRegression` / `LinearSVC` / `FMClassifier` / `GBTClassifier` / `MLP`, `GLR` / `AFTSurvivalRegression` / `IsotonicRegression`, `KMeans` / `BisectingKMeans` / `GaussianMixture` / `LDA` / `PIC`, `ALS` recommendations, `FPGrowth` / `PrefixSpan`, `CrossValidator`, `TorchDistributor`, GCP Dataproc Serverless (`F.broadcast()`, `SparkXGBClassifier`), and RDD `pyspark.mllib` migration. Includes 25 interactive `.ipynb` notebooks and Dual-Mode `uv` execution (`local[*]` + GCP Dataproc). |
+| **BigQuery AI, BQML, Vector Search & BigFrames** | [`workshops/bigquery-ai-ml-bigframes/`](workshops/bigquery-ai-ml-bigframes/README.md) | Complete **6-Module, 26-Sub-Module** curriculum grounded 100% in the **193 official URLs** of Documentation Partition `P1` (`BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`). Covers `AI.GENERATE`, `AI.IF`, `AI.CLASSIFY`, `AI.SCORE`, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH` (`IVF`/`TREE_AH` + hybrid search), `BOOSTED_TREE`/`ARIMA_PLUS_XREG`/`TimesFM`, `ML.EXPLAIN_PREDICT`, `bigframes.pandas` / `bigframes.ml`, BigLake Iceberg, and Apache Spark Stored Procedures. Every sub-module includes `README.md`, `demo.ipynb` (for BigQuery Studio / Colab Enterprise), `demo.sql`, `demo.py`, and `exercise_and_solution.sql`. |
+| **BigQuery Graph (ISO GQL, Semantic Measures & GraphRAG)** | [`workshops/bigquery-graph/`](workshops/bigquery-graph/README.md) | Complete **5-Module, 20-Sub-Module** curriculum grounded 100% in the **28 official BigQuery Graph URLs** across Documentation Partitions `P2`, `P5` + the `bigquery-graph` skill. Covers `CREATE PROPERTY GRAPH` DDL, PK/FK join pruning, standalone ISO GQL (`MATCH`, `OPTIONAL MATCH`, `LET`, `FILTER`, `NEXT`), quantified multi-hop paths (`{m, n}`, `TRAIL`, `ACYCLIC`, `ANY SHORTEST`), `GRAPH_TABLE` SQL integration, Semantic Graphs (`MEASURE` + `GRAPH_EXPAND` + `AGG()`), `TO_JSON(p)` visualization, and End-to-End **GraphRAG** (`VECTOR_SEARCH` + `GRAPH_TABLE` + `AI.GENERATE`). Includes 21 interactive `demo.ipynb` notebooks. |
 | **Applied Machine Learning (Scikit-Learn 1.9)** | [`workshops/machine-learning/`](workshops/machine-learning/README.md) | Complete **8-Module, 33-Lesson** curriculum grounded in official Scikit-Learn 1.9 documentation. Covers data prep, leakage-free `Pipeline` + `ColumnTransformer`, `.set_output(transform="pandas")`, `TargetEncoder`, `HistGradientBoostingClassifier` / `Regressor`, `TunedThresholdClassifierCV`, `CalibratedClassifierCV`, `HDBSCAN`, `IsolationForest`, and `permutation_importance`. Every lesson includes a `README.md` with official docs links, a standalone `demo.py`, and an executed `demo.ipynb`. |
 | **Google ADK — Basics** | [`workshops/google-adk-basics/`](workshops/google-adk-basics/README.md) | Foundational Agent Development Kit (ADK) building blocks: single agents, function tools, `BuiltInCodeExecutor`, `GoogleSearchTool`, `VertexAiSearchTool`, structured outputs (`output_schema`), and session state (`state_00_session_state`). |
 | **Google ADK — Intermediate** | [`workshops/google-adk-intermediate/`](workshops/google-adk-intermediate/README.md) | Multi-agent orchestration patterns: `SequentialAgent`, `ParallelAgent`, `LoopAgent`, conditional branching, lifecycle callbacks (`before_agent`, `before_model`, `before_tool`), artifacts, and long-term memory services. |
@@ -66,11 +72,11 @@ This repository enforces a structured **Agentic Engineering & Grounding Protocol
 1. **Plan-Before-Execution & Granular Phased Testing ([`01-agentic-workflow-and-planning.md`](.gemini/rules/01-agentic-workflow-and-planning.md)):**
    - Agents ask clarifying questions before planning, freely run read-only diagnostics or `scratch/` scripts to verify assumptions, and produce an **8-part implementation plan** with a **Test Plan at the end of every phase**.
    - Plans are never executed without explicit approval unless requested in the same prompt.
-2. **3-Tier Grounding Hierarchy ([`02-grounding-and-notebooklm.md`](.gemini/rules/02-grounding-and-notebooklm.md)):**
-   - **Tier 1:** **NotebookLM** (via the `notebooklm` skill) → **Tier 2:** **Official Documentation / Web Search** → **Tier 3:** **Pre-Training Memory**.
-   - Every plan includes a **Source Attribution & Grounding Status** block and displays a prominent warning banner if NotebookLM authentication is unavailable.
+2. **3-Tier Grounding Hierarchy ([`02-grounding-and-Documentation Theme.md`](.gemini/rules/02-grounding-and-Documentation Theme.md)):**
+   - **Tier 1:** **Documentation Theme** (via the `Documentation Theme` skill) → **Tier 2:** **Official Documentation / Web Search** → **Tier 3:** **Pre-Training Memory**.
+   - Every plan includes a **Source Attribution & Grounding Status** block and displays a prominent warning banner if Documentation Theme authentication is unavailable.
 3. **Workspace Skill — `wget-url-extractor` ([`.gemini/skills/wget-url-extractor/SKILL.md`](.gemini/skills/wget-url-extractor/SKILL.md)):**
-   - Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating NotebookLM notebooks:
+   - Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating Documentation Theme notebooks:
      ```bash
      python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
        --url "https://docs.cloud.google.com/bigquery/docs/" \

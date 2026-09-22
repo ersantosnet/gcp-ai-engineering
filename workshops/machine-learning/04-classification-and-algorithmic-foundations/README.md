@@ -1,5 +1,29 @@
 # 🎯 Module 04: Classification & Algorithmic Foundations
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Module 04: Classification & Algorithmic Foundations** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Module 04: Classification & Algorithmic Foundations**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Module 04: Classification & Algorithmic Foundations**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 Welcome to **Module 04** of the Scikit-Learn Mastery Workshop! Classification algorithms partition feature space $\mathbb{R}^d$ into decision regions, either by computing **geometric distances**, estimating **posterior class probabilities**, constructing **orthogonal recursive splits**, finding **maximum-margin hyperplanes in Hilbert spaces**, or learning **hierarchical non-linear representations**.
 
 In this module, you will dissect the five foundational families of classification algorithms in Scikit-Learn—understanding how each constructs its decision boundary, its computational complexity at train and inference time, and its critical hyperparameter failure modes.

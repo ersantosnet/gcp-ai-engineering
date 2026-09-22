@@ -1,7 +1,33 @@
 # Sub-Module 06.2: BigLake Managed/External Tables, Apache Iceberg & Storage Read/Write API
 
+> **Theme:** BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in Live BigQuery
+
+## 💡 Why This Matters
+
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **Sub-Module 06.2: BigLake Managed/External Tables, Apache Iceberg & Storage Read/Write API** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+
+## 🎯 Learning Objectives
+
+By completing **Sub-Module 06.2: BigLake Managed/External Tables, Apache Iceberg & Storage Read/Write API**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Sub-Module 06.2: BigLake Managed/External Tables, Apache Iceberg & Storage Read/Write API**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to validate SQL syntax and inspect simulated results locally.
+- **Live Google Cloud Mode (BigQuery Studio / Colab Enterprise):**
+  - A Google Cloud Project with the **BigQuery API**, **BigQuery Connection API**, and **Vertex AI API** enabled.
+  - A Cloud Resource Connection (`bq_llm_conn`) and IAM roles: `roles/bigquery.user`, `roles/bigquery.connectionUser`, and `roles/aiplatform.user`.
+
+---
+
 > **Module:** [`06-notebooks-biglake-and-spark-procedures`](../README.md)  
-> **NotebookLM Source:** `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames` (`12841aa1-4b61-4955-9146-ed32fafadf02`)
+> **Theme Source:** `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`
 
 ---
 
@@ -56,44 +82,44 @@ python3 demo.py --dry-run
 
 ---
 
-## Official BigQuery Documentation & NotebookLM References
+## Official BigQuery Documentation References
 
 | Official Documentation Page | Coverage & Grounding |
 | :--- | :--- |
-| [Introduction to BigLake Tables](https://docs.cloud.google.com/bigquery/docs/biglake-intro) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Create BigLake Tables on Cloud Storage](https://docs.cloud.google.com/bigquery/docs/create-cloud-storage-table-biglake) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigLake Managed Tables for Apache Iceberg](https://docs.cloud.google.com/bigquery/docs/iceberg-tables) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Metadata Caching for BigLake Performance Optimization](https://docs.cloud.google.com/bigquery/docs/metadata-caching) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Storage Read API Overview (Arrow & Avro)](https://docs.cloud.google.com/bigquery/docs/reference/storage) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Storage Write API Overview (Exact-Once Streaming)](https://docs.cloud.google.com/bigquery/docs/write-api) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Row-Level Security on BigQuery & BigLake Tables](https://docs.cloud.google.com/bigquery/docs/row-level-security-intro) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [Column-Level Security & Dynamic Data Masking](https://docs.cloud.google.com/bigquery/docs/column-level-security-intro) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Best Practices Storage](https://docs.cloud.google.com/bigquery/docs/best-practices-storage) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Blob Storage Transfer](https://docs.cloud.google.com/bigquery/docs/blob-storage-transfer) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Blob Storage Transfer Intro](https://docs.cloud.google.com/bigquery/docs/blob-storage-transfer-intro) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Blob Storage Transfer Parameters](https://docs.cloud.google.com/bigquery/docs/blob-storage-transfer-parameters) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Cloud Storage Transfer](https://docs.cloud.google.com/bigquery/docs/cloud-storage-transfer) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Cloud Storage Transfer Overview](https://docs.cloud.google.com/bigquery/docs/cloud-storage-transfer-overview) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — External Data Cloud Storage](https://docs.cloud.google.com/bigquery/docs/external-data-cloud-storage) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Information Schema Table Storage](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Information Schema Table Storage By Folder](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-by-folder) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Information Schema Table Storage By Organization](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-by-organization) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Information Schema Table Storage Usage](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-usage) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Information Schema Table Storage Usage By Folder](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-usage-by-folder) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Information Schema Table Storage Usage By Organization](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-usage-by-organization) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Loading Data Cloud Storage Avro](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-avro) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Loading Data Cloud Storage Csv](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-csv) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Loading Data Cloud Storage Json](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-json) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Loading Data Cloud Storage Orc](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-orc) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Loading Data Cloud Storage Parquet](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-parquet) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Omni Azure Export Results To Azure Storage](https://docs.cloud.google.com/bigquery/docs/omni-azure-export-results-to-azure-storage) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Query Cloud Storage Data](https://docs.cloud.google.com/bigquery/docs/query-cloud-storage-data) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Query Cloud Storage Using Biglake](https://docs.cloud.google.com/bigquery/docs/query-cloud-storage-using-biglake) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Reference/Storage/Libraries](https://docs.cloud.google.com/bigquery/docs/reference/storage/libraries) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Reference/Storage/Rpc](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Reference/Storage/Rpc/Google](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Reference/Storage/Rpc/Google.Cloud.Bigquery.Storage.V1](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google.cloud.bigquery.storage.v1) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Reference/Storage/Rpc/Google.Cloud.Bigquery.Storage.V1Beta1](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google.cloud.bigquery.storage.v1beta1) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Reference/Storage/Rpc/Google.Cloud.Bigquery.Storage.V1Beta2](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google.cloud.bigquery.storage.v1beta2) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Reference/Storage/Rpc/Google.Rpc](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google.rpc) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Storage Overview](https://docs.cloud.google.com/bigquery/docs/storage_overview) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
+| [Introduction to BigLake Tables](https://docs.cloud.google.com/bigquery/docs/biglake-intro) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Create BigLake Tables on Cloud Storage](https://docs.cloud.google.com/bigquery/docs/create-cloud-storage-table-biglake) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigLake Managed Tables for Apache Iceberg](https://docs.cloud.google.com/bigquery/docs/iceberg-tables) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Metadata Caching for BigLake Performance Optimization](https://docs.cloud.google.com/bigquery/docs/metadata-caching) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Storage Read API Overview (Arrow & Avro)](https://docs.cloud.google.com/bigquery/docs/reference/storage) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Storage Write API Overview (Exact-Once Streaming)](https://docs.cloud.google.com/bigquery/docs/write-api) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Row-Level Security on BigQuery & BigLake Tables](https://docs.cloud.google.com/bigquery/docs/row-level-security-intro) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [Column-Level Security & Dynamic Data Masking](https://docs.cloud.google.com/bigquery/docs/column-level-security-intro) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Best Practices Storage](https://docs.cloud.google.com/bigquery/docs/best-practices-storage) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Blob Storage Transfer](https://docs.cloud.google.com/bigquery/docs/blob-storage-transfer) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Blob Storage Transfer Intro](https://docs.cloud.google.com/bigquery/docs/blob-storage-transfer-intro) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Blob Storage Transfer Parameters](https://docs.cloud.google.com/bigquery/docs/blob-storage-transfer-parameters) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Cloud Storage Transfer](https://docs.cloud.google.com/bigquery/docs/cloud-storage-transfer) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Cloud Storage Transfer Overview](https://docs.cloud.google.com/bigquery/docs/cloud-storage-transfer-overview) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — External Data Cloud Storage](https://docs.cloud.google.com/bigquery/docs/external-data-cloud-storage) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Information Schema Table Storage](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Information Schema Table Storage By Folder](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-by-folder) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Information Schema Table Storage By Organization](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-by-organization) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Information Schema Table Storage Usage](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-usage) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Information Schema Table Storage Usage By Folder](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-usage-by-folder) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Information Schema Table Storage Usage By Organization](https://docs.cloud.google.com/bigquery/docs/information-schema-table-storage-usage-by-organization) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Loading Data Cloud Storage Avro](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-avro) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Loading Data Cloud Storage Csv](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-csv) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Loading Data Cloud Storage Json](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-json) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Loading Data Cloud Storage Orc](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-orc) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Loading Data Cloud Storage Parquet](https://docs.cloud.google.com/bigquery/docs/loading-data-cloud-storage-parquet) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Omni Azure Export Results To Azure Storage](https://docs.cloud.google.com/bigquery/docs/omni-azure-export-results-to-azure-storage) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Query Cloud Storage Data](https://docs.cloud.google.com/bigquery/docs/query-cloud-storage-data) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Query Cloud Storage Using Biglake](https://docs.cloud.google.com/bigquery/docs/query-cloud-storage-using-biglake) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Reference/Storage/Libraries](https://docs.cloud.google.com/bigquery/docs/reference/storage/libraries) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Reference/Storage/Rpc](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Reference/Storage/Rpc/Google](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Reference/Storage/Rpc/Google.Cloud.Bigquery.Storage.V1](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google.cloud.bigquery.storage.v1) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Reference/Storage/Rpc/Google.Cloud.Bigquery.Storage.V1Beta1](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google.cloud.bigquery.storage.v1beta1) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Reference/Storage/Rpc/Google.Cloud.Bigquery.Storage.V1Beta2](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google.cloud.bigquery.storage.v1beta2) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Reference/Storage/Rpc/Google.Rpc](https://docs.cloud.google.com/bigquery/docs/reference/storage/rpc/google.rpc) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Storage Overview](https://docs.cloud.google.com/bigquery/docs/storage_overview) | Official BigQuery Documentation (`P1` Theme Grounded) |

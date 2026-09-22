@@ -1,5 +1,29 @@
 # 📐 Module 01: ML Foundations, Statistical Reasoning & Exploratory Data Analysis
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Module 01: ML Foundations, Statistical Reasoning & Exploratory Data Analysis** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Module 01: ML Foundations, Statistical Reasoning & Exploratory Data Analysis**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Module 01: ML Foundations, Statistical Reasoning & Exploratory Data Analysis**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 Welcome to **Module 01** of the **Scikit-Learn Machine Learning & MLOps Workshop**! Before fitting complex gradient boosted trees or neural networks, production machine learning systems are won or lost at the problem-framing, statistical auditing, and data-splitting stages.
 
 In this module, you will master how to translate business economics into custom Scikit-Learn objective functions, diagnose distributional pathology and multicollinearity, classify missingness mechanisms ($MCAR$, $MAR$, $MNAR$), isolate multivariate anomalies without data leakage, and construct leakage-free cross-validation schemes across imbalanced and grouped datasets.

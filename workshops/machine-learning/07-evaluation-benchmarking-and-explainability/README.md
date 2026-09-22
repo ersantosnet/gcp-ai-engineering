@@ -1,5 +1,22 @@
 # 📊 Module 07: Model Evaluation, Statistical Benchmarking & Explainability
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Module 07: Model Evaluation, Statistical Benchmarking & Explainability** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 Welcome to **Module 07** of the Scikit-Learn Machine Learning & MLOps Workshop. Once you know how to construct feature pipelines and train modern ensemble estimators, the single biggest differentiator between an amateur experiment and an industrial ML system is **statistical rigor in evaluation, benchmarking, and explainability**.
 
 In this module, we eliminate optimistic tuning leakage through **Nested Cross-Validation** and **Successive Halving**, establish statistically defensible **multi-model tournaments with 95% Bootstrap Confidence Intervals and Subgroup Slice Auditing**, and open the black box using **Held-Out Permutation Importance, Partial Dependence Plots (PDP), and Individual Conditional Expectation (ICE)**.

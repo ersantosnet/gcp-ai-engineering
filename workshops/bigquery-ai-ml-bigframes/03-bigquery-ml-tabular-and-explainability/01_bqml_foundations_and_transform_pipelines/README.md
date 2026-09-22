@@ -1,7 +1,33 @@
 # 03.1 — BQML Foundations, ML.DESCRIBE_DATA & Leakage-Free TRANSFORM Pipelines
 
+> **Theme:** BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in Live BigQuery
+
+## 💡 Why This Matters
+
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— BQML Foundations, ML.DESCRIBE_DATA & Leakage-Free TRANSFORM Pipelines** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+
+## 🎯 Learning Objectives
+
+By completing **— BQML Foundations, ML.DESCRIBE_DATA & Leakage-Free TRANSFORM Pipelines**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— BQML Foundations, ML.DESCRIBE_DATA & Leakage-Free TRANSFORM Pipelines**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to validate SQL syntax and inspect simulated results locally.
+- **Live Google Cloud Mode (BigQuery Studio / Colab Enterprise):**
+  - A Google Cloud Project with the **BigQuery API**, **BigQuery Connection API**, and **Vertex AI API** enabled.
+  - A Cloud Resource Connection (`bq_llm_conn`) and IAM roles: `roles/bigquery.user`, `roles/bigquery.connectionUser`, and `roles/aiplatform.user`.
+
+---
+
 > **Module**: [`03-bigquery-ml-tabular-and-explainability`](../README.md)
-> **Grounded NotebookLM Partition**: `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames` (`12841aa1-4b61-4955-9146-ed32fafadf02`)
+> **Grounded Theme Partition**: `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`
 
 ## 1. Executive Summary
 Profiling training distributions with ML.DESCRIBE_DATA and encapsulating feature scaling, bucketization, and categorical feature crosses inside CREATE MODEL ... TRANSFORM(...) so inference queries automatically apply identical transformations without training-serving skew.
@@ -37,7 +63,7 @@ Just as Scikit-Learn uses `Pipeline` + `ColumnTransformer` to prevent data leaka
 
 ---
 
-## Official BigQuery Documentation & NotebookLM References
+## Official BigQuery Documentation References
 
 | Official Documentation Guide / Syntax Reference | Path Slug in `BigQuery Docs — P1` |
 | :--- | :--- |
@@ -49,16 +75,16 @@ Just as Scikit-Learn uses `Pipeline` + `ColumnTransformer` to prevent data leaka
 | [CREATE MODEL for TRANSFORM_ONLY models](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-transform) | `reference/standard-sql/bigqueryml-syntax-create-transform` |
 | [ML.TRANSFORM syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-transform) | `reference/standard-sql/bigqueryml-syntax-transform` |
 | [Logistic regression prediction tutorial](https://docs.cloud.google.com/bigquery/docs/logistic-regression-prediction) | `logistic-regression-prediction` |
-| [BigQuery Docs — Display Video Transformation](https://docs.cloud.google.com/bigquery/docs/display-video-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Doubleclick Campaign Transformation](https://docs.cloud.google.com/bigquery/docs/doubleclick-campaign-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Doubleclick Publisher Transformation](https://docs.cloud.google.com/bigquery/docs/doubleclick-publisher-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Facebook Ads Transformation](https://docs.cloud.google.com/bigquery/docs/facebook-ads-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Google Ads Transformation](https://docs.cloud.google.com/bigquery/docs/google-ads-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Google Analytics 4 Transformation](https://docs.cloud.google.com/bigquery/docs/google-analytics-4-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Play Transformation](https://docs.cloud.google.com/bigquery/docs/play-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Search Ads Transformation](https://docs.cloud.google.com/bigquery/docs/search-ads-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Youtube Channel Transformation](https://docs.cloud.google.com/bigquery/docs/youtube-channel-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
-| [BigQuery Docs — Youtube Content Owner Transformation](https://docs.cloud.google.com/bigquery/docs/youtube-content-owner-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
+| [BigQuery Docs — Display Video Transformation](https://docs.cloud.google.com/bigquery/docs/display-video-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Doubleclick Campaign Transformation](https://docs.cloud.google.com/bigquery/docs/doubleclick-campaign-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Doubleclick Publisher Transformation](https://docs.cloud.google.com/bigquery/docs/doubleclick-publisher-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Facebook Ads Transformation](https://docs.cloud.google.com/bigquery/docs/facebook-ads-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Google Ads Transformation](https://docs.cloud.google.com/bigquery/docs/google-ads-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Google Analytics 4 Transformation](https://docs.cloud.google.com/bigquery/docs/google-analytics-4-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Play Transformation](https://docs.cloud.google.com/bigquery/docs/play-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Search Ads Transformation](https://docs.cloud.google.com/bigquery/docs/search-ads-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Youtube Channel Transformation](https://docs.cloud.google.com/bigquery/docs/youtube-channel-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
+| [BigQuery Docs — Youtube Content Owner Transformation](https://docs.cloud.google.com/bigquery/docs/youtube-content-owner-transformation) | Official BigQuery Documentation (`P1` Theme Grounded) |
 
 
 ### Interactive Notebook

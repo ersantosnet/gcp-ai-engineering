@@ -1,5 +1,31 @@
 # 🎯 Lesson 07.1: Hyperparameter Optimization, Successive Halving & Nested Cross-Validation
 
+> **Theme:** Scikit-Learn — P1
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 07.1: Hyperparameter Optimization, Successive Halving & Nested Cross-Validation** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 07.1: Hyperparameter Optimization, Successive Halving & Nested Cross-Validation**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 07.1: Hyperparameter Optimization, Successive Halving & Nested Cross-Validation**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Executive Summary & Architectural Motivation
 
 Hyperparameter optimization (HPO) is one of the most computationally expensive and statistically error-prone stages of the machine learning lifecycle. Two pervasive anti-patterns plague industry ML pipelines:
@@ -132,9 +158,9 @@ nested_auc_scores = cross_val_score(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-...`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-...`)
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Preventing Nested Parallelism & OpenMP/BLAS Thread Oversubscription**: Combining `GridSearchCV(n_jobs=-1)` (`joblib` worker processes) with estimators that spawn internal OpenMP/BLAS threads (`HistGradientBoosting`, `KMeans`, linear algebra routines) creates $N_{\text{workers}} \times N_{\text{threads}}$ CPU thrashing. Wrap outer searches with `threadpoolctl.threadpool_limits(limits=1)` or set `n_jobs=-1` only at the outermost CV level.

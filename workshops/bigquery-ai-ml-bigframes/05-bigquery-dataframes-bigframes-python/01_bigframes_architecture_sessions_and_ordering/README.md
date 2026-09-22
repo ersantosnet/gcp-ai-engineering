@@ -1,7 +1,33 @@
 # 05.1 — BigFrames Architecture, Sessions & Partial Ordering Mode
 
+> **Theme:** BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in Live BigQuery
+
+## 💡 Why This Matters
+
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— BigFrames Architecture, Sessions & Partial Ordering Mode** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+
+## 🎯 Learning Objectives
+
+By completing **— BigFrames Architecture, Sessions & Partial Ordering Mode**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— BigFrames Architecture, Sessions & Partial Ordering Mode**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to validate SQL syntax and inspect simulated results locally.
+- **Live Google Cloud Mode (BigQuery Studio / Colab Enterprise):**
+  - A Google Cloud Project with the **BigQuery API**, **BigQuery Connection API**, and **Vertex AI API** enabled.
+  - A Cloud Resource Connection (`bq_llm_conn`) and IAM roles: `roles/bigquery.user`, `roles/bigquery.connectionUser`, and `roles/aiplatform.user`.
+
+---
+
 > **Module**: [`05-bigquery-dataframes-bigframes-python`](../README.md)
-> **Grounded NotebookLM Partition**: `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames` (`12841aa1-4b61-4955-9146-ed32fafadf02`)
+> **Grounded Theme Partition**: `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`
 
 ## 1. Executive Summary
 Configuring high-performance BigQuery DataFrames sessions (ordering_mode = 'partial' and repr_mode = 'deferred'), inspecting multi-terabyte tables safely with df.peek() instead of downloading full tables via df.to_pandas(), and migrating legacy pandas scripts to server-side execution.
@@ -40,7 +66,7 @@ flowchart LR
 
 ---
 
-## Official BigQuery Documentation & NotebookLM References
+## Official BigQuery Documentation References
 
 | Official Documentation Guide / Syntax Reference | Path Slug in `BigQuery Docs — P1` |
 | :--- | :--- |

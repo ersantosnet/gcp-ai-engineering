@@ -1,12 +1,36 @@
 # 📁 Lesson 17: Session Artifacts & Document Grounding (load_artifacts)
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Tier Available (Google AI Studio API Key) or Vertex AI
+
+## 💡 Why This Matters
+
+Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson 17: Session Artifacts & Document Grounding (load_artifacts)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 17: Session Artifacts & Document Grounding (load_artifacts)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 17: Session Artifacts & Document Grounding (load_artifacts)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Runtime & SDK:**
+  - Python `3.11+`, [`uv`](https://docs.astral.sh/uv/) (`uv sync --directory workshops/google-adk-basics`), and `google-adk`.
+- **Model API Credentials (Choose One):**
+  - **Option A — Google AI Studio (Fastest):** A free `GOOGLE_API_KEY` set in `.env` with `GOOGLE_GENAI_USE_VERTEXAI=FALSE`.
+  - **Option B — Google Cloud Vertex AI:** A GCP Project with **Vertex AI API** enabled (`gcloud auth application-default login` and `GOOGLE_GENAI_USE_VERTEXAI=TRUE`).
+
+---
+
 Stuffing large PDF reports, legal contracts, or log files directly into system prompts wastes tokens, slows down inference, and risks context-window overflow. In this lesson, you will master **Session Artifacts** using **`LoadArtifactsTool`** and **`InMemoryArtifactService`**.
 
 ---
 
 ## 🌟 Concept & Motivation
 
-As detailed in your NotebookLM guide (*"14. How to handle Large Files using Artifacts Effectively"*, *"15. Artifacts - Code walkthrough"*):
+As detailed in your Theme guide (*"14. How to handle Large Files using Artifacts Effectively"*, *"15. Artifacts - Code walkthrough"*):
 - **Artifacts**: Session-scoped documents (text, PDFs, images, data files) stored outside the conversation token history.
 - **`load_artifacts`**: A built-in ADK tool that advertises the names of all uploaded session artifacts to the agent.
 - When the user asks a question about a file, Gemini autonomously invokes `load_artifacts(artifact_names=[...])` to pull only the required document text into context on demand!

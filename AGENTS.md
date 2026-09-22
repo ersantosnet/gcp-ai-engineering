@@ -27,6 +27,7 @@ All detailed workspace rules live in [`.gemini/rules/`](file:///usr/local/google
 ## 3. Repository Structure & Commands
 
 - **Workshops (`workshops/`):**
+  - [`workshops/apache-spark-ml/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/apache-spark-ml/) — 6-Module, 24-Sub-Module Apache Spark ML & PySpark ML (`pyspark.ml` & `pyspark.mllib`) curriculum grounded in consolidated NotebookLM `5d109c20-3294-4e42-9e5d-4b566ef57f6f` (308 URLs).
   - [`workshops/bigquery-ai-ml-bigframes/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/bigquery-ai-ml-bigframes/) — 6-Module, 26-Sub-Module BigQuery AI, BQML, Vector Search & BigFrames curriculum grounded in NotebookLM Partition `P1` (`12841aa1-4b61-4955-9146-ed32fafadf02`).
   - [`workshops/bigquery-graph/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/bigquery-graph/) — 5-Module, 20-Sub-Module BigQuery Graph (`CREATE PROPERTY GRAPH`, ISO GQL, Semantic Measures `GRAPH_EXPAND`, and GraphRAG) curriculum grounded in NotebookLM Partitions `P2`, `P5`, and `P3` + `bigquery-graph` skill.
   - [`workshops/machine-learning/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/machine-learning/) — 8-Module, 33-Lesson Scikit-Learn 1.9 Applied ML curriculum (`uv run python ...`).

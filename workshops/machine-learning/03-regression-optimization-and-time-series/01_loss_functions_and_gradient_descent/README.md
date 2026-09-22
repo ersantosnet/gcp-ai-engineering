@@ -1,5 +1,24 @@
 # 📉 Lesson 03.1: Loss Surfaces, Robust Regression & Gradient Descent
 
+> **Theme:** Scikit-Learn — P2: Supervised Learning
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 03.1: Loss Surfaces, Robust Regression & Gradient Descent** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 🎯 Learning Objectives
 1. Formulate and compare the four foundational regression loss functions: **Squared Error ($L_2$)**, **Absolute Error ($L_1$)**, **Huber Loss**, and **Pinball (Quantile) Loss**.
 2. Understand why $L_2$ minimizes the **conditional mean** $\mathbb{E}[Y|X]$ while $L_1$ and Pinball losses estimate **conditional quantiles** $Q_\tau(Y|X)$.
@@ -84,10 +103,9 @@ q90_model = make_pipeline(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
-
+> **Theme:** Scikit-Learn — P2: Supervised Learning
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Robust Regression (`HuberRegressor`) & Pinball Loss (`QuantileRegressor`)**: When target noise is heavy-tailed, OLS ($L_2$ loss) has an unbounded influence function. `HuberRegressor` transitions from quadratic ($L_2$) to linear ($L_1$) loss beyond $|r| > \epsilon \cdot \hat{\sigma}$, while `QuantileRegressor` minimizes asymmetric pinball loss to estimate conditional quantiles.
 

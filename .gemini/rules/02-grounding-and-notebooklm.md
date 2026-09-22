@@ -59,3 +59,11 @@ For all BigQuery, BigQuery AI (`AI.GENERATE`, `VECTOR_SEARCH`), BQML, BigFrames,
 | **P5** | `BigQuery Docs — P5: Core User Guides: Ingestion, Storage, Governance & Performance (Part 1/2)` | `8cba0931-7d32-44cc-860f-b097c9749084` | **300** | Architecture, batch/streaming ingestion, BigLake/Iceberg tables, partitioning & clustering |
 | **P6** | `BigQuery Docs — P6: Core User Guides: Ingestion, Storage, Governance & Performance (Part 2/2)` | `aceddf15-4039-4b1e-b998-be0ee09ab9fa` | **179** | IAM security, column/row-level security, query optimization, slots/autoscaling, disaster recovery |
 
+## 5. Active Apache Spark ML & PySpark ML Documentation NotebookLM Registry
+
+For all Apache Spark ML (`spark.ml`), MLlib (`spark.mllib`), and PySpark ML (`pyspark.ml`) tasks, query this consolidated NotebookLM notebook (built from [`docs/url-manifests/spark-ml-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/spark-ml-docs-urls.json)):
+
+| Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
+| :--- | :--- | :--- | :---: | :--- |
+| **P1** | `Apache Spark ML & PySpark ML — Guides & Python API Reference` | `5d109c20-3294-4e42-9e5d-4b566ef57f6f` | **308** | All `ml-*.html` DataFrame-based ML Guides (`Pipeline`, `Transformer`, `Estimator`, Features, Classification/Regression, Clustering, ALS, Tuning/CrossValidator), `mllib-*.html` RDD MLlib Guides, and all 277 `pyspark.ml` / `pyspark.mllib` Python API Reference pages |
+

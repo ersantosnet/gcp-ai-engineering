@@ -1,5 +1,31 @@
 # 📈 Lesson 01.2: Probability Distributions, CLT, Skewness & Multicollinearity (VIF)
 
+> **Theme:** Scikit-Learn — P3: Unsupervised & Decomposition
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 01.2: Probability Distributions, CLT, Skewness & Multicollinearity (VIF)** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 01.2: Probability Distributions, CLT, Skewness & Multicollinearity (VIF)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 01.2: Probability Distributions, CLT, Skewness & Multicollinearity (VIF)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical & Statistical Foundations
 
 Machine learning models make implicit geometric and distributional assumptions about input features $X$ and residuals $\epsilon$:
@@ -59,10 +85,9 @@ rob_cov = MinCovDet(random_state=42).fit(X)
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P3: Unsupervised & Decomposition (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
-
+> **Theme:** Scikit-Learn — P3: Unsupervised & Decomposition
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **High-Dimensional Covariance Shrinkage (`LedoitWolf` & `OAS`)**: When sample size $n$ is comparable to feature count $p$, `EmpiricalCovariance` suffers severe eigenvalue dispersion and high condition number $\kappa(\hat{\Sigma})$. `LedoitWolf` and Oracle Approximating Shrinkage (`OAS`) compute optimal $L_2$ shrinkage toward a scaled identity matrix.
 - **Sparse Inverse Covariance (`GraphicalLassoCV`)**: Applies an $L_1$ penalty to the precision matrix $\Theta = \Sigma^{-1}$, recovering conditional independence graphs where $\Theta_{ij} = 0$ implies variables $i$ and $j$ are conditionally independent given all others.

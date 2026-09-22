@@ -87,7 +87,7 @@ def main() -> None:
         total_nb_cells += verify_notebook_file(sdir / "demo.ipynb", is_setup=False)
 
         readme_text = (sdir / "README.md").read_text(encoding="utf-8")
-        assert "## Official BigQuery Documentation & NotebookLM References" in readme_text, (
+        assert "## Official BigQuery Documentation" in readme_text, (
             f"Missing Official Documentation section in {sdir / 'README.md'}"
         )
         assert "demo.ipynb" in readme_text, f"Missing demo.ipynb reference in {sdir / 'README.md'}"

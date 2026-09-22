@@ -1,5 +1,24 @@
 # 📊 Lesson 03.3: Generalized Linear Models (GLMs) & Non-Normal Target Distributions
 
+> **Theme:** Scikit-Learn — P2
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 03.3: Generalized Linear Models (GLMs) & Non-Normal Target Distributions** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 🎯 Learning Objectives
 1. Understand why Gaussian OLS fails on **non-negative counts**, **right-skewed monetary severities**, and **zero-inflated revenue/claim targets** (predicting negative values and violating homoscedasticity).
 2. Master the **Tweedie Exponential Dispersion Family** ($\text{Var}(Y|X) = \phi \mu^p$) across `PoissonRegressor` ($p=1$), `GammaRegressor` ($p=2$), and `TweedieRegressor` ($1 < p < 2$).
@@ -84,9 +103,9 @@ log_target_ridge = TransformedTargetRegressor(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Fraction of Tweedie & Pinball Deviance Explained (`d2_tweedie_score`, `d2_pinball_score`)**: Standard $R^2$ (`r2_score`) measures squared Euclidean residuals ($p=0$) and is mathematically misaligned with non-Gaussian GLMs. Use `d2_tweedie_score(y_true, y_pred, power=p)` ($p=1$ for Poisson, $p=2$ for Gamma, $p \in (1,2)$ for compound Poisson-Gamma Tweedie) and `d2_pinball_score(y_true, y_pred, alpha=tau)` for quantile models.

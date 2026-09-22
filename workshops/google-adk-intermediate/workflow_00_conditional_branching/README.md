@@ -1,5 +1,29 @@
 # 🌿 Lesson: Graph Workflow Conditional Branching (Router Node)
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Tier Available (Google AI Studio API Key) or Vertex AI
+
+## 💡 Why This Matters
+
+Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson: Graph Workflow Conditional Branching (Router Node)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson: Graph Workflow Conditional Branching (Router Node)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson: Graph Workflow Conditional Branching (Router Node)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Runtime & SDK:**
+  - Python `3.11+`, [`uv`](https://docs.astral.sh/uv/) (`uv sync --directory workshops/google-adk-intermediate`), and `google-adk`.
+- **Model API Credentials (Choose One):**
+  - **Option A — Google AI Studio (Fastest):** A free `GOOGLE_API_KEY` set in `.env` with `GOOGLE_GENAI_USE_VERTEXAI=FALSE`.
+  - **Option B — Google Cloud Vertex AI:** A GCP Project with **Vertex AI API** enabled (`gcloud auth application-default login` and `GOOGLE_GENAI_USE_VERTEXAI=TRUE`).
+
+---
+
 In earlier workflow lessons, graph edges executed sequentially (`("START", A, B)`). In real-world enterprise architectures, you need **deterministic conditional branching**: routing user requests down completely different sub-graphs based on classification, intent, customer tier, or data payloads.
 
 In this lesson, you will learn how to implement conditional branching in **`google.adk.workflow.Workflow`** using a Python router node and route-mapped edges.

@@ -1,5 +1,31 @@
 # 🏛️ Lesson 08.4: Enterprise Capstone — End-to-End Customer Retention & Dynamic Pricing ML System
 
+> **Theme:** Scikit-Learn 1.9 — P1: Core & User Guides | **Theme:** Scikit-Learn 1.9 — P2: Supervised Learning | **Theme:** Scikit-Learn 1.9 — P3: Unsupervised & Decomposition | **Theme:** Scikit-Learn 1.9 — P4: Preprocessing, Metrics & Inspection | **Theme:** Scikit-Learn 1.9 — P5: Releases, Dev & Examples
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 08.4: Enterprise Capstone — End-to-End Customer Retention & Dynamic Pricing ML System** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 08.4: Enterprise Capstone — End-to-End Customer Retention & Dynamic Pricing ML System**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 08.4: Enterprise Capstone — End-to-End Customer Retention & Dynamic Pricing ML System**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Executive Summary & System Blueprint
 
 Welcome to the **Capstone Project** of the Scikit-Learn Machine Learning & MLOps Workshop. In this culminating lesson, we synthesize every architectural pattern across Modules 01–08 into a production-ready **Enterprise B2B Customer Retention & Dynamic Discounting System**:
@@ -71,10 +97,9 @@ Google Cloud **Vertex AI Prediction Endpoints** enforce a strict JSON envelope:
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — All 5 NotebookLM Partitions (`P1`–`P5`)
-
+> **Theme:** Scikit-Learn — All 5 Theme Partitions
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **End-to-End Production Architecture**: Combines `ColumnTransformer(set_output='pandas')`, cross-fitted `TargetEncoder`, `MissingIndicator`, constrained `HistGradientBoostingClassifier`, `CalibratedClassifierCV(FrozenEstimator(...), method='temperature' | 'sigmoid')`, `TunedThresholdClassifierCV`, and `skops.io` persistence.
 

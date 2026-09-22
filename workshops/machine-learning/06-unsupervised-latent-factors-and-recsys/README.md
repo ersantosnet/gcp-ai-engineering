@@ -1,5 +1,22 @@
 # 🌌 Module 06: Unsupervised Learning, Latent Factors & Recommendation Systems
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Module 06: Unsupervised Learning, Latent Factors & Recommendation Systems** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 Welcome to **Module 06** of the Scikit-Learn Machine Learning & MLOps Workshop! In production machine learning, ground-truth labels are often expensive, delayed, or completely nonexistent. This module explores **Unsupervised Structure Discovery, Latent Representation Learning, Matrix Factorization Recommendation Systems, and Semi-Supervised Learning**—empowering you to extract actionable segments, low-dimensional manifolds, personalized product rankings, and high-accuracy classifiers from 95% unlabeled datasets.
 
 ---

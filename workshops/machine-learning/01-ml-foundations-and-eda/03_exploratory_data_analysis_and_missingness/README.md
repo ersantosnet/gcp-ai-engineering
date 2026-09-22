@@ -1,5 +1,31 @@
 # 🔍 Lesson 01.3: Structured EDA, Schema Auditing & Missingness Diagnostics (MCAR, MAR, MNAR)
 
+> **Theme:** Scikit-Learn — P4: Preprocessing, Pipelines & Metrics
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 01.3: Structured EDA, Schema Auditing & Missingness Diagnostics (MCAR, MAR, MNAR)** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 01.3: Structured EDA, Schema Auditing & Missingness Diagnostics (MCAR, MAR, MNAR)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 01.3: Structured EDA, Schema Auditing & Missingness Diagnostics (MCAR, MAR, MNAR)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Rubin's Missingness Taxonomy
 
 When a feature column $X_j$ contains `NaN` entries, let $M_j \in \{0, 1\}$ denote the binary missingness indicator ($M_j = 1$ if $X_j$ is missing). Donald Rubin's statistical taxonomy classifies the data-generating process into three regimes:
@@ -43,10 +69,9 @@ To distinguish **MCAR** from **MAR/MNAR** empirically before imputation:
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
-
+> **Theme:** Scikit-Learn — P4: Preprocessing, Pipelines & Metrics
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **MCAR, MAR & MNAR Missingness Diagnostics**: Under Missing Not At Random (MNAR), the probability of a missing entry depends on the unobserved value itself. Appending binary missingness flags (`MissingIndicator` or `add_indicator=True`) allows downstream estimators to model informative missingness directly.
 

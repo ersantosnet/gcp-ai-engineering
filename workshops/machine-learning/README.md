@@ -1,5 +1,29 @@
 # 🎓 Scikit-Learn Mastery: From Statistical Foundations to Production MLOps 🚀
 
+
+> ⏱️ **Estimated Time:** 90–120 mins (Module) | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Scikit-Learn Mastery: From Statistical Foundations to Production MLOps 🚀** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Scikit-Learn Mastery: From Statistical Foundations to Production MLOps 🚀**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Scikit-Learn Mastery: From Statistical Foundations to Production MLOps 🚀**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 Welcome to the **Definitive Scikit-Learn Machine Learning & MLOps Workshop**! This hands-on, end-to-end engineering curriculum bridges foundational mathematical intuition, modern feature engineering pipelines, state-of-the-art supervised and unsupervised algorithms, rigorous statistical evaluation, and industrial MLOps on Google Cloud.
 
 ---
@@ -149,15 +173,14 @@ flowchart TD
 
 ---
 
-## Grounded NotebookLM Partition Index (1,062 Official Scikit-Learn 1.9 Sources)
+## Grounded Theme Partition Index (1,062 Official Scikit-Learn 1.9 Sources)
 
-Every lecture's `README.md`, `demo.py`, and `demo.ipynb` in this workshop is grounded against the **5 Scikit-Learn 1.9 NotebookLM partitions** (`1,062` official documentation & gallery URLs, `294` audited source citations):
+Every lecture's `README.md`, `demo.py`, and `demo.ipynb` in this workshop is grounded against the **5 Scikit-Learn 1.9 Theme partitions** (`1,062` official documentation & gallery URLs, `294` audited source citations):
 
-| Partition | NotebookLM Title & ID | Sources | Core Scikit-Learn 1.8 / 1.9 Topics Grounded |
+| Partition | Theme Title & ID | Sources | Core Scikit-Learn 1.8 / 1.9 Topics Grounded |
 | :--- | :--- | :---: | :--- |
-| **P1** | **`Scikit-Learn — P1: Core & User Guides`**<br>(`ab0f0742-b5e2-4615-840a-3abea3d77ff7`) | 158 | [`common_pitfalls.html`](https://scikit-learn.org/stable/common_pitfalls.html), `sklearn.base.clone()` RNG semantics (`int` vs `RandomState`), `threadpoolctl` OpenMP/BLAS oversubscription, [`metadata_routing.html`](https://scikit-learn.org/stable/metadata_routing.html), `set_output(transform="pandas" \| "polars")`, [`array_api.html`](https://scikit-learn.org/stable/modules/array_api.html) |
-| **P2** | **`Scikit-Learn — P2: Supervised Learning & Examples`**<br>(`e0e1812b-a97e-4234-840a-c25fd8a04028`) | 247 | `LogisticRegression` v1.8+ unified `l1_ratio` & `solver="newton-cholesky"`, `HistGradientBoosting` (`categorical_features="from_dtype"`, `monotonic_cst`, `interaction_cst`), `CalibratedClassifierCV(method="temperature")`, `TunedThresholdClassifierCV` & `FixedThresholdClassifier` |
-| **P3** | **`Scikit-Learn — P3: Unsupervised & Decomposition`**<br>(`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`) | 212 | `HDBSCAN` special negative labels (`-1` noise, `-2` infinite, `-3` missing `NaN`) & core-point `min_samples`, `BisectingKMeans`, `OPTICS`, covariance shrinkage (`LedoitWolf`, `OAS`), sparse precision (`GraphicalLassoCV`) |
-| **P4** | **`Scikit-Learn — P4: Preprocessing, Pipelines & Metrics`**<br>(`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`) | 238 | `TargetEncoder.fit_transform()` cross-fitting vs `.fit().transform()` leakage trap, `target_type="continuous" \| "multiclass"`, `SplineTransformer(handle_missing="zeros")`, $D^2$ deviance scores (`d2_tweedie_score`, `d2_pinball_score`, `d2_log_loss_score`), prevalence-invariant `class_likelihood_ratios` ($LR^+, LR^-$), and all 9 `Display` classes |
-| **P5** | **`Scikit-Learn — P5: Releases & Dev (v1.4–v1.9)`**<br>(`9aaa2c80-cb83-4671-a340-343b4898c25a`) | 207 | Scikit-Learn 1.6+ custom estimator contract (`__sklearn_tags__()` & `sklearn.utils.validation.validate_data`), `FrozenEstimator`, `Pipeline(transform_input=...)`, out-of-core `HashingVectorizer` + `partial_fit`, and `skops.io` / `skops.card` |
-
+| **P1** | **`Scikit-Learn — P1: Core & User Guides`**<br> | 158 | [`common_pitfalls.html`](https://scikit-learn.org/stable/common_pitfalls.html), `sklearn.base.clone()` RNG semantics (`int` vs `RandomState`), `threadpoolctl` OpenMP/BLAS oversubscription, [`metadata_routing.html`](https://scikit-learn.org/stable/metadata_routing.html), `set_output(transform="pandas" \| "polars")`, [`array_api.html`](https://scikit-learn.org/stable/modules/array_api.html) |
+| **P2** | **`Scikit-Learn — P2: Supervised Learning & Examples`**<br> | 247 | `LogisticRegression` v1.8+ unified `l1_ratio` & `solver="newton-cholesky"`, `HistGradientBoosting` (`categorical_features="from_dtype"`, `monotonic_cst`, `interaction_cst`), `CalibratedClassifierCV(method="temperature")`, `TunedThresholdClassifierCV` & `FixedThresholdClassifier` |
+| **P3** | **`Scikit-Learn — P3: Unsupervised & Decomposition`**<br> | 212 | `HDBSCAN` special negative labels (`-1` noise, `-2` infinite, `-3` missing `NaN`) & core-point `min_samples`, `BisectingKMeans`, `OPTICS`, covariance shrinkage (`LedoitWolf`, `OAS`), sparse precision (`GraphicalLassoCV`) |
+| **P4** | **`Scikit-Learn — P4: Preprocessing, Pipelines & Metrics`**<br> | 238 | `TargetEncoder.fit_transform()` cross-fitting vs `.fit().transform()` leakage trap, `target_type="continuous" \| "multiclass"`, `SplineTransformer(handle_missing="zeros")`, $D^2$ deviance scores (`d2_tweedie_score`, `d2_pinball_score`, `d2_log_loss_score`), prevalence-invariant `class_likelihood_ratios` ($LR^+, LR^-$), and all 9 `Display` classes |
+| **P5** | **`Scikit-Learn — P5: Releases & Dev (v1.4–v1.9)`**<br> | 207 | Scikit-Learn 1.6+ custom estimator contract (`__sklearn_tags__()` & `sklearn.utils.validation.validate_data`), `FrozenEstimator`, `Pipeline(transform_input=...)`, out-of-core `HashingVectorizer` + `partial_fit`, and `skops.io` / `skops.card` |

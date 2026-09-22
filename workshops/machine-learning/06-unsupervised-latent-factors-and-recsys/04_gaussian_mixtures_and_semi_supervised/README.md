@@ -1,5 +1,31 @@
 # 🧬 Lesson 06.4: Gaussian Mixture Models (`GaussianMixture`) & Semi-Supervised Learning (`SelfTraining`, `LabelSpreading`)
 
+> **Theme:** Scikit-Learn — P2
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 06.4: Gaussian Mixture Models (`GaussianMixture`) & Semi-Supervised Learning (`SelfTraining`, `LabelSpreading`)** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 06.4: Gaussian Mixture Models (`GaussianMixture`) & Semi-Supervised Learning (`SelfTraining`, `LabelSpreading`)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 06.4: Gaussian Mixture Models (`GaussianMixture`) & Semi-Supervised Learning (`SelfTraining`, `LabelSpreading`)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Generative EM Clustering & Semi-Supervised Induction
 
 ### A. Gaussian Mixture Models (`GaussianMixture`) via Expectation-Maximization (EM)
@@ -87,9 +113,9 @@ label_spreader = LabelSpreading(kernel="knn", n_neighbors=11, alpha=0.2).fit(X_t
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P3 (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P3
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Variational Dirichlet Process Mixtures (`BayesianGaussianMixture`) & Semi-Supervised Graph Propagation**: `BayesianGaussianMixture(weight_concentration_prior_type='dirichlet_process')` automatically prunes unneeded mixture components to zero weight, while `SelfTrainingClassifier` and `LabelSpreading` leverage unlabeled data ($y = -1$) under low-density separation and manifold smoothness assumptions.

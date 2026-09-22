@@ -1,5 +1,31 @@
 # 📡 Lesson 08.3: Production Data Drift Monitoring (PSI / KS-Test), Calibration Decay & Automated Retraining
 
+> **Theme:** Scikit-Learn — P1
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 08.3: Production Data Drift Monitoring (PSI / KS-Test), Calibration Decay & Automated Retraining** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 08.3: Production Data Drift Monitoring (PSI / KS-Test), Calibration Decay & Automated Retraining**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 08.3: Production Data Drift Monitoring (PSI / KS-Test), Calibration Decay & Automated Retraining**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Executive Summary & Architectural Motivation
 
 Every machine learning model begins degrading the moment it is deployed into a dynamic world. Inflation alters dollar transaction distributions, competitor pricing shifts customer elasticity, and upstream engineering teams silently change telemetry schemas. An industrial MLOps platform must distinguish and monitor three distinct degradation regimes:
@@ -81,9 +107,9 @@ def calculate_psi(ref: np.ndarray, prod: np.ndarray, n_bins: int = 10, eps: floa
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-...`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-...`)
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Covariate Shift (PSI / KS) vs. Concept Drift (ECE & Rolling Log-Loss)**: When $P(X)$ shifts (PSI $\ge 0.25$) while $P(Y|X)$ remains stable, importance-weighted retraining restores performance; when $P(Y|X)$ drifts (Calibration ECE & Brier degradation), fresh ground-truth labels and champion-challenger retraining are required.

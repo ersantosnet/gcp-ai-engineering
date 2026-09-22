@@ -1,5 +1,24 @@
 # 🧭 Lesson 04.1: Distance Classifiers, Spatial Indexing & Decision Boundaries
 
+> **Theme:** Scikit-Learn — P2
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 04.1: Distance Classifiers, Spatial Indexing & Decision Boundaries** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 🎯 Learning Objectives
 1. Formulate non-parametric **K-Nearest Neighbors (`KNeighborsClassifier`)** estimation of posterior probabilities $\hat{P}(Y=c | \mathbf{x}) = \frac{\sum_{i \in \mathcal{N}_k(\mathbf{x})} w_i \mathbb{I}(y_i = c)}{\sum_{i \in \mathcal{N}_k(\mathbf{x})} w_i}$.
 2. Compare **Minkowski ($p=1$ Manhattan, $p=2$ Euclidean)**, **Cosine**, and **Mahalanobis** distance geometries and explain why unscaled features destroy KNN topology.
@@ -79,9 +98,9 @@ DecisionBoundaryDisplay.from_estimator(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Visualizing 2D Classifier Surfaces (`DecisionBoundaryDisplay.from_estimator`)**: Rather than manually constructing `np.meshgrid` arrays, use `sklearn.inspection.DecisionBoundaryDisplay.from_estimator(clf, X, response_method='predict_proba')` to plot calibrated posterior contours and decision boundaries.

@@ -1,5 +1,31 @@
 # 📐 Lesson 06.2: SVD, PCA & Non-Linear Manifold Learning
 
+> **Theme:** Scikit-Learn — P3: Unsupervised & Decomposition
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 06.2: SVD, PCA & Non-Linear Manifold Learning** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 06.2: SVD, PCA & Non-Linear Manifold Learning**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 06.2: SVD, PCA & Non-Linear Manifold Learning**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Spectral Decomposition & The Manifold Hypothesis
 
 High-dimensional feature spaces ($X \in \mathbb{R}^{N \times p}$, $p \gg 100$) suffer from the **Curse of Dimensionality** (pairwise distances concentrate around a constant value, collinearity inflates variance, and memory explodes). Fortunately, real-world signals almost always obey the **Manifold Hypothesis**: high-dimensional observations lie near a much lower-dimensional latent subspace or curved manifold of dimension $d \ll p$.
@@ -74,10 +100,9 @@ Z_test_iso = iso.transform(X_test_scaled)
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P3: Unsupervised & Decomposition (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
-
+> **Theme:** Scikit-Learn — P3: Unsupervised & Decomposition
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Why `TSNE` Lacks a `.transform()` Method**: Unlike `PCA`, `TruncatedSVD`, or `Isomap` (which learn parametric bases or Nyström out-of-sample projections), `TSNE` optimizes point coordinates directly via non-convex KL divergence and cannot project new unseen test rows without re-running optimization.
 

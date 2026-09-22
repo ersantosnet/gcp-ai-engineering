@@ -1,5 +1,22 @@
 # ⚙️ Module 08: MLOps, Production Engineering & Enterprise Capstone
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Module 08: MLOps, Production Engineering & Enterprise Capstone** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 Welcome to **Module 08**, the culminating engineering module of the Scikit-Learn Machine Learning & MLOps Workshop. A high-scoring model in a notebook creates zero business value until it can route dynamic sample metadata cleanly, serialize without arbitrary code execution vulnerabilities, monitor itself for production data drift, and serve real-time profit-optimized decisions.
 
 In this module, we master Scikit-Learn's modern **Metadata Routing API & `FrozenEstimator`**, replace unsafe `pickle` artifacts with **zero-pickle `skops.io` serialization and automated `skops.card` Model Cards**, build a **Statistical Drift & Calibration Decay Monitor (PSI + KS-Test)** with automated retraining triggers, and synthesize the entire 8-module curriculum in an **End-to-End Enterprise Customer Retention & Pricing System**.

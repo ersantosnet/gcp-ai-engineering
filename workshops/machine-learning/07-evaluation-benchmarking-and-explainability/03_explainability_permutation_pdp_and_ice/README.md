@@ -1,5 +1,31 @@
 # 🔍 Lesson 07.3: Model Explainability — Impurity Bias, Permutation Importance, PDP & ICE
 
+> **Theme:** Scikit-Learn — P4: Preprocessing, Pipelines & Metrics
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 07.3: Model Explainability — Impurity Bias, Permutation Importance, PDP & ICE** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 07.3: Model Explainability — Impurity Bias, Permutation Importance, PDP & ICE**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 07.3: Model Explainability — Impurity Bias, Permutation Importance, PDP & ICE**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Executive Summary & Architectural Motivation
 
 Deploying a high-accuracy ensemble (`HistGradientBoosting` or `RandomForest`) without rigorous post-hoc explainability invites regulatory rejection and catastrophic feature engineering errors. Two major failure modes occur when practitioners rely on naive explainability defaults:
@@ -99,10 +125,9 @@ pd_ice = partial_dependence(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
-
+> **Theme:** Scikit-Learn — P4: Preprocessing, Pipelines & Metrics
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Why Impurity-Based Importance (`feature_importances_`) Lies**: Mean Decrease in Impurity (MDI) is computed on training splits and is heavily biased toward high-cardinality continuous/random ID features. Always audit models on held-out test data via `permutation_importance` and inspect heterogeneous interaction curves via `PartialDependenceDisplay.from_estimator(..., kind='both')` (PDP + ICE).
 

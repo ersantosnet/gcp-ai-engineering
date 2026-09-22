@@ -1,5 +1,24 @@
 # 🌳 Lesson 04.3: Decision Trees, Impurity Criteria & Cost-Complexity Pruning
 
+> **Theme:** Scikit-Learn — P2
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 04.3: Decision Trees, Impurity Criteria & Cost-Complexity Pruning** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 🎯 Learning Objectives
 1. Formulate recursive greedy binary partitioning (**CART**) and compare **Shannon Entropy (Information Gain / Log-Loss)** against **Gini Impurity**.
 2. Understand why decision trees are **invariant to monotonic feature scaling** yet produce **axis-aligned orthogonal step boundaries** that struggle with diagonal lines ($x_1 + x_2 = 0$).
@@ -73,9 +92,9 @@ rules_str = export_text(pruned_tree, feature_names=feature_names, max_depth=3)
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Minimal Cost-Complexity Pruning (`cost_complexity_pruning_path`)**: Grow a full tree ($T_0$) and prune weakest subtrees sequentially along effective $\alpha_{\text{eff}}$ breakpoints where $R_\alpha(T) = R(T) + \alpha |T|$ ties.

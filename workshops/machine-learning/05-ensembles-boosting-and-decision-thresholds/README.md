@@ -1,5 +1,22 @@
 # 🌲 Module 05: Ensembles, Modern Gradient Boosting & Decision Thresholds
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Module 05: Ensembles, Modern Gradient Boosting & Decision Thresholds** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 Welcome to **Module 05** of the Scikit-Learn Machine Learning & MLOps Workshop! In Phase 2, we saw that individual Decision Trees suffer from high variance, while Linear Models and SVMs require aggressive preprocessing and struggle with non-monotonic interactions. In this module, we master the **workhorses of modern tabular machine learning**: Variance-reducing Bagging & Random Forests, LightGBM-inspired Histogram Gradient Boosted Decision Trees (`HistGradientBoosting`), Out-of-Fold Stacking Meta-Ensembles, and Post-Processing Calibration & Profit-Optimal Decision Thresholds.
 
 ---

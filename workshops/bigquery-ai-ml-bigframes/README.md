@@ -1,8 +1,32 @@
 # 🚀 BigQuery AI, BQML, Vector Search & BigFrames Mastery Workshop
 
+
+> ⏱️ **Estimated Time:** 90–120 mins (Module) | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in Live BigQuery
+
+## 💡 Why This Matters
+
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **BigQuery AI, BQML, Vector Search & BigFrames Mastery Workshop** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+
+## 🎯 Learning Objectives
+
+By completing **BigQuery AI, BQML, Vector Search & BigFrames Mastery Workshop**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **BigQuery AI, BQML, Vector Search & BigFrames Mastery Workshop**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to validate SQL syntax and inspect simulated results locally.
+- **Live Google Cloud Mode (BigQuery Studio / Colab Enterprise):**
+  - A Google Cloud Project with the **BigQuery API**, **BigQuery Connection API**, and **Vertex AI API** enabled.
+  - A Cloud Resource Connection (`bq_llm_conn`) and IAM roles: `roles/bigquery.user`, `roles/bigquery.connectionUser`, and `roles/aiplatform.user`.
+
+---
+
 Welcome to the **Definitive BigQuery AI, Machine Learning (BQML), Vector Search, and BigFrames Engineering Workshop** (`workshops/bigquery-ai-ml-bigframes/`)!
 
-This curriculum is **100% grounded** in the **193 official Google Cloud BigQuery documentation pages** indexed in your **NotebookLM** knowledge base (`BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`, ID `12841aa1-4b61-4955-9146-ed32fafadf02`).
+This curriculum is **100% grounded** in the **193 official Google Cloud BigQuery documentation pages** (**Theme:** `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`).
 
 ---
 
@@ -17,7 +41,7 @@ Every single lesson across all **6 Modules (26 Sub-Modules)** is self-contained 
    - Architectural deep dive explaining how BigQuery executes the operation under the hood (distributed storage pushdown, Vertex AI remote RPC batching, ScaNN/IVF vector indexing, or BigFrames SQL compilation).
    - Visual **Mermaid architecture & data-flow diagrams**.
    - Production best practices, syntax constraints (`FROM` clause TVFs, `=>` named arguments, `ordering_mode="partial"`), and cost/slot governance checklists.
-   - **`## Official BigQuery Documentation & NotebookLM References`** table with direct clickable links to the underlying `https://docs.cloud.google.com/bigquery/docs/...` documentation pages.
+   - **`## Official BigQuery Documentation References`** table with direct clickable links to the underlying `https://docs.cloud.google.com/bigquery/docs/...` documentation pages.
 3. 🗄️ **`demo.sql` (Annotated GoogleSQL Live Demo)**:
    - Production-ready BigQuery SQL script using **BigQuery Public Datasets** (`bigquery-public-data.thelook_ecommerce`, `bigquery-public-data.bbc_news`, `bigquery-public-data.iowa_liquor_sales`) and the workshop schema (`bq_ai_workshop`).
 4. 🐍 **`demo.py` (Executable Python / BigFrames Runner with Offline Dry-Run Mode)**:

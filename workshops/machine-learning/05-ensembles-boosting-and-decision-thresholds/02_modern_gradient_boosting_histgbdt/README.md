@@ -1,5 +1,31 @@
 # ⚡ Lesson 05.2: Modern Gradient Boosting (`HistGradientBoosting`)
 
+> **Theme:** Scikit-Learn — P2: Supervised Learning
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 05.2: Modern Gradient Boosting (`HistGradientBoosting`)** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 05.2: Modern Gradient Boosting (`HistGradientBoosting`)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 05.2: Modern Gradient Boosting (`HistGradientBoosting`)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Functional Gradient Descent & Histogram Binning
 
 Unlike Random Forests (which build deep, independent trees in parallel to reduce **variance**), **Gradient Boosted Decision Trees (GBDT)** build shallow, constrained trees **sequentially** (`max_leaf_nodes=31`) to reduce **bias**.
@@ -80,10 +106,9 @@ clf.fit(df[["income", "debt_ratio", "volatility", "merchant_tier"]], y)
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
-
+> **Theme:** Scikit-Learn — P2: Supervised Learning
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Feature Interaction Constraints (`interaction_cst`)**: Alongside `monotonic_cst=[1, -1, ...]`, `HistGradientBoostingClassifier` supports `interaction_cst=[{0, 1}, {2, 3}]` (or `'pairwise'` / `'no_interactions'`), restricting which features are permitted to split along the same root-to-leaf path for regulatory compliance and domain modularity.
 - **Native Missing Values & Fisher-Optimal Categorical Splits**: `categorical_features='from_dtype'` sorts categories by target gradient/Hessian statistics at each split in $\mathcal{O}(K \log K)$ without one-hot explosion.

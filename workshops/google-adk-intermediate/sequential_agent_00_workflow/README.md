@@ -1,5 +1,29 @@
 # 📐 Lesson: Directed Workflow Pipelines (`google.adk.Workflow`)
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Tier Available (Google AI Studio API Key) or Vertex AI
+
+## 💡 Why This Matters
+
+Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson: Directed Workflow Pipelines (`google.adk.Workflow`)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson: Directed Workflow Pipelines (`google.adk.Workflow`)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson: Directed Workflow Pipelines (`google.adk.Workflow`)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Runtime & SDK:**
+  - Python `3.11+`, [`uv`](https://docs.astral.sh/uv/) (`uv sync --directory workshops/google-adk-intermediate`), and `google-adk`.
+- **Model API Credentials (Choose One):**
+  - **Option A — Google AI Studio (Fastest):** A free `GOOGLE_API_KEY` set in `.env` with `GOOGLE_GENAI_USE_VERTEXAI=FALSE`.
+  - **Option B — Google Cloud Vertex AI:** A GCP Project with **Vertex AI API** enabled (`gcloud auth application-default login` and `GOOGLE_GENAI_USE_VERTEXAI=TRUE`).
+
+---
+
 While `SequentialAgent` provides a simple linear list of sub-agents, enterprise architectures often require graph-based representations where stages can be linked, branched, or extended into non-linear topologies.
 
 In this lesson, you will learn how to use **`google.adk.Workflow`** to define a directed execution graph using explicit edges, and how state flows from writer nodes to consumer nodes.

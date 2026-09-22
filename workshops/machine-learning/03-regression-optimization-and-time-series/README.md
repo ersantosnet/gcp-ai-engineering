@@ -1,5 +1,29 @@
 # 📈 Module 03: Regression, Optimization & Classical Time Series
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Module 03: Regression, Optimization & Classical Time Series** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Module 03: Regression, Optimization & Classical Time Series**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Module 03: Regression, Optimization & Classical Time Series**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 Welcome to **Module 03** of the Scikit-Learn Mastery Workshop! While ordinary least squares (OLS) linear regression is often the first algorithm taught in introductory courses, real-world tabular regression rarely satisfies Gauss-Markov assumptions. Production targets suffer from **extreme outliers**, **high-dimensional multicollinearity**, **strictly positive or zero-inflated skewness**, and **temporal autocorrelation**.
 
 In this module, you will master the mathematical and algorithmic machinery required to build resilient, well-regularized, and statistically sound regression and forecasting pipelines in Scikit-Learn.

@@ -52,7 +52,10 @@ python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
 | `--wait` | `0.2` | Polite delay (in seconds) between requests (`--wait` + `--random-wait`). |
 | `--timeout` | `180` | Maximum wall-clock seconds to allow `wget` to run before gracefully terminating and writing all discovered URLs to the JSON file. |
 | `--keep-query` | `False` | By default, query strings (`?foo=bar`) are stripped to canonicalize documentation pages. Pass `--keep-query` if the site uses query params for page routing. |
-| `--partition-size` | `300` | Number of URLs per NotebookLM partition (`notebooklm_partitions` array in the JSON output). |
+| `--partition-size` | `300` | Number of URLs per NotebookLM partition (`notebooklm_partitions` array in the JSON output; supports up to `600` for consolidated notebooks). |
+| `--include-regex` | `""` | Optional regex filter that discovered URLs must match (e.g. filtering strictly to `ml-*.html`, `mllib-*.html`, and `pyspark.ml` Python API docs). |
+| `--exclude-regex` | `""` | Optional regex filter to exclude matching URLs (e.g. excluding Scala/Java/R API docs). |
+| `--notebook-title` | `""` | Custom title prefix for the generated NotebookLM partition(s). |
 
 ---
 

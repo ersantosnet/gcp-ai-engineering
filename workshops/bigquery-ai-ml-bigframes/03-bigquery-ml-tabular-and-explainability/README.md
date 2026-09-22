@@ -1,5 +1,29 @@
 # 🧠 Module 03: BigQuery ML (BQML) — Tabular Modeling, Explainability & Vertex MLOps
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in Live BigQuery
+
+## 💡 Why This Matters
+
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **Module 03: BigQuery ML (BQML) — Tabular Modeling, Explainability & Vertex MLOps** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+
+## 🎯 Learning Objectives
+
+By completing **Module 03: BigQuery ML (BQML) — Tabular Modeling, Explainability & Vertex MLOps**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Module 03: BigQuery ML (BQML) — Tabular Modeling, Explainability & Vertex MLOps**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to validate SQL syntax and inspect simulated results locally.
+- **Live Google Cloud Mode (BigQuery Studio / Colab Enterprise):**
+  - A Google Cloud Project with the **BigQuery API**, **BigQuery Connection API**, and **Vertex AI API** enabled.
+  - A Cloud Resource Connection (`bq_llm_conn`) and IAM roles: `roles/bigquery.user`, `roles/bigquery.connectionUser`, and `roles/aiplatform.user`.
+
+---
+
 Welcome to **Module 03** of the **BigQuery AI, BQML, Vector Search & BigFrames Workshop**!
 
 In this module, you will master end-to-end machine learning directly inside BigQuery SQL: profiling datasets with `ML.DESCRIBE_DATA`, encapsulating zero-leakage feature engineering inside `CREATE MODEL ... TRANSFORM(...)`, training regularized linear models, `BOOSTED_TREE_CLASSIFIER`, `RANDOM_FOREST`, `DNN_CLASSIFIER`, and `WIDE_AND_DEEP` networks with automated hyperparameter tuning (`NUM_TRIALS`), generating Shapley attributions (`ML.EXPLAIN_PREDICT`) and automated root-cause insights (`AI.KEY_DRIVERS` & `CONTRIBUTION_ANALYSIS`), fitting unsupervised `KMEANS`/`PCA`/`AUTOENCODER` models, and importing/exporting `ONNX` (Scikit-Learn/PyTorch) and TensorFlow models to **Vertex AI Model Registry**.

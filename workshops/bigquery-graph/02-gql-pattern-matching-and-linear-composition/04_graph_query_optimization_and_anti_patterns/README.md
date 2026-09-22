@@ -1,7 +1,33 @@
 # Sub-Module 02.4: Graph Query Optimization & Anti-Patterns: Low-Cardinality Anchors & Directional UNION ALL
 
+> **Theme:** BigQuery Docs — P2: Standard SQL, GQL & Query Syntax | BigQuery Docs — P5: Core User Guides: Ingestion, Storage, Governance & Performance (Part 1/2)
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in BigQuery Studio
+
+## 💡 Why This Matters
+
+Detecting multi-hop relationships—like fraud rings, supply-chain dependencies, or customer knowledge graphs—normally requires complex recursive SQL CTEs or exporting data to a separate graph database. **Sub-Module 02.4: Graph Query Optimization & Anti-Patterns: Low-Cardinality Anchors & Directional UNION ALL** lets you query existing BigQuery tables directly as an ISO-standard Property Graph (`GQL`) with zero data duplication.
+
+## 🎯 Learning Objectives
+
+By completing **Sub-Module 02.4: Graph Query Optimization & Anti-Patterns: Low-Cardinality Anchors & Directional UNION ALL**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Sub-Module 02.4: Graph Query Optimization & Anti-Patterns: Low-Cardinality Anchors & Directional UNION ALL**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to verify ISO GQL queries and inspect simulated graph paths.
+- **Live Google Cloud Mode (BigQuery Studio):**
+  - A Google Cloud Project with **BigQuery** enabled (`roles/bigquery.dataEditor`, `roles/bigquery.jobUser`).
+  - Run [`00_setup_graph_environment.ipynb`](../00_setup_graph_environment.ipynb) once to create the `bq_graph_workshop` dataset and property graphs.
+
+---
+
 > **Module:** [`02-gql-pattern-matching-and-linear-composition`](../README.md)  
-> **NotebookLM Sources:** `BigQuery Docs — P2: Standard SQL, GQL & Query Syntax` (`91f3fc47-304e-490d-9412-2db96ebc2b5e`) & `P5: Core User Guides` (`8cba0931-7d32-44cc-860f-b097c9749084`)
+> **Theme Sources:** `BigQuery Docs — P2: Standard SQL, GQL & Query Syntax` & `P5: Core User Guides`
 
 ---
 
@@ -49,9 +75,9 @@ python3 demo.py --dry-run
 
 ---
 
-## Official BigQuery Graph Documentation & NotebookLM References
+## Official BigQuery Graph Documentation References
 
 | Official Documentation Page | Coverage & Grounding |
 | :--- | :--- |
-| [BigQuery Graph Query Best Practices (`graph-query-best-practices`)](https://docs.cloud.google.com/bigquery/docs/graph-query-best-practices) | Official BigQuery Graph Documentation (`P2`/`P5`/`P3` NotebookLM Grounded) |
-| [GQL Reference: Set Operators (`UNION ALL`, `INTERSECT`, `EXCEPT`)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-operators) | Official BigQuery Graph Documentation (`P2`/`P5`/`P3` NotebookLM Grounded) |
+| [BigQuery Graph Query Best Practices (`graph-query-best-practices`)](https://docs.cloud.google.com/bigquery/docs/graph-query-best-practices) | Official BigQuery Graph Documentation (`P2`/`P5`/`P3` Theme Grounded) |
+| [GQL Reference: Set Operators (`UNION ALL`, `INTERSECT`, `EXCEPT`)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-operators) | Official BigQuery Graph Documentation (`P2`/`P5`/`P3` Theme Grounded) |

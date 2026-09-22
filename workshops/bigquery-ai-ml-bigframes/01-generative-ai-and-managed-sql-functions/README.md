@@ -1,5 +1,29 @@
 # 🤖 Module 01: Generative AI & Managed LLM SQL Functions in BigQuery
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Offline Dry-Run (`--dry-run`) / <$0.05 in Live BigQuery
+
+## 💡 Why This Matters
+
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **Module 01: Generative AI & Managed LLM SQL Functions in BigQuery** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+
+## 🎯 Learning Objectives
+
+By completing **Module 01: Generative AI & Managed LLM SQL Functions in BigQuery**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Module 01: Generative AI & Managed LLM SQL Functions in BigQuery**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Offline Dry-Run Mode (Free — Zero Cloud Account Needed):**
+  - Python `3.10+` (`python3 demo.py --dry-run`) to validate SQL syntax and inspect simulated results locally.
+- **Live Google Cloud Mode (BigQuery Studio / Colab Enterprise):**
+  - A Google Cloud Project with the **BigQuery API**, **BigQuery Connection API**, and **Vertex AI API** enabled.
+  - A Cloud Resource Connection (`bq_llm_conn`) and IAM roles: `roles/bigquery.user`, `roles/bigquery.connectionUser`, and `roles/aiplatform.user`.
+
+---
+
 Welcome to **Module 01** of the **BigQuery AI, BQML, Vector Search & BigFrames Workshop**!
 
 BigQuery integrates directly with **Vertex AI Foundation Models** (Gemini 2.5 Pro/Flash, Anthropic Claude, Llama, Mistral, and open models on Vertex AI) so data engineers and analysts can run zero-ETL generative inference, structured schema extraction, multimodal document inspection, and semantic SQL filtering/grouping/ranking over petabyte-scale tables.

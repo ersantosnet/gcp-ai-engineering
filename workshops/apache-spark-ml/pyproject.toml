@@ -1,0 +1,13 @@
+[project]
+name = "apache-spark-ml-workshop"
+version = "0.1.0"
+description = "Apache Spark ML & PySpark ML Mastery Workshop (Dual-Mode Local + GCP Dataproc Serverless / BigQuery Studio Spark)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "matplotlib>=3.9.0",
+    "numpy>=2.0.0",
+    "pandas>=2.2.0,<3.0.0",
+    "pyarrow>=18.0.0",
+    "pyspark>=4.0.0",
+]

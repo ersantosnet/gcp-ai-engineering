@@ -87,7 +87,7 @@ def main() -> None:
 
         total_nb_cells += verify_notebook(sdir / "demo.ipynb", is_setup=False)
         readme_text = (sdir / "README.md").read_text(encoding="utf-8")
-        assert "## Official BigQuery Graph Documentation & NotebookLM References" in readme_text, (
+        assert "## Official BigQuery Graph Documentation" in readme_text, (
             f"Missing Official Documentation section in {sdir / 'README.md'}"
         )
         for mb in re.findall(r"```mermaid\n(.*?)```", readme_text, re.DOTALL):

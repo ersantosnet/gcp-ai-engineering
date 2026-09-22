@@ -1,5 +1,31 @@
 # 🧠 Lesson 04.5: Neural Networks & Multi-Layer Perceptrons (`MLPClassifier`, `MLPRegressor`)
 
+> **Theme:** Scikit-Learn — P2: Supervised Learning
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 04.5: Neural Networks & Multi-Layer Perceptrons (`MLPClassifier`, `MLPRegressor`)** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 04.5: Neural Networks & Multi-Layer Perceptrons (`MLPClassifier`, `MLPRegressor`)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 04.5: Neural Networks & Multi-Layer Perceptrons (`MLPClassifier`, `MLPRegressor`)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Universal Approximation & Backpropagation
 
 A linear model ($\hat{y} = \sigma(W x + b)$) can only partition $\mathbb{R}^p$ with a single flat hyperplane, famously failing on non-linear parity problems like **XOR**. A **Multi-Layer Perceptron (`MLPClassifier`, `MLPRegressor`)** stacks $L$ hidden affine transformations interleaved with non-linear element-wise activation functions $g(\cdot)$:
@@ -74,10 +100,9 @@ mlp_clf = make_pipeline(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
-
+> **Theme:** Scikit-Learn — P2: Supervised Learning
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Why `StandardScaler` & `early_stopping=True` are Critical for `MLPClassifier`**: Unscaled features saturate sigmoid/tanh activations or destabilize Adam step sizes across layers, while `early_stopping=True` reserves `validation_fraction=0.1` to restore `best_loss_` weights before overfitting.
 

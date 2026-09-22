@@ -1,5 +1,24 @@
 # ⏳ Lesson 03.4: Classical Time Series Decomposition & Forecasting with Scikit-Learn
 
+> **Theme:** Scikit-Learn — P2
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 03.4: Classical Time Series Decomposition & Forecasting with Scikit-Learn** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 🎯 Learning Objectives
 1. Decompose temporal signals into **Trend ($T_t$)**, **Seasonality ($S_t$)**, and **Stationary Remainder ($R_t$)** ($Y_t = T_t + S_t + R_t$).
 2. Understand why **ordinal calendar integers** (`hour=23` vs `hour=0`) break linear and distance models, and encode smooth cyclic periodicity using **`SplineTransformer(extrapolation="periodic")`** and **Fourier $\sin/\cos$ harmonics**.
@@ -86,9 +105,9 @@ tscv = TimeSeriesSplit(n_splits=5, gap=24, test_size=168)
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Preventing Look-Ahead Bias with `TimeSeriesSplit(gap=...)`**: Standard $k$-fold CV leaks future trends and rolling window targets into past training folds. `TimeSeriesSplit(n_splits=..., max_train_size=..., gap=...)` enforces causal chronological evaluation with an explicit purge buffer (`gap`) between train and test windows.

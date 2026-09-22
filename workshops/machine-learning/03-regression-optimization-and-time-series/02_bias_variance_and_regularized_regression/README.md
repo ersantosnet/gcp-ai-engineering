@@ -1,5 +1,24 @@
 # ⚖️ Lesson 03.2: Bias-Variance Trade-Off & Regularized Regression
 
+> **Theme:** Scikit-Learn — P2
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 03.2: Bias-Variance Trade-Off & Regularized Regression** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 🎯 Learning Objectives
 1. Decompose expected out-of-sample generalization error into **Squared Bias**, **Variance**, and **Irreducible Noise** ($\sigma_\epsilon^2$).
 2. Understand how **multicollinearity** inflates the condition number $\kappa(\mathbf{X}^T\mathbf{X})$ and causes ordinary least squares coefficients to explode in variance.
@@ -84,9 +103,9 @@ enet_pipe = make_pipeline(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P2 (`e0e1812b-...`) & P4 (`cfcd4add-...`)
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Built-In Generalized Cross-Validation (`RidgeCV`) vs Coordinate Descent (`ElasticNetCV`)**: `RidgeCV(scoring=None)` uses analytical Leave-One-Out (LOO) Generalized Cross-Validation in a single matrix decomposition pass, making $\alpha$ tuning nearly as fast as fitting a single Ridge model.

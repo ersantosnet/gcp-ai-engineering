@@ -1,5 +1,24 @@
 # 🎲 Lesson 04.2: Probabilistic Classification, Log-Odds & Multiclass Logistic Regression
 
+> **Theme:** Scikit-Learn — P2: Supervised Learning
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 04.2: Probabilistic Classification, Log-Odds & Multiclass Logistic Regression** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 🎯 Learning Objectives
 1. Derive **Binary Logistic Regression** from the Bernoulli log-likelihood and **Log-Odds (Logit)** link function $\ln\left(\frac{p}{1-p}\right) = \mathbf{w}^T\mathbf{x} + b$.
 2. Interpret learned weights $\beta_j$ quantitatively as **multiplicative Odds Ratios ($\text{OR}_j = e^{\beta_j}$)** per 1-SD change in feature $x_j$.
@@ -76,10 +95,9 @@ ovr_clf = make_pipeline(
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P2: Supervised Learning (`e0e1812b-a97e-4234-840a-c25fd8a04028`)
-
+> **Theme:** Scikit-Learn — P2: Supervised Learning
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Scikit-Learn 1.8+ Deprecation of `penalty` in `LogisticRegression`**: The legacy `penalty='l1' | 'l2' | 'elasticnet'` parameter is deprecated in Scikit-Learn 1.8+. Regularization is now unified via `l1_ratio` (`0.0` for $L_2$, `1.0` for $L_1$, $0 < \text{l1\_ratio} < 1$ for Elastic-Net) and `C` (`C=np.inf` for unpenalized MLE).
 - **Second-Order `newton-cholesky` Solver**: For datasets where $n_{\text{samples}} \gg n_{\text{features}}$ (especially with one-hot encoded categoricals), `solver='newton-cholesky'` computes exact Hessian Cholesky factorizations and converges significantly faster than `lbfgs` or `saga`.

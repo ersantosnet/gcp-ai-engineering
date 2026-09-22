@@ -1,5 +1,31 @@
 # 🎬 Lesson 06.3: Matrix Factorization & Recommendation Engines (`NMF`, `TruncatedSVD`, `NearestNeighbors`)
 
+> **Theme:** Scikit-Learn — P3: Unsupervised & Decomposition
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 06.3: Matrix Factorization & Recommendation Engines (`NMF`, `TruncatedSVD`, `NearestNeighbors`)** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 06.3: Matrix Factorization & Recommendation Engines (`NMF`, `TruncatedSVD`, `NearestNeighbors`)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 06.3: Matrix Factorization & Recommendation Engines (`NMF`, `TruncatedSVD`, `NearestNeighbors`)**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical Foundations: Latent Factor Collaborative Filtering
 
 Modern recommendation engines predict how user $u \in \{1, \dots, U\}$ will interact with item $i \in \{1, \dots, I\}$ given a sparse user-item interaction matrix $R \in \mathbb{R}_+^{U \times I}$ (where $95\%+$ of entries are unobserved zeros).
@@ -75,10 +101,9 @@ distances, neighbor_item_ids = item_knn.kneighbors(item_embeddings[[target_item_
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P3: Unsupervised & Decomposition (`2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d`)
-
+> **Theme:** Scikit-Learn — P3: Unsupervised & Decomposition
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Parts-Based Non-Negative Matrix Factorization (`NMF(beta_loss='kullback-leibler')`)**: Enforcing $W \ge 0, H \ge 0$ yields additive, interpretable user-preference and item-topic factors. Setting `beta_loss='kullback-leibler'` with `solver='mu'` optimizes Poisson deviance for sparse count/click interaction matrices.
 

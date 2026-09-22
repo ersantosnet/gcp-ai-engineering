@@ -1,5 +1,31 @@
 # 🏗️ Lesson 02.4: Heterogeneous Pipelines, `ColumnTransformer` & Pandas Output Preservation
 
+> **Theme:** Scikit-Learn — P1
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 02.4: Heterogeneous Pipelines, `ColumnTransformer` & Pandas Output Preservation** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 02.4: Heterogeneous Pipelines, `ColumnTransformer` & Pandas Output Preservation**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 02.4: Heterogeneous Pipelines, `ColumnTransformer` & Pandas Output Preservation**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Architectural Foundations: Single-Object Production DAGs
 
 In production MLOps (e.g., Vertex AI Prediction Endpoints or FastAPI microservices), **your model artifact must accept a raw Pandas DataFrame and output predictions in a single `.predict(df)` call**. If feature scaling, missing value imputation, or one-hot encoding live in separate Jupyter notebook cells outside the serialized estimator, you are guaranteed to suffer **training-serving skew** and **cross-validation leakage**.
@@ -33,9 +59,9 @@ flowchart LR
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4 (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
+> **Grounded Theme Source Partition**: Scikit-Learn — P1 (`ab0f0742-...`) & P4
 
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **DataFrame Container Preservation (`set_output(transform='pandas' | 'polars')`)**: Configuring `set_output(transform='polars')` or `'pandas'` preserves column names and types across multi-branch `ColumnTransformer` DAGs, enabling seamless downstream inspection and native `categorical_features='from_dtype'` in `HistGradientBoosting`.

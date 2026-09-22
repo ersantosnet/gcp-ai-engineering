@@ -1,5 +1,31 @@
 # 🎯 Lesson 01.1: Defining ML Problems, Cost Matrices & Naive Baselines
 
+> **Theme:** Scikit-Learn — P4: Preprocessing, Pipelines & Metrics
+
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** 100% Free (Runs Locally via `uv`)
+
+## 💡 Why This Matters
+
+In real-world machine learning, subtle mistakes like fitting preprocessors before splitting data or optimizing the wrong decision threshold can silently ruin production accuracy. **Lesson 01.1: Defining ML Problems, Cost Matrices & Naive Baselines** gives you an intuitive, mathematical, and leakage-free blueprint using modern **Scikit-Learn 1.9** pipelines that you can trust in production.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 01.1: Defining ML Problems, Cost Matrices & Naive Baselines**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 01.1: Defining ML Problems, Cost Matrices & Naive Baselines**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Python Environment (100% Free — No Cloud Account Required):**
+  - Python `3.11+` and `uv` virtual environment (`workshops/machine-learning/.venv/bin/python`).
+  - Core packages pre-configured in `pyproject.toml`: `scikit-learn>=1.9`, `pandas`, `numpy`, `scipy`, and `matplotlib`.
+- **Optional Cloud Deployment (Module 08 MLOps Only):**
+  - A Google Cloud Project with **Vertex AI** enabled if deploying custom prediction containers.
+
+---
+
 ## 1. Theoretical & Architectural Foundations: CRISP-DM & Economic Alignment
 
 Most machine learning failures in enterprise environments are **framing failures**, not algorithmic failures. The **CRISP-DM** (*Cross-Industry Standard Process for Data Mining*) framework mandates that **Business Understanding** and **Data Understanding** precede any model optimization.
@@ -65,10 +91,9 @@ profit_scorer = make_scorer(net_retention_profit_per_account, greater_is_better=
 
 ---
 
-## Official Scikit-Learn Documentation & NotebookLM References
+## Official Scikit-Learn Documentation References
 
-> **Grounded NotebookLM Source Partition**: Scikit-Learn — P4: Preprocessing, Pipelines & Metrics (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`)
-
+> **Theme:** Scikit-Learn — P4: Preprocessing, Pipelines & Metrics
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
 - **Prevalence-Invariant Evaluation (`class_likelihood_ratios`)**: Precision and $F_1$ shift drastically when test/production class prevalence $\pi = P(Y=1)$ differs from training. Positive and Negative Likelihood Ratios ($LR^+ = \frac{\text{sensitivity}}{1 - \text{specificity}}$, $LR^- = \frac{1 - \text{sensitivity}}{\text{specificity}}$) depend solely on conditional rates within each class and are **statistically invariant to base-rate shifts**.
 - **Fraction of Deviance Explained (`d2_log_loss_score`)**: Generalizes $R^2$ to probabilistic classification by measuring the percentage reduction in log-loss relative to a constant prior-probability null model (`DummyClassifier(strategy='prior')`).

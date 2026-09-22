@@ -1,12 +1,36 @@
 # ⚡ Lesson 13: Parallel Tool Calling & Latency Optimization
 
+
+> ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Tier Available (Google AI Studio API Key) or Vertex AI
+
+## 💡 Why This Matters
+
+Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson 13: Parallel Tool Calling & Latency Optimization** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+
+## 🎯 Learning Objectives
+
+By completing **Lesson 13: Parallel Tool Calling & Latency Optimization**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 13: Parallel Tool Calling & Latency Optimization**.
+2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
+3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+
+## 🛠️ Required Resources & Prerequisites
+
+- **Local Runtime & SDK:**
+  - Python `3.11+`, [`uv`](https://docs.astral.sh/uv/) (`uv sync --directory workshops/google-adk-intermediate`), and `google-adk`.
+- **Model API Credentials (Choose One):**
+  - **Option A — Google AI Studio (Fastest):** A free `GOOGLE_API_KEY` set in `.env` with `GOOGLE_GENAI_USE_VERTEXAI=FALSE`.
+  - **Option B — Google Cloud Vertex AI:** A GCP Project with **Vertex AI API** enabled (`gcloud auth application-default login` and `GOOGLE_GENAI_USE_VERTEXAI=TRUE`).
+
+---
+
 When a user asks a compound question requiring multiple data sources, executing tools sequentially introduces severe latency bottlenecks. In this lesson, you will master **Parallel Tool Calling** to execute multiple tools concurrently in a single turn.
 
 ---
 
 ## 🌟 Concept & Motivation
 
-As highlighted in your NotebookLM guide (*"10. Google's ADK : How to improve Latency by making Tool calls in Parallel ?"*):
+As highlighted in your Theme guide (*"10. Google's ADK : How to improve Latency by making Tool calls in Parallel ?"*):
 - In traditional LLM frameworks, if an agent needs three separate API calls (weather, stocks, flights), it executes them one by one across 3 separate LLM inference round-trips.
 - **Gemini 2.5 Flash + ADK**: When presented with compound user intents, Gemini generates multiple `FunctionCall` objects in a single turn.
 - The ADK runtime immediately launches all corresponding `async def` tool functions concurrently via Python's `asyncio` event loop.
