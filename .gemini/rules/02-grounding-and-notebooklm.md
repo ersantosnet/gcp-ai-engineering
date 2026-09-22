@@ -24,10 +24,14 @@ Whenever researching APIs, designing plans, or generating code, consult sources 
 - **Every Plan Must Disclose Grounding Tiers:**
   - Include a `## Source Attribution & Grounding Status` callout at the top of every plan explicitly stating which sections are grounded in **Tier 1 (NotebookLM)**, **Tier 2 (Official Docs / Web Search)**, and **Tier 3 (Pre-Training Memory)**.
 - **Prominent Warning When NotebookLM Is Unavailable:**
-  - If `notebooklm` CLI calls fail (for example, due to an expired Chrome session cookie or missing login), you **MUST** display a prominent warning banner at the top of your response and plan:
+  - If `notebooklm` CLI calls fail due to an expired token, first attempt to refresh from Chrome `Profile 1`:
+    ```bash
+    notebooklm login --browser-cookies 'chrome::Profile 1' --account erisantos@google.com
+    ```
+  - If authentication still fails, you **MUST** display a prominent warning banner at the top of your response and plan:
     ```markdown
     > [!WARNING]
-    > **NotebookLM Grounding Unavailable:** Could not authenticate with NotebookLM (`notebooklm auth` / Chrome session expired). Falling back to Tier 2 (Official Documentation / Web Search) and Tier 3 (Pre-Training Memory). Run `notebooklm login` or refresh your Chrome session to restore Tier 1 grounding.
+    > **NotebookLM Grounding Unavailable:** Could not authenticate with NotebookLM (`notebooklm auth` / Chrome session expired). Falling back to Tier 2 (Official Documentation / Web Search) and Tier 3 (Pre-Training Memory). Run `notebooklm login --browser-cookies 'chrome::Profile 1' --account erisantos@google.com` to restore Tier 1 grounding.
     ```
 
 ## 3. Active Scikit-Learn 1.9 NotebookLM Registry
@@ -41,3 +45,17 @@ For all Machine Learning tasks in [`workshops/machine-learning/`](file:///usr/lo
 | **P3** | `Scikit-Learn 1.9 — P3: Unsupervised & Decomposition` | `07a14f66-e745-4191-a217-1d7a9bc82bc9` | `KMeans`, `DBSCAN`, `HDBSCAN`, `GaussianMixture`, `PCA`, `TSNE`, `IsolationForest`, `LocalOutlierFactor` |
 | **P4** | `Scikit-Learn 1.9 — P4: Preprocessing, Metrics & Inspection` | `8a885c48-2ff0-4c9a-9025-8356b43d69d8` | Scalers, `TargetEncoder`, `OneHotEncoder`, `SimpleImputer`, `IterativeImputer`, `permutation_importance`, `PartialDependenceDisplay`, `PredictionErrorDisplay` |
 | **P5** | `Scikit-Learn 1.9 — P5: Releases, Dev & Examples` | `bf5fc5a8-6348-41b3-b2b2-a65445721156` | Release highlights (1.4–1.9), API deprecations, `free-threaded` CPython 3.13+ support, array API (`xp`) support |
+
+## 4. Active BigQuery Documentation NotebookLM Registry
+
+For all BigQuery, BigQuery AI (`AI.GENERATE`, `VECTOR_SEARCH`), BQML, BigFrames, and GQL tasks, query these 6 partitioned NotebookLM notebooks (built from [`docs/url-manifests/bigquery-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/bigquery-docs-urls.json)):
+
+| Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
+| :--- | :--- | :--- | :---: | :--- |
+| **P1** | `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames` | `12841aa1-4b61-4955-9146-ed32fafadf02` | **193** | `AI.GENERATE`, Gemini in BigQuery, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH`, RAG, BigQuery ML (`CREATE MODEL`), BigFrames, Notebooks, Spark |
+| **P2** | `BigQuery Docs — P2: Standard SQL, GQL & Query Syntax` | `91f3fc47-304e-490d-9412-2db96ebc2b5e` | **213** | GoogleSQL query syntax, functions, operators, `GRAPH_TABLE` / GQL property graphs, UDFs, stored procedures |
+| **P3** | `BigQuery Docs — P3: REST/RPC APIs, bq CLI, INFORMATION_SCHEMA & Reference (Part 1/2)` | `0b2c12b0-128c-46e7-9bf9-ab6234f1bbad` | **300** | BigQuery REST API v2 resources/methods, Reservation/Migration/Data Policy APIs, `bq` CLI reference, `INFORMATION_SCHEMA` |
+| **P4** | `BigQuery Docs — P4: REST/RPC APIs, bq CLI, INFORMATION_SCHEMA & Reference (Part 2/2)` | `911c47e6-cf0b-416b-bbf0-2770f6497909` | **268** | Remaining REST/RPC API endpoints, audit logs, quotas, error codes, release notes |
+| **P5** | `BigQuery Docs — P5: Core User Guides: Ingestion, Storage, Governance & Performance (Part 1/2)` | `8cba0931-7d32-44cc-860f-b097c9749084` | **300** | Architecture, batch/streaming ingestion, BigLake/Iceberg tables, partitioning & clustering |
+| **P6** | `BigQuery Docs — P6: Core User Guides: Ingestion, Storage, Governance & Performance (Part 2/2)` | `aceddf15-4039-4b1e-b998-be0ee09ab9fa` | **179** | IAM security, column/row-level security, query optimization, slots/autoscaling, disaster recovery |
+
