@@ -67,7 +67,7 @@ This repository enforces a structured **Agentic Engineering & Grounding Protocol
    - Agents ask clarifying questions before planning, freely run read-only diagnostics or `scratch/` scripts to verify assumptions, and produce an **8-part implementation plan** with a **Test Plan at the end of every phase**.
    - Plans are never executed without explicit approval unless requested in the same prompt.
 2. **3-Tier Grounding Hierarchy ([`02-grounding-and-notebooklm.md`](.gemini/rules/02-grounding-and-notebooklm.md)):**
-   - **Tier 1:** **NotebookLM** (via the `notebooklm` skill) $\rightarrow$ **Tier 2:** **Official Documentation / Web Search** $\rightarrow$ **Tier 3:** **Pre-Training Memory**.
+   - **Tier 1:** **NotebookLM** (via the `notebooklm` skill) → **Tier 2:** **Official Documentation / Web Search** → **Tier 3:** **Pre-Training Memory**.
    - Every plan includes a **Source Attribution & Grounding Status** block and displays a prominent warning banner if NotebookLM authentication is unavailable.
 3. **Workspace Skill — `wget-url-extractor` ([`.gemini/skills/wget-url-extractor/SKILL.md`](.gemini/skills/wget-url-extractor/SKILL.md)):**
    - Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating NotebookLM notebooks:

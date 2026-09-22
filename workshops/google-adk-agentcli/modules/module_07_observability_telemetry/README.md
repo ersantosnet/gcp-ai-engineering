@@ -32,9 +32,9 @@ flowchart TD
     LLMSpan --> ToolSpan
     ToolSpan --> EvalSpan
 
-    RootSpan -.->|Export Spans| CloudTrace
-    LLMSpan -.->|Prompt & Response Payloads| CloudLogging
-    ADKInstrumentation -.->|Streaming Inserts| BigQueryAnalytics
+    RootSpan -.->|"Export Spans"| CloudTrace
+    LLMSpan -.->|"Prompt & Response Payloads"| CloudLogging
+    ADKInstrumentation -.->|"Streaming Inserts"| BigQueryAnalytics
 ```
 
 ---

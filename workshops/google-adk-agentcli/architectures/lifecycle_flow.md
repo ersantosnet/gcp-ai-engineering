@@ -17,8 +17,8 @@ flowchart TD
     subgraph P1["Phase 1: Scaffold"]
         S3 --> SC1["agents-cli scaffold create <name>"]
         SC1 --> SC2{"Mode Selection"}
-        SC2 -->|Prototype| SC3["--prototype (Fast Local Dev)"]
-        SC2 -->|Full| SC4["--deployment-target + --cicd-runner"]
+        SC2 -->|"Prototype"| SC3["--prototype (Fast Local Dev)"]
+        SC2 -->|"Full"| SC4["--deployment-target + --cicd-runner"]
         SC3 --> LAYOUT["Generate Standard App Layout<br/>(app/agent.py, tests/eval/, GEMINI.md)"]
         SC4 --> LAYOUT
     end
@@ -33,8 +33,8 @@ flowchart TD
 
     subgraph P3["Phase 3: Orchestrate"]
         B5 --> O1{"Single Agent or Multi-Agent?"}
-        O1 -->|Single| EVAL["Proceed to Evaluation"]
-        O1 -->|Team| O2["Compose SequentialAgent / ParallelAgent / Workflow"]
+        O1 -->|"Single"| EVAL["Proceed to Evaluation"]
+        O1 -->|"Team"| O2["Compose SequentialAgent / ParallelAgent / Workflow"]
         O2 --> EVAL
     end
 
@@ -42,15 +42,15 @@ flowchart TD
         EVAL --> EV1["Prepare tests/eval/datasets/"]
         EV1 --> EV2["agents-cli eval run<br/>(Generate Traces + Grade with Judge)"]
         EV2 --> EV3{"Thresholds Met?"}
-        EV3 -->|No| EV4["agents-cli eval analyze & optimize"]
+        EV3 -->|"No"| EV4["agents-cli eval analyze & optimize"]
         EV4 --> B1
-        EV3 -->|Yes| ENHANCE["agents-cli eval compare (Regression Check)"]
+        EV3 -->|"Yes"| ENHANCE["agents-cli eval compare (Regression Check)"]
     end
 
     subgraph P5["Phase 5: Deploy"]
         ENHANCE --> D1{"Is Prototype?"}
-        D1 -->|Yes| D2["agents-cli scaffold enhance . --deployment-target ..."]
-        D1 -->|No| D3["agents-cli infra single-project (Terraform)"]
+        D1 -->|"Yes"| D2["agents-cli scaffold enhance . --deployment-target ..."]
+        D1 -->|"No"| D3["agents-cli infra single-project (Terraform)"]
         D2 --> D3
         D3 --> D4["agents-cli deploy"]
         D4 --> D5["Verify Health & Liveness Probes"]
@@ -58,8 +58,8 @@ flowchart TD
 
     subgraph P6["Phase 6: Publish"]
         D5 --> PUB1{"Register with Enterprise Catalog?"}
-        PUB1 -->|Yes| PUB2["agents-cli publish gemini-enterprise"]
-        PUB1 -->|A2A| PUB3["Expose /.well-known/agent-card.json"]
+        PUB1 -->|"Yes"| PUB2["agents-cli publish gemini-enterprise"]
+        PUB1 -->|"A2A"| PUB3["Expose /.well-known/agent-card.json"]
         PUB2 --> OBS
         PUB3 --> OBS
     end

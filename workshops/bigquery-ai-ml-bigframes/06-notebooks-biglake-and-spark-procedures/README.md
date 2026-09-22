@@ -9,18 +9,18 @@ Enterprise AI and analytics pipelines rarely consist of standalone SQL queries a
 ```mermaid
 flowchart LR
     subgraph Studio["BigQuery Studio & Colab Enterprise"]
-        NB["Colab Enterprise Notebook\n(%%bigquery + Data Science Agent)"]
-        SCHED["Scheduled Notebook Pipeline\n(Airflow / Cloud Workflows)"]
+        NB["Colab Enterprise Notebook<br/>(%%bigquery + Data Science Agent)"]
+        SCHED["Scheduled Notebook Pipeline<br/>(Airflow / Cloud Workflows)"]
     end
 
     subgraph Lakehouse["BigLake & High-Speed I/O"]
-        BL["BigLake & Apache Iceberg Tables\n(Row/Column Security over GCS)"]
-        SAPI["BigQuery Storage Read / Write API\n(Apache Arrow / Avro gRPC Streams)"]
+        BL["BigLake & Apache Iceberg Tables<br/>(Row/Column Security over GCS)"]
+        SAPI["BigQuery Storage Read / Write API<br/>(Apache Arrow / Avro gRPC Streams)"]
     end
 
     subgraph SparkProc["Serverless Apache Spark in BigQuery"]
-        PROC["CREATE PROCEDURE ... LANGUAGE PYTHON\nOPTIONS(runtime_version='2.2')"]
-        PYSPARK["PySpark Session\n(spark-bigquery-connector)"]
+        PROC["CREATE PROCEDURE ... LANGUAGE PYTHON<br/>OPTIONS(runtime_version='2.2')"]
+        PYSPARK["PySpark Session<br/>(spark-bigquery-connector)"]
     end
 
     NB --> BL

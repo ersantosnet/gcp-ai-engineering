@@ -15,10 +15,10 @@ Discover multi-hop money-laundering layering chains using bounded edge quantifie
 
 ```mermaid
 flowchart LR
-    A["Account A101"] -->|t[0]: $125k| B["Account A102"]
-    B -->|t[1]: $120k| C["Account A103"]
-    C -->|t[2]: $118k| D["Account A104"]
-    D --> E["Group Variable `e` = ARRAY<Edge>[t[0], t[1], t[2]]\nARRAY_LENGTH(e) = 3 hops | SUM(e.amount) = $363k"]
+    A["Account A101"] -->|"t(0): $125k"| B["Account A102"]
+    B -->|"t(1): $120k"| C["Account A103"]
+    C -->|"t(2): $118k"| D["Account A104"]
+    D --> E["Group Variable 'e' = ARRAY of Edges [t[0], t[1], t[2]]<br/>ARRAY_LENGTH(e) = 3 hops — SUM(e.amount) = $363k"]
 ```
 
 ---

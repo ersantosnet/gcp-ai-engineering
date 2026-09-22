@@ -15,8 +15,8 @@ Build multi-stage analytical pipelines in GQL using `LET` to compute intermediat
 
 ```mermaid
 flowchart LR
-    S1["Stage 1 (Before NEXT)\nMATCH (:Account)-[t:Transfers]->(dst:Account)\nRETURN dst, SUM(t.amount) AS inbound_usd, COUNT(*) AS tx_cnt\nGROUP BY dst"] --> NEXT["NEXT\n(Working Table Pipe)"]
-    NEXT --> S2["Stage 2 (After NEXT)\nMATCH (dst)<-[:Owns]-(owner:Person)\nFILTER inbound_usd >= 100000\nRETURN owner.full_name, dst.account_id, inbound_usd, tx_cnt"]
+    S1["Stage 1 (Before NEXT)<br/>MATCH (:Account)-[t:Transfers]->(dst:Account)<br/>RETURN dst, SUM(t.amount) AS inbound_usd, COUNT(*) AS tx_cnt<br/>GROUP BY dst"] --> NEXT["NEXT<br/>(Working Table Pipe)"]
+    NEXT --> S2["Stage 2 (After NEXT)<br/>MATCH (dst)<-[:Owns]-(owner:Person)<br/>FILTER inbound_usd >= 100000<br/>RETURN owner.full_name, dst.account_id, inbound_usd, tx_cnt"]
 ```
 
 ---

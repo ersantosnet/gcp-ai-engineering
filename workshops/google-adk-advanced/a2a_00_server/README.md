@@ -34,13 +34,13 @@ flowchart TD
     end
 
     DiscoveryReq --> CardEndpoint
-    CardEndpoint -.->|Returns Agent Card JSON| DiscoveryReq
+    CardEndpoint -.->|"Returns Agent Card JSON"| DiscoveryReq
     TaskReq --> TaskEndpoint
     TaskEndpoint --> ADKRunner
     ADKRunner --> AgentCore
     AgentCore --> ADKRunner
     ADKRunner --> TaskEndpoint
-    TaskEndpoint -.->|Streams A2A Event Stream| TaskReq
+    TaskEndpoint -.->|"Streams A2A Event Stream"| TaskReq
 ```
 
 ---

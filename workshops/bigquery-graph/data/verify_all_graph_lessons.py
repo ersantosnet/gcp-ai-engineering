@@ -90,6 +90,8 @@ def main() -> None:
         assert "## Official BigQuery Graph Documentation & NotebookLM References" in readme_text, (
             f"Missing Official Documentation section in {sdir / 'README.md'}"
         )
+        for mb in re.findall(r"```mermaid\n(.*?)```", readme_text, re.DOTALL):
+            assert "\\n" not in mb, f"Literal \\n inside Mermaid block in {sdir / 'README.md'}"
         for match in re.findall(r"https://docs\.cloud\.google\.com/bigquery/docs/[^\s\)\]#]+", readme_text):
             linked_urls.add(match)
 

@@ -30,19 +30,19 @@ Every lesson across all **5 Modules (20 Sub-Modules)** is self-contained in its 
 ```mermaid
 flowchart LR
     subgraph FinGraph["1. FinGraph (FinTech AML & Fraud Ring Network)"]
-        P["Person\nKEY(person_id)"] -->|Owns| A["Account\nKEY(account_id)"]
-        A -->|Transfers {amount, fee_cost}| A
-        P -->|UsesDevice| D["Device\nKEY(device_id)"]
-        A -->|PaidMerchant| M["Merchant\nKEY(merchant_id)"]
+        P["Person<br/>KEY(person_id)"] -->|"Owns"| A["Account<br/>KEY(account_id)"]
+        A -->|"Transfers (amount, fee_cost)"| A
+        P -->|"UsesDevice"| D["Device<br/>KEY(device_id)"]
+        A -->|"PaidMerchant"| M["Merchant<br/>KEY(merchant_id)"]
     end
 
     subgraph CommerceGraph["2. CommerceGraph (E-Commerce & GraphRAG Knowledge Graph)"]
-        C["Customer\nKEY(customer_id)"] -->|Purchased {rating}| PR["Product\nKEY(product_id)\n+ description_embedding"]
-        PR -->|SuppliedBy| S["Supplier\nKEY(supplier_id)"]
+        C["Customer<br/>KEY(customer_id)"] -->|"Purchased (rating)"| PR["Product<br/>KEY(product_id)<br/>+ description_embedding"]
+        PR -->|"SuppliedBy"| S["Supplier<br/>KEY(supplier_id)"]
     end
 
     subgraph OrgHierarchyGraph["3. OrgHierarchyGraph (Tree Semantic Graph for GRAPH_EXPAND)"]
-        DEPT["Department\nKEY(dept_id)\n+ MEASURE(SUM(budget_usd))"] -->|HasTeam| TEAM["Team\nKEY(team_id)\n+ MEASURE(COUNT(emp_id))"]
+        DEPT["Department<br/>KEY(dept_id)<br/>+ MEASURE(SUM(budget_usd))"] -->|"HasTeam"| TEAM["Team<br/>KEY(team_id)<br/>+ MEASURE(COUNT(emp_id))"]
     end
 ```
 
@@ -55,7 +55,7 @@ flowchart LR
 | :---: | :--- | :--- |
 | **01.1** | [`01_graph_overview_iso_standards_and_architecture`](./01-property-graph-ddl-and-schema-modeling/01_graph_overview_iso_standards_and_architecture/README.md) | ISO GQL (`ISO/IEC 39075:2024`) & SQL/PGQ (`ISO/IEC 9075-16:2023`), zero-copy logical graph views over tables, BigQuery Graph (OLAP) vs. Spanner Graph (OLTP). |
 | **01.2** | [`02_create_property_graph_ddl_nodes_edges_and_keys`](./01-property-graph-ddl-and-schema-modeling/02_create_property_graph_ddl_nodes_edges_and_keys/README.md) | `CREATE OR REPLACE PROPERTY GRAPH`, `NODE TABLES`, `EDGE TABLES`, `SOURCE KEY` / `DESTINATION KEY`, safe alphanumeric `AS alias`, explicit `PROPERTIES(...)` scoping, PK/FK constraints. |
-| **01.3** | [`03_self_referential_hierarchies_and_multi_label_schemas`](./01-property-graph-ddl-and-schema-modeling/03_self_referential_hierarchies_and_multi_label_schemas/README.md) | Reusing physical tables as both Node & Edge tables (`NO PROPERTIES` logical edges vs. explicit edges), `DEFAULT LABEL OPTIONS`, multi-label expressions (`|`). |
+| **01.3** | [`03_self_referential_hierarchies_and_multi_label_schemas`](./01-property-graph-ddl-and-schema-modeling/03_self_referential_hierarchies_and_multi_label_schemas/README.md) | Reusing physical tables as both Node & Edge tables (`NO PROPERTIES` logical edges vs. explicit edges), `DEFAULT LABEL OPTIONS`, multi-label OR expressions (`\|`). |
 | **01.4** | [`04_visual_graph_modeler_and_information_schema_governance`](./01-property-graph-ddl-and-schema-modeling/04_visual_graph_modeler_and_information_schema_governance/README.md) | BigQuery Studio Visual Graph Modeler (`graph-modeler`), `INFORMATION_SCHEMA.PROPERTY_GRAPHS`, and Cloud Audit Logs (`PropertyGraphCreation`/`Change`/`Deletion`). |
 
 ### [Module 02: Standalone GQL Pattern Matching & Linear Composition](./02-gql-pattern-matching-and-linear-composition/README.md)

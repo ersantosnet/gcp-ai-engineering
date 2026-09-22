@@ -100,8 +100,8 @@ From the `workshops/google-adk-intermediate` folder:
 adk web
 ```
 Select **`routing_00_transfer_to_agent`**. Test with different questions:
-* *"Can I get a refund for my last bill?"* $\rightarrow$ routed to `BillingSpecialist`.
-* *"My API returns error 500 when calling /auth"* $\rightarrow$ routed to `TechSupportSpecialist`.
+* *"Can I get a refund for my last bill?"* → routed to `BillingSpecialist`.
+* *"My API returns error 500 when calling /auth"* → routed to `TechSupportSpecialist`.
 
 ### 2. Standalone Terminal Runner (`agent_noweb.py`)
 Run the headless script:

@@ -34,11 +34,11 @@ flowchart TD
         end
     end
 
-    CLI -->|1. Packages dependencies & code| GCS
-    CLI -->|2. Provisions Reasoning Engine| Engine
-    Engine -->|Loads code & weights| GCS
-    Engine <-->|Read / Write Sessions| SessionSvc
-    Engine <-->|Queries & Tool Calling| GeminiPro
+    CLI -->|"1. Packages dependencies & code"| GCS
+    CLI -->|"2. Provisions Reasoning Engine"| Engine
+    Engine -->|"Loads code & weights"| GCS
+    Engine <-->|"Read / Write Sessions"| SessionSvc
+    Engine <-->|"Queries & Tool Calling"| GeminiPro
 ```
 
 ---

@@ -15,8 +15,8 @@ Format GQL query outputs for interactive network visualization in BigQuery Studi
 
 ```mermaid
 flowchart LR
-    A["MATCH p = (src:Person)-[o:Owns]->(a:Account)-[t:Transfers]->(dst:Account)"] --> B["RETURN TO_JSON(p) AS full_path\nLIMIT 500"]
-    B --> C["BigQuery Studio Graph Viewer &\nColab Enterprise %%bigquery --graph Widget"]
+    A["MATCH p = (src:Person)-[o:Owns]->(a:Account)-[t:Transfers]->(dst:Account)"] --> B["RETURN TO_JSON(p) AS full_path<br/>LIMIT 500"]
+    B --> C["BigQuery Studio Graph Viewer &<br/>Colab Enterprise %%bigquery --graph Widget"]
 ```
 
 ---

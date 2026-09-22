@@ -15,8 +15,8 @@ Model parent-child hierarchies (such as organizational reporting trees or corpor
 
 ```mermaid
 flowchart LR
-    T["Physical Table: org_teams\n(team_id, parent_dept_id, team_name)"] --> N["NODE TABLE: AS Team\nKEY(team_id) LABEL Team\nPROPERTIES(team_id, team_name)"]
-    T --> E["EDGE TABLE: AS HasTeam\nSOURCE KEY(parent_dept_id) REFERENCES Department(dept_id)\nDESTINATION KEY(team_id) REFERENCES Team(team_id)\nNO PROPERTIES"]
+    T["Physical Table: org_teams<br/>(team_id, parent_dept_id, team_name)"] --> N["NODE TABLE: AS Team<br/>KEY(team_id) LABEL Team<br/>PROPERTIES(team_id, team_name)"]
+    T --> E["EDGE TABLE: AS HasTeam<br/>SOURCE KEY(parent_dept_id) REFERENCES Department(dept_id)<br/>DESTINATION KEY(team_id) REFERENCES Team(team_id)<br/>NO PROPERTIES"]
 ```
 
 ---
@@ -56,4 +56,4 @@ python3 demo.py --dry-run
 | Official Documentation Page | Coverage & Grounding |
 | :--- | :--- |
 | [Property Graph Schema Overview: Shared Labels & Self-Referential Tables](https://docs.cloud.google.com/bigquery/docs/graph-schema-overview) | Official BigQuery Graph Documentation (`P2`/`P5`/`P3` NotebookLM Grounded) |
-| [GQL Pattern Matching: Label Expressions (`|`)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-patterns) | Official BigQuery Graph Documentation (`P2`/`P5`/`P3` NotebookLM Grounded) |
+| [GQL Pattern Matching: Label OR Expressions (`\|`)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-patterns) | Official BigQuery Graph Documentation (`P2`/`P5`/`P3` NotebookLM Grounded) |

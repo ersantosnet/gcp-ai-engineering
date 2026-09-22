@@ -9,7 +9,7 @@ flowchart TD
     RAW["Raw Numerical Feature X_j"] --> DIST{"Inspect Distribution<br/>& Skewness (γ₁)"}
     DIST -->|"Gaussian, No Outliers"| STD["StandardScaler<br/>(x - μ) / σ"]
     DIST -->|"Outliers Present"| ROB["RobustScaler<br/>(x - Q₅₀) / (Q₇₅ - Q₂₅)"]
-    DIST -->|"Heavy Skew (|γ₁| > 1)"| POW["PowerTransformer (Yeo-Johnson)<br/>or QuantileTransformer"]
+    DIST -->|"Heavy Skew (abs(γ₁) > 1)"| POW["PowerTransformer (Yeo-Johnson)<br/>or QuantileTransformer"]
     STD & ROB & POW --> NONLIN{"Requires Smooth<br/>Non-Linearity?"}
     NONLIN -->|"Avoid High-Degree Polynomials!"| SPLINE["SplineTransformer(n_knots=6, degree=3)<br/>Piecewise Cubic B-Splines"]
     NONLIN -->|"Cross-Product Interactions"| POLY["PolynomialFeatures(degree=2, interaction_only=True)"]

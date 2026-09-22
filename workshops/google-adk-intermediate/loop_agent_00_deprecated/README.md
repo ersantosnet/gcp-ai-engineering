@@ -68,7 +68,7 @@ While simple to write, `LoopAgent` had key architectural limitations in producti
 | :--- | :--- | :--- |
 | **Exit Conditions** | Relied heavily on fixed iteration count or unprompted termination | Deterministic Python router nodes (`check_refinement`) returning explicit routes |
 | **State Counters** | Opaque internal iteration loop | Explicit session state mutations (`ctx.state["iterations"] += 1`) |
-| **Branching Topologies** | Rigid linear loop (A $\rightarrow$ B $\rightarrow$ A) | Full arbitrary cyclic graphs with branching routes |
+| **Branching Topologies** | Rigid linear loop (A → B → A) | Full arbitrary cyclic graphs with branching routes |
 | **Auditability** | Difficult to pinpoint early-exit decisions | Every transition emits a discrete, inspectable `Event` |
 
 For the recommended modern approach, see [`loop_agent_01_workflow`](../loop_agent_01_workflow/README.md).

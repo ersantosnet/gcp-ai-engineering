@@ -15,10 +15,10 @@ Control how BigQuery GQL handles repeating edges and nodes during multi-hop trav
 
 ```mermaid
 flowchart LR
-    A101["Account A101"] -->|TX1001: $125k| A102["Account A102"]
-    A102 -->|TX1002: $120k| A103["Account A103"]
-    A103 -->|TX1003: $118k| A104["Account A104"]
-    A104 -->|TX1004: $115k\nCircular Round-Trip!| A101
+    A101["Account A101"] -->|"TX1001: $125k"| A102["Account A102"]
+    A102 -->|"TX1002: $120k"| A103["Account A103"]
+    A103 -->|"TX1003: $118k"| A104["Account A104"]
+    A104 -->|"TX1004: $115k<br/>Circular Round-Trip!"| A101
 ```
 
 ---

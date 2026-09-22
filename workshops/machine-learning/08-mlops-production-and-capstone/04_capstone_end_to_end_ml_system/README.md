@@ -7,7 +7,7 @@ Welcome to the **Capstone Project** of the Scikit-Learn Machine Learning & MLOps
 1. **Multi-Modal Heterogeneous DAG (`ColumnTransformer`)**: Simultaneously processes continuous usage telemetry (with missingness indicators + `RobustScaler`), high-cardinality industry verticals (`TargetEncoder`), nominal contract tiers (`OneHotEncoder`), and unstructured customer support ticket text (`TfidfVectorizer`).
 2. **Stacked Gradient Boosting Meta-Ensemble (`StackingClassifier`)**: Blends non-linear tree interactions (`HistGradientBoostingClassifier`) with a regularized linear margin (`LogisticRegression`) via out-of-fold meta-stacking.
 3. **Asymmetric Profit Optimization (`TunedThresholdClassifierCV`)**: Replaces the naive `0.50` probability cutoff with cross-validated threshold tuning against a real **Net Dollar Retention Cost Matrix**.
-4. **Zero-Pickle Supply Chain & Vertex AI Serving Contract**: Exports a verified `.skops` artifact with a SHA-256 digest and `skops.card` Model Card, and serves predictions through a **Vertex AI Custom Prediction Routine / FastAPI schema** (`{"instances": [...]}` $\rightarrow$ `{"predictions": [...]}`).
+4. **Zero-Pickle Supply Chain & Vertex AI Serving Contract**: Exports a verified `.skops` artifact with a SHA-256 digest and `skops.card` Model Card, and serves predictions through a **Vertex AI Custom Prediction Routine / FastAPI schema** (`{"instances": [...]}` → `{"predictions": [...]}`).
 
 ---
 

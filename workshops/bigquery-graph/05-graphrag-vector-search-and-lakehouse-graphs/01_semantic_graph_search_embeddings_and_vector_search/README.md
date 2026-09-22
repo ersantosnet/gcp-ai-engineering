@@ -15,9 +15,9 @@ Combine semantic vector similarity (`ML.DISTANCE` / `VECTOR_SEARCH`) on node emb
 
 ```mermaid
 flowchart LR
-    Q["Query Vector\n[0.87, 0.14, -0.03, 0.42]\n('Liquid Nitrogen Cryogenic Valve')"] --> VS["Vector Similarity Seed Lookup\nproducts_catalog_graph (Top-K Seed Nodes)"]
-    VS --> GT["JOIN GRAPH_TABLE(bq_graph_workshop.CommerceGraph)\nMATCH (p:Product)-[:SuppliedBy]->(s:Supplier)"]
-    GT --> OUT["Ranked Semantic + Topological Result\n(Matched Products + Certified Suppliers & Lead Times)"]
+    Q["Query Vector<br/>[0.87, 0.14, -0.03, 0.42]<br/>('Liquid Nitrogen Cryogenic Valve')"] --> VS["Vector Similarity Seed Lookup<br/>products_catalog_graph (Top-K Seed Nodes)"]
+    VS --> GT["JOIN GRAPH_TABLE(bq_graph_workshop.CommerceGraph)<br/>MATCH (p:Product)-[:SuppliedBy]->(s:Supplier)"]
+    GT --> OUT["Ranked Semantic + Topological Result<br/>(Matched Products + Certified Suppliers & Lead Times)"]
 ```
 
 ---

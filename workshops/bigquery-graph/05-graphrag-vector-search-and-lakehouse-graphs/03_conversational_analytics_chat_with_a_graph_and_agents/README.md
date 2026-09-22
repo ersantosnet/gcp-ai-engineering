@@ -15,9 +15,9 @@ Configure Property Graphs for Gemini Conversational Analytics (`Chat with a Grap
 
 ```mermaid
 flowchart LR
-    NL["User Natural-Language Prompt\n'Which division has the highest cloud spend across its teams?'"] --> CA["Gemini Conversational Analytics\n(Reads Graph Schema, Synonyms & Measures)"]
-    CA -->|Enterprise / Reservation| GQL["Auto-Generated ISO GQL Query\n+ Interactive Visual Graph Path"]
-    CA -->|On-Demand Pricing| GE["Auto-Generated GRAPH_EXPAND + AGG() Query"]
+    NL["User Natural-Language Prompt<br/>'Which division has the highest cloud spend across its teams?'"] --> CA["Gemini Conversational Analytics<br/>(Reads Graph Schema, Synonyms & Measures)"]
+    CA -->|"Enterprise / Reservation"| GQL["Auto-Generated ISO GQL Query<br/>+ Interactive Visual Graph Path"]
+    CA -->|"On-Demand Pricing"| GE["Auto-Generated GRAPH_EXPAND + AGG() Query"]
 ```
 
 ---

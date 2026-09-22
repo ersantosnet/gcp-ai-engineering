@@ -15,9 +15,9 @@ Author production-ready `CREATE OR REPLACE PROPERTY GRAPH` statements adhering t
 
 ```mermaid
 flowchart TD
-    A["Source Tables with PRIMARY KEY NOT ENFORCED\npersons, accounts, account_transfers"] --> B["NODE TABLES (...)\nAS Person KEY(person_id) LABEL Person\nPROPERTIES(person_id, full_name, risk_tier)"]
-    A --> C["EDGE TABLES (...)\nAS Transfers KEY(transfer_id)\nSOURCE KEY(src_account_id) REFERENCES Account(account_id)\nDESTINATION KEY(dst_account_id) REFERENCES Account(account_id)\nPROPERTIES(transfer_id, amount, fee_cost)"]
-    B --> D["Optimized Property Graph Schema\n(Pruned Column Scans & Safe Aliases)"]
+    A["Source Tables with PRIMARY KEY NOT ENFORCED<br/>persons, accounts, account_transfers"] --> B["NODE TABLES (...)<br/>AS Person KEY(person_id) LABEL Person<br/>PROPERTIES(person_id, full_name, risk_tier)"]
+    A --> C["EDGE TABLES (...)<br/>AS Transfers KEY(transfer_id)<br/>SOURCE KEY(src_account_id) REFERENCES Account(account_id)<br/>DESTINATION KEY(dst_account_id) REFERENCES Account(account_id)<br/>PROPERTIES(transfer_id, amount, fee_cost)"]
+    B --> D["Optimized Property Graph Schema<br/>(Pruned Column Scans & Safe Aliases)"]
     C --> D
 ```
 

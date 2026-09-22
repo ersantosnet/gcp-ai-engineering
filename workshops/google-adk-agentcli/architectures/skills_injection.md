@@ -35,11 +35,11 @@ flowchart TD
     subgraph RUNTIME["Coding Agent Execution (Progressive Disclosure)"]
         PROMPT["User Prompt:<br/>'Create an expense report agent'"] --> ASSISTANT["AI Coding Assistant<br/>(e.g., Antigravity CLI / Claude Code)"]
         ASSISTANT --> TRIGGER{"Task Requires<br/>Specialized Knowledge?"}
-        TRIGGER -->|Scaffolding| S3
-        TRIGGER -->|Writing Tools| S2
-        TRIGGER -->|Running Evals| S4
-        TRIGGER -->|Cloud Deploy| S5
-        S1 & S2 & S3 & S4 & S5 & S6 & S7 -.->|Inject Detailed Schema & Instructions| ASSISTANT
+        TRIGGER -->|"Scaffolding"| S3
+        TRIGGER -->|"Writing Tools"| S2
+        TRIGGER -->|"Running Evals"| S4
+        TRIGGER -->|"Cloud Deploy"| S5
+        S1 & S2 & S3 & S4 & S5 & S6 & S7 -.->|"Inject Detailed Schema & Instructions"| ASSISTANT
         ASSISTANT --> ACTION["Execute Precise CLI Commands & Code Without Hallucinations"]
     end
 ```

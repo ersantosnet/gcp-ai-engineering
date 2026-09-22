@@ -8,7 +8,7 @@ When a feature column $X_j$ contains `NaN` entries, let $M_j \in \{0, 1\}$ denot
 flowchart TD
     MISS["Missing Indicator M_j ∈ {0, 1}"] --> TEST["Can Observed Features X_obs Predict M_j?<br/>(Cross-Validated LogisticRegression ROC-AUC)"]
     TEST -->|"ROC-AUC ≈ 0.50"| MCAR_CHECK["Is M_j Independent of Unobserved True Value X_mis?"]
-    MCAR_CHECK -->|"Yes: P(M|X_obs, X_mis) = P(M)"| MCAR["1. MCAR (Missing Completely at Random)<br/>Safe for SimpleImputer / KNNImputer"]
+    MCAR_CHECK -->|"Yes: P(M given X_obs, X_mis) = P(M)"| MCAR["1. MCAR (Missing Completely at Random)<br/>Safe for SimpleImputer / KNNImputer"]
     MCAR_CHECK -->|"No: Depends on X_mis itself"| MNAR["3. MNAR (Missing Not at Random)<br/>Requires MissingIndicator(add_indicator=True)"]
     TEST -->|"ROC-AUC > 0.65"| MAR["2. MAR (Missing at Random)<br/>Conditional on X_obs: Use IterativeImputer (MICE) + Indicator"]
 ```

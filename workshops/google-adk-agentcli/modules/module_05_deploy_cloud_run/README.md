@@ -38,9 +38,9 @@ flowchart TD
         CloudLogging["Cloud Logging & Trace"]
     end
 
-    WebClient -->|Direct HTTPS POST| ChatEndpoint
-    PubSubTopic -->|Push Subscription| PubSubEndpoint
-    Scheduler -->|Cron Trigger| PubSubEndpoint
+    WebClient -->|"Direct HTTPS POST"| ChatEndpoint
+    PubSubTopic -->|"Push Subscription"| PubSubEndpoint
+    Scheduler -->|"Cron Trigger"| PubSubEndpoint
 
     PubSubEndpoint --> SecurityGuard
     ChatEndpoint --> SecurityGuard

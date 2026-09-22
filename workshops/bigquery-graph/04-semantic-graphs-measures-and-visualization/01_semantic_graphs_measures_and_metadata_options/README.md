@@ -15,8 +15,8 @@ Enrich Property Graphs into Semantic Graphs by declaring grain-locked `MEASURE(S
 
 ```mermaid
 flowchart TD
-    A["Parent Node: Department\nallocated_budget_usd = $5,000,000\nMEASURE(SUM(allocated_budget_usd)) AS total_division_budget_usd"] -->|HasTeam (1:3 Fan-Out)| B["3 Child Teams\nTEAM_GRAPH ($420k)\nTEAM_RAG ($680k)\nTEAM_MLOPS ($310k)"]
-    B --> C["Naive SQL SUM(allocated_budget_usd) = $15,000,000 (3x Overcounted!)\nSemantic Graph AGG(Department_total_division_budget_usd) = $5,000,000 (Exact!)"]
+    A["Parent Node: Department<br/>allocated_budget_usd = $5,000,000<br/>MEASURE(SUM(allocated_budget_usd)) AS total_division_budget_usd"] -->|"HasTeam (1:3 Fan-Out)"| B["3 Child Teams<br/>TEAM_GRAPH ($420k)<br/>TEAM_RAG ($680k)<br/>TEAM_MLOPS ($310k)"]
+    B --> C["Naive SQL SUM(allocated_budget_usd) = $15,000,000 (3x Overcounted!)<br/>Semantic Graph AGG(Department_total_division_budget_usd) = $5,000,000 (Exact!)"]
 ```
 
 ---

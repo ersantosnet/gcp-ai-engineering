@@ -98,8 +98,8 @@ From the `workshops/google-adk-intermediate` folder:
 adk web
 ```
 Select **`workflow_00_conditional_branching`**. Test with:
-* *"The production database cluster crashed!"* $\rightarrow$ invokes `UrgentIncidentAgent`.
-* *"How do I update my profile picture?"* $\rightarrow$ invokes `StandardInquiryAgent`.
+* *"The production database cluster crashed!"* → invokes `UrgentIncidentAgent`.
+* *"How do I update my profile picture?"* → invokes `StandardInquiryAgent`.
 
 ### 2. Standalone Terminal Runner (`agent_noweb.py`)
 Run the script directly:

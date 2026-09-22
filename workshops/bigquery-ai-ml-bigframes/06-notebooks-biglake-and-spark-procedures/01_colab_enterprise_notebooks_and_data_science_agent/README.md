@@ -15,10 +15,10 @@ Develop interactive notebooks inside BigQuery Studio using Colab Enterprise runt
 
 ```mermaid
 flowchart LR
-    A["BigQuery Studio\nColab Enterprise Notebook"] --> B["%%bigquery df_results --params $params\nParameterized SQL Execution"]
-    B --> C["Gemini Data Science Agent\nAutomated EDA, Plotting & Modeling"]
-    C --> D["Notebook Runtime Template\n(VPC-SC, Custom Machine & Idle Shutdown)"]
-    D --> E["Scheduled Notebook Execution\n(BigQuery Pipelines & Workflows)"]
+    A["BigQuery Studio<br/>Colab Enterprise Notebook"] --> B["%%bigquery df_results --params $params<br/>Parameterized SQL Execution"]
+    B --> C["Gemini Data Science Agent<br/>Automated EDA, Plotting & Modeling"]
+    C --> D["Notebook Runtime Template<br/>(VPC-SC, Custom Machine & Idle Shutdown)"]
+    D --> E["Scheduled Notebook Execution<br/>(BigQuery Pipelines & Workflows)"]
 ```
 
 ---

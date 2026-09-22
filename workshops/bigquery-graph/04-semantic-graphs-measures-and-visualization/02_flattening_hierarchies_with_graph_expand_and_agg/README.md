@@ -15,8 +15,8 @@ Flatten tree-structured Semantic Graphs into a virtual One-Big-Table view using 
 
 ```mermaid
 flowchart LR
-    A["Tree-Structured Semantic Graph\nbq_graph_workshop.OrgHierarchyGraph"] --> B["FROM GRAPH_EXPAND('bq_graph_workshop.OrgHierarchyGraph')\n(Virtual Flattened View)"]
-    B --> C["SELECT Department_dept_name,\nAGG(Department_total_division_budget_usd),\nAGG(Team_total_team_cloud_spend_usd)\nGROUP BY Department_dept_name"]
+    A["Tree-Structured Semantic Graph<br/>bq_graph_workshop.OrgHierarchyGraph"] --> B["FROM GRAPH_EXPAND('bq_graph_workshop.OrgHierarchyGraph')<br/>(Virtual Flattened View)"]
+    B --> C["SELECT Department_dept_name,<br/>AGG(Department_total_division_budget_usd),<br/>AGG(Team_total_team_cloud_spend_usd)<br/>GROUP BY Department_dept_name"]
 ```
 
 ---

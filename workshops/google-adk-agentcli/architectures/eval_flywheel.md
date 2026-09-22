@@ -27,7 +27,7 @@ flowchart TD
     end
 
     subgraph SHORTCUT["Unified Fast-Track"]
-        DATASET -.->|agents-cli eval run| RESULTS
+        DATASET -.->|"agents-cli eval run"| RESULTS
     end
 
     subgraph STAGE4["Stage 4: Analyze Failures"]
@@ -42,8 +42,8 @@ flowchart TD
         FIX2 --> DIFF
     end
 
-    DIFF -->|Target Metric Met| READY["✅ Agent Certified Production-Ready"]
-    DIFF -->|Failures Persist| INF
+    DIFF -->|"Target Metric Met"| READY["✅ Agent Certified Production-Ready"]
+    DIFF -->|"Failures Persist"| INF
 ```
 
 ---

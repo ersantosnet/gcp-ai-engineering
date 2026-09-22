@@ -15,7 +15,7 @@ Optimize BigQuery GQL execution plans by anchoring traversals at low-cardinality
 
 ```mermaid
 flowchart LR
-    BAD["Anti-Pattern (Slow):\nMATCH (a1:Account {account_id:'A102'})-[t:Transfers]-(a2:Account)"] -.->|Rewrite to Directional UNION ALL| GOOD["Optimized Pattern (Fast):\nMATCH (a1:Account {account_id:'A102'})-[t:Transfers]->(a2:Account)\nUNION ALL\nMATCH (a2:Account)-[t:Transfers]->(a1:Account {account_id:'A102'})"]
+    BAD["Anti-Pattern (Slow):<br/>MATCH (a1:Account {account_id:'A102'})-[t:Transfers]-(a2:Account)"] -.->|"Rewrite to Directional UNION ALL"| GOOD["Optimized Pattern (Fast):<br/>MATCH (a1:Account {account_id:'A102'})-[t:Transfers]->(a2:Account)<br/>UNION ALL<br/>MATCH (a2:Account)-[t:Transfers]->(a1:Account {account_id:'A102'})"]
 ```
 
 ---

@@ -8,7 +8,7 @@ Real-world enterprise records rarely contain *only* structured numbers: support 
 flowchart TD
     RAW["Multi-Modal DataFrame<br/>(Structured Numeric + Ticket Text + 20 Noise Features)"] --> CT["ColumnTransformer"]
     CT -->|"1D Column 'ticket_text'"| TFIDF["TfidfVectorizer(ngram_range=(1,2), sublinear_tf=True)"]
-    CT -->|"['ticket_text']"| CUSTOM["Custom TextStatsExtractor<br/>(BaseEstimator, TransformerMixin)"]
+    CT -->|"('ticket_text')"| CUSTOM["Custom TextStatsExtractor<br/>(BaseEstimator, TransformerMixin)"]
     CT -->|"Numeric Columns"| NUM["StandardScaler()"]
     TFIDF & CUSTOM & NUM --> CONCAT["Combined High-Dimensional Matrix (p > 80 features)"]
     CONCAT --> SEL["Automated Feature Selection:<br/>SelectFromModel(L1) or RFECV"]

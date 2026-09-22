@@ -27,7 +27,7 @@ flowchart LR
     end
 
     subgraph HYBRID_KNN["2. Hybrid Item-to-Item Retrieval (Real-Time Serving)"]
-        NMF_OP -->|"Item Latent Vectors H.T (I x k)"| CONCAT["L2-Normalized Hybrid Item Matrix<br/>[H.T || Content_Features]"]
+        NMF_OP -->|"Item Latent Vectors H.T (I x k)"| CONCAT["L2-Normalized Hybrid Item Matrix<br/>[H.T + Content_Features]"]
         META["Item Content / Genre Metadata<br/>Shape: (I x m)"] --> CONCAT
         CONCAT --> KNN["NearestNeighbors(metric='cosine')<br/>Sub-millisecond Item-to-Item k-NN"]
     end

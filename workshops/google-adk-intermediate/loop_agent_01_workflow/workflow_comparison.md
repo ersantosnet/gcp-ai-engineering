@@ -5,7 +5,7 @@ This document provides a detailed comparison between two implementations of the 
 2. **[agent_noweb_simpler.py](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/google-adk-intermediate/loop_agent_01_workflow/agent_noweb_simpler.py)**
 
 > [!NOTE]
-> **Both implementations are fully valid and functional.** They successfully run the multi-agent loop workflow (Propose $\rightarrow$ Critique $\rightarrow$ Refine) to generate and iterate on software architecture designs.
+> **Both implementations are fully valid and functional.** They successfully run the multi-agent loop workflow (Propose → Critique → Refine) to generate and iterate on software architecture designs.
 
 ---
 

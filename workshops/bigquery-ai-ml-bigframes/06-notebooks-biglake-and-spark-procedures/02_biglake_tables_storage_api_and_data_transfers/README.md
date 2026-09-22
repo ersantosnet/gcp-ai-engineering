@@ -15,10 +15,10 @@ Govern multi-cloud and open-format Parquet/Apache Iceberg tables on Cloud Storag
 
 ```mermaid
 flowchart LR
-    A["Cloud Storage Bucket\ngs://my-lakehouse/iceberg/"] --> B["Cloud Resource Connection\nus.lakehouse-conn"]
-    B --> C["BigLake / Apache Iceberg Table\nRow & Column Security + Metadata Cache"]
-    C --> D["BigQuery SQL & AI Functions\n(Zero-Copy Lakehouse Queries)"]
-    C --> E["BigQuery Storage Read API\nParallel gRPC Apache Arrow Streams"]
+    A["Cloud Storage Bucket<br/>gs://my-lakehouse/iceberg/"] --> B["Cloud Resource Connection<br/>us.lakehouse-conn"]
+    B --> C["BigLake / Apache Iceberg Table<br/>Row & Column Security + Metadata Cache"]
+    C --> D["BigQuery SQL & AI Functions<br/>(Zero-Copy Lakehouse Queries)"]
+    C --> E["BigQuery Storage Read API<br/>Parallel gRPC Apache Arrow Streams"]
 ```
 
 ---

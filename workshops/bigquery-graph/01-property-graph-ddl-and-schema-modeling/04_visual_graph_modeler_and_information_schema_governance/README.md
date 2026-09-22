@@ -15,9 +15,9 @@ Design and publish property graphs visually in BigQuery Studio's no-code Graph M
 
 ```mermaid
 flowchart LR
-    A["BigQuery Studio Visual Graph Modeler\n(Drag-and-Drop Nodes, Keys & Labels)"] --> B["Publish DDL to Dataset\nCREATE OR REPLACE PROPERTY GRAPH"]
-    B --> C["Metadata Catalog Inspection\nINFORMATION_SCHEMA.PROPERTY_GRAPHS"]
-    B --> D["Cloud Audit Logs\nPropertyGraphCreation / Change / Deletion"]
+    A["BigQuery Studio Visual Graph Modeler<br/>(Drag-and-Drop Nodes, Keys & Labels)"] --> B["Publish DDL to Dataset<br/>CREATE OR REPLACE PROPERTY GRAPH"]
+    B --> C["Metadata Catalog Inspection<br/>INFORMATION_SCHEMA.PROPERTY_GRAPHS"]
+    B --> D["Cloud Audit Logs<br/>PropertyGraphCreation / Change / Deletion"]
 ```
 
 ---

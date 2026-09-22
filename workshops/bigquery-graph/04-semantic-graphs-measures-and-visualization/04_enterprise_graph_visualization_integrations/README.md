@@ -15,7 +15,7 @@ Export node-list and edge-list DataFrames from `GRAPH_TABLE` to power GPU-accele
 
 ```mermaid
 flowchart LR
-    BQ["BigQuery GRAPH_TABLE\nNode & Edge List Extraction"] --> GR["Graphistry (GPU WebGL + Louie.ai)"]
+    BQ["BigQuery GRAPH_TABLE<br/>Node & Edge List Extraction"] --> GR["Graphistry (GPU WebGL + Louie.ai)"]
     BQ --> GV["G.V() Desktop Graph IDE"]
     BQ --> KXR["Kineviz GraphXR (3D Spatial Graph)"]
     BQ --> LK["Linkurious Enterprise (AML Case Investigation)"]

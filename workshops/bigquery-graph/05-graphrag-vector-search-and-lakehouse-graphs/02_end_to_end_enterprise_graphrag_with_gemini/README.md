@@ -15,10 +15,10 @@ Build a complete single-SQL **GraphRAG** pipeline that retrieves semantically re
 
 ```mermaid
 flowchart LR
-    U["User Question\n'Assess supply-chain risk for liquid nitrogen cryogenic valves'"] --> V["Step 1: Vector Similarity Retrieval\nTop-K Seed Nodes (`SKU01`, `SKU02`)"]
-    V --> G["Step 2: GRAPH_TABLE Multi-Hop Expansion\nConnected Suppliers, Regions & Lead Times"]
+    U["User Question<br/>'Assess supply-chain risk for liquid nitrogen cryogenic valves'"] --> V["Step 1: Vector Similarity Retrieval<br/>Top-K Seed Nodes ('SKU01', 'SKU02')"]
+    V --> G["Step 2: GRAPH_TABLE Multi-Hop Expansion<br/>Connected Suppliers, Regions & Lead Times"]
     G --> A["Step 3: STRING_AGG Subgraph Context Serialization"]
-    A --> LLM["Step 4: AI.GENERATE (Gemini 2.5 Flash)\nGrounded GraphRAG Risk Report + Node Citations"]
+    A --> LLM["Step 4: AI.GENERATE (Gemini 2.5 Flash)<br/>Grounded GraphRAG Risk Report + Node Citations"]
 ```
 
 ---

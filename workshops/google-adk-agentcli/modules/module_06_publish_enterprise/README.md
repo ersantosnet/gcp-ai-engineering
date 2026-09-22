@@ -31,8 +31,8 @@ flowchart TD
     DirectEndpoint --> ModeADK
     CardEndpoint --> ModeA2A
 
-    ModeADK -->|agents-cli publish gemini-enterprise| Registry
-    ModeA2A -->|agents-cli publish gemini-enterprise --mode a2a| Registry
+    ModeADK -->|"agents-cli publish gemini-enterprise"| Registry
+    ModeA2A -->|"agents-cli publish gemini-enterprise --mode a2a"| Registry
 
     Registry --> GeminiApp
     Registry --> Workspace

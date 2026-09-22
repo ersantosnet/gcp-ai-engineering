@@ -15,7 +15,7 @@ Embed GQL pattern matching inside Standard SQL queries via `FROM GRAPH_TABLE(...
 
 ```mermaid
 flowchart LR
-    G["GRAPH_TABLE(bq_graph_workshop.FinGraph\nMATCH (p:Person)-[:Owns]->(a:Account)-[t:Transfers]->(dst:Account)\nCOLUMNS(p.person_id, p.full_name, a.account_id, t.amount))"] --> J["Standard SQL JOIN & Window Analytics\nJOIN bq_graph_workshop.accounts + RANK() OVER (...)"]
+    G["GRAPH_TABLE(bq_graph_workshop.FinGraph<br/>MATCH (p:Person)-[:Owns]->(a:Account)-[t:Transfers]->(dst:Account)<br/>COLUMNS(p.person_id, p.full_name, a.account_id, t.amount))"] --> J["Standard SQL JOIN & Window Analytics<br/>JOIN bq_graph_workshop.accounts + RANK() OVER (...)"]
 ```
 
 ---

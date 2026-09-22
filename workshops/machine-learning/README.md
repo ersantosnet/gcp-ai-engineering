@@ -6,7 +6,7 @@ Welcome to the **Definitive Scikit-Learn Machine Learning & MLOps Workshop**! Th
 
 ## 🌟 Pedagogical Architecture: The 3-Stage Learning Loop
 
-Every single lesson across all **8 Modules (32 Lessons)** strictly follows a proven **Lecture $\rightarrow$ Demo $\rightarrow$ Exercise** progression:
+Every single lesson across all **8 Modules (32 Lessons)** strictly follows a proven **Lecture → Demo → Exercise** progression:
 
 1. 📖 **Focused Lecture (`README.md`)**:
    * Concise 5–10 minute theoretical and architectural deep dive.

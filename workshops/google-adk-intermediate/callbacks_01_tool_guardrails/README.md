@@ -97,7 +97,7 @@ adk web
 ```
 Select **`callbacks_01_tool_guardrails`**.
 1. Test allowed query: *"What is the balance for account acc_100?"*
-2. Test blocked query: *"Show me the balance for admin_root_vault"* $\rightarrow$ Watch the terminal log the block and the LLM handle the security rejection gracefully.
+2. Test blocked query: *"Show me the balance for admin_root_vault"* → Watch the terminal log the block and the LLM handle the security rejection gracefully.
 
 ### 2. Standalone Terminal Runner (`agent_noweb.py`)
 Run the script directly:

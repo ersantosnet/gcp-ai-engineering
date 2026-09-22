@@ -15,8 +15,8 @@ Build zero-ETL `CREATE PROPERTY GRAPH` topologies that span native BigQuery tabl
 
 ```mermaid
 flowchart LR
-    GCS["Cloud Storage Lakehouse\nBigLake Apache Iceberg / Parquet Tables"] --> PG["Zero-ETL Federated Property Graph\nCREATE PROPERTY GRAPH bq_graph_workshop.LakehouseGraph"]
-    BQ["Native BigQuery Tables\npersons, accounts"] --> PG
+    GCS["Cloud Storage Lakehouse<br/>BigLake Apache Iceberg / Parquet Tables"] --> PG["Zero-ETL Federated Property Graph<br/>CREATE PROPERTY GRAPH bq_graph_workshop.LakehouseGraph"]
+    BQ["Native BigQuery Tables<br/>persons, accounts"] --> PG
     PG --> GQL["Unified ISO GQL Queries Across Native + Iceberg Storage"]
 ```
 

@@ -15,8 +15,8 @@ Inspect runtime graph elements using `LABELS()`, `ELEMENT_ID()`, `SAME()`, `SOUR
 
 ```mermaid
 flowchart TD
-    A["Outer Query: GRAPH bq_graph_workshop.FinGraph\nMATCH (p:Person)-[:Owns]->(a:Account)"] --> B["Mandatory FILTER Clause (NOT WHERE!)\nFILTER EXISTS { ... }"]
-    B --> C["Mandatory Inner Graph Re-Declaration!\nGRAPH bq_graph_workshop.FinGraph\nMATCH (p)-[:UsesDevice]->(d:Device {is_emulator: TRUE})\nRETURN 1"]
+    A["Outer Query: GRAPH bq_graph_workshop.FinGraph<br/>MATCH (p:Person)-[:Owns]->(a:Account)"] --> B["Mandatory FILTER Clause (NOT WHERE!)<br/>FILTER EXISTS { ... }"]
+    B --> C["Mandatory Inner Graph Re-Declaration!<br/>GRAPH bq_graph_workshop.FinGraph<br/>MATCH (p)-[:UsesDevice]->(d:Device {is_emulator: TRUE})<br/>RETURN 1"]
 ```
 
 ---

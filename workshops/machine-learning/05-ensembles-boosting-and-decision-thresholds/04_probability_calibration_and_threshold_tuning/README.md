@@ -36,7 +36,7 @@ Scikit-Learn's **`TunedThresholdClassifierCV`** wraps any classifier and optimiz
 ```mermaid
 flowchart LR
     RAW_ENS["Uncalibrated Ensemble<br/>(RandomForest / HistGBDT)"] -->|"Distorted Scores f(x)"| CAL["CalibratedClassifierCV<br/>(method='sigmoid' or 'isotonic', cv=5)"]
-    CAL -->|"Calibrated Probabilities p(y=1|x)<br/>Verified via CalibrationDisplay & Brier Score"| THR["TunedThresholdClassifierCV<br/>(scoring=custom_profit_scorer, cv=5)"]
+    CAL -->|"Calibrated Probabilities p(y=1 given x)<br/>Verified via CalibrationDisplay & Brier Score"| THR["TunedThresholdClassifierCV<br/>(scoring=custom_profit_scorer, cv=5)"]
     THR -->|"Optimal Decision Threshold t* != 0.50"| PROD["Production .predict(X)<br/>Maximizes Net Dollar Profit ($)"]
 ```
 

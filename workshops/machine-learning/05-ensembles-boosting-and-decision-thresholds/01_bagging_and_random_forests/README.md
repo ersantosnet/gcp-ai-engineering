@@ -37,7 +37,7 @@ flowchart TD
     BS2 -->|"Split on random √p features"| T2["Tree 2"]
     BSB -->|"Split on random √p features"| TB["Tree B"]
 
-    T1 & T2 & TB -->|"Average Class Probabilities"| ENS["Ensemble Prediction p(y|x)"]
+    T1 & T2 & TB -->|"Average Class Probabilities"| ENS["Ensemble Prediction p(y given x)"]
     T1 & T2 & TB -.->|"Predict only on each tree's 36.8% OOB rows"| OOB["Out-Of-Bag Validation Score<br/>(oob_score_ & oob_decision_function_)"]
 ```
 

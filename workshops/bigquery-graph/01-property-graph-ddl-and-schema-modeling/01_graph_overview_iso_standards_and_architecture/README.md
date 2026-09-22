@@ -15,9 +15,9 @@ Understand how BigQuery Graph models connected topologies as zero-copy logical v
 
 ```mermaid
 flowchart LR
-    T["BigQuery Relational Tables\npersons, accounts, account_transfers"] --> PG["Zero-Copy Logical Graph View\nCREATE PROPERTY GRAPH bq_graph_workshop.FinGraph"]
-    PG --> GQL["Standalone ISO GQL\nGRAPH bq_graph_workshop.FinGraph MATCH ... RETURN"]
-    PG --> SQLPGQ["ISO SQL/PGQ Operator\nFROM GRAPH_TABLE(bq_graph_workshop.FinGraph ...)"]
+    T["BigQuery Relational Tables<br/>persons, accounts, account_transfers"] --> PG["Zero-Copy Logical Graph View<br/>CREATE PROPERTY GRAPH bq_graph_workshop.FinGraph"]
+    PG --> GQL["Standalone ISO GQL<br/>GRAPH bq_graph_workshop.FinGraph MATCH ... RETURN"]
+    PG --> SQLPGQ["ISO SQL/PGQ Operator<br/>FROM GRAPH_TABLE(bq_graph_workshop.FinGraph ...)"]
 ```
 
 ---

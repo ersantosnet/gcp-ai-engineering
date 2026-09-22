@@ -15,10 +15,10 @@ Author and invoke serverless PySpark Stored Procedures directly from BigQuery SQ
 
 ```mermaid
 flowchart LR
-    A["BigQuery SQL Caller\nCALL bq_ai_workshop.sp_spark_ticket_enrichment('Enterprise')"] --> B["Serverless Spark Connection\nWITH CONNECTION us.spark-conn"]
-    B --> C["Ephemeral Dataproc Serverless Runtime\nOPTIONS(runtime_version='2.2')"]
-    C --> D["PySpark Session + spark-bigquery-connector\nspark.read.format('bigquery')"]
-    D --> E["Output Table Written via Storage Write API\nbq_ai_workshop.spark_enriched_tickets"]
+    A["BigQuery SQL Caller<br/>CALL bq_ai_workshop.sp_spark_ticket_enrichment('Enterprise')"] --> B["Serverless Spark Connection<br/>WITH CONNECTION us.spark-conn"]
+    B --> C["Ephemeral Dataproc Serverless Runtime<br/>OPTIONS(runtime_version='2.2')"]
+    C --> D["PySpark Session + spark-bigquery-connector<br/>spark.read.format('bigquery')"]
+    D --> E["Output Table Written via Storage Write API<br/>bq_ai_workshop.spark_enriched_tickets"]
 ```
 
 ---
