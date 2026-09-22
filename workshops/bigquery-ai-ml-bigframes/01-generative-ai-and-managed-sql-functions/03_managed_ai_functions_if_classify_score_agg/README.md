@@ -50,3 +50,7 @@ Traditional SQL requires exact substring matches (`LIKE '%OOM%'`) or regexes tha
 | [AI.CLASSIFY syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-classify) | `reference/standard-sql/bigqueryml-syntax-ai-classify` |
 | [AI.SCORE syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-score) | `reference/standard-sql/bigqueryml-syntax-ai-score` |
 | [AI.AGG syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-agg) | `reference/standard-sql/bigqueryml-syntax-ai-agg` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

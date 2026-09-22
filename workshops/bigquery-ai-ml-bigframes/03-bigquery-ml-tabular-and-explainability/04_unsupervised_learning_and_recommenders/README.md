@@ -51,3 +51,7 @@ BigQuery ML provides four battle-tested unsupervised architectures:
 | [Model inference overview in BigQuery ML](https://docs.cloud.google.com/bigquery/docs/inference-overview) | `inference-overview` |
 | [ML.PREDICT syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-predict) | `reference/standard-sql/bigqueryml-syntax-predict` |
 | [AI.PREDICT syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-predict) | `reference/standard-sql/bigqueryml-syntax-ai-predict` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

@@ -45,3 +45,7 @@ Instead of exporting BigQuery tables to an external vector database and orchestr
 | :--- | :--- |
 | [Build a RAG pipeline over PDFs in BigQuery](https://docs.cloud.google.com/bigquery/docs/rag-pipeline-pdf) | `rag-pipeline-pdf` |
 | [AI application overview in BigQuery](https://docs.cloud.google.com/bigquery/docs/ai-application-overview) | `ai-application-overview` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

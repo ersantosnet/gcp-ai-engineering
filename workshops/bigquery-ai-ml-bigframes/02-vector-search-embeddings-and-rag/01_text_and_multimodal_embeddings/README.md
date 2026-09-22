@@ -56,3 +56,7 @@ BigQuery supports three embedding generation paradigms:
 | [Generate embeddings with ONNX models](https://docs.cloud.google.com/bigquery/docs/generate-embeddings-onnx-format) | `generate-embeddings-onnx-format` |
 | [Generate embeddings with TensorFlow models](https://docs.cloud.google.com/bigquery/docs/generate-embedding-with-tensorflow-models) | `generate-embedding-with-tensorflow-models` |
 | [Iterate generate embedding calls for large tables](https://docs.cloud.google.com/bigquery/docs/iterate-generate-embedding-calls) | `iterate-generate-embedding-calls` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

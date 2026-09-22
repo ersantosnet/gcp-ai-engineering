@@ -51,3 +51,7 @@ By adding `num_trials = N` and wrapping hyperparameters in `HPARAM_RANGE(min, ma
 | [ML.EVALUATE syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-evaluate) | `reference/standard-sql/bigqueryml-syntax-evaluate` |
 | [CREATE MODEL for Deep Neural Networks (DNN)](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-dnn-models) | `reference/standard-sql/bigqueryml-syntax-create-dnn-models` |
 | [CREATE MODEL for Wide & Deep Networks](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-wnd-models) | `reference/standard-sql/bigqueryml-syntax-create-wnd-models` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

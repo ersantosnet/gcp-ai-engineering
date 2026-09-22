@@ -70,3 +70,7 @@ OPTIONS (
 | [REST API Reference: models.patch](https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/models/patch) | `reference/rest/v2/models/patch` |
 | [REST API Reference: models.delete](https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/models/delete) | `reference/rest/v2/models/delete` |
 | [BigQuery Docs — Load Transform Export Intro](https://docs.cloud.google.com/bigquery/docs/load-transform-export-intro) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

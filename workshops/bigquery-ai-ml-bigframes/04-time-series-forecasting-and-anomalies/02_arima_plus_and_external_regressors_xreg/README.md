@@ -48,3 +48,7 @@ flowchart LR
 | [Time-series forecasting with upper/lower limits](https://docs.cloud.google.com/bigquery/docs/arima-time-series-forecasting-with-limits-tutorial) | `arima-time-series-forecasting-with-limits-tutorial` |
 | [ML.FORECAST syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-forecast) | `reference/standard-sql/bigqueryml-syntax-forecast` |
 | [ML.ARIMA_EVALUATE syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-arima-evaluate) | `reference/standard-sql/bigqueryml-syntax-arima-evaluate` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

@@ -51,3 +51,7 @@ When you genuinely need a third-party PyPI library (e.g., `scipy`, `nltk`, custo
 | [Geospatial visualization in Colab with BigFrames](https://docs.cloud.google.com/bigquery/docs/geospatial-visualize-colab) | `geospatial-visualize-colab` |
 | [Use BigFrames with dbt Python models](https://docs.cloud.google.com/bigquery/docs/dataframes-dbt) | `dataframes-dbt` |
 | [BigQuery DataFrames Python API Reference](https://docs.cloud.google.com/bigquery/docs/reference/bigquery-dataframes) | `reference/bigquery-dataframes` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

@@ -60,3 +60,7 @@ BigQuery executes generative AI workloads without moving table data out of BigQu
 | [CREATE MODEL for open models](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-remote-model-open) | `reference/standard-sql/bigqueryml-syntax-create-remote-model-open` |
 | [CREATE MODEL for tuned models](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-remote-model-tuned) | `reference/standard-sql/bigqueryml-syntax-create-remote-model-tuned` |
 | [CREATE MODEL for custom HTTPS endpoints](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-remote-model-https) | `reference/standard-sql/bigqueryml-syntax-create-remote-model-https` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

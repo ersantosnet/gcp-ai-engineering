@@ -6,20 +6,23 @@ This curriculum is **100% grounded** in the **193 official Google Cloud BigQuery
 
 ---
 
-## 🌟 Pedagogical Architecture: The 4-File Sub-Module Bundle
+## 🌟 Pedagogical Architecture: The 5-File Sub-Module Bundle
 
-Every single lesson across all **6 Modules (26 Sub-Modules)** is self-contained in its own directory and includes 4 engineering deliverables:
+Every single lesson across all **6 Modules (26 Sub-Modules)** is self-contained in its own directory and includes **5 engineering deliverables** (plus the 1-click root setup notebook [`00_setup_workshop_environment.ipynb`](./00_setup_workshop_environment.ipynb)):
 
-1. 📖 **`README.md` (Deep Technical Lecture & Documentation Index)**:
+1. 📓 **`demo.ipynb` (Unified Interactive BigQuery Studio / Colab Enterprise Notebook)**:
+   - Cloud-native Jupyter Notebook designed to upload directly into **BigQuery Studio (`Upload to Colab Enterprise`)** or open in VS Code / Vertex AI Workbench.
+   - Combines the architectural lecture walkthrough, multi-step **`%%bigquery <df_var>`** SQL magic cells, native **`bigframes.pandas` / `bigframes.ml`** code cells, DataFrame/Matplotlib visualization cells, and a dedicated **Hands-On Exercise (`TODO`) + Complete Reference Solution** section at the bottom.
+2. 📖 **`README.md` (Deep Technical Lecture & Documentation Index)**:
    - Architectural deep dive explaining how BigQuery executes the operation under the hood (distributed storage pushdown, Vertex AI remote RPC batching, ScaNN/IVF vector indexing, or BigFrames SQL compilation).
    - Visual **Mermaid architecture & data-flow diagrams**.
    - Production best practices, syntax constraints (`FROM` clause TVFs, `=>` named arguments, `ordering_mode="partial"`), and cost/slot governance checklists.
    - **`## Official BigQuery Documentation & NotebookLM References`** table with direct clickable links to the underlying `https://docs.cloud.google.com/bigquery/docs/...` documentation pages.
-2. 🗄️ **`demo.sql` (Annotated GoogleSQL Live Demo)**:
+3. 🗄️ **`demo.sql` (Annotated GoogleSQL Live Demo)**:
    - Production-ready BigQuery SQL script using **BigQuery Public Datasets** (`bigquery-public-data.thelook_ecommerce`, `bigquery-public-data.bbc_news`, `bigquery-public-data.iowa_liquor_sales`) and the workshop schema (`bq_ai_workshop`).
-3. 🐍 **`demo.py` (Executable Python / BigFrames Runner with Offline Dry-Run Mode)**:
+4. 🐍 **`demo.py` (Executable Python / BigFrames Runner with Offline Dry-Run Mode)**:
    - Runnable immediately on Cloudtop (`python3 demo.py --dry-run`) to validate SQL AST patterns, schema transformations, and sample outputs offline, or with `--live --project <PROJECT_ID>` to execute against a live Google Cloud project.
-4. 🛠️ **`exercise_and_solution.sql` (or `.py` for BigFrames Modules)**:
+5. 🛠️ **`exercise_and_solution.sql` (plus `.py` for BigFrames Modules)**:
    - Hands-on engineering challenge with guided `TODO` prompts, verification criteria, and a complete production reference solution.
 
 ```mermaid

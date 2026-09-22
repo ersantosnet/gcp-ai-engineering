@@ -59,3 +59,7 @@ Just as Scikit-Learn uses `Pipeline` + `ColumnTransformer` to prevent data leaka
 | [BigQuery Docs — Search Ads Transformation](https://docs.cloud.google.com/bigquery/docs/search-ads-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
 | [BigQuery Docs — Youtube Channel Transformation](https://docs.cloud.google.com/bigquery/docs/youtube-channel-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
 | [BigQuery Docs — Youtube Content Owner Transformation](https://docs.cloud.google.com/bigquery/docs/youtube-content-owner-transformation) | Official BigQuery Documentation (`P1` NotebookLM Grounded) |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

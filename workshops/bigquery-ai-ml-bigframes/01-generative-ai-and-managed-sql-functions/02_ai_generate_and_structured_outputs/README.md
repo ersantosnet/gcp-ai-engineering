@@ -73,3 +73,7 @@ BigQuery provides two complementary patterns for structured extraction:
 | [AI.GENERATE_INT syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-generate-int) | `reference/standard-sql/bigqueryml-syntax-ai-generate-int` |
 | [AI.GENERATE_DOUBLE syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-generate-double) | `reference/standard-sql/bigqueryml-syntax-ai-generate-double` |
 | [Generate text tutorial with Gemini](https://docs.cloud.google.com/bigquery/docs/generate-text-tutorial-gemini) | `generate-text-tutorial-gemini` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

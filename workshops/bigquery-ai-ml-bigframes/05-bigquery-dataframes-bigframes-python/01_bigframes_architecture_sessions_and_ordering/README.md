@@ -51,3 +51,7 @@ flowchart LR
 | [Supported data types in BigFrames](https://docs.cloud.google.com/bigquery/docs/dataframes-data-types) | `dataframes-data-types` |
 | [Optimize BigFrames performance (ordering_mode)](https://docs.cloud.google.com/bigquery/docs/dataframes-performance) | `dataframes-performance` |
 | [Migrate from pandas to BigQuery DataFrames](https://docs.cloud.google.com/bigquery/docs/migrate-dataframes) | `migrate-dataframes` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

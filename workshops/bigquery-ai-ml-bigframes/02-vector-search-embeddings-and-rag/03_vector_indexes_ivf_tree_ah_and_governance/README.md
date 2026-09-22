@@ -59,3 +59,7 @@ BigQuery supports two Approximate Nearest Neighbor (ANN) vector index algorithms
 | [Audit logs: VectorIndexCreation.Reason](https://docs.cloud.google.com/bigquery/docs/reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.VectorIndexCreation.Reason) | `reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.VectorIndexCreation.Reason` |
 | [Audit logs: VectorIndexChange.Reason](https://docs.cloud.google.com/bigquery/docs/reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.VectorIndexChange.Reason) | `reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.VectorIndexChange.Reason` |
 | [Audit logs: VectorIndexDeletion.Reason](https://docs.cloud.google.com/bigquery/docs/reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.VectorIndexDeletion.Reason) | `reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.VectorIndexDeletion.Reason` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

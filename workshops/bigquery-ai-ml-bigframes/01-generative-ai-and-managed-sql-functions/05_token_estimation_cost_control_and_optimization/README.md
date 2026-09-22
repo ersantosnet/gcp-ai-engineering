@@ -58,3 +58,7 @@ Running `AI.GENERATE` naively over 10 million un-filtered rows will invoke 10 mi
 | [Control Generative AI costs in BigQuery](https://docs.cloud.google.com/bigquery/docs/control-genai-costs) | `control-genai-costs` |
 | [Optimize AI functions in BigQuery](https://docs.cloud.google.com/bigquery/docs/optimize-ai-functions) | `optimize-ai-functions` |
 | [Gemini in BigQuery security, privacy, and compliance](https://docs.cloud.google.com/bigquery/docs/gemini-security-privacy-compliance) | `gemini-security-privacy-compliance` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

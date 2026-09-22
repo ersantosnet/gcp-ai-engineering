@@ -48,3 +48,7 @@ When `decompose_time_series = TRUE` is enabled on an `ARIMA_PLUS` model, `ML.EXP
 | [ML.EXPLAIN_FORECAST syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-explain-forecast) | `reference/standard-sql/bigqueryml-syntax-explain-forecast` |
 | [Anomaly detection overview in BigQuery ML](https://docs.cloud.google.com/bigquery/docs/anomaly-detection-overview) | `anomaly-detection-overview` |
 | [Time-series anomaly detection tutorial](https://docs.cloud.google.com/bigquery/docs/time-series-anomaly-detection-tutorial) | `time-series-anomaly-detection-tutorial` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

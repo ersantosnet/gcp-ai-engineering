@@ -44,3 +44,7 @@ In enterprise planning, individual SKU forecasts often fail to sum up to the dep
 | [Hierarchical time-series forecasting with ARIMA_PLUS](https://docs.cloud.google.com/bigquery/docs/arima-time-series-forecasting-with-hierarchical-time-series) | `arima-time-series-forecasting-with-hierarchical-time-series` |
 | [Time-series forecasting with custom & regional holidays](https://docs.cloud.google.com/bigquery/docs/time-series-forecasting-holidays-tutorial) | `time-series-forecasting-holidays-tutorial` |
 | [End-to-end journey for time-series forecasting](https://docs.cloud.google.com/bigquery/docs/e2e-journey-forecast) | `e2e-journey-forecast` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

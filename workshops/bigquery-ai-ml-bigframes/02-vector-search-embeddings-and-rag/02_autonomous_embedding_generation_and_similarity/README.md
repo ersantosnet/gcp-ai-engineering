@@ -56,3 +56,7 @@ For ad-hoc comparisons between two strings or small filtered subsets (`< 500` ro
 | :--- | :--- |
 | [Autonomous embedding generation in BigQuery](https://docs.cloud.google.com/bigquery/docs/autonomous-embedding-generation) | `autonomous-embedding-generation` |
 | [AI.SIMILARITY syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-similarity) | `reference/standard-sql/bigqueryml-syntax-ai-similarity` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

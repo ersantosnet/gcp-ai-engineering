@@ -52,3 +52,7 @@ flowchart LR
 | [AI.FORECAST syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-forecast) | `reference/standard-sql/bigqueryml-syntax-ai-forecast` |
 | [AI.EVALUATE syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-evaluate) | `reference/standard-sql/bigqueryml-syntax-ai-evaluate` |
 | [AI.DETECT_ANOMALIES syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-detect-anomalies) | `reference/standard-sql/bigqueryml-syntax-ai-detect-anomalies` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

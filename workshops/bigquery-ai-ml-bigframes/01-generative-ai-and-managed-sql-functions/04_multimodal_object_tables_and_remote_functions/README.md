@@ -55,3 +55,7 @@ When you need custom external API calls, specialized Python libraries, or real-t
 | [Process Object Tables with Remote Functions](https://docs.cloud.google.com/bigquery/docs/object-table-remote-function) | `object-table-remote-function` |
 | [Work with Remote Functions in BigQuery](https://docs.cloud.google.com/bigquery/docs/remote-functions) | `remote-functions` |
 | [Remote functions translation tutorial](https://docs.cloud.google.com/bigquery/docs/remote-functions-translation-tutorial) | `remote-functions-translation-tutorial` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

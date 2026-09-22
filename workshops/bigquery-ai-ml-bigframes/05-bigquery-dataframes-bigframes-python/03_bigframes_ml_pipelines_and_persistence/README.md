@@ -46,3 +46,7 @@ When writing `bigframes.ml` code, always adhere to these 5 rules:
 | :--- | :--- |
 | [Machine learning and AI with BigQuery DataFrames (bigframes.ml)](https://docs.cloud.google.com/bigquery/docs/dataframes-ml-ai) | `dataframes-ml-ai` |
 | [BigQuery DataFrames ML API reference](https://docs.cloud.google.com/bigquery/docs/reference/bigquery-dataframes) | `reference/bigquery-dataframes` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

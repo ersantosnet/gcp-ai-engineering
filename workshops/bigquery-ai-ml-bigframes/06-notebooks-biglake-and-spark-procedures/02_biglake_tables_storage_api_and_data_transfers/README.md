@@ -44,6 +44,7 @@ Standard GCS External Tables require granting every querying user raw `roles/sto
 
 | Artifact | Purpose & Execution Mode |
 | :--- | :--- |
+| [`demo.ipynb`](./demo.ipynb) | Interactive BigQuery Studio / Colab Enterprise notebook (`%%bigquery` + Python + Exercise & Solution). |
 | [`demo.sql`](./demo.sql) | Annotated BigQuery GoogleSQL script for `BigLake Managed/External Tables, Apache Iceberg & Storage Read/Write API`. |
 | [`demo.py`](./demo.py) | Python CLI runner supporting `--dry-run` (offline validation) and `--live --project <PROJECT_ID>`. |
 | [`exercise_and_solution.sql`](./exercise_and_solution.sql) | Guided hands-on lab exercise with `TODO` blocks and complete reference solution. |

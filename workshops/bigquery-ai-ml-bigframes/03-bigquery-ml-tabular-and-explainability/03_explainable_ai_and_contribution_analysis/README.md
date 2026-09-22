@@ -51,3 +51,7 @@ flowchart TD
 | [CREATE MODEL for CONTRIBUTION_ANALYSIS](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-create-contribution-analysis) | `reference/standard-sql/bigqueryml-syntax-create-contribution-analysis` |
 | [Get contribution analysis insights (summable metric)](https://docs.cloud.google.com/bigquery/docs/get-contribution-analysis-insights) | `get-contribution-analysis-insights` |
 | [Get contribution analysis insights (sum ratio metric)](https://docs.cloud.google.com/bigquery/docs/get-contribution-analysis-insights-sum-ratio) | `get-contribution-analysis-insights-sum-ratio` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

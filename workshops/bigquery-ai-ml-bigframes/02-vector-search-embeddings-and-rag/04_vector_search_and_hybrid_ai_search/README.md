@@ -60,3 +60,7 @@ BigQuery provides two table-valued search functions (both placed in the `FROM` c
 | [Search embeddings with VECTOR_SEARCH](https://docs.cloud.google.com/bigquery/docs/vector-search) | `vector-search` |
 | [Vector index text search tutorial](https://docs.cloud.google.com/bigquery/docs/vector-index-text-search-tutorial) | `vector-index-text-search-tutorial` |
 | [AI.SEARCH syntax reference](https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-search) | `reference/standard-sql/bigqueryml-syntax-ai-search` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.

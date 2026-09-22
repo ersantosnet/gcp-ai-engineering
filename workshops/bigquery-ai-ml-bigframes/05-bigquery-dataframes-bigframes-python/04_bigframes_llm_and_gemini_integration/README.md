@@ -44,3 +44,7 @@ One of the most powerful patterns in `bigframes` is chaining a classical predict
 | [Generative AI with BigQuery DataFrames (bigframes.ml.llm)](https://docs.cloud.google.com/bigquery/docs/dataframes-ml-ai) | `dataframes-ml-ai` |
 | [Analyze data with Gemini in BigQuery](https://docs.cloud.google.com/bigquery/docs/gemini-analyze-data) | `gemini-analyze-data` |
 | [Develop with Gemini CLI and BigQuery](https://docs.cloud.google.com/bigquery/docs/develop-with-gemini-cli) | `develop-with-gemini-cli` |
+
+
+### Interactive Notebook
+- [`demo.ipynb`](./demo.ipynb) — BigQuery Studio / Colab Enterprise Interactive Lab Notebook.
