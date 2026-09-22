@@ -1,0 +1,50 @@
+[
+  {
+    "transfer_id": "TX1001",
+    "src_account_id": "A101",
+    "dst_account_id": "A102",
+    "amount": 125000.0,
+    "fee_cost": 25.0,
+    "channel": "SWIFT"
+  },
+  {
+    "transfer_id": "TX1002",
+    "src_account_id": "A102",
+    "dst_account_id": "A103",
+    "amount": 120000.0,
+    "fee_cost": 15.0,
+    "channel": "CRYPTO_BRIDGE"
+  },
+  {
+    "transfer_id": "TX1003",
+    "src_account_id": "A103",
+    "dst_account_id": "A104",
+    "amount": 118000.0,
+    "fee_cost": 10.0,
+    "channel": "SWIFT"
+  },
+  {
+    "transfer_id": "TX1004",
+    "src_account_id": "A104",
+    "dst_account_id": "A101",
+    "amount": 115000.0,
+    "fee_cost": 20.0,
+    "channel": "WIRE"
+  },
+  {
+    "transfer_id": "TX1005",
+    "src_account_id": "A102",
+    "dst_account_id": "A104",
+    "amount": 50000.0,
+    "fee_cost": 95.0,
+    "channel": "INSTANT"
+  },
+  {
+    "transfer_id": "TX1006",
+    "src_account_id": "A104",
+    "dst_account_id": "A105",
+    "amount": 22000.0,
+    "fee_cost": 12.0,
+    "channel": "WIRE"
+  }
+]

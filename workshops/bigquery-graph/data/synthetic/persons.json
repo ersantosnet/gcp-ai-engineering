@@ -1,0 +1,32 @@
+[
+  {
+    "person_id": "P001",
+    "full_name": "Alice Vance",
+    "risk_tier": "Low",
+    "country": "US"
+  },
+  {
+    "person_id": "P002",
+    "full_name": "Viktor Krum",
+    "risk_tier": "High",
+    "country": "CY"
+  },
+  {
+    "person_id": "P003",
+    "full_name": "Elena Rostova",
+    "risk_tier": "High",
+    "country": "CH"
+  },
+  {
+    "person_id": "P004",
+    "full_name": "Marcus Chen",
+    "risk_tier": "Medium",
+    "country": "SG"
+  },
+  {
+    "person_id": "P005",
+    "full_name": "Sofia Rossi",
+    "risk_tier": "Low",
+    "country": "IT"
+  }
+]

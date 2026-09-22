@@ -1,0 +1,12 @@
+[project]
+name = "bigquery-graph-workshop"
+version = "0.1.0"
+description = "BigQuery Graph (Property Graphs, ISO GQL, Semantic Measures & GraphRAG) Mastery Workshop"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "google-cloud-bigquery>=3.25.0",
+    "pandas>=2.2.0",
+    "matplotlib>=3.9.0",
+    "networkx>=3.3",
+]

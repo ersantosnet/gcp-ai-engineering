@@ -28,6 +28,7 @@ All detailed workspace rules live in [`.gemini/rules/`](file:///usr/local/google
 
 - **Workshops (`workshops/`):**
   - [`workshops/bigquery-ai-ml-bigframes/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/bigquery-ai-ml-bigframes/) — 6-Module, 26-Sub-Module BigQuery AI, BQML, Vector Search & BigFrames curriculum grounded in NotebookLM Partition `P1` (`12841aa1-4b61-4955-9146-ed32fafadf02`).
+  - [`workshops/bigquery-graph/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/bigquery-graph/) — 5-Module, 20-Sub-Module BigQuery Graph (`CREATE PROPERTY GRAPH`, ISO GQL, Semantic Measures `GRAPH_EXPAND`, and GraphRAG) curriculum grounded in NotebookLM Partitions `P2`, `P5`, and `P3` + `bigquery-graph` skill.
   - [`workshops/machine-learning/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/machine-learning/) — 8-Module, 33-Lesson Scikit-Learn 1.9 Applied ML curriculum (`uv run python ...`).
   - [`workshops/google-adk-basics/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/google-adk-basics/) — Foundational Google Agent Development Kit (ADK) patterns.
   - [`workshops/google-adk-intermediate/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/google-adk-intermediate/) — Multi-agent orchestration (`SequentialAgent`, `ParallelAgent`, `LoopAgent`), callbacks, and memory.

@@ -1,0 +1,32 @@
+[
+  {
+    "account_id": "A101",
+    "bank_name": "Apex National",
+    "is_frozen": false,
+    "balance_usd": 45000.0
+  },
+  {
+    "account_id": "A102",
+    "bank_name": "Offshore Trust Ltd",
+    "is_frozen": true,
+    "balance_usd": 980000.0
+  },
+  {
+    "account_id": "A103",
+    "bank_name": "Alpine Private Bank",
+    "is_frozen": false,
+    "balance_usd": 610000.0
+  },
+  {
+    "account_id": "A104",
+    "bank_name": "Pacific Rim Clearing",
+    "is_frozen": false,
+    "balance_usd": 320000.0
+  },
+  {
+    "account_id": "A105",
+    "bank_name": "Mediterranean Commercial",
+    "is_frozen": false,
+    "balance_usd": 85000.0
+  }
+]

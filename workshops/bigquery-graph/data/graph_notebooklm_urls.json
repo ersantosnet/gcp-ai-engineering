@@ -1,0 +1,47 @@
+{
+  "partitions": {
+    "P2": {
+      "notebook_id": "91f3fc47-304e-490d-9412-2db96ebc2b5e",
+      "title": "BigQuery Docs \u2014 P2: Standard SQL, GQL & Query Syntax"
+    },
+    "P5": {
+      "notebook_id": "8cba0931-7d32-44cc-860f-b097c9749084",
+      "title": "BigQuery Docs \u2014 P5: Core User Guides: Ingestion, Storage, Governance & Performance (Part 1/2)"
+    },
+    "P3": {
+      "notebook_id": "0b2c12b0-128c-46e7-9bf9-ab6234f1bbad",
+      "title": "BigQuery Docs \u2014 P3: REST/RPC APIs, bq CLI, INFORMATION_SCHEMA & Reference (Part 1/2)"
+    }
+  },
+  "url_count": 28,
+  "urls": [
+    "https://docs.cloud.google.com/bigquery/docs/graph-chat",
+    "https://docs.cloud.google.com/bigquery/docs/graph-compare",
+    "https://docs.cloud.google.com/bigquery/docs/graph-create",
+    "https://docs.cloud.google.com/bigquery/docs/graph-iceberg",
+    "https://docs.cloud.google.com/bigquery/docs/graph-iso-standards",
+    "https://docs.cloud.google.com/bigquery/docs/graph-measures",
+    "https://docs.cloud.google.com/bigquery/docs/graph-modeler",
+    "https://docs.cloud.google.com/bigquery/docs/graph-overview",
+    "https://docs.cloud.google.com/bigquery/docs/graph-query-best-practices",
+    "https://docs.cloud.google.com/bigquery/docs/graph-query-overview",
+    "https://docs.cloud.google.com/bigquery/docs/graph-schema-overview",
+    "https://docs.cloud.google.com/bigquery/docs/graph-search",
+    "https://docs.cloud.google.com/bigquery/docs/graph-visualization",
+    "https://docs.cloud.google.com/bigquery/docs/graph-visualization-integrations",
+    "https://docs.cloud.google.com/bigquery/docs/information-schema-property-graphs",
+    "https://docs.cloud.google.com/bigquery/docs/reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.PropertyGraphChange.Reason",
+    "https://docs.cloud.google.com/bigquery/docs/reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.PropertyGraphCreation.Reason",
+    "https://docs.cloud.google.com/bigquery/docs/reference/auditlogs/rest/Shared.Types/BigQueryAuditMetadata.PropertyGraphDeletion.Reason",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-conditional-expressions",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-data-types",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-gql-functions",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-intro",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-operators",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-patterns",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-query-statements",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-schema-statements",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-sql-queries",
+    "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/graph-subqueries"
+  ]
+}
