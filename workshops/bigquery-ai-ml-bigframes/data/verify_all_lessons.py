@@ -62,17 +62,17 @@ def main() -> None:
     print("BIGQUERY AI, BQML, VECTOR SEARCH & BIGFRAMES WORKSHOP — VERIFICATION SUITE")
     print("=" * 84)
 
-    # 1. Verify 6 Module Directories
+    # 1. Verify 7 Module Directories
     module_dirs = sorted([d for d in WORKSHOP_DIR.glob("0*") if d.is_dir()])
-    assert len(module_dirs) == 6, f"Expected 6 modules, found {len(module_dirs)}"
+    assert len(module_dirs) == 7, f"Expected 7 modules, found {len(module_dirs)}"
     for mdir in module_dirs:
         m_readme = mdir / "README.md"
         assert m_readme.exists(), f"Missing module README: {m_readme}"
     print(f"[PASS] 1/5: Verified all {len(module_dirs)} Module directories & Module README.md files.")
 
-    # 2. Verify 26 Sub-Module Directories & Required Files
+    # 2. Verify 30 Sub-Module Directories & Required Files
     submodule_dirs = sorted([d for d in WORKSHOP_DIR.glob("0*/*") if d.is_dir()])
-    assert len(submodule_dirs) == 26, f"Expected 26 sub-modules, found {len(submodule_dirs)}"
+    assert len(submodule_dirs) == 30, f"Expected 30 sub-modules, found {len(submodule_dirs)}"
 
     linked_urls = set()
     total_nb_cells = 0
@@ -80,7 +80,7 @@ def main() -> None:
         for req_file in ["README.md", "demo.ipynb", "demo.sql", "demo.py", "exercise_and_solution.sql"]:
             fpath = sdir / req_file
             assert fpath.exists() and fpath.stat().st_size > 100, f"Missing or empty file: {fpath}"
-        if "05-bigquery-dataframes-bigframes-python" in str(sdir):
+        if "05-bigquery-dataframes-bigframes-python" in str(sdir) or "07-mlops-feature-serving-monitoring-and-orchestration" in str(sdir):
             ex_py = sdir / "exercise_and_solution.py"
             assert ex_py.exists() and ex_py.stat().st_size > 100, f"Missing {ex_py}"
 
@@ -104,7 +104,7 @@ def main() -> None:
         f"(README.md, demo.ipynb, demo.sql, demo.py, exercise_and_solution.sql)."
     )
     print(
-        f"[PASS] 3/5: Verified all 27 BigQuery Studio Notebooks (26 sub-module demo.ipynb + "
+        f"[PASS] 3/5: Verified all 31 BigQuery Studio Notebooks (30 sub-module demo.ipynb + "
         f"00_setup_workshop_environment.ipynb, {total_nb_cells} total cells, clean nbformat v4.5)."
     )
 
@@ -133,9 +133,9 @@ def main() -> None:
             sys.exit(1)
         passed_runs += 1
 
-    print(f"[PASS] 5/5: Executed `demo.py --dry-run` across all {passed_runs}/26 Sub-Modules (0 errors).")
+    print(f"[PASS] 5/5: Executed `demo.py --dry-run` across all {passed_runs}/30 Sub-Modules (0 errors).")
     print("=" * 84)
-    print("ALL 26 SUB-MODULES, 27 NOTEBOOKS, 6 MODULES, AND 193 P1 DOC LINKS VERIFIED!")
+    print("ALL 30 SUB-MODULES, 31 NOTEBOOKS, 7 MODULES, AND 193 P1 DOC LINKS VERIFIED!")
     print("=" * 84)
 
 

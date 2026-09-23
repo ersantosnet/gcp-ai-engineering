@@ -1,0 +1,104 @@
+{
+  "feature_serving_options": [
+    {
+      "option": "FeatureOnlineStore (Optimized)",
+      "p99_latency_ms": 1.8,
+      "max_qps": 50000,
+      "supports_embeddings": true,
+      "zero_copy_bq": true,
+      "monthly_base_cost_usd": 320
+    },
+    {
+      "option": "FeatureOnlineStore (Bigtable)",
+      "p99_latency_ms": 6.5,
+      "max_qps": 100000,
+      "supports_embeddings": false,
+      "zero_copy_bq": true,
+      "monthly_base_cost_usd": 480
+    },
+    {
+      "option": "Legacy EntityType Featurestore",
+      "p99_latency_ms": 8.0,
+      "max_qps": 40000,
+      "supports_embeddings": false,
+      "zero_copy_bq": false,
+      "monthly_base_cost_usd": 550
+    },
+    {
+      "option": "In-Container CPR / Pipeline",
+      "p99_latency_ms": 0.4,
+      "max_qps": 25000,
+      "supports_embeddings": false,
+      "zero_copy_bq": true,
+      "monthly_base_cost_usd": 0
+    }
+  ],
+  "vector_search_options": [
+    {
+      "option": "Agent Retrieval (Vector Search 2.0)",
+      "p99_latency_ms": 8.5,
+      "hybrid_rrf": true,
+      "unified_payload": true,
+      "auto_embeddings": true,
+      "server_reranker": true
+    },
+    {
+      "option": "Vector Search 1.0 (ScaNN Streaming)",
+      "p99_latency_ms": 4.2,
+      "hybrid_rrf": true,
+      "unified_payload": false,
+      "auto_embeddings": false,
+      "server_reranker": false
+    },
+    {
+      "option": "Vector Search 1.0 (ScaNN Batch)",
+      "p99_latency_ms": 3.5,
+      "hybrid_rrf": true,
+      "unified_payload": false,
+      "auto_embeddings": false,
+      "server_reranker": false
+    },
+    {
+      "option": "RagManagedDb (Spanner CMEK)",
+      "p99_latency_ms": 12.0,
+      "hybrid_rrf": false,
+      "unified_payload": true,
+      "auto_embeddings": true,
+      "server_reranker": true
+    },
+    {
+      "option": "BigQuery VECTOR_SEARCH (TreeAH)",
+      "p99_latency_ms": 450.0,
+      "hybrid_rrf": false,
+      "unified_payload": true,
+      "auto_embeddings": true,
+      "server_reranker": false
+    }
+  ],
+  "serving_options": [
+    {
+      "option": "Dedicated Endpoint (Always-On)",
+      "cold_start_ms": 0,
+      "cost_per_model_month_usd": 145,
+      "multi_model_density": 1
+    },
+    {
+      "option": "Dedicated Endpoint (ScaleToZeroSpec)",
+      "cold_start_ms": 18000,
+      "cost_per_model_month_usd": 18,
+      "multi_model_density": 1
+    },
+    {
+      "option": "DeploymentResourcePool (Co-Hosting 20 Models)",
+      "cold_start_ms": 0,
+      "cost_per_model_month_usd": 14.5,
+      "multi_model_density": 20
+    },
+    {
+      "option": "BatchPredictionJob (BigQuery Sink)",
+      "cold_start_ms": 90000,
+      "cost_per_model_month_usd": 4.0,
+      "multi_model_density": 1
+    }
+  ]
+}

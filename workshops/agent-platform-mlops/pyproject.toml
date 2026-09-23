@@ -1,0 +1,15 @@
+[project]
+name = "agent-platform-mlops-workshop"
+version = "0.1.0"
+description = "Traditional MLOps & Production Machine Learning on Gemini Enterprise Agent Platform: Architecture, Multi-Option Trade-Offs & Hands-On Engineering"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "google-cloud-aiplatform>=1.70.0",
+    "kfp>=2.9.0",
+    "scikit-learn>=1.5.0",
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
+    "matplotlib>=3.9.0",
+    "nbformat>=5.10.0",
+]

@@ -75,12 +75,16 @@ flowchart TD
         L6["06.1 Colab Enterprise & Data Science Agent<br/>06.2 BigLake Tables, Storage API & Data Transfers<br/>06.3 Apache Spark Stored Procedures in BigQuery"]
     end
 
-    M1 --> M2 --> M3 --> M4 --> M5 --> M6
+    subgraph M7["Module 07: Lakehouse & Agent Platform MLOps"]
+        L7["07.1 ML.FEATURES_AT_TIME, TRANSFORM_ONLY & FeatureOnlineStore<br/>07.2 MODEL_REGISTRY='VERTEX_AI', Aliases & Multi-Model Co-Hosting<br/>07.3 ML.VALIDATE_DATA_SKEW, ML.VALIDATE_DATA_DRIFT & Vector Audits<br/>07.4 Continuous Training (Dataform vs Spark Proc vs KFP v2)"]
+    end
+
+    M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7
 ```
 
 ---
 
-## 🗺️ Complete 6-Module, 26-Sub-Module Curriculum
+## 🗺️ Complete 7-Module, 30-Sub-Module Curriculum
 
 ### [Module 01: Generative AI & Managed LLM SQL Functions](./01-generative-ai-and-managed-sql-functions/README.md)
 | Lesson | Sub-Module Directory | Core BigQuery AI Capabilities |
@@ -131,6 +135,14 @@ flowchart TD
 | **06.1** | [`01_colab_enterprise_notebooks_and_data_science_agent`](./06-notebooks-biglake-and-spark-procedures/01_colab_enterprise_notebooks_and_data_science_agent/README.md) | Creating, managing, and scheduling BigQuery Studio notebooks, autonomous workflows with the **Colab Data Science Agent**, data apps. |
 | **06.2** | [`02_biglake_tables_storage_api_and_data_transfers`](./06-notebooks-biglake-and-spark-procedures/02_biglake_tables_storage_api_and_data_transfers/README.md) | BigLake external tables over GCS (`Parquet`/`Avro`/`ORC`/`CSV`/`JSON`), BigQuery Storage Read/Write API, `INFORMATION_SCHEMA.TABLE_STORAGE*`, Data Transfers. |
 | **06.3** | [`03_apache_spark_stored_procedures_in_bigquery`](./06-notebooks-biglake-and-spark-procedures/03_apache_spark_stored_procedures_in_bigquery/README.md) | Authoring and invoking serverless PySpark Stored Procedures (`CREATE PROCEDURE ... OPTIONS(engine='SPARK')`) inside BigQuery. |
+
+### [Module 07: Lakehouse & Agent Platform MLOps — Feature Serving, Registry, Skew/Drift Monitoring & Continuous Orchestration](./07-mlops-feature-serving-monitoring-and-orchestration/README.md)
+| Lesson | Sub-Module Directory | Core Lakehouse & Agent Platform MLOps Capabilities |
+| :---: | :--- | :--- |
+| **07.1** | [`01_point_in_time_features_transform_only_and_online_store`](./07-mlops-feature-serving-monitoring-and-orchestration/01_point_in_time_features_transform_only_and_online_store/README.md) | Point-in-time feature joins (`ML.FEATURES_AT_TIME`), reusable `MODEL_TYPE='TRANSFORM_ONLY'` (`ML.TRANSFORM`), and **Agent Platform `FeatureOnlineStore` (Optimized `<2ms` vs. Bigtable `~6ms`)**. |
+| **07.2** | [`02_unified_model_registry_aliases_export_and_hybrid_serving`](./07-mlops-feature-serving-monitoring-and-orchestration/02_unified_model_registry_aliases_export_and_hybrid_serving/README.md) | Registering BQML & BigFrames models in **Agent Platform Model Registry** (`MODEL_REGISTRY='VERTEX_AI'`, `VERTEX_AI_MODEL_VERSION_ALIASES`), `EXPORT MODEL` (`/transform`), and Batch `ML.PREDICT` vs. Online `ScaleToZeroSpec` & `DeploymentResourcePool` Co-Hosting. |
+| **07.3** | [`03_sql_data_skew_drift_tfdv_and_vector_genai_monitoring`](./07-mlops-feature-serving-monitoring-and-orchestration/03_sql_data_skew_drift_tfdv_and_vector_genai_monitoring/README.md) | In-warehouse statistical monitoring (`ML.VALIDATE_DATA_SKEW`, `ML.VALIDATE_DATA_DRIFT`, `ML.TFDV_DESCRIBE`, `ML.TFDV_VALIDATE`) + Vector Index `coverage_percentage` & GenAI token budget health audits. |
+| **07.4** | [`04_continuous_training_orchestration_dataform_spark_and_kfp`](./07-mlops-feature-serving-monitoring-and-orchestration/04_continuous_training_orchestration_dataform_spark_and_kfp/README.md) | Closed-loop Continuous Training (`CT`) synthesis across Modules 01–07 comparing **Scheduled Queries** vs. **Dataform (`SQLX` DAGs)** vs. **SQL/Spark Stored Procedures** vs. **Agent Platform `KFP v2` Pipelines**. |
 
 ---
 

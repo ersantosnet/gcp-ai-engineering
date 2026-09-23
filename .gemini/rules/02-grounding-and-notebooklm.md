@@ -67,3 +67,13 @@ For all Apache Spark ML (`spark.ml`), MLlib (`spark.mllib`), and PySpark ML (`py
 | :--- | :--- | :--- | :---: | :--- |
 | **P1** | `Apache Spark ML & PySpark ML — Guides & Python API Reference` | `5d109c20-3294-4e42-9e5d-4b566ef57f6f` | **308** | All `ml-*.html` DataFrame-based ML Guides (`Pipeline`, `Transformer`, `Estimator`, Features, Classification/Regression, Clustering, ALS, Tuning/CrossValidator), `mllib-*.html` RDD MLlib Guides, and all 277 `pyspark.ml` / `pyspark.mllib` Python API Reference pages |
 
+## 6. Active Gemini Enterprise Agent Platform Documentation NotebookLM Registry
+
+For all Gemini Enterprise Agent Platform, ADK, Agent Studio, Agent Runtime, Sandbox, Memory Bank, Sessions, Governance/Gateways, Evaluation/Observability, and MCP Server tasks, query these 2 partitioned NotebookLM notebooks (built from [`docs/url-manifests/gemini-enterprise-agent-platform-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/gemini-enterprise-agent-platform-urls.json)):
+
+| Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
+| :--- | :--- | :--- | :---: | :--- |
+| **P1** | `Gemini Enterprise Agent Platform — P1: Guides, Runtime, Governance & MCP Reference` | `52c2b8dc-d9f0-430a-8db2-00cf11c6a825` | **417** | All Core User Guides (`build/adk`, `build/agent-garden`, `build/managed-agents`, `build/rag-engine`, `build/vector-search`, `scale/runtime`, `scale/sandbox`, `scale/memory-bank`, `scale/sessions`, `govern/policies`, `govern/gateways`, `optimize/evaluation`, `optimize/observability`, `agent-studio`, `codemender`) + `reference/mcp` (`57`), `reference/rpc` (`23`), and `reference/models` (`18`) |
+| **P2** | `Gemini Enterprise Agent Platform — P2: Agent, Session, Memory, Sandbox & RAG REST API Reference` | `4c2513f7-3c12-47ec-8328-447594171368` | **332** | Agent-specific REST API Reference endpoints (`reasoningEngines`, `sessions`, `memories`, `sandbox`, `ragCorpora`, `evaluation`, `exampleStore`, `vector-search-2`) |
+
+
