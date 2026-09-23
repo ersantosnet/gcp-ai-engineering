@@ -61,10 +61,11 @@ Thumbs.db
 *.db
 authentication-chrome-notebooklm.md
 
-# Local-only guides & wget crawl logs
+# Local-only guides & URL manifests
 docs/guides/website-url-extractor-methods.md
 docs/website-url-extractor-methods.md
-docs/url-manifests/*.log
+docs/url-manifests/
+**/url-manifests/
 
 # Gemini & Agentic local state (allowlist versioned rules and workspace skills)
 .gemini/*
