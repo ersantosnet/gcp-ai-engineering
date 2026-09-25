@@ -1,0 +1,21 @@
+# Python environment & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+
+# Local configuration & credentials
+.env
+.env.*
+!.env.example
+
+# ADK and local databases
+.adk/
+*.sqlite3
+*.db-journal
+
+# Temporary batch files
+scratch/
+batches/
+temp/
