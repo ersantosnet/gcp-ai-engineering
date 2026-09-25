@@ -1,5 +1,6 @@
 # 🧭 Google ADK Model Routing Demo — Rule-Based vs. LLM-Based vs. Semantic (`demos/adk-model-routing`)
 
+> **Tags:** `#cost-optimization` `#adk-cost-reduction` `#token-savings` `#latency-optimization` `#model-routing` `#semantic-routing` `#google-adk`  
 > *"Route each query to the smallest model that can handle it. This balances quality, cost, and latency without a single-model compromise."*
 
 This demo implements and benchmarks the **three canonical Model Routing patterns** in **Google Agent Development Kit (ADK)** across the three Gemini 2.5 model tiers (**`gemini-2.5-flash-lite`**, **`gemini-2.5-flash`**, and **`gemini-2.5-pro`**) using a self-contained synthetic dataset and **live `gemini-embedding-001` (`3072`-dimensional) vectors**.

@@ -1,5 +1,7 @@
 # 🌐 Bidirectional Google ADK ↔ LangChain Interoperability via A2A (`demos/adk-langchain-a2a`)
 
+> **Tags:** `#a2a-interoperability` `#cross-framework-agents` `#architecture-integration` `#microservice-agents` `#google-adk` `#langchain`
+
 This production-ready demo showcases **bidirectional cross-framework communication** between **Google Agent Development Kit (ADK)** and **LangChain / LangGraph** using the open **Agent2Agent (A2A) Protocol** (`/.well-known/agent-card.json` + JSON-RPC 2.0 `message/send`), backed by a **self-contained E-Commerce & Customer Operations SQLite dataset** generated automatically in code.
 
 ---

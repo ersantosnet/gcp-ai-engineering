@@ -1,5 +1,6 @@
 # 🛡️ Google ADK Root Agent & Sub-Agents with Tiered IAM Permissions (`demos/adk-subagent-permissions/`)
 
+> **Tags:** `#zero-trust-security` `#least-privilege-iam` `#access-governance` `#service-account-impersonation` `#a2a-interoperability` `#gemini-enterprise` `#google-adk`  
 > **Platform:** Google Agent Development Kit (`google-adk`) + **Gemini Enterprise Agent Platform (Vertex AI Agent Runtime)**  
 > **Grounding:** NotebookLM **P1** (`52c2b8dc-d9f0-430a-8db2-00cf11c6a825`) & **P2** (`4c2513f7-3c12-47ec-8328-447594171368`)
 

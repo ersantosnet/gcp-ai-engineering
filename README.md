@@ -36,9 +36,14 @@ gcp-ai-engineering/
 │   ├── google-adk-intermediate/             # Sequential, Parallel, Loop workflows, callbacks & memory
 │   ├── google-adk-advanced/                 # Custom BaseAgent, MCP servers, context engineering & evals
 │   └── google-adk-agentcli/                 # Agent CLI production scaffolding & deployment
-└── demos/
-    ├── ai-writer-books-articles/            # Multi-agent book & article authoring studio (ADK)
-    └── da-unstructured-insights/            # BigQuery AI unstructured customer & revenue risk analytics
+└── demos/                                       # Production Demos Catalog & Tag Index (demos/README.md)
+    ├── adk-model-routing/                       # [#cost-optimization #adk-cost-reduction #latency-optimization] 3 ADK routing patterns (up to 94% savings)
+    ├── adk-context-caching/                     # [#cost-optimization #adk-cost-reduction #context-caching] Implicit vs. Explicit ADK caching (up to 90% discount)
+    ├── adk-langchain-a2a/                       # [#a2a-interoperability #cross-framework-agents] Bidirectional ADK (:8001) <-> LangChain (:8002) A2A
+    ├── adk-subagent-permissions/                # [#zero-trust-security #least-privilege-iam] Tier 0/1/2 Cloud IAM separation & SA impersonation
+    ├── adk-tools-showcase/                      # [#tool-engineering #human-in-the-loop] 5 ADK tool paradigms & confirmation guardrails
+    ├── ai-writer-books-articles/                # [#multi-agent-orchestration #quality-assurance] SequentialAgent + LoopAgent authoring studio
+    └── da-unstructured-insights/                # [#revenue-risk-intelligence #unstructured-analytics] BigQuery AI + Streamlit churn intelligence
 ```
 
 ---
@@ -59,12 +64,19 @@ gcp-ai-engineering/
 
 ---
 
-## 2. End-to-End Demos (`demos/`)
+## 2. End-to-End Demos ([`demos/README.md`](demos/README.md))
 
-| Demo Application | Path | Architecture & Capabilities |
-| :--- | :--- | :--- |
-| **AI Writer — Books & Articles Studio** | [`demos/ai-writer-books-articles/`](demos/ai-writer-books-articles/) | Multi-agent editorial pipeline built with Google ADK (`SequentialAgent` + iterative critique/revision `LoopAgent`) for researching, outlining, drafting, and fact-checking long-form technical articles and book chapters. |
-| **Unstructured Customer & Revenue Insights** | [`demos/da-unstructured-insights/`](demos/da-unstructured-insights/README.md) | End-to-end data & AI analytics application combining **BigQuery AI** (`AI.GENERATE`, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH`) with an interactive **Streamlit** dashboard to detect churn risk and product defects across support tickets, call transcripts, and CRM telemetry. |
+See the **[Quick Lookup by Operational Goal & Tag Matrix in `demos/README.md`](demos/README.md#-quick-lookup-by-operational-goal--tag)** to filter demos by FinOps cost reduction, latency optimization, zero-trust IAM, or A2A interoperability.
+
+| Demo Application | Path | Tags (FinOps, Value & Pattern) | Architecture & Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Google ADK — Model Routing (`Rule` / `LLM` / `Semantic`)** | [`demos/adk-model-routing/`](demos/adk-model-routing/README.md) | `#cost-optimization` `#adk-cost-reduction` `#token-savings` `#latency-optimization` `#model-routing` `#semantic-routing` `#google-adk` | Benchmarks **Rule-Based (`<1ms`)**, **LLM-Based (`500ms+`)**, and **Semantic Vector Routing (`~5ms` via `gemini-embedding-001`)** across `gemini-2.5-flash-lite`, `flash`, and `pro` for up to **94% input token cost savings**. |
+| **Google ADK — Context Caching (`Implicit` vs. `Explicit`)** | [`demos/adk-context-caching/`](demos/adk-context-caching/README.md) | `#cost-optimization` `#adk-cost-reduction` `#token-savings` `#latency-optimization` `#context-caching` `#ttft-reduction` `#google-adk` | Benchmarks **Uncached** vs. **Gemini Implicit Caching** (up to **90% cached token discount**) vs. **ADK Explicit Caching** (`ContextCacheConfig` & `CachedContent` with `60-min` TTL) to minimize token spend and TTFT on large corpora. |
+| **Bidirectional Google ADK ↔ LangChain A2A Interop** | [`demos/adk-langchain-a2a/`](demos/adk-langchain-a2a/README.md) | `#a2a-interoperability` `#cross-framework-agents` `#architecture-integration` `#microservice-agents` `#google-adk` `#langchain` | Bidirectional cross-framework communication (`ADK :8001 <-> LangChain :8002`) over open **Agent2Agent (A2A)** JSON-RPC (`message/send`) backed by a synthetic SQLite e-commerce dataset and Live A2A Inspector Web UI (`:8080`). |
+| **Google ADK — Tiered Sub-Agent IAM Permissions** | [`demos/adk-subagent-permissions/`](demos/adk-subagent-permissions/README.md) | `#zero-trust-security` `#least-privilege-iam` `#access-governance` `#service-account-impersonation` `#a2a-interoperability` `#gemini-enterprise` `#google-adk` | Enforces 3-tier Cloud IAM separation (`Tier 0` root router with `0` data access delegating to `Tier 1` read-only and `Tier 2` read/write sub-agents) via Service Account Impersonation or Multi-Engine A2A (`AGENT_IDENTITY`). |
+| **Google ADK — 5 Tool Engineering Paradigms Showcase** | [`demos/adk-tools-showcase/`](demos/adk-tools-showcase/README.md) | `#tool-engineering` `#human-in-the-loop` `#operational-safety` `#agent-extensibility` `#stateful-tools` `#google-adk` | Side-by-side reference implementation of `FunctionTool`, stateful `ToolContext`, `AgentTool` specialist delegation, confirmation-gated `LongRunningFunctionTool`, and dynamic `BaseToolset`. |
+| **AI Writer — Books & Articles Studio** | [`demos/ai-writer-books-articles/`](demos/ai-writer-books-articles/README.md) | `#multi-agent-orchestration` `#quality-assurance` `#iterative-refinement` `#content-automation` `#sequential-loop-workflow` `#bounded-token-loop` `#google-adk` | Multi-agent editorial pipeline built with Google ADK (`SequentialAgent` + iterative critique/revision `LoopAgent` with `exit_loop`) for researching, outlining, drafting, and fact-checking long-form articles and book chapters. |
+| **Unstructured Customer & Revenue Insights** | [`demos/da-unstructured-insights/`](demos/da-unstructured-insights/README.md) | `#revenue-risk-intelligence` `#unstructured-analytics` `#zero-etl-ai` `#cost-effective-analytics` `#vector-search` `#bigquery-ai` `#streamlit` | End-to-end data & AI analytics application combining **BigQuery AI** (`AI.GENERATE`, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH`) with an interactive **Streamlit** dashboard to detect churn risk and product defects. |
 
 ---
 

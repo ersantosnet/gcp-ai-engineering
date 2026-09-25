@@ -1,0 +1,19 @@
+# Virtual environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local secrets & credentials (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*service_account*.json
+*credentials*.json
+*.key
+*.pem
+
+# Local ADK runtime state
+.adk/
+*.sqlite3
+*.db-journal
