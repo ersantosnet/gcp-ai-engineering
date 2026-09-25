@@ -50,10 +50,29 @@ env/
 *.swp
 *.swo
 
-# Local environment variables
+# Local environment variables & secrets (defense-in-depth across all directories)
 .env
 .env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+**/.env
+**/.env.*
+**/.env.local
 !.env.example
+!**/.env.example
+
+# Service Account keys, credentials & private keys
+*.key
+*.pem
+*service_account*.json
+*service-account*.json
+*sa-key*.json
+credentials.json
+client_secrets.json
+**/credentials.json
+**/client_secrets.json
 
 # OS files
 .DS_Store

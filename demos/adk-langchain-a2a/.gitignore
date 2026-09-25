@@ -1,0 +1,22 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*service_account*.json
+*credentials*.json
+
+# Local SQLite Databases & ADK Session State
+*.sqlite3
+*.sqlite3-journal
+*.db
+*.db-journal
+.adk/
+
+# Python & uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+build/
+*.egg-info/

@@ -1,0 +1,25 @@
+[project]
+name = "adk-subagent-permissions"
+version = "0.1.0"
+description = "Google ADK Root Agent & Sub-Agents with Tiered IAM Permissions on Gemini Enterprise Agent Platform"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "google-adk>=1.0.0",
+    "google-auth>=2.35.0",
+    "google-cloud-aiplatform>=1.80.0",
+    "google-cloud-bigquery>=3.25.0",
+    "google-cloud-storage>=2.18.0",
+    "pydantic>=2.7.0",
+    "python-dotenv>=1.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"

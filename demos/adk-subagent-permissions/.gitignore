@@ -1,0 +1,29 @@
+# Local Python environment & dependencies
+.venv/
+__pycache__/
+*.py[cod]
+
+# Local environment variables & secrets
+.env
+.env.*
+.env.local
+!.env.example
+
+# Service Account keys & secrets
+*.key
+*.pem
+*service_account*.json
+*service-account*.json
+credentials.json
+client_secrets.json
+
+# ADK local session databases & telemetry
+.adk/
+*.sqlite3
+*.db
+*.db-journal
+
+# Pytest & IDE cache
+.pytest_cache/
+.vscode/
+.idea/

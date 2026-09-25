@@ -37,5 +37,42 @@ All detailed workspace rules live in [`.gemini/rules/`](file:///usr/local/google
   - [`workshops/google-adk-advanced/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/google-adk-advanced/) — Custom `BaseAgent`, MCP integration, context engineering, plugins, and evaluation.
   - [`workshops/google-adk-agentcli/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/google-adk-agentcli/) — Agent CLI deployment and production scaffolding.
 - **Demos (`demos/`):**
-  - [`demos/ai-writer-books-articles/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/) — Multi-agent book and article authoring studio (`SequentialAgent` + `LoopAgent`).
-  - [`demos/da-unstructured-insights/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/da-unstructured-insights/) — Unstructured customer sentiment and revenue risk intelligence using BigQuery AI (`AI.GENERATE`, `VECTOR_SEARCH`) + Streamlit.
+  - [`demos/adk-model-routing/`](demos/adk-model-routing/) — Multi-pattern Model Routing in Google ADK (**Rule-Based `<1ms`**, **LLM-Based `500ms+`**, and **Semantic Vector Routing `~5ms`** via `gemini-embedding-001` 3072-d cosine similarity) across `gemini-2.5-flash-lite`, `gemini-2.5-flash`, and `gemini-2.5-pro`.
+  - [`demos/adk-langchain-a2a/`](demos/adk-langchain-a2a/) — Bidirectional Agent2Agent (A2A) protocol interoperability between Google ADK (`to_a2a`, `RemoteA2aAgent` on `:8001`) and LangChain / LangGraph (`AgentExecutor` on `:8002`) backed by a synthetic SQLite dataset and live A2A Inspector Web UI (`:8080`).
+  - [`demos/adk-subagent-permissions/`](demos/adk-subagent-permissions/) — Multi-agent tiered IAM permissions on Gemini Enterprise Agent Platform (`root_router_agent` with Tier 0 delegating to `analyst_subagent` [Tier 1 read-only] and `admin_subagent` [Tier 2 read/write] via short-lived impersonated tokens or multi-engine A2A).
+  - [`demos/ai-writer-books-articles/`](demos/ai-writer-books-articles/) — Multi-agent book and article authoring studio (`SequentialAgent` + `LoopAgent`).
+  - [`demos/da-unstructured-insights/`](demos/da-unstructured-insights/) — Unstructured customer sentiment and revenue risk intelligence using BigQuery AI (`AI.GENERATE`, `VECTOR_SEARCH`) + Streamlit.
+
+---
+
+## 4. Sensitive Files & Credential Leakage Prevention (Strict Public Git Hygiene)
+
+All AI coding agents operating in `gcp-ai-engineering` must strictly enforce public Git credential hygiene to ensure zero credential or sensitive data leakage:
+
+### 1. Zero Secrets Policy
+- **NEVER** stage (`git add`), commit, or push any of the following to Git:
+  - Local environment files: `.env`, `.env.*`, `.env.local`, `.env.*.local` (only `.env.example` is permitted).
+  - GCP Service Account JSON keys (`*service_account*.json`, `*sa*.json`, `*credentials*.json`).
+  - Private cryptographic keys or certificates (`*.key`, `*.pem`, `*.pkcs12`).
+  - Real API keys, Bearer tokens, or OAuth secrets (`AIza...`, `ya29_...`, etc.).
+  - Browser auth sessions, cookies (`*cookies*`, `.notebooklm/`).
+  - Local ADK session and database state (`.adk/`, `**/*.sqlite3`, `*.db-journal`).
+  - Personal identifiable information (PII) or confidential client datasets.
+
+### 2. Mandatory Pre-Commit Inspection Protocol
+Before staging files or proposing Git commits:
+1. Run `git status -u` to inspect untracked files across all directories.
+2. Run `git check-ignore -v <path>` on any newly created configuration file to guarantee it matches `.gitignore`.
+3. Verify with `git diff --staged` that no hardcoded project secrets, real Service Account emails, or active credentials appear in the diff.
+
+### 3. Template-Only Pattern (`.env.example`)
+- Every workshop and demo directory requiring configuration MUST provide a committed, sanitized `.env.example` file.
+- `.env.example` must contain only dummy placeholders (e.g., `GOOGLE_CLOUD_PROJECT=my-project-id`, `GEMINI_MODEL=gemini-2.5-flash`, `GOOGLE_GENAI_USE_VERTEXAI=TRUE`).
+- Active `.env` files created for local development must remain strictly ignored by both root and sub-project `.gitignore` files.
+
+### 4. Immediate Remediation Protocol
+If a sensitive file or key is ever detected in `git status` or staged:
+1. Immediately unstage it using `git restore --staged <file>`.
+2. Add its pattern to the local or root `.gitignore`.
+3. Verify that `git check-ignore -v <file>` now successfully ignores the file.
+4. If a secret was committed locally, immediately reset or amend the commit before pushing to remote (`git reset HEAD~1`).
