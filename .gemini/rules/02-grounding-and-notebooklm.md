@@ -76,4 +76,24 @@ For all Gemini Enterprise Agent Platform, ADK, Agent Studio, Agent Runtime, Sand
 | **P1** | `Gemini Enterprise Agent Platform — P1: Guides, Runtime, Governance & MCP Reference` | `52c2b8dc-d9f0-430a-8db2-00cf11c6a825` | **417** | All Core User Guides (`build/adk`, `build/agent-garden`, `build/managed-agents`, `build/rag-engine`, `build/vector-search`, `scale/runtime`, `scale/sandbox`, `scale/memory-bank`, `scale/sessions`, `govern/policies`, `govern/gateways`, `optimize/evaluation`, `optimize/observability`, `agent-studio`, `codemender`) + `reference/mcp` (`57`), `reference/rpc` (`23`), and `reference/models` (`18`) |
 | **P2** | `Gemini Enterprise Agent Platform — P2: Agent, Session, Memory, Sandbox & RAG REST API Reference` | `4c2513f7-3c12-47ec-8328-447594171368` | **332** | Agent-specific REST API Reference endpoints (`reasoningEngines`, `sessions`, `memories`, `sandbox`, `ragCorpora`, `evaluation`, `exampleStore`, `vector-search-2`) |
 
+## 7. Active Google Cloud Model Armor Documentation NotebookLM Registry
+
+For all Google Cloud Model Armor (prompt/response sanitization, templates, floor settings, exclusion rules, SDP integration, and integrations with Gemini Enterprise, Agent Gateway, Agentspace, Vertex AI, Apigee, GKE, LangChain, and MCP) tasks, query this consolidated NotebookLM notebook (built from [`docs/url-manifests/model-armor-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/model-armor-docs-urls.json)):
+
+| Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
+| :--- | :--- | :--- | :---: | :--- |
+| **P1** | `Google Cloud Model Armor — Guides, Integrations & REST API Reference` | `1eea1bff-0654-47ca-8944-b662f612326a` | **64** | All `35` Core User Guides & Integrations (`overview`, `manage-templates`, `sanitize-prompts-responses`, `configure-floor-settings`, `configure-exclusion-rules`, `model-armor-gemini-enterprise-integration`, `model-armor-agent-gateway-integration`, `model-armor-vertex-integration`, `model-armor-mcp-google-cloud-integration`, `model-armor-langchain-integration`, `model-armor-apigee-integration`, `model-armor-gke-integration`, IAM, audit logging, monitoring) + all `29` REST API `v1` (`projects.locations.templates`, `FloorSetting`, `SanitizationResult`) & Client Library Reference pages |
+
+## 8. Active Gemini Enterprise (`docs.cloud.google.com/gemini/enterprise/docs`) Documentation NotebookLM Registry
+
+For all Gemini Enterprise (`docs.cloud.google.com/gemini/enterprise/docs`), Agents (`agents-overview`, `agent-gallery`, `a2ui-agents`), Workflow Builder (`workflow-builder/*`), AlphaEvolve (`alphaevolve/developer-guide/*`), Assistant (`assistant-chat`, `assistant-canvas`, `assistant-analyze`, `assistant-use-actions`), Use Cases (`use-cases/*`), Data Store & Action Connectors (`connectors/*`, including Custom MCP Server), and `DiscoveryEngine` REST API `v1` / RPC tasks, query these 3 partitioned NotebookLM notebooks (built from [`docs/url-manifests/gemini-enterprise-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/gemini-enterprise-docs-urls.json)):
+
+| Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
+| :--- | :--- | :--- | :---: | :--- |
+| **P1** | `Gemini Enterprise Docs — P1: Core Guides, Agents, Workflow Builder, AlphaEvolve & RPC` | `ede6b742-349a-488a-9fe7-9f6cf25521ae` | **221** | All `207` Core Guides (`agents-overview`, `agent-gallery`, `a2ui-agents`, `workflow-builder/*` [`26`], `alphaevolve/developer-guide/*` [`21`], `use-cases/*` [`30`], `assistant-*`, `access-notebooklm`, `apps-data-stores`, `ai-developer-tools-*`, `access-control`, `access-traces-and-spans`) + all `14` RPC Reference (`reference/rpc/*`) pages |
+| **P2** | `Gemini Enterprise Docs — P2: Data Store & Action Connectors` | `daff8b84-d2c8-4dea-8b91-0c8e2314da7b` | **343** | All `343` Data Store & Action Connector guides (`connectors/*`: Google Drive, Gmail, Google Chat, Calendar, Jira, Confluence, GitHub, GitLab, SharePoint, OneDrive, Outlook, Dynamics 365, ServiceNow, Salesforce, Slack, Linear, Monday, Custom MCP Server, etc.) |
+| **P3** | `Gemini Enterprise Docs — P3: REST API v1 & Shared Types Reference` | `924c42b5-bfb0-4930-914b-80c75b781bdc` | **458** | All `437` stable `v1` REST API endpoints (`reference/rest/v1/projects.locations.collections.engines.*`, `dataStores.*`, `agents.*`, `assistants.*`, `conversations.*`, `sessions.*`, `NotebooklmConfig`, etc.) + `20` `Shared.Types` + `1` REST root |
+
+
+
 

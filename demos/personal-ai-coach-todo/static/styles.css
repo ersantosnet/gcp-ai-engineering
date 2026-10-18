@@ -1,0 +1,486 @@
+/* ============================================================================
+ * StrideAI — Pure Vanilla CSS Design System (static/styles.css)
+ * Warm Editorial Daylight & Deep Slate Palette (HSL Tokens)
+ * Zero Tailwind | Zero Purple-on-Dark | Zero Glowing Borders | Zero Grid Clutter
+ * ============================================================================ */
+
+:root {
+  /* Warm Editorial Daylight Palette (HSL) */
+  --surface-canvas: hsl(40, 28%, 96%);
+  --surface-card: hsl(40, 33%, 99%);
+  --surface-subtle: hsl(38, 22%, 92%);
+  --surface-elevated: hsl(0, 0%, 100%);
+  --border-hairline: hsl(35, 16%, 84%);
+  --border-strong: hsl(35, 18%, 72%);
+
+  /* Typography Ink Hierarchy */
+  --ink-primary: hsl(150, 18%, 14%);
+  --ink-secondary: hsl(150, 10%, 34%);
+  --ink-muted: hsl(150, 7%, 48%);
+
+  /* Semantic Accents (Sage, Terracotta, Warm Amber, Deep Pine) */
+  --accent-sage: hsl(142, 24%, 30%);
+  --accent-sage-soft: hsl(142, 26%, 91%);
+  --accent-terracotta: hsl(16, 62%, 46%);
+  --accent-terracotta-soft: hsl(16, 68%, 93%);
+  --accent-amber: hsl(36, 78%, 42%);
+  --accent-amber-soft: hsl(40, 82%, 92%);
+
+  /* Typography & Fluid Sizing */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --shadow-soft: 0 2px 10px hsla(150, 20%, 12%, 0.05);
+  --shadow-modal: 0 18px 42px hsla(150, 22%, 10%, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Top Editorial Header Bar */
+.top-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background-color: hsla(40, 28%, 96%, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-hairline);
+  padding: 0.85rem 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.brand-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border-hairline);
+}
+
+.brand-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.5rem, 2.2vw, 1.95rem);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.brand-subtitle {
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.finops-badge {
+  font-size: 0.76rem;
+  font-weight: 600;
+  background-color: var(--accent-sage-soft);
+  color: var(--accent-sage);
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius-sm);
+}
+
+.persona-select {
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  padding: 0.42rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-card);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+/* Main Split Workspace Layout (Desktop 2-Pane, Mobile Single-Column) */
+.workspace-shell {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+  body {
+    padding-bottom: 2rem;
+  }
+  .workspace-shell {
+    grid-template-columns: minmax(0, 1.55fr) minmax(360px, 0.95fr);
+    align-items: start;
+  }
+}
+
+/* Primary Navigation Tabs */
+.desktop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 1.15rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.tab-btn {
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.tab-btn:hover {
+  background-color: var(--surface-subtle);
+  color: var(--ink-primary);
+}
+
+.tab-btn.active {
+  background-color: var(--accent-sage);
+  color: hsl(40, 33%, 99%);
+}
+
+.count-pill {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background-color: var(--accent-terracotta);
+  color: #ffffff;
+}
+
+/* Quick Natural-Language Capture Bar */
+.capture-bar {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.1rem;
+  box-shadow: var(--shadow-soft);
+  margin-bottom: 1.25rem;
+}
+
+.capture-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.capture-input {
+  flex: 1 1 240px;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  padding: 0.62rem 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-elevated);
+  color: var(--ink-primary);
+}
+
+.btn {
+  font-family: var(--font-sans);
+  font-size: 0.83rem;
+  font-weight: 600;
+  padding: 0.55rem 0.95rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-card);
+  color: var(--ink-primary);
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.btn:hover {
+  background-color: var(--surface-subtle);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-primary {
+  background-color: var(--accent-sage);
+  border-color: var(--accent-sage);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background-color: hsl(142, 26%, 24%);
+}
+
+.btn-terracotta {
+  background-color: var(--accent-terracotta);
+  border-color: var(--accent-terracotta);
+  color: #ffffff;
+}
+
+.btn-amber {
+  background-color: var(--accent-amber-soft);
+  border-color: var(--accent-amber);
+  color: var(--ink-primary);
+}
+
+/* Section Cards & Lists */
+.section-block {
+  margin-bottom: 1.4rem;
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.section-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.3rem, 1.8vw, 1.6rem);
+  font-weight: 400;
+  color: var(--ink-primary);
+}
+
+.section-meta {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.item-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.1rem;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.item-title {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.item-notes {
+  font-size: 0.83rem;
+  color: var(--ink-secondary);
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.badge {
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: 6px;
+  background-color: var(--surface-subtle);
+  color: var(--ink-secondary);
+}
+
+.badge-sage {
+  background-color: var(--accent-sage-soft);
+  color: var(--accent-sage);
+}
+
+.badge-amber {
+  background-color: var(--accent-amber-soft);
+  color: var(--accent-amber);
+}
+
+.badge-terracotta {
+  background-color: var(--accent-terracotta-soft);
+  color: var(--accent-terracotta);
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+/* Right Docked AI Life Coach Panel */
+.coach-panel {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  padding: 1.15rem;
+  box-shadow: var(--shadow-soft);
+  position: sticky;
+  top: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.coach-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.coach-chip {
+  font-size: 0.76rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.coach-chip:hover {
+  background-color: var(--accent-sage-soft);
+}
+
+.coach-log {
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.4rem 0;
+}
+
+.chat-bubble {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.chat-bubble.user {
+  background-color: var(--surface-subtle);
+  align-self: flex-end;
+  max-width: 88%;
+}
+
+.chat-bubble.coach {
+  background-color: var(--accent-sage-soft);
+  color: var(--ink-primary);
+  align-self: flex-start;
+  max-width: 95%;
+}
+
+/* Mobile Thumb-Zone Bottom Navigation Bar */
+.mobile-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background-color: var(--surface-elevated);
+  border-top: 1px solid var(--border-hairline);
+  padding: 0.45rem 0.5rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  justify-content: space-around;
+}
+
+@media (min-width: 1024px) {
+  .mobile-bottom-nav {
+    display: none;
+  }
+}
+
+/* Non-Blocking Toast Banner & Accessible Dialog Modal */
+.toast-region {
+  position: fixed;
+  bottom: 84px;
+  right: 1.25rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 360px;
+}
+
+.toast-banner {
+  background-color: var(--ink-primary);
+  color: #ffffff;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.83rem;
+  box-shadow: var(--shadow-modal);
+}
+
+dialog.stride-modal {
+  margin: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 1.4rem;
+  max-width: 480px;
+  width: 92%;
+  background-color: var(--surface-card);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-modal);
+}
+
+dialog.stride-modal::backdrop {
+  background-color: hsla(150, 20%, 10%, 0.45);
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.85rem;
+}
+
+.form-field label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}

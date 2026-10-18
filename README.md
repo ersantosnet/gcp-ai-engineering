@@ -25,6 +25,8 @@ gcp-ai-engineering/
 │   └── url-manifests/
 │       ├── bigquery-docs-urls.json          # 1,453 BigQuery documentation URLs (6 Documentation Theme partitions)
 │       ├── gemini-enterprise-agent-platform-urls.json # 749 Gemini Enterprise Agent Platform URLs (P1 & P2)
+│       ├── gemini-enterprise-docs-urls.json # 1,022 Gemini Enterprise documentation URLs (P1, P2 & P3)
+│       ├── model-armor-docs-urls.json       # 64 Google Cloud Model Armor documentation URLs (1 consolidated partition)
 │       └── spark-ml-docs-urls.json          # 308 Apache Spark ML & PySpark ML URLs (1 consolidated Documentation Theme)
 ├── workshops/
 │   ├── agent-platform-mlops/                # 6-Module, 24-Sub-Module Traditional MLOps on Gemini Enterprise Agent Platform Curriculum
@@ -37,6 +39,7 @@ gcp-ai-engineering/
 │   ├── google-adk-advanced/                 # Custom BaseAgent, MCP servers, context engineering & evals
 │   └── google-adk-agentcli/                 # Agent CLI production scaffolding & deployment
 └── demos/                                       # Production Demos Catalog & Tag Index (demos/README.md)
+    ├── personal-ai-coach-todo/                  # [#cost-optimization #serverless-free-tier #pwa #google-adk] StrideAI Life Coach, Habit & Collab To-Do (~$0.08-$0.40/mo)
     ├── adk-model-routing/                       # [#cost-optimization #adk-cost-reduction #latency-optimization] 3 ADK routing patterns (up to 94% savings)
     ├── adk-context-caching/                     # [#cost-optimization #adk-cost-reduction #context-caching] Implicit vs. Explicit ADK caching (up to 90% discount)
     ├── adk-langchain-a2a/                       # [#a2a-interoperability #cross-framework-agents] Bidirectional ADK (:8001) <-> LangChain (:8002) A2A
@@ -70,6 +73,7 @@ See the **[Quick Lookup by Operational Goal & Tag Matrix in `demos/README.md`](d
 
 | Demo Application | Path | Tags (FinOps, Value & Pattern) | Architecture & Capabilities |
 | :--- | :--- | :--- | :--- |
+| **StrideAI — Personal AI Life Coach & Collaborative To-Do PWA** | [`demos/personal-ai-coach-todo/`](demos/personal-ai-coach-todo/README.md) | `#cost-optimization` `#serverless-free-tier` `#multi-agent-orchestration` `#human-in-the-loop` `#pwa` `#firestore` `#google-adk` | Personal AI Life Coach, "Never Miss Twice" habit engine (`grace_misses_per_week=1`), home/vehicle maintenance radar, peer & SHA-256 capability-link task inbox, two-way Google Calendar sync, and responsive Desktop/Mobile PWA (`:8085`) at `~$0.08–$0.40/mo` on GCP Always Free Tier. |
 | **Google ADK — Model Routing (`Rule` / `LLM` / `Semantic`)** | [`demos/adk-model-routing/`](demos/adk-model-routing/README.md) | `#cost-optimization` `#adk-cost-reduction` `#token-savings` `#latency-optimization` `#model-routing` `#semantic-routing` `#google-adk` | Benchmarks **Rule-Based (`<1ms`)**, **LLM-Based (`500ms+`)**, and **Semantic Vector Routing (`~5ms` via `gemini-embedding-001`)** across `gemini-2.5-flash-lite`, `flash`, and `pro` for up to **94% input token cost savings**. |
 | **Google ADK — Context Caching (`Implicit` vs. `Explicit`)** | [`demos/adk-context-caching/`](demos/adk-context-caching/README.md) | `#cost-optimization` `#adk-cost-reduction` `#token-savings` `#latency-optimization` `#context-caching` `#ttft-reduction` `#google-adk` | Benchmarks **Uncached** vs. **Gemini Implicit Caching** (up to **90% cached token discount**) vs. **ADK Explicit Caching** (`ContextCacheConfig` & `CachedContent` with `60-min` TTL) to minimize token spend and TTFT on large corpora. |
 | **Bidirectional Google ADK ↔ LangChain A2A Interop** | [`demos/adk-langchain-a2a/`](demos/adk-langchain-a2a/README.md) | `#a2a-interoperability` `#cross-framework-agents` `#architecture-integration` `#microservice-agents` `#google-adk` `#langchain` | Bidirectional cross-framework communication (`ADK :8001 <-> LangChain :8002`) over open **Agent2Agent (A2A)** JSON-RPC (`message/send`) backed by a synthetic SQLite e-commerce dataset and Live A2A Inspector Web UI (`:8080`). |

@@ -1,0 +1,22 @@
+# Local environment & credentials (Zero-Secrets Hygiene)
+.env
+.env.*
+!.env.example
+*service_account*.json
+*credentials*.json
+*.key
+*.pem
+*secret*.txt
+
+# Python & uv virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local SQLite & ADK state
+.adk/
+*.sqlite3
+*.db
+*.db-journal
+*.db-wal

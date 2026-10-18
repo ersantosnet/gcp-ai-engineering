@@ -31,6 +31,7 @@ REJECTED_EXTENSIONS = (
 )
 
 FILE_PAGE_EXTENSIONS = (".html", ".htm", ".php", ".jsp", ".asp", ".aspx")
+LANDING_PAGE_SLUGS = ("overview", "introduction", "index")
 
 URL_REGEX = re.compile(r"https?://[^\s\"'<>]+")
 HREF_REGEX = re.compile(r'href=["\']([^"\'#]+)["\']', re.IGNORECASE)
@@ -39,9 +40,10 @@ HREF_REGEX = re.compile(r'href=["\']([^"\'#]+)["\']', re.IGNORECASE)
 def normalize_seed_url(raw_url: str) -> tuple[str, str, str]:
     """Validate and normalize the seed URL, returning (seed_url, domain, path_prefix).
 
-    If the seed URL points to a document file (e.g., `/docs/latest/ml-guide.html`),
-    `seed_url` preserves the file URL while `path_prefix` resolves to its parent
-    directory (`/docs/latest/`) so sibling guide and API pages are retained.
+    If the seed URL points to a document file (e.g., `/docs/latest/ml-guide.html`)
+    or a DevSite landing page (`/model-armor/overview`), `seed_url` preserves the
+    landing/file URL while `path_prefix` resolves to its parent directory
+    (`/docs/latest/` or `/model-armor/`) so sibling guide and API pages are retained.
     """
     parsed = urlparse(raw_url.strip())
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -49,7 +51,7 @@ def normalize_seed_url(raw_url: str) -> tuple[str, str, str]:
     path = parsed.path or "/"
     last_segment = path.rsplit("/", 1)[-1]
 
-    if last_segment.lower().endswith(FILE_PAGE_EXTENSIONS):
+    if last_segment.lower().endswith(FILE_PAGE_EXTENSIONS) or last_segment.lower() in LANDING_PAGE_SLUGS:
         parent_dir = posixpath.dirname(path)
         path_prefix = parent_dir if parent_dir.endswith("/") else parent_dir + "/"
         normalized = urlunparse((parsed.scheme, parsed.netloc, path, "", "", ""))
@@ -93,9 +95,9 @@ def canonicalize_url(
     if path != path_prefix and path.endswith("/"):
         path = path.rstrip("/")
 
-    # Exclude binary/static extensions or template placeholders
+    # Exclude binary/static extensions, DevSite snippet metadata paths, or template placeholders
     lower_path = path.lower()
-    if any(ch in lower_path for ch in ("{", "}", "$", "\\", " ")):
+    if any(ch in lower_path for ch in ("{", "}", "$", "\\", " ")) or "/snippets/" in lower_path:
         return None
     for ext in REJECTED_EXTENSIONS:
         if lower_path.endswith(f".{ext}"):
@@ -500,7 +502,7 @@ def main() -> None:
     parser.add_argument("--timeout", type=int, default=25, help="Maximum wall-clock seconds for wget --spider verification after HTML nav harvest (default: 25)")
     parser.add_argument("--keep-query", action="store_true", help="Preserve URL query strings (?foo=bar) instead of stripping them")
     parser.add_argument("--ignore-robots", action="store_true", help="Set --execute=robots=off if robots.txt blocks wget --spider on a public docs site")
-    parser.add_argument("--partition-size", type=int, default=300, help="Max URLs per NotebookLM partition (default: 300, supports up to 600)")
+    parser.add_argument("--partition-size", type=int, default=500, help="Max URLs per NotebookLM partition (default: 500, supports up to 600)")
     parser.add_argument("--no-semantic-partitions", action="store_true", help="Chunk sequentially/consolidated instead of grouping into semantic NotebookLM categories")
     parser.add_argument("--include-regex", default="", help="Optional regular expression that discovered URLs must match")
     parser.add_argument("--exclude-regex", default="", help="Optional regular expression to exclude matching URLs")

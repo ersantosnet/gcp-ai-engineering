@@ -1,0 +1,18 @@
+{
+  "name": "StrideAI — Personal AI Life Coach & Task Studio",
+  "short_name": "StrideAI",
+  "description": "Personal AI Life Coach, Habit Discipline Engine, Maintenance Cadence Tracker & Collaborative Task Inbox on Google Cloud Free Tier.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F5F0",
+  "theme_color": "#3D5A45",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
