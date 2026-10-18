@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Custom Production Microservice Deployment with FastAPI & SSE Streaming** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **Custom Production Microservice Deployment with FastAPI & SSE Streaming** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
 By completing **Custom Production Microservice Deployment with FastAPI & SSE Streaming**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Custom Production Microservice Deployment with FastAPI & SSE Streaming**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **Custom Production Microservice Deployment with FastAPI & SSE Streaming**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -93,7 +93,7 @@ from google.adk.agents import Agent
 
 root_agent = Agent(
     name="finops_microservice_agent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="Enterprise FinOps assistant providing real-time cloud cost analytics.",
     instruction="When asked about cloud costs, invoke `get_cloud_cost_summary`.",
     tools=[get_cloud_cost_summary],
@@ -134,6 +134,6 @@ uv run uvicorn server:app --host 0.0.0.0 --port 8000 --reload
 
 ## 🔗 Official Documentation Links
 
-- [Google ADK FastAPI Deployment Guide](https://adk.dev/deployment/fastapi/)
+- [Google ADK FastAPI Deployment Guide](https://adk.dev/deploy/agent-runtime/agents-cli/)
 - [FastAPI Streaming Responses & SSE](https://fastapi.tiangolo.com/advanced/custom-response/#streamingresponse)
 - [Deploying Python Microservices to Cloud Run](https://cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-python-service)

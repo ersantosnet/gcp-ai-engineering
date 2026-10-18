@@ -28,7 +28,7 @@ def calculate_population_stability_index(
     """
     # TODO 1: Compute percentile bin edges on `ref`, set first edge to -np.inf and last to +np.inf,
     # compute normalized bin frequencies p and q (clipped at `eps`), and return sum((q - p) * ln(q / p)).
-    return 0.0
+    raise NotImplementedError("TODO 1: Implement calculate_population_stability_index")
 
 
 def evaluate_drift_and_trigger_retraining(

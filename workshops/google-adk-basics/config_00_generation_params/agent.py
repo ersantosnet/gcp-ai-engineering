@@ -7,6 +7,7 @@ Usage:
   - Interactive UI: `adk web`
   - Standalone CLI: `uv run python agent_noweb.py`
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.genai import types
@@ -44,7 +45,7 @@ generation_config = types.GenerateContentConfig(
 
 root_agent = LlmAgent(
     name="generation_config_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent configured with strict generation parameters for deterministic, concise output.",
     instruction=(
         "You are a factual summarization agent. Answer user inquiries with extreme precision "

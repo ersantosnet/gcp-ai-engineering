@@ -16,6 +16,7 @@ Concepts Covered:
   Streaming high-frequency telemetry/metrics dashboards, data warehouse query dumps,
   and automated emergency SRE escalation incident triggers.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import ToolContext
@@ -86,7 +87,7 @@ def trigger_emergency_escalation(incident_summary: str, tool_context: ToolContex
 # =====================================================================
 root_agent = LlmAgent(
     name="telemetry_operations_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent demonstrating direct runtime control signals via tool_context.actions.",
     instruction=(
         "You are an infrastructure operations assistant. "

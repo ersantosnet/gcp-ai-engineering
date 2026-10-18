@@ -4,6 +4,7 @@ Demonstrates concurrent multi-agent fan-out and fan-in synthesis using `Parallel
 `SequentialAgent`, and session state persistence (`output_key`).
 
 Concepts Covered:
+  - DEPRECATION NOTE (ADK 2.0+): `SequentialAgent`, `ParallelAgent`, and `LoopAgent` are `@deprecated` in favor of `Workflow` (see `parallel_agent_01_workflow`). Only use them when nesting directly inside `LlmAgent.sub_agents`.
   - `ParallelAgent`: Executes child agents concurrently via asyncio tasks, drastically reducing total latency.
   - Fan-Out / Fan-In Pattern:
       - Fan-Out: Sub-agents concurrently investigate distinct aspects of a domain.
@@ -16,6 +17,7 @@ Concepts Covered:
   Financial analysis (parallel stock ticker research), multi-vendor product comparison,
   comprehensive competitive intelligence reports.
 """
+import os
 
 from google.adk.agents import LlmAgent, ParallelAgent, SequentialAgent
 from google.adk.tools import google_search
@@ -26,7 +28,7 @@ from google.adk.tools import google_search
 # Runs concurrently with Branch B; writes findings to session.state["natural_resources_countries"]
 natural_resource_agent = LlmAgent(
     name="NaturalResourcesAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Researches nations with the largest natural resource reserves.",
     instruction=(
         "You are a geological and natural resource research specialist. "
@@ -43,7 +45,7 @@ natural_resource_agent = LlmAgent(
 # Runs concurrently with Branch A; writes findings to session.state["gdp_growth_countries"]
 gdp_percapita_agent = LlmAgent(
     name="GDPPerCapitaResearchAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Researches top economies by GDP per capita.",
     instruction=(
         "You are an economic data specialist. Identify the top 5 countries with the highest "
@@ -72,7 +74,7 @@ parallel_research_block = ParallelAgent(
 # Runs after the parallel block finishes; aggregates both state variables into a report.
 merger_agent = LlmAgent(
     name="MergerAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Synthesizes findings from parallel research streams into a unified executive brief.",
     instruction="""You are an economic synthesis analyst.
 Combine and contrast the research findings gathered by the parallel research agents:

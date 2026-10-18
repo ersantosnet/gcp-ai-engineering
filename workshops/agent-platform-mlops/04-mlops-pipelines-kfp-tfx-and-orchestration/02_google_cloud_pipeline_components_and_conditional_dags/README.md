@@ -15,7 +15,7 @@ Writing custom Python wrappers just to trigger a BigQuery query, upload a model 
 By completing **Lesson 04.2: Pre-Built `google_cloud_pipeline_components` (`GCPC`) vs. Custom Components & Champion/Challenger Quality Gates (`dsl.If`)**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 3 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,9 +32,9 @@ By completing **Lesson 04.2: Pre-Built `google_cloud_pipeline_components` (`GCPC
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n04.2"] --> OPT1["Option 1:\nOfficial `google_cloud_pipeline_components` (`GCPC` v1/v2)"]
-    DEC["Architectural Decision:\n04.2"] --> OPT2["Option 2:\nCustom `@dsl.component` Python Step"]
-    DEC["Architectural Decision:\n04.2"] --> OPT3["Option 3:\nConditional Quality Gates (`dsl.If` / `dsl.OneOf` / `dsl.ParallelFor`)"]
+    DEC["Architectural Decision:<br/>04.2"] --> OPT1["Option 1:<br/>Official `google_cloud_pipeline_components` (`GCPC` v1/v2)"]
+    DEC["Architectural Decision:<br/>04.2"] --> OPT2["Option 2:<br/>Custom `@dsl.component` Python Step"]
+    DEC["Architectural Decision:<br/>04.2"] --> OPT3["Option 3:<br/>Conditional Quality Gates (`dsl.If` / `dsl.OneOf` / `dsl.ParallelFor`)"]
 ```
 
 ---
@@ -43,9 +43,9 @@ flowchart TD
 
 | Option / Approach | SDK / Resource Abstraction | Latency / Performance Profile | Cost Model | ✅ Pros | ⚠️ Cons / Trade-Offs | 🎯 When to Choose |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ****Official `google_cloud_pipeline_components` (`GCPC` v1/v2)**** | `BigqueryQueryJobOp`, `ModelUploadOp`, `EndpointDeployOp`, `ModelEvaluationClassificationOp` | Serverless API delegation (minimal launcher VM) | Billed primarily for target GCP service (BQ / Endpoint / CustomJob) | Zero custom SDK glue code, officially maintained by Google Cloud, automatic `gcp_resources` metadata tracking and console UI deep-links | Fixed input/output schema defined by the official component specification | BigQuery ELT steps, Model Registry uploads, Endpoint traffic splitting, and Model Evaluation slices |
-| ****Custom `@dsl.component` Python Step**** | User-authored Python function | Runs inside dedicated KFP worker pod | Worker pod vCPU/RAM duration | Complete flexibility for domain-specific business metrics (e.g., expected dollar profit matrix, fairness demographic parity checks) | You own unit testing, retry handling, and SDK version upgrades | Custom domain feature engineering, proprietary model architectures, and custom profit-threshold gates |
-| ****Conditional Quality Gates (`dsl.If` / `dsl.OneOf` / `dsl.ParallelFor`)**** | KFP Control Flow DAG Operators | 0ms DAG evaluation | $0 control flow overhead | Prevents bad models from ever reaching production (`with dsl.If(eval_task.outputs['auc'] > champion_auc): deploy()`) | Deeply nested conditionals should be kept clean for DAG readability | Automated Champion vs. Challenger promotion gates and multi-region parallel model training (`ParallelFor`) |
+| **Official `google_cloud_pipeline_components` (`GCPC` v1/v2)** | `BigqueryQueryJobOp`, `ModelUploadOp`, `EndpointDeployOp`, `ModelEvaluationClassificationOp` | Serverless API delegation (minimal launcher VM) | Billed primarily for target GCP service (BQ / Endpoint / CustomJob) | Zero custom SDK glue code, officially maintained by Google Cloud, automatic `gcp_resources` metadata tracking and console UI deep-links | Fixed input/output schema defined by the official component specification | BigQuery ELT steps, Model Registry uploads, Endpoint traffic splitting, and Model Evaluation slices |
+| **Custom `@dsl.component` Python Step** | User-authored Python function | Runs inside dedicated KFP worker pod | Worker pod vCPU/RAM duration | Complete flexibility for domain-specific business metrics (e.g., expected dollar profit matrix, fairness demographic parity checks) | You own unit testing, retry handling, and SDK version upgrades | Custom domain feature engineering, proprietary model architectures, and custom profit-threshold gates |
+| **Conditional Quality Gates (`dsl.If` / `dsl.OneOf` / `dsl.ParallelFor`)** | KFP Control Flow DAG Operators | 0ms DAG evaluation | $0 control flow overhead | Prevents bad models from ever reaching production (`with dsl.If(eval_task.outputs['auc'] > champion_auc): deploy()`) | Deeply nested conditionals should be kept clean for DAG readability | Automated Champion vs. Challenger promotion gates and multi-region parallel model training (`ParallelFor`) |
 
 ---
 
@@ -68,7 +68,7 @@ def fraud_mlops_pipeline(project: str, region: str, min_roc_auc_threshold: float
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

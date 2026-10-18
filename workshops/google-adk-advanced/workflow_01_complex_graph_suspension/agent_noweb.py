@@ -3,19 +3,30 @@
 Programmatic, terminal-based runner demonstrating:
 1. Executing a graph workflow that routes down the `BUG` branch.
 2. Intercepting workflow suspension when `bug_handler` yields `RequestInput`.
-3. Resuming execution at the suspended node by supplying operator input.
-4. Resilient offline fallback simulation when running without cloud credentials.
+3. Resuming execution at the suspended node via `ResumabilityConfig` and `adk_request_input` response.
+4. Deterministic offline execution with `--offline` (`ScriptedLlm(BaseLlm)`).
 """
 
 import asyncio
-import os
+from pathlib import Path
+import sys
 from dotenv import load_dotenv
 
+from google.adk.apps import App, ResumabilityConfig
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
+from google.adk.workflow.utils._workflow_hitl_utils import (
+    create_request_input_response,
+    has_request_input_function_call,
+)
 from google.genai import types
 
-# Import root_agent directly from agent.py
+LESSON_DIR = Path(__file__).resolve().parent
+SHARED_DIR = LESSON_DIR.parent.parent / "google-adk-shared"
+if str(SHARED_DIR) not in sys.path:
+  sys.path.insert(0, str(SHARED_DIR))
+
+from offline_llm import configure_adk_execution
 from agent import root_agent
 
 load_dotenv()
@@ -30,11 +41,17 @@ async def main():
   print("🌿 ADK Advanced Graph Workflows: RequestInput & Node Suspension")
   print(f"{'='*70}")
 
+  configure_adk_execution(root_agent, LESSON_DIR)
+
   session_service = InMemorySessionService()
+  app = App(
+      name=APP_NAME,
+      root_agent=root_agent,
+      resumability_config=ResumabilityConfig(is_resumable=True),
+  )
   runner = Runner(
-      agent=root_agent,
+      app=app,
       session_service=session_service,
-      app_name=APP_NAME,
   )
 
   await session_service.create_session(
@@ -51,69 +68,46 @@ async def main():
       role="user", parts=[types.Part.from_text(text=user_prompt)]
   )
 
-  has_api_key = bool(
-      os.getenv("GEMINI_API_KEY")
-      or os.getenv("GOOGLE_API_KEY")
-      or os.getenv("GOOGLE_GENAI_USE_VERTEXAI")
-  )
+  suspended_invocation_id = None
+  async for event in runner.run_async(
+      user_id=USER_ID, session_id=SESSION_ID, new_message=content
+  ):
+    if has_request_input_function_call(event):
+      suspended_invocation_id = event.invocation_id
+      print("  ⏸️ [WORKFLOW SUSPENDED] Node requested human operator input.")
+      for fc in event.get_function_calls():
+        print(f"     Interrupt ID: {fc.id} | Message: {fc.args.get('message')}")
 
-  is_suspended = False
-  if has_api_key:
-    try:
-      async for event in runner.run_async(
-          user_id=USER_ID, session_id=SESSION_ID, new_message=content
-      ):
-        # Detect node interruption and workflow suspension
-        if getattr(event, "interrupted", False):
-          is_suspended = True
-          print("  ⏸️ [WORKFLOW SUSPENDED] Node requested human operator input.")
-          if event.content and event.content.parts:
-            print(f"     Prompt: {event.content.parts[0].text}")
+    is_final = getattr(event, "is_final_response", False)
+    if callable(is_final):
+      is_final = is_final()
+    if is_final and event.content and event.content.parts and event.content.parts[0].text:
+      print(f"  📢 Node Output: {event.content.parts[0].text}")
 
-        is_final = getattr(event, "is_final_response", False)
-        if callable(is_final):
-          is_final = is_final()
-        if is_final and event.content and event.content.parts:
-          print(f"  📢 Node Output: {event.content.parts[0].text}")
-
-      # Turn 2: If suspended, simulate operator response to resume the workflow
-      if is_suspended:
-        print("\n" + "-" * 70)
-        operator_response = "YES, deploy hotfix immediately"
-        print(f"👤 Operator Action: Submitting approval: '{operator_response}'")
-        print("-" * 70)
-
-        resume_content = types.Content(
-            role="user", parts=[types.Part.from_text(text=operator_response)]
-        )
-
-        async for event in runner.run_async(
-            user_id=USER_ID,
-            session_id=SESSION_ID,
-            new_message=resume_content,
-        ):
-          is_final = getattr(event, "is_final_response", False)
-          if callable(is_final):
-            is_final = is_final()
-          if is_final and event.content and event.content.parts:
-            print(f"\n📢 Final Workflow Output:\n{event.content.parts[0].text}")
-
-    except Exception as e:
-      print(f"  ⚠️ Live API encounter: {e}. Falling back to graph suspension simulation.")
-      has_api_key = False
-
-  if not has_api_key:
-    # Simulated Graph Suspension and Resumption
-    print("  🌿 [Graph Step 1] START -> classifier: Classified as 'BUG'")
-    print("  🌿 [Graph Step 2] classifier -> router: Dispatched to 'bug_handler'")
-    print("  ⏸️ [WORKFLOW SUSPENDED] Node 'bug_handler' yielded RequestInput(interrupt_id='bug_approval')")
-    print("     Prompt: '⚠️ CRITICAL BUG DETECTED: Do you authorize deploying a hotfix patch to production? (YES/NO)'")
+  # Turn 2: Resume the suspended workflow with operator approval
+  if suspended_invocation_id:
     print("\n" + "-" * 70)
-    print("👤 Operator Action: Resuming workflow with input: 'YES, deploy hotfix immediately'")
+    operator_response = "YES, deploy hotfix immediately"
+    print(f"👤 Operator Action: Submitting approval: '{operator_response}'")
     print("-" * 70)
-    print("  🌿 [Graph Step 3] Resuming 'bug_handler' with ctx.resume_inputs['bug_approval'] = 'YES'")
-    print("\n📢 Final Workflow Output:")
-    print("  🚀 [Bug Triage] Hotfix authorized by operator! Deploying emergency patch for: 'Critical memory leak BUG in production payment service'")
+
+    resume_content = types.Content(
+        role="user",
+        parts=[
+            create_request_input_response(
+                "bug_approval", {"result": operator_response}
+            )
+        ],
+    )
+
+    async for event in runner.run_async(
+        user_id=USER_ID,
+        session_id=SESSION_ID,
+        invocation_id=suspended_invocation_id,
+        new_message=resume_content,
+    ):
+      if event.content and event.content.parts and event.content.parts[0].text:
+        print(f"\n📢 Final Workflow Output:\n{event.content.parts[0].text}")
 
   print("\n" + "=" * 70)
   print("✅ Complex Graph Suspension test complete.")

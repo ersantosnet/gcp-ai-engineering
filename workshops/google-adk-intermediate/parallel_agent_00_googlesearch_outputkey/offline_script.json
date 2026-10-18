@@ -1,0 +1,5 @@
+{
+  "lesson": "parallel_agent_00_googlesearch_outputkey",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed parallel_agent_00_googlesearch_outputkey workflow and tool execution."
+}

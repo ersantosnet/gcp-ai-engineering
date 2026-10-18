@@ -1,0 +1,5 @@
+{
+  "lesson": "mcp_00_client_toolset",
+  "call_tools": true,
+  "final_response": "Investment Calculation Summary:\\n  - Initial Principal: $15,000.00\\n  - Annual Interest Rate: 6.5%\\n  - Duration: 4 Years\\n  - Total Future Value: $19,296.99\\n  - Total Interest Earned: $4,296.99"
+}

@@ -1,7 +1,7 @@
 [project]
 name = "google-adk-agentcli"
 version = "0.1.0"
-description = "Add your description here"
+description = "Google Agents CLI & Production Lifecycle Workshop: Spec-Driven Scaffolding, Quality Flywheel Evaluation, Cloud Run / Agent Runtime Deployment & Observability"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

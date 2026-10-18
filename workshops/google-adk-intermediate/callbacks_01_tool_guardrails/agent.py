@@ -17,6 +17,7 @@ Concepts Covered:
   Role-Based Access Control (RBAC), preventing prompt injection attacks from hijacking
   file/system tools, and data loss prevention (DLP) sanitization.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import BaseTool, ToolContext
@@ -105,7 +106,7 @@ def audit_after_tool(
 # =====================================================================
 root_agent = LlmAgent(
     name="banking_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="A banking assistant with security guardrails on sensitive tools.",
     instruction=(
         "You are a secure banking assistant. Use the `fetch_account_balance` tool when users inquire about balances."

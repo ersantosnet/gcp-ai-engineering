@@ -184,3 +184,13 @@ Every lecture's `README.md`, `demo.py`, and `demo.ipynb` in this workshop is gro
 | **P3** | **`Scikit-Learn — P3: Unsupervised & Decomposition`**<br> | 212 | `HDBSCAN` special negative labels (`-1` noise, `-2` infinite, `-3` missing `NaN`) & core-point `min_samples`, `BisectingKMeans`, `OPTICS`, covariance shrinkage (`LedoitWolf`, `OAS`), sparse precision (`GraphicalLassoCV`) |
 | **P4** | **`Scikit-Learn — P4: Preprocessing, Pipelines & Metrics`**<br> | 238 | `TargetEncoder.fit_transform()` cross-fitting vs `.fit().transform()` leakage trap, `target_type="continuous" \| "multiclass"`, `SplineTransformer(handle_missing="zeros")`, $D^2$ deviance scores (`d2_tweedie_score`, `d2_pinball_score`, `d2_log_loss_score`), prevalence-invariant `class_likelihood_ratios` ($LR^+, LR^-$), and all 9 `Display` classes |
 | **P5** | **`Scikit-Learn — P5: Releases & Dev (v1.4–v1.9)`**<br> | 207 | Scikit-Learn 1.6+ custom estimator contract (`__sklearn_tags__()` & `sklearn.utils.validation.validate_data`), `FrozenEstimator`, `Pipeline(transform_input=...)`, out-of-core `HashingVectorizer` + `partial_fit`, and `skops.io` / `skops.card` |
+
+---
+
+## Verify This Workshop
+
+Run the unified verification suite for `machine-learning` from the repository root:
+
+```bash
+uv run --project tools verify-workshop machine-learning
+```

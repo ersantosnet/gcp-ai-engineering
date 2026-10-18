@@ -1,13 +1,13 @@
 [project]
 name = "google-adk-intermediate"
 version = "0.1.0"
-description = "Add your description here"
+description = "Google Agent Development Kit (ADK 2.x) Intermediate Workshop: Graph Workflows, Parallel Fan-Out/Join, Callbacks, Guardrails & HITL"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "google-adk>=2.0.0",
     "google-cloud-storage>=3.10.1",
     "google-genai>=1.75.0",
-    "mcp[cli]>=1.27.1",
+    "mcp[cli]>=1.24.0,<2.0.0",
     "python-multipart>=0.0.29",
 ]

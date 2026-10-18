@@ -5,6 +5,12 @@ import argparse
 import json
 from pathlib import Path
 
+import sys as _sys
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+if str(_REPO_ROOT) not in _sys.path:
+    _sys.path.insert(0, str(_REPO_ROOT))
+from tools.bq_dry_run import validate_sql_text as _validate_sql_text
+
 SUBMODULE_DIR = Path(__file__).resolve().parent
 DATA_DIR = SUBMODULE_DIR.parent.parent / "data" / "synthetic"
 
@@ -24,23 +30,25 @@ def validate_gql_guardrails(sql_text: str, label: str) -> None:
 
 def run_dry_run() -> None:
     sql_path = SUBMODULE_DIR / "demo.sql"
-    ex_path = SUBMODULE_DIR / "exercise_and_solution.sql"
+    ex_path = SUBMODULE_DIR / "solution.sql" if (SUBMODULE_DIR / "solution.sql").exists() else SUBMODULE_DIR / "solution.sql"
     nb_path = SUBMODULE_DIR / "demo.ipynb"
     assert sql_path.exists(), f"Missing {sql_path}"
     assert ex_path.exists(), f"Missing {ex_path}"
     assert nb_path.exists(), f"Missing {nb_path}"
 
     sql_text = sql_path.read_text(encoding="utf-8")
+    _errs = _validate_sql_text(sql_text, str(sql_path.name))
+    assert not _errs, "SQL validation failed: " + "; ".join(_errs)
     ex_text = ex_path.read_text(encoding="utf-8")
     validate_gql_guardrails(sql_text, "demo.sql")
-    validate_gql_guardrails(ex_text, "exercise_and_solution.sql")
+    validate_gql_guardrails(ex_text, "solution.sql")
 
     transfers = json.loads((DATA_DIR / "transfers.json").read_text(encoding="utf-8"))
     print("=" * 78)
     print(f"[Sub-Module 02.1] Standalone GQL: MATCH, OPTIONAL MATCH, Equijoin Patterns & RETURN DISTINCT — Dry-Run Validation")
     print("=" * 78)
     print(f"  ✓ Verified ISO GQL & bigquery-graph skill guardrails on demo.sql ({len(sql_text.splitlines())} lines)")
-    print(f"  ✓ Verified exercise_and_solution.sql & demo.ipynb")
+    print(f"  ✓ Verified solution.sql & demo.ipynb")
     print(f"  ✓ Validated against synthetic FinGraph fixture ({len(transfers)} transfer edges)")
     print("=" * 78)
     print("[PASS] Sub-Module 02.1 dry-run validation succeeded!")

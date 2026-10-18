@@ -5,12 +5,12 @@ description = "Comprehensive 6-Module, 26-Lesson Hands-On Workshop on BigQuery A
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "bigframes>=2.0.0",
-    "google-cloud-bigquery>=3.25.0",
-    "google-cloud-bigquery-storage>=2.26.0",
     "pandas>=2.2.0",
-    "pyarrow>=16.0.0",
+    "numpy>=1.26.0",
+    "nbformat>=5.10.0",
 ]
+
+# Cloud --live execution extras (install with: uv pip install bigframes google-cloud-bigquery google-cloud-bigquery-storage pyarrow)
 
 [tool.ruff]
 line-length = 100

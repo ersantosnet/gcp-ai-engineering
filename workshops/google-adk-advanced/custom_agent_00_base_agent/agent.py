@@ -4,8 +4,7 @@ Demonstrates creating custom orchestration algorithms by directly subclassing
 ADK's `BaseAgent` and implementing `_run_async_impl(self, ctx)`.
 
 Concepts Covered:
-  - `BaseAgent` Subclassing: The foundational class from which all ADK agents (`LlmAgent`,
-    `SequentialAgent`, `ParallelAgent`, `Workflow`) inherit.
+  - `BaseAgent` Subclassing: The foundational class from which all ADK agents (`LlmAgent`, `Workflow`, and legacy `@deprecated` `SequentialAgent` / `ParallelAgent`) inherit.
   - Imperative Control (`_run_async_impl`): Yielding `Event` streams asynchronously,
     enabling arbitrary custom routing, retry logic, voting consensus, or cascading fallbacks.
   - Pydantic BaseModel Inheritance: `BaseAgent` inherits from Pydantic `BaseModel`, so all child fields
@@ -18,6 +17,7 @@ Concepts Covered:
   Model cascade routing (cheap model first -> expensive reasoning model on fallback),
   majority-vote ensemble agents, and custom domain-specific state machine orchestrators.
 """
+import os
 
 from typing import AsyncGenerator
 from google.adk.agents import BaseAgent, InvocationContext, LlmAgent
@@ -28,7 +28,7 @@ from google.adk.events import Event
 # =====================================================================
 primary_worker = LlmAgent(
     name="PrimaryAssistant",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Primary fast assistant for standard inquiries.",
     instruction=(
         "You are a concise assistant. If asked an extremely deep question outside standard "
@@ -41,7 +41,7 @@ primary_worker = LlmAgent(
 # =====================================================================
 backup_worker = LlmAgent(
     name="BackupSpecialist",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Senior backup specialist invoked when the primary agent signals uncertainty.",
     instruction=(
         "You are a senior distinguished specialist. You are called when the primary assistant "

@@ -11,10 +11,11 @@ Concepts Covered:
   - Dual-entry execution: Run via `adk web` or offline via `uv run python agent_noweb.py`.
 
 💡 Real-World Use Case:
-  In enterprise multi-agent workflows (like SequentialAgent or LoopAgent), an agent
+  In enterprise multi-agent workflows (like ADK 2.0 `Workflow`, or legacy `@deprecated` `SequentialAgent` / `LoopAgent`), an agent
   must safely consume structured parameters produced by an upstream agent and
   emit a clean, validated JSON object that subsequent agents or external systems can consume.
 """
+import os
 
 from google.adk.agents import LlmAgent  # LlmAgent is the primary building block for Gemini-powered agents
 from pydantic import BaseModel, Field
@@ -54,7 +55,7 @@ class Capital(BaseModel):
 # 3. output_key automatically saves the parsed Capital object into session.state['found_capital'].
 root_agent = LlmAgent(
     name="capital_lookup_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="A typed agent that receives Country JSON and returns Capital JSON.",
     instruction=(
         "You are a specialized geographical assistant. "

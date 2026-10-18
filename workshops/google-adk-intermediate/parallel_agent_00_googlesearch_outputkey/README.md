@@ -3,16 +3,19 @@
 
 > ⏱️ **Estimated Time:** 25–35 mins | 📊 **Level:** Intermediate | 💰 **Cost:** Free Tier Available (Google AI Studio API Key) or Vertex AI
 
+> [!WARNING]
+> **Deprecated in ADK 2.0 (`@deprecated`):** `ParallelAgent` and `SequentialAgent` are deprecated in Google ADK 2.0+ in favor of graph-based [`Workflow` with `JoinNode` / `parallel_worker=True`](../parallel_agent_01_workflow/README.md). The only remaining use case for `ParallelAgent` is when a concurrent pipeline must be nested directly inside an `LlmAgent(sub_agents=[...])` list.
+
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson: Concurrent Multi-Agent Research (`ParallelAgent` & Map-Reduce)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **⚡ Lesson: Concurrent Multi-Agent Research (`ParallelAgent` & Map-Reduce)** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Lesson: Concurrent Multi-Agent Research (`ParallelAgent` & Map-Reduce)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson: Concurrent Multi-Agent Research (`ParallelAgent` & Map-Reduce)**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **⚡ Lesson: Concurrent Multi-Agent Research (`ParallelAgent` & Map-Reduce)**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **⚡ Lesson: Concurrent Multi-Agent Research (`ParallelAgent` & Map-Reduce)**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -124,7 +127,7 @@ Because `merger_agent` executes strictly *after* `parallel_agent` finishes, it i
 ```python
 merger_agent = LlmAgent(
     name="MergerAgent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     instruction="""Synthesize the following:
 - Resources: {natural_resources_countries}
 - GDP: {gdp_growth_countries}
@@ -164,7 +167,7 @@ uv run python agent_noweb.py
 
 ## 📚 Official Documentation & References
 
-* [Google ADK Multi-Agent Orchestration](https://adk.dev/agents/multi-agent/)
-* [ParallelAgent Reference](https://adk.dev/agents/multi-agent/#parallelagent)
-* [Google Search Grounding Tool](https://adk.dev/tools-custom/google-search/)
-* [Shared Session State & Templates](https://adk.dev/agents/state/)
+* [Google ADK Multi-Agent Orchestration](https://adk.dev/workflows/)
+* [ParallelAgent Reference](https://adk.dev/workflows/)
+* [Google Search Grounding Tool](https://adk.dev/tools-custom/)
+* [Shared Session State & Templates](https://adk.dev/sessions/state/)

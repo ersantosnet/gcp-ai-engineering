@@ -1,0 +1,5 @@
+{
+  "lesson": "tools_01_agenttool",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed tools_01_agenttool workflow and tool execution."
+}

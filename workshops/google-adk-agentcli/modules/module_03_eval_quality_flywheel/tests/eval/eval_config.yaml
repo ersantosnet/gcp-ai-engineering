@@ -1,6 +1,6 @@
 # Evaluation Configuration for agents-cli eval
 version: "1.0"
-judge_model: "gemini-2.5-flash"
+judge_model: "gemini-3.8-flash"
 
 metrics:
   - name: "trajectory_match"

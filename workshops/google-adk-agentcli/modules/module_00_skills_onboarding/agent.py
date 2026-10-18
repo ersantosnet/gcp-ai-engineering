@@ -21,6 +21,7 @@ Usage:
 - Standalone runner:
     uv run python agent_noweb.py
 """
+import os
 
 from pathlib import Path
 from google.adk.agents import LlmAgent
@@ -55,7 +56,7 @@ def inspect_skills_environment() -> dict:
 # ==============================================================================
 root_agent = LlmAgent(
     name="SkillsOnboardingAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Diagnostics assistant that verifies installed Google Agent Skills.",
     instruction=(
         "You are an onboarding specialist for Google Cloud AI Agent engineering. "

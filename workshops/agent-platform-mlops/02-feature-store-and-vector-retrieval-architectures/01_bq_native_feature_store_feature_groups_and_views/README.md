@@ -15,7 +15,7 @@ Traditional feature stores required duplicating data from your analytical wareho
 By completing **Lesson 02.1: BigQuery-Native Feature Store — `FeatureGroup`, `FeatureView` & Point-in-Time Correctness**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 3 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,9 +32,9 @@ By completing **Lesson 02.1: BigQuery-Native Feature Store — `FeatureGroup`, `
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n02.1"] --> OPT1["Option 1:\nBigQuery-Native `FeatureGroup` + `FeatureView` (Registry Mode)"]
-    DEC["Architectural Decision:\n02.1"] --> OPT2["Option 2:\nDataform / dbt Materialized Point-in-Time SQL Views"]
-    DEC["Architectural Decision:\n02.1"] --> OPT3["Option 3:\nLegacy Offline `Featurestore` (`batch_serve_to_bq`)"]
+    DEC["Architectural Decision:<br/>02.1"] --> OPT1["Option 1:<br/>BigQuery-Native `FeatureGroup` + `FeatureView` (Registry Mode)"]
+    DEC["Architectural Decision:<br/>02.1"] --> OPT2["Option 2:<br/>Dataform / dbt Materialized Point-in-Time SQL Views"]
+    DEC["Architectural Decision:<br/>02.1"] --> OPT3["Option 3:<br/>Legacy Offline `Featurestore` (`batch_serve_to_bq`)"]
 ```
 
 ---
@@ -72,7 +72,7 @@ feature_group = {
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

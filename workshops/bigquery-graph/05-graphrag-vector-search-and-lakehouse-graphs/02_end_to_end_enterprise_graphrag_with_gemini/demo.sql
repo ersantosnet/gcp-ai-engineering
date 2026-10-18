@@ -47,7 +47,7 @@ SELECT
       connected_knowledge_graph
     ),
     connection_id => 'us.vertex-ai-conn',
-    endpoint => 'gemini-2.5-flash',
+    endpoint => 'gemini-3.8-flash',
     output_schema => 'single_supplier_risk BOOL, risk_summary STRING, cited_entity_ids ARRAY<STRING>'
   ) AS graphrag_assessment
   */

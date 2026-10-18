@@ -15,7 +15,7 @@ In this culminating capstone, you synthesize all 6 Modules into a unified, produ
 By completing **Lesson 06.4: Enterprise Capstone — End-to-End Multi-Service MLOps System on Gemini Enterprise Agent Platform**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 4 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,10 +32,10 @@ By completing **Lesson 06.4: Enterprise Capstone — End-to-End Multi-Service ML
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n06.4"] --> OPT1["Option 1:\nData & Feature Layer Choice: BigQuery-Native `FeatureGroup` + `FeatureOnlineStore` (Optimized `<2ms`) + `In-Container CPR`"]
-    DEC["Architectural Decision:\n06.4"] --> OPT2["Option 2:\nVector & Semantic Retrieval Layer Choice: Agent Retrieval (`Vector Search 2.0`) `Collection` with Hybrid RRF + `VertexRanker`"]
-    DEC["Architectural Decision:\n06.4"] --> OPT3["Option 3:\nTraining, HPO & Orchestration Choice: KFP v2 `PipelineJob` + `PersistentResource` + Vizier Multi-Objective Study"]
-    DEC["Architectural Decision:\n06.4"] --> OPT4["Option 4:\nServing & Monitoring Choice: `DeploymentResourcePool` (Co-Hosting 15 Regional Models) + Skew/Drift/Shapley Monitoring"]
+    DEC["Architectural Decision:<br/>06.4"] --> OPT1["Option 1:<br/>Data & Feature Layer Choice: BigQuery-Native `FeatureGroup` + `FeatureOnlineStore` (Optimized `<2ms`) + `In-Container CPR`"]
+    DEC["Architectural Decision:<br/>06.4"] --> OPT2["Option 2:<br/>Vector & Semantic Retrieval Layer Choice: Agent Retrieval (`Vector Search 2.0`) `Collection` with Hybrid RRF + `VertexRanker`"]
+    DEC["Architectural Decision:<br/>06.4"] --> OPT3["Option 3:<br/>Training, HPO & Orchestration Choice: KFP v2 `PipelineJob` + `PersistentResource` + Vizier Multi-Objective Study"]
+    DEC["Architectural Decision:<br/>06.4"] --> OPT4["Option 4:<br/>Serving & Monitoring Choice: `DeploymentResourcePool` (Co-Hosting 15 Regional Models) + Skew/Drift/Shapley Monitoring"]
 ```
 
 ---
@@ -44,10 +44,10 @@ flowchart TD
 
 | Option / Approach | SDK / Resource Abstraction | Latency / Performance Profile | Cost Model | ✅ Pros | ⚠️ Cons / Trade-Offs | 🎯 When to Choose |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ****Data & Feature Layer Choice:** BigQuery-Native `FeatureGroup` + `FeatureOnlineStore` (**Optimized `<2ms`**) + `In-Container CPR`** | Zero-copy BQ + `<2ms` online scalar & embedding lookup | `1.8 ms` p99 feature + vector fetch | $320/mo base | Meets the `<12ms` end-to-end SLA while supporting both real-time customer risk scalars and item embedding KNN in one service | Requires scheduled/continuous `FeatureView` sync from BigQuery | Selected for the Capstone Real-Time Fraud & Personalization Engine |
-| ****Vector & Semantic Retrieval Layer Choice:** **Agent Retrieval (`Vector Search 2.0`)** `Collection` with Hybrid RRF + `VertexRanker`** | Unified `DataObject` payload + Dense/Sparse RRF | `8.5 ms` p99 hybrid retrieval | Serverless pay-per-query | Eliminates secondary document lookup database and boosts top-5 precision by +14% via `VertexRanker` | Used for merchant policy RAG & dispute resolution context | Selected for the Capstone Merchant Dispute & Policy Context Engine |
-| ****Training, HPO & Orchestration Choice:** **KFP v2 `PipelineJob`** + **`PersistentResource`** + **Vizier Multi-Objective Study**** | Cached KFP DAG + Bayesian Pareto tuning (`AUC` vs `Latency`) | 0s warm start on `PersistentResource` | $0.03/pipeline + Spot/Warm compute | Full `ML Metadata` lineage, automated Champion/Challenger `dsl.If` promotion gate | Requires KFP YAML compilation in CI/CD | Selected for the Capstone Continuous Training (`CT`) Pipeline |
-| ****Serving & Monitoring Choice:** **`DeploymentResourcePool` (Co-Hosting 15 Regional Models)** + **Skew/Drift/Shapley Monitoring**** | Shared 2-node co-hosting pool + 6-hour JSD & Shapley monitor | `0 ms` cold start, `4.2 ms` inference | **$290/mo total across all 15 models** (vs $2,175/mo on dedicated endpoints!) | **Saves $1,885/month (86.7% TCO reduction)** while keeping 100% of regional models warm and monitored for skew/drift | Shared node memory monitored via Cloud Monitoring | Selected for the Capstone Serving & Closed-Loop Governance Layer |
+| **Data & Feature Layer Choice:** BigQuery-Native `FeatureGroup` + `FeatureOnlineStore` (**Optimized `<2ms`**) + `In-Container CPR`** | Zero-copy BQ + `<2ms` online scalar & embedding lookup | `1.8 ms` p99 feature + vector fetch | $320/mo base | Meets the `<12ms` end-to-end SLA while supporting both real-time customer risk scalars and item embedding KNN in one service | Requires scheduled/continuous `FeatureView` sync from BigQuery | Selected for the Capstone Real-Time Fraud & Personalization Engine |
+| **Vector & Semantic Retrieval Layer Choice:** **Agent Retrieval (`Vector Search 2.0`)** `Collection` with Hybrid RRF + `VertexRanker`** | Unified `DataObject` payload + Dense/Sparse RRF | `8.5 ms` p99 hybrid retrieval | Serverless pay-per-query | Eliminates secondary document lookup database and boosts top-5 precision by +14% via `VertexRanker` | Used for merchant policy RAG & dispute resolution context | Selected for the Capstone Merchant Dispute & Policy Context Engine |
+| **Training, HPO & Orchestration Choice: KFP v2 `PipelineJob` + `PersistentResource` + Vizier Multi-Objective Study** | Cached KFP DAG + Bayesian Pareto tuning (`AUC` vs `Latency`) | 0s warm start on `PersistentResource` | $0.03/pipeline + Spot/Warm compute | Full `ML Metadata` lineage, automated Champion/Challenger `dsl.If` promotion gate | Requires KFP YAML compilation in CI/CD | Selected for the Capstone Continuous Training (`CT`) Pipeline |
+| **Serving & Monitoring Choice: `DeploymentResourcePool` (Co-Hosting 15 Regional Models) + Skew/Drift/Shapley Monitoring** | Shared 2-node co-hosting pool + 6-hour JSD & Shapley monitor | `0 ms` cold start, `4.2 ms` inference | **$290/mo total across all 15 models** (vs $2,175/mo on dedicated endpoints!) | **Saves $1,885/month (86.7% TCO reduction)** while keeping 100% of regional models warm and monitored for skew/drift | Shared node memory monitored via Cloud Monitoring | Selected for the Capstone Serving & Closed-Loop Governance Layer |
 
 ---
 
@@ -74,7 +74,7 @@ capstone_blueprint = {
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

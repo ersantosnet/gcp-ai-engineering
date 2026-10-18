@@ -1,0 +1,5 @@
+{
+  "lesson": "tools_04_long_running_async",
+  "call_tools": true,
+  "final_response": "The migration job for database 'analytics_dw' has been successfully initiated in the background.\\nTracking Ticket ID: MIGRATE-9921\\nStatus: QUEUED_IN_BACKGROUND\\nYou will be notified once the data transfer completes."
+}

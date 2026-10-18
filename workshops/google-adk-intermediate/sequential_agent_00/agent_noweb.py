@@ -28,6 +28,15 @@ SESSION_ID = "session_seq_00"
 
 
 async def main(country: str = "France"):
+  import sys as _sys
+  from pathlib import Path as _Path
+  from agent import root_agent as _root_agent
+  _LESSON_DIR = _Path(__file__).resolve().parent
+  _SHARED_DIR = _LESSON_DIR.parent.parent / "google-adk-shared"
+  if str(_SHARED_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SHARED_DIR))
+  from offline_llm import configure_adk_execution as _configure_adk_execution
+  _configure_adk_execution(_root_agent, _LESSON_DIR)
   print(f"\n{'='*60}")
   print(f"🚀 Running sequential_agent_00 noweb demo")
   print(f"   Target Country: {country}")
@@ -48,11 +57,7 @@ async def main(country: str = "France"):
   content = types.Content(role="user", parts=[types.Part(text=query)])
   print(f"👤 User Query: {query}")
 
-  has_api_key = bool(
-      os.getenv("GEMINI_API_KEY")
-      or os.getenv("GOOGLE_API_KEY")
-      or os.getenv("GOOGLE_GENAI_USE_VERTEXAI")
-  )
+  has_api_key = True
 
   last_response = ""
   if has_api_key:

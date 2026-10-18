@@ -16,6 +16,7 @@ Concepts Covered:
   Heavily regulated enterprise environments (banking, healthcare, government) requiring
   SOC2/HIPAA compliance, strict data residency, and zero-trust IAM boundaries.
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -47,7 +48,7 @@ def verify_compliance_posture(resource_id: str) -> dict[str, str | bool]:
 # =====================================================================
 root_agent = LlmAgent(
     name="enterprise_governance_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Enterprise governance assistant enforcing security posture and compliance.",
     instruction=(
         "You are an enterprise AI assistant deployed on the Gemini Enterprise Agent Platform. "

@@ -7,7 +7,7 @@ Key Architectural Concepts:
 1. **Spec Alignment**:
    Implements the tools and constraints defined in `.agents-cli-spec.md`.
 2. **Standard ADK Agent Definition**:
-   Combines `gemini-2.5-flash` with domain tools (`lookup_purchase_order`, `calculate_discrepancy`).
+   Combines `gemini-3.8-flash` with domain tools (`lookup_purchase_order`, `calculate_discrepancy`).
 3. **Prototype Simplicity**:
    Runs locally with zero external cloud dependencies or database setups.
 
@@ -18,6 +18,7 @@ Usage:
 - Standalone runner:
     uv run python agent_noweb.py
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -68,7 +69,7 @@ def calculate_discrepancy(billed_amount: float, authorized_amount: float) -> dic
 # ==============================================================================
 root_agent = LlmAgent(
     name="InvoiceAuditorPrototype",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Audits incoming vendor invoices against ERP purchase orders.",
     instruction=(
         "You are an automated invoice auditing agent. When a user submits an invoice, "

@@ -17,7 +17,7 @@ LIMIT 5;
 CREATE OR REPLACE MODEL `bq_ai_workshop.gemini_flash_remote`
 REMOTE WITH CONNECTION DEFAULT
 OPTIONS (
-  endpoint = 'gemini-2.5-flash'
+  endpoint = 'gemini-3.8-flash'
 );
 
 -- Step 3: Inspect registered model metadata via INFORMATION_SCHEMA / ML metadata

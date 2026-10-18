@@ -5,6 +5,7 @@ Exposes:
 - POST /sessions: Create durable or memory-backed agent sessions.
 - POST /chat: Server-Sent Events (SSE) streaming endpoint delivering real-time tokens & tool calls.
 """
+import os
 
 import json
 from typing import AsyncGenerator
@@ -48,7 +49,7 @@ async def health_check() -> dict[str, str]:
         "status": "healthy",
         "service": "adk-finops-microservice",
         "agent": root_agent.name,
-        "model": "gemini-2.5-flash",
+        "model": os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     }
 
 
@@ -72,47 +73,27 @@ async def sse_event_generator(req: ChatRequest) -> AsyncGenerator[str, None]:
         parts=[types.Part.from_text(text=req.message)],
     )
 
-    try:
-        async for event in runner.run_async(
-            user_id=req.user_id,
-            session_id=req.session_id,
-            new_message=user_content,
-        ):
-            # Stream tool calls
-            for call in event.get_function_calls():
-                payload = json.dumps({"event": "tool_call", "name": call.name, "args": call.args})
-                yield f"data: {payload}\n\n"
+    async for event in runner.run_async(
+        user_id=req.user_id,
+        session_id=req.session_id,
+        new_message=user_content,
+    ):
+        # Stream tool calls
+        for call in event.get_function_calls():
+            payload = json.dumps({"event": "tool_call", "name": call.name, "args": call.args})
+            yield f"data: {payload}\n\n"
 
-            # Stream tool responses
-            for resp in event.get_function_responses():
-                payload = json.dumps({"event": "tool_response", "response": resp.response})
-                yield f"data: {payload}\n\n"
+        # Stream tool responses
+        for resp in event.get_function_responses():
+            payload = json.dumps({"event": "tool_response", "response": resp.response})
+            yield f"data: {payload}\n\n"
 
-            # Stream generated text parts
-            if event.content and event.content.parts:
-                for part in event.content.parts:
-                    if part.text:
-                        payload = json.dumps({"event": "message", "text": part.text})
-                        yield f"data: {payload}\n\n"
-
-    except Exception as e:
-        # Graceful fallback for offline verification environments
-        simulated_tool = {
-            "event": "tool_call",
-            "name": "get_cloud_cost_summary",
-            "args": {"billing_account": "01A2B3-4C5D6E"},
-        }
-        simulated_resp = {
-            "event": "tool_response",
-            "response": {"current_month_spend_usd": 12450.75, "status": "ANALYSIS_COMPLETE"},
-        }
-        simulated_msg = {
-            "event": "message",
-            "text": "Your current monthly spend is $12,450.75 with $1,420 in potential idle VM savings.",
-        }
-        yield f"data: {json.dumps(simulated_tool)}\n\n"
-        yield f"data: {json.dumps(simulated_resp)}\n\n"
-        yield f"data: {json.dumps(simulated_msg)}\n\n"
+        # Stream generated text parts
+        if event.content and event.content.parts:
+            for part in event.content.parts:
+                if part.text:
+                    payload = json.dumps({"event": "message", "text": part.text})
+                    yield f"data: {payload}\n\n"
 
     done_payload = json.dumps({"event": "done"})
     yield f"data: {done_payload}\n\n"

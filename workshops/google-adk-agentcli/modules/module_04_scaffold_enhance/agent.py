@@ -16,6 +16,7 @@ Usage:
 - Standalone runner:
     uv run python agent_noweb.py
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -37,7 +38,7 @@ def get_production_readiness() -> dict:
 
 root_agent = LlmAgent(
     name="ProductionEnhancedAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Agent upgraded with Docker, Terraform, and CI/CD configurations.",
     instruction=(
         "You are an enterprise production-ready assistant. Use get_production_readiness "

@@ -15,6 +15,7 @@ Concepts Covered:
   ITSM support desks (Sev-1 incident commander routing vs. general FAQ), compliance triage,
   financial transactions (fraud check branch vs standard approval branch).
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.context import Context
@@ -27,7 +28,7 @@ from google.adk.workflow import Workflow
 # Branch A: Critical Outage / Incident Commander
 urgent_incident_agent = LlmAgent(
     name="UrgentIncidentAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Handles high-severity production outages and emergency incidents.",
     instruction=(
         "You are an incident commander for critical production outages. "
@@ -39,7 +40,7 @@ urgent_incident_agent = LlmAgent(
 # Branch B: Standard Customer Support
 standard_inquiry_agent = LlmAgent(
     name="StandardInquiryAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Handles general support questions and non-urgent inquiries.",
     instruction=(
         "You are a general support assistant. Provide thorough, friendly, and helpful guidance."

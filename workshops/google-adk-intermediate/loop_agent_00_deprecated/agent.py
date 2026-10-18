@@ -3,6 +3,7 @@
 Demonstrates iterative refinement loops using ADK's legacy `LoopAgent`.
 
 Concepts Covered:
+  - DEPRECATION NOTE (ADK 2.0+): `SequentialAgent`, `ParallelAgent`, and `LoopAgent` are `@deprecated` in favor of `Workflow` (see `loop_agent_01_workflow`). Only use them when nesting directly inside `LlmAgent.sub_agents`.
   - Iterative Refinement: Generating an initial artifact, critiquing it, and refining in cycles.
   - `LoopAgent`: Repeatedly cycles through child agents until completion criteria or `max_iterations` is reached.
   - Architectural Evolution & Deprecation:
@@ -14,6 +15,7 @@ Concepts Covered:
 💡 Real-World Use Case:
   Autonomous code writing & self-correction, system design critique, automated essay revision.
 """
+import os
 
 from google.adk.agents import LlmAgent, LoopAgent, SequentialAgent
 
@@ -23,7 +25,7 @@ from google.adk.agents import LlmAgent, LoopAgent, SequentialAgent
 # Runs once before the loop begins to create the baseline system design.
 basic_agent = LlmAgent(
     name="BasicArchAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Proposes initial system architecture designs.",
     instruction=(
         "You are a software architect. Propose a clear, foundational system design "
@@ -38,7 +40,7 @@ basic_agent = LlmAgent(
 # Analyzes the design for bottlenecks, single points of failure, and security issues.
 critique_design_agent = LlmAgent(
     name="critique_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Critiques architecture designs for scalability, reliability, and security.",
     instruction="""You are an expert system architecture critic.
 Analyze the architecture design below and highlight up to 3 major scalability or reliability concerns:
@@ -54,7 +56,7 @@ Analyze the architecture design below and highlight up to 3 major scalability or
 # Updates the design to address critique comments.
 refine_design_agent = LlmAgent(
     name="refine_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Refines architecture designs incorporating critic feedback.",
     instruction="""You are a senior system architect.
 Review the critique comments and update the design to resolve the identified bottlenecks:

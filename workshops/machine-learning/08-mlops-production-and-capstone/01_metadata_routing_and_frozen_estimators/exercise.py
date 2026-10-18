@@ -42,10 +42,7 @@ def run_metadata_routed_cv(
     # TODO 1: Enable metadata routing via config_context, configure requests on
     # LogisticRegression(random_state=42) and make_scorer(roc_auc_score, response_method="predict_proba"),
     # and execute cross_validate with params={"sample_weight": sample_weight, "groups": groups}.
-    return {
-        "mean_weighted_auc": 0.0,
-        "std_weighted_auc": 0.0,
-    }
+    raise NotImplementedError("TODO 1: Implement run_metadata_routed_cv")
 
 
 def calibrate_with_frozen_estimator(

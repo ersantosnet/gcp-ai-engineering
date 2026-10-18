@@ -7,12 +7,12 @@
 
 ## 💡 Why This Matters
 
-Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— Token Estimation (AI.COUNT_TOKENS), Cost Control & Optimization** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **Token Estimation (AI.COUNT_TOKENS), Cost Control & Optimization** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
 
 ## 🎯 Learning Objectives
 
-By completing **— Token Estimation (AI.COUNT_TOKENS), Cost Control & Optimization**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— Token Estimation (AI.COUNT_TOKENS), Cost Control & Optimization**.
+By completing **Token Estimation (AI.COUNT_TOKENS), Cost Control & Optimization**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Token Estimation (AI.COUNT_TOKENS), Cost Control & Optimization**.
 2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
 3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
 
@@ -40,7 +40,7 @@ Auditing prompt token volume prior to LLM execution using AI.COUNT_TOKENS, pushi
 flowchart LR
     RAW["10M Raw Table Rows"] -->|"1. SQL Predicate Pushdown & Deduplication"| DEDUP["15,000 Unique Prompts"]
     DEDUP -->|"2. Pre-Flight Token Audit"| TOK["AI.COUNT_TOKENS(...)<br/>Estimate Total Input Tokens & Cost"]
-    TOK -->|"3. Approved Batch Execution"| GEN["AI.GENERATE / AI.CLASSIFY<br/>(gemini-2.5-flash)"]
+    TOK -->|"3. Approved Batch Execution"| GEN["AI.GENERATE / AI.CLASSIFY<br/>(gemini-3.8-flash)"]
     GEN -->|"4. Join Back to 10M Rows"| FINAL["Enriched Fact Table"]
 ```
 
@@ -56,7 +56,7 @@ Running `AI.GENERATE` naively over 10 million un-filtered rows will invoke 10 mi
      ```sql
      SELECT
        COUNT(*) AS row_count,
-       SUM(AI.COUNT_TOKENS(CONCAT('Summarize: ', ticket_text), endpoint => 'gemini-2.5-flash')) AS total_input_tokens
+       SUM(AI.COUNT_TOKENS(CONCAT('Summarize: ', ticket_text), endpoint => 'gemini-3.8-flash')) AS total_input_tokens
      FROM `bq_ai_workshop.support_tickets`;
      ```
 2. **Deduplicate & Materialize Common Inputs Before Calling LLMs**:
@@ -64,7 +64,7 @@ Running `AI.GENERATE` naively over 10 million un-filtered rows will invoke 10 mi
 3. **Push Cheap SQL Filters (`WHERE`, `REGEXP_CONTAINS`) Below `AI.IF` / `AI.GENERATE`**:
    - Filter by date partition, customer tier (`WHERE arr_usd >= 50000`), and non-null length before invoking semantic LLM predicates.
 4. **Right-Size the Endpoint**:
-   - Default to `gemini-2.5-flash` for high-throughput classification, extraction, and scoring; reserve `gemini-2.5-pro` for complex multi-document reasoning.
+   - Default to `gemini-3.8-flash` for high-throughput classification, extraction, and scoring; reserve `gemini-4-argon` for complex multi-document reasoning.
 
 ---
 
@@ -72,7 +72,7 @@ Running `AI.GENERATE` naively over 10 million un-filtered rows will invoke 10 mi
 
 1. **[`demo.sql`](./demo.sql)** — Complete, runnable BigQuery GoogleSQL script demonstrating `Token Estimation (AI.COUNT_TOKENS), Cost Control & Optimization`.
 2. **[`demo.py`](./demo.py)** — Python / BigFrames runner supporting `--dry-run` (offline validation on Cloudtop) and `--live --project <PROJECT_ID>`.
-3. **[`exercise_and_solution.sql`](./exercise_and_solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
+3. **[`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
 
 ---
 

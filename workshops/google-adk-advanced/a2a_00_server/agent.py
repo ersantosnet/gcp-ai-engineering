@@ -16,8 +16,12 @@ Concepts Covered:
   Inter-departmental agent ecosystems where the Finance Team's agent securely serves conversion
   APIs to the Logistics Team's agents over standard HTTP/A2A.
 """
+import os
 
-from google.adk.a2a.utils.agent_to_a2a import to_a2a
+try:
+  from google.adk.a2a import to_a2a
+except ImportError:
+  from google.adk.a2a.utils.agent_to_a2a import to_a2a
 from google.adk.agents import LlmAgent
 
 # =====================================================================
@@ -25,7 +29,7 @@ from google.adk.agents import LlmAgent
 # =====================================================================
 root_agent = LlmAgent(
     name="CurrencyExchangeAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Provides real-time currency conversion rates and foreign exchange estimates.",
     instruction=(
         "You are a currency exchange specialist. When asked about exchange rates or currency conversions, "

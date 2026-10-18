@@ -14,6 +14,7 @@ Concepts Covered:
   Decentralized enterprise multi-agent meshes, cross-cloud service integrations (GCP to AWS),
   and federated multi-vendor agent ecosystems.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.remote_a2a_agent import RemoteA2aAgent
@@ -34,7 +35,7 @@ remote_currency_agent = RemoteA2aAgent(
 # Coordinator delegates foreign exchange questions to the remote microservice
 root_agent = LlmAgent(
     name="TravelPlanningCoordinator",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Assists users with travel logistics and delegates financial questions to specialists.",
     instruction=(
         "You are a travel planning coordinator. Answer general travel queries directly. "

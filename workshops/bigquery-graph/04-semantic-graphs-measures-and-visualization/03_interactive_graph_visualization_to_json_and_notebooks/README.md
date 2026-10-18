@@ -22,7 +22,7 @@ By completing **Sub-Module 04.3: Interactive Graph Visualization: TO_JSON(p), Bi
   - Python `3.10+` (`python3 demo.py --dry-run`) to verify ISO GQL queries and inspect simulated graph paths.
 - **Live Google Cloud Mode (BigQuery Studio):**
   - A Google Cloud Project with **BigQuery** enabled (`roles/bigquery.dataEditor`, `roles/bigquery.jobUser`).
-  - Run [`00_setup_graph_environment.ipynb`](../00_setup_graph_environment.ipynb) once to create the `bq_graph_workshop` dataset and property graphs.
+  - Run [`00_setup_graph_environment.ipynb`](../../00_setup_graph_environment.ipynb) once to create the `bq_graph_workshop` dataset and property graphs.
 
 ---
 
@@ -62,7 +62,7 @@ flowchart LR
 | [`demo.ipynb`](./demo.ipynb) | Unified BigQuery Studio / Colab Enterprise Interactive Notebook (`%%bigquery`, NetworkX/Matplotlib visualization, Exercise & Solution). |
 | [`demo.sql`](./demo.sql) | Annotated GoogleSQL / ISO GQL script for `Interactive Graph Visualization: TO_JSON(p), BigQuery Studio & %%bigquery --graph`. |
 | [`demo.py`](./demo.py) | Python CLI validator supporting `--dry-run` (offline GQL AST & fixture verification) and `--live --project <PROJECT_ID>`. |
-| [`exercise_and_solution.sql`](./exercise_and_solution.sql) | Guided hands-on graph exercise with `TODO` starter blocks and verified reference solution. |
+| [`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql) | Guided hands-on graph exercise with `TODO` starter blocks and verified reference solution. |
 
 ### Quick CLI Validation (Offline Dry-Run)
 ```bash

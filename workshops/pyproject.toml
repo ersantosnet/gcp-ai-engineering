@@ -1,0 +1,22 @@
+[project]
+name = "gcp-ai-engineering-workshops"
+version = "0.1.0"
+description = "Google Cloud AI Engineering Workshops Meta-Configuration (ADK 2.x, BigQuery AI, BigQuery Graph, Spark ML, Scikit-Learn 1.9, Agent Platform MLOps)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.gcp_ai_workshops]
+adk_members = [
+    "google-adk-basics",
+    "google-adk-intermediate",
+    "google-adk-advanced",
+    "google-adk-agentcli",
+]
+independent_members = [
+    "agent-platform-mlops",
+    "apache-spark-ml",
+    "bigquery-ai-ml-bigframes",
+    "bigquery-graph",
+    "machine-learning",
+]

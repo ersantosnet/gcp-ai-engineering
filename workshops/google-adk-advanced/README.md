@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Google ADK Advanced: Enterprise Architecture & Platform Engineering** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **👑 Google ADK Advanced: Enterprise Architecture & Platform Engineering** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Google ADK Advanced: Enterprise Architecture & Platform Engineering**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Google ADK Advanced: Enterprise Architecture & Platform Engineering**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **👑 Google ADK Advanced: Enterprise Architecture & Platform Engineering**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **👑 Google ADK Advanced: Enterprise Architecture & Platform Engineering**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -108,6 +108,12 @@ Every lesson strictly implements the **Dual-Entry Pattern**:
 | **14** | [`evaluation_00_agent_evaluator`](./evaluation_00_agent_evaluator/README.md) | Systematic testing beyond vibes: Trajectory matching & LLM-as-a-judge rubrics. | **Optimize** |
 | **15** | [`deploy_00_fastapi_server`](./deploy_00_fastapi_server/README.md) | Custom FastAPI microservice with Server-Sent Events (SSE) and `/health` probes. | **Optimize** |
 | **16** | [`agent_platform_00_gemini_enterprise`](./agent_platform_00_gemini_enterprise/README.md) | Enterprise platform packaging (`App`), Model Armor, and `deployment.yaml` governance. | **Scale & Govern** |
+| **17** | [`context_00_caching_and_compaction`](./context_00_caching_and_compaction/README.md) | Context engineering via `ContextCacheConfig` ($\ge 4,096$ tokens, Turn 2+) & `EventsCompactionConfig`. | **Optimize** |
+| **18** | [`plugins_00_global_plugins`](./plugins_00_global_plugins/README.md) | App-wide interceptors with `BasePlugin`, `GlobalInstructionPlugin`, `ContextFilterPlugin`, and `SaveFilesAsArtifactsPlugin`. | **Govern** |
+| **19** | [`skills_00_skill_toolset`](./skills_00_skill_toolset/README.md) | Progressive domain skill disclosure (`SKILL.md` & `references/`) via `SkillToolset`. | **Build** |
+| **20** | [`sandbox_00_agent_sandbox`](./sandbox_00_agent_sandbox/README.md) | Isolated microVM & container execution via Agent Sandbox (`PYTHON_DATA_SCIENCE`, `SHELL`, `COMPUTER_USE`). | **Scale & Govern** |
+| **21** | [`governance_00_gateway_and_policies`](./governance_00_gateway_and_policies/README.md) | Centralized egress/ingress ACLs and Policy Engine NLC guardrails (`Agent Gateway` & `Policy Engine`). | **Govern** |
+| **22** | [`security_00_model_armor`](./security_00_model_armor/README.md) | Prompt injection, jailbreak, and SDP PII sanitization (`INSPECT_AND_BLOCK`) with Google Cloud Model Armor. | **Govern** |
 
 ---
 
@@ -147,16 +153,26 @@ uv run python agent_noweb.py
 | Pillar | Architectural Domain | Documentation Reference |
 |---|---|---|
 | **Build** | Agent2Agent (A2A) Protocol | [https://adk.dev/a2a/](https://adk.dev/a2a/) |
-| **Build** | Model Context Protocol (MCP) | [https://adk.dev/integrations/mcp/](https://adk.dev/integrations/mcp/) |
-| **Build** | OpenAPI Toolset | [https://adk.dev/integrations/openapi/](https://adk.dev/integrations/openapi/) |
-| **Build** | Task Mode Contracts | [https://adk.dev/agents/task-mode/](https://adk.dev/agents/task-mode/) |
+| **Build** | Model Context Protocol (MCP) | [https://adk.dev/integrations/mcp/](https://adk.dev/mcp/) |
+| **Build** | OpenAPI Toolset | [https://adk.dev/integrations/openapi/](https://adk.dev/tools-custom/) |
+| **Build** | Task Mode Contracts | [https://adk.dev/agents/task-mode/](https://adk.dev/agents/routing/) |
 | **Build** | A2UI Generative UI | [https://adk.dev/integrations/a2ui/](https://adk.dev/integrations/a2ui/) |
 | **Scale** | Complex Graph Workflows & Suspension | [https://adk.dev/workflows/](https://adk.dev/workflows/) |
-| **Scale** | Database Session Persistence | [https://adk.dev/sessions/database/](https://adk.dev/sessions/database/) |
-| **Scale** | Vertex AI Memory Bank | [https://adk.dev/memory/](https://adk.dev/memory/) |
+| **Scale** | Database Session Persistence | [https://adk.dev/sessions/database/](https://adk.dev/sessions/) |
+| **Scale** | Vertex AI Memory Bank | [https://adk.dev/memory/](https://adk.dev/sessions/) |
 | **Scale** | Gemini Live API Audio Streaming | [https://adk.dev/live/](https://adk.dev/live/) |
-| **Govern** | Ambient Agents & Event Triggers | [https://adk.dev/deployment/ambient/](https://adk.dev/deployment/ambient/) |
+| **Govern** | Ambient Agents & Event Triggers | [https://adk.dev/deployment/ambient/](https://adk.dev/events/) |
 | **Govern** | Advanced Payload HITL | [https://adk.dev/tools-custom/confirmation/](https://adk.dev/tools-custom/confirmation/) |
-| **Optimize** | Agent Evaluation & LLM Judges | [https://adk.dev/evaluation/](https://adk.dev/evaluation/) |
-| **Optimize** | FastAPI Server Deployment | [https://adk.dev/deployment/fastapi/](https://adk.dev/deployment/fastapi/) |
+| **Optimize** | Agent Evaluation & LLM Judges | [https://adk.dev/evaluation/](https://adk.dev/) |
+| **Optimize** | FastAPI Server Deployment | [https://adk.dev/deployment/fastapi/](https://adk.dev/deploy/agent-runtime/agents-cli/) |
 | **Platform** | Gemini Enterprise Agent Platform | [https://docs.cloud.google.com/gemini/enterprise/docs/](https://docs.cloud.google.com/gemini/enterprise/docs/) |
+
+---
+
+## Verify This Workshop
+
+Run the unified verification suite for `google-adk-advanced` from the repository root:
+
+```bash
+uv run --project tools verify-workshop google-adk-advanced
+```

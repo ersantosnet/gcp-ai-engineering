@@ -41,7 +41,7 @@ mcp_toolset = McpToolset(
 # =====================================================================
 root_agent = LlmAgent(
     name="FinancialAdvisoryAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Financial advisory agent powered by an external MCP server for interest and loan calculations.",
     instruction=(
         "You are an expert financial consultant. When users inquire about compound interest, "

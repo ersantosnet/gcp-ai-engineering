@@ -30,14 +30,14 @@ flowchart LR
     Q["Incoming User Query"]
 
     subgraph ROUTER["Semantic Vector Router (Recommended Default)"]
-        EMB["Live gemini-embedding-001\n(3072-dim Vector)"]
-        SIM["Cosine Similarity Search (~0.4ms)\nagainst 24 Anchor Utterances"]
+        EMB["Live gemini-embedding-001<br/>(3072-dim Vector)"]
+        SIM["Cosine Similarity Search (~0.4ms)<br/>against 24 Anchor Utterances"]
         EMB --> SIM
     end
 
-    LITE["🟢 GeminiFlashLiteAgent\n(gemini-2.5-flash-lite)\nClassification • Extraction • Translation"]
-    FLASH["🟡 GeminiFlashAgent\n(gemini-2.5-flash)\nConversation • Writing • Summarisation"]
-    PRO["🔵 GeminiProAgent\n(gemini-2.5-pro)\nComplex Reasoning • Code Gen • Analysis"]
+    LITE["🟢 GeminiFlashLiteAgent<br/>(gemini-2.5-flash-lite)<br/>Classification • Extraction • Translation"]
+    FLASH["🟡 GeminiFlashAgent<br/>(gemini-2.5-flash)<br/>Conversation • Writing • Summarisation"]
+    PRO["🔵 GeminiProAgent<br/>(gemini-2.5-pro)<br/>Complex Reasoning • Code Gen • Analysis"]
 
     Q --> EMB
     SIM -- "Cluster:PRO" --> PRO

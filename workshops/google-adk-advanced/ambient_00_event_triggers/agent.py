@@ -33,6 +33,7 @@ Usage:
 - Standalone / Terminal simulation:
     uv run python agent_noweb.py
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -76,7 +77,7 @@ def record_event_audit(event_type: str, resource_id: str, status: str) -> dict:
 # key fields and invoke record_event_audit to acknowledge the event.
 root_agent = LlmAgent(
     name="AmbientEventProcessor",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description=(
         "Autonomous ambient agent that processes incoming cloud events,"
         " Pub/Sub messages, and Eventarc webhooks."

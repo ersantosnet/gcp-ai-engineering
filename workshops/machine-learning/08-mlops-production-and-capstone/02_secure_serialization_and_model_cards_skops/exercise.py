@@ -35,7 +35,7 @@ def secure_roundtrip_pipeline(
     # TODO 1: Dump estimator to bytes via io.dumps, inspect untrusted types via
     # io.get_untrusted_types(data=...), validate against allowed_types (raising
     # PermissionError if any untrusted type is not allowed), and reconstruct via io.loads.
-    return b"", [], None
+    raise NotImplementedError("TODO 1: Implement secure_roundtrip_pipeline")
 
 
 def build_governance_model_card(

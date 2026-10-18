@@ -1,0 +1,5 @@
+{
+  "lesson": "mcp_server_01_remote_sse",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed mcp_server_01_remote_sse workflow and tool execution."
+}

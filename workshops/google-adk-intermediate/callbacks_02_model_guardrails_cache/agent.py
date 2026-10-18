@@ -17,6 +17,7 @@ Concepts Covered:
   Semantic caching layer (Redis/Valkey), token consumption chargeback per tenant,
   and prompt injection detection at the raw LLM payload boundary.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.callback_context import CallbackContext
@@ -106,7 +107,7 @@ def telemetry_after_model(
 # =====================================================================
 root_agent = LlmAgent(
     name="model_callbacks_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent demonstrating before_model caching and after_model token telemetry.",
     instruction="You are a helpful IT operations assistant. Answer technical questions clearly and concisely.",
     before_model_callback=cache_and_guardrail_before_model,

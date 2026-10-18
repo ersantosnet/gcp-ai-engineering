@@ -96,7 +96,7 @@ def demonstrate_opentelemetry_span_hierarchy():
             "parent_id": "00000001",
             "duration_ms": 340,
             "attributes": {
-                "genai.model": "gemini-2.5-flash",
+                "genai.model": os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
                 "genai.prompt_tokens": 182,
                 "genai.candidate_tokens": 34,
                 "genai.finish_reason": "TOOL_CALLS",
@@ -119,7 +119,7 @@ def demonstrate_opentelemetry_span_hierarchy():
             "parent_id": "00000001",
             "duration_ms": 420,
             "attributes": {
-                "genai.model": "gemini-2.5-flash",
+                "genai.model": os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
                 "genai.prompt_tokens": 310,
                 "genai.candidate_tokens": 145,
                 "genai.finish_reason": "STOP",
@@ -148,7 +148,7 @@ def demonstrate_bigquery_analytics_payload():
         "tenant_id": "enterprise-org-alpha",
         "agent_name": "cloud_telemetry_agent",
         "agent_version": "1.0.0",
-        "model": "gemini-2.5-flash",
+        "model": os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
         "prompt_tokens": 492,
         "response_tokens": 179,
         "total_tokens": 671,
@@ -174,6 +174,15 @@ def demonstrate_bigquery_analytics_payload():
 
 
 def main():
+    import sys as _sys
+    from pathlib import Path as _Path
+    from agent import root_agent as _root_agent
+    _LESSON_DIR = _Path(__file__).resolve().parent
+    _SHARED_DIR = _LESSON_DIR.parent.parent.parent / "google-adk-shared"
+    if str(_SHARED_DIR) not in _sys.path:
+      _sys.path.insert(0, str(_SHARED_DIR))
+    from offline_llm import configure_adk_execution as _configure_adk_execution
+    _configure_adk_execution(_root_agent, _LESSON_DIR)
     print("=" * 75)
     print("  OBSERVABILITY & BIGQUERY ANALYTICS - VERIFICATION RUNNER")
     print("=" * 75)

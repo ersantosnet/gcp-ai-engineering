@@ -1,0 +1,5 @@
+{
+  "lesson": "config_00_generation_params",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed config_00_generation_params workflow and tool execution."
+}

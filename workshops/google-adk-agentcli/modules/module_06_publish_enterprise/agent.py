@@ -5,7 +5,7 @@ AGENT METADATA:
 - Name: Enterprise Benefits Advisor
 - Registration Target: Gemini Enterprise & Google Cloud Agent Registry
 - Specification: A2A (Agent-to-Agent) Protocol v1.0.0 & ADK Native
-- Model: gemini-2.5-flash
+- Model: gemini-3.8-flash
 - CLI Command: agents-cli publish gemini-enterprise --mode a2a --agent-card agent_card.json
 ================================================================================
 
@@ -187,7 +187,7 @@ Guidelines:
 
 agent = Agent(
     name="enterprise_benefits_advisor",
-    model=os.getenv("AGENT_MODEL", "gemini-2.5-flash"),
+    model=os.getenv("AGENT_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.8-flash")),
     instruction=SYSTEM_INSTRUCTION,
     tools=[
         query_benefits_policy,

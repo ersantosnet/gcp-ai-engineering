@@ -8,6 +8,12 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+
+import sys as _sys
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+if str(_REPO_ROOT) not in _sys.path:
+    _sys.path.insert(0, str(_REPO_ROOT))
+from tools.bq_dry_run import validate_sql_text as _validate_sql_text
 import pandas as pd
 
 
@@ -50,6 +56,8 @@ OPTIONS_MATRIX = [
 def run_demo(dry_run: bool = True) -> pd.DataFrame:
     sql_path = Path(__file__).with_name("demo.sql")
     sql_text = sql_path.read_text(encoding="utf-8")
+    _errs = _validate_sql_text(sql_text, str(sql_path.name))
+    assert not _errs, "SQL validation failed: " + "; ".join(_errs)
     assert "bq_ai_workshop" in sql_text, "Expected connection to shared `bq_ai_workshop` dataset"
 
     print("=" * 88)

@@ -18,6 +18,7 @@ Concepts Covered:
   Enterprise engineering management (delegating automated code reviews, vulnerability scans,
   or unit test generation with structured results).
 """
+import os
 
 from google.adk.agents import LlmAgent
 from pydantic import BaseModel, Field
@@ -48,7 +49,7 @@ class CodeReviewOutput(BaseModel):
 # Setting `mode="task"` automatically provisions the `finish_task` tool on this agent!
 review_worker = LlmAgent(
     name="CodeReviewWorker",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Analyzes source code for security flaws, bugs, and architectural best practices.",
     instruction=(
         "You are an expert code reviewer. Analyze the code provided in the task input. "
@@ -67,7 +68,7 @@ review_worker = LlmAgent(
 # the `request_task_CodeReviewWorker` tool on this coordinator!
 root_agent = LlmAgent(
     name="EngineeringManager",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Coordinator managing engineering tasks and delegating reviews to specialists.",
     instruction=(
         "You are an engineering manager. When the user asks for a code review, delegate "

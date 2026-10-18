@@ -55,7 +55,7 @@ flowchart TD
 ## 2. Production Pitfalls & Engineering Checklist
 
 1. **Omitting `add_indicator=True` Under MNAR**: Even if `IterativeImputer` accurately reconstructs the expected conditional value $\mathbb{E}[X_j \mid X_{-j}]$, under MNAR the *fact* that the user omitted the value carries orthogonal risk signal. Setting `add_indicator=True` automatically concatenates `MissingIndicator` columns to the imputed matrix.
-2. **Running `KNNImputer` Before Scaling**: If one feature is in thousands and another is in $[0, 1]$, `KNNImputer` selects neighbors solely based on the large-scale feature.
+2. **Running `KNNImputer` Before Scaling**: If one feature is in thousands and another is in $$, `KNNImputer` selects neighbors solely based on the large-scale feature.
 
 ---
 

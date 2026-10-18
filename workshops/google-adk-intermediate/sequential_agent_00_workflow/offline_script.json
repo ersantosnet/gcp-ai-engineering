@@ -1,0 +1,5 @@
+{
+  "lesson": "sequential_agent_00_workflow",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed sequential_agent_00_workflow workflow and tool execution."
+}

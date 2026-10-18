@@ -7,12 +7,12 @@
 
 ## 💡 Why This Matters
 
-Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— Multimodal Object Tables & Cloud Run Remote Functions** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **Multimodal Object Tables & Cloud Run Remote Functions** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
 
 ## 🎯 Learning Objectives
 
-By completing **— Multimodal Object Tables & Cloud Run Remote Functions**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— Multimodal Object Tables & Cloud Run Remote Functions**.
+By completing **Multimodal Object Tables & Cloud Run Remote Functions**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Multimodal Object Tables & Cloud Run Remote Functions**.
 2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
 3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
 
@@ -69,7 +69,7 @@ When you need custom external API calls, specialized Python libraries, or real-t
 
 1. **[`demo.sql`](./demo.sql)** — Complete, runnable BigQuery GoogleSQL script demonstrating `Multimodal Object Tables & Cloud Run Remote Functions`.
 2. **[`demo.py`](./demo.py)** — Python / BigFrames runner supporting `--dry-run` (offline validation on Cloudtop) and `--live --project <PROJECT_ID>`.
-3. **[`exercise_and_solution.sql`](./exercise_and_solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
+3. **[`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
 
 ---
 

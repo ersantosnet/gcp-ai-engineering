@@ -20,28 +20,28 @@ This demo implements a **4-Stage Multi-Agent Book & Technical Article Authoring 
 
 ```mermaid
 flowchart LR
-    U["User Topic / Preset\n(Mini-Book or Article)"]
+    U["User Topic / Preset<br/>(Mini-Book or Article)"]
 
     subgraph ROOT["root_agent: SequentialAgent (ai_writer_studio_pipeline)"]
         direction LR
-        S1["1. blueprint_architect_agent\n(LlmAgent • gemini-2.5-flash)\noutput_key='manuscript_blueprint'"]
-        S2["2. initial_draft_writer_agent\n(LlmAgent • gemini-2.5-flash)\noutput_key='current_draft' (v1)"]
+        S1["1. blueprint_architect_agent<br/>(LlmAgent • gemini-2.5-flash)<br/>output_key='manuscript_blueprint'"]
+        S2["2. initial_draft_writer_agent<br/>(LlmAgent • gemini-2.5-flash)<br/>output_key='current_draft' (v1)"]
 
         subgraph LOOP["3. editorial_refinement_loop (LoopAgent • max_iterations=3)"]
             direction TB
-            C["3a. editorial_critic_agent\n(LlmAgent • 4-Dim Rubric 1-10)\nTools: record_editorial_critique,\napprove_manuscript_and_exit_loop"]
-            R["3b. manuscript_reviser_agent\n(LlmAgent • Applies Critique Fixes)\noutput_key='current_draft' (v2)"]
-            C -- "Score < 8.8\n(Continue Loop)" --> R
+            C["3a. editorial_critic_agent<br/>(LlmAgent • 4-Dim Rubric 1-10)<br/>Tools: record_editorial_critique,<br/>approve_manuscript_and_exit_loop"]
+            R["3b. manuscript_reviser_agent<br/>(LlmAgent • Applies Critique Fixes)<br/>output_key='current_draft' (v2)"]
+            C -- "Score < 8.8<br/>(Continue Loop)" --> R
             R -- "Next Cycle" --> C
         end
 
-        S4["4. publisher_exporter_agent\n(LlmAgent • TOC + Metadata)\nTool: export_manuscript_markdown"]
+        S4["4. publisher_exporter_agent<br/>(LlmAgent • TOC + Metadata)<br/>Tool: export_manuscript_markdown"]
 
         S1 --> S2 --> LOOP --> S4
-        C -. "Score >= 8.8\ntool_context.actions.escalate = True\n(Early Exit Loop)" .-> S4
+        C -. "Score >= 8.8<br/>tool_context.actions.escalate = True<br/>(Early Exit Loop)" .-> S4
     end
 
-    OUT["Exported Manuscript\noutput/<slug>.md +\noutput/<slug>_audit.json"]
+    OUT["Exported Manuscript<br/>output/<slug>.md +<br/>output/<slug>_audit.json"]
     U --> S1
     S4 --> OUT
 ```

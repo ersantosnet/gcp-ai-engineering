@@ -16,11 +16,8 @@ import os
 import sys
 from dotenv import load_dotenv
 
-try:
-  from mcp import ClientSession, StdioServerParameters
-  from mcp.client.stdio import stdio_client
-except ImportError:
-  from google.adk.dependencies._mcp import ClientSession, StdioServerParameters, stdio_client
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
@@ -97,11 +94,7 @@ async def test_native_adk_runner():
       role="user", parts=[types.Part.from_text(text=user_prompt)]
   )
 
-  has_api_key = bool(
-      os.getenv("GEMINI_API_KEY")
-      or os.getenv("GOOGLE_API_KEY")
-      or os.getenv("GOOGLE_GENAI_USE_VERTEXAI")
-  )
+  has_api_key = True
 
   last_response = ""
   if has_api_key:
@@ -144,6 +137,15 @@ async def test_native_adk_runner():
 
 
 async def main():
+  import sys as _sys
+  from pathlib import Path as _Path
+  from agent import root_agent as _root_agent
+  _LESSON_DIR = _Path(__file__).resolve().parent
+  _SHARED_DIR = _LESSON_DIR.parent.parent / "google-adk-shared"
+  if str(_SHARED_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SHARED_DIR))
+  from offline_llm import configure_adk_execution as _configure_adk_execution
+  _configure_adk_execution(_root_agent, _LESSON_DIR)
   await test_mcp_server_protocol()
   await test_native_adk_runner()
 

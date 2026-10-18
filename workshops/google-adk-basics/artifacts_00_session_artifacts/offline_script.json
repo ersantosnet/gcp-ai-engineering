@@ -1,0 +1,5 @@
+{
+  "lesson": "artifacts_00_session_artifacts",
+  "call_tools": true,
+  "final_response": "[Dynamic Tool Call: load_artifacts(filename='sample_contract.txt')]\\nAccording to Section 2 of the SLA contract:\\nIf system uptime drops below 95.0%, the provider must issue a 50% service credit applied to the monthly invoice and provide a mandatory Root Cause Analysis (RCA) within 48 hours."
+}

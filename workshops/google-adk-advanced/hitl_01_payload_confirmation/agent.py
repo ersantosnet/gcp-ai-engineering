@@ -17,6 +17,7 @@ Concepts Covered:
 💡 Real-World Use Case:
   2FA-gated treasury transactions, step-up authentication, IT change management approval codes.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import ToolContext
@@ -74,7 +75,7 @@ def execute_wire_transfer(
 # =====================================================================
 root_agent = LlmAgent(
     name="treasury_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Corporate treasury assistant that processes wire transfers with 2FA confirmation.",
     instruction=(
         "You are a corporate treasury assistant. Help the user initiate wire transfers "

@@ -5,11 +5,11 @@ description = "Traditional MLOps & Production Machine Learning on Gemini Enterpr
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "google-cloud-aiplatform>=1.70.0",
-    "kfp>=2.9.0",
-    "scikit-learn>=1.5.0",
+    "scikit-learn>=1.9.1,<1.10",
     "pandas>=2.2.0",
     "numpy>=1.26.0",
     "matplotlib>=3.9.0",
     "nbformat>=5.10.0",
 ]
+
+# Cloud --live execution extras (install with: uv pip install google-cloud-aiplatform kfp)

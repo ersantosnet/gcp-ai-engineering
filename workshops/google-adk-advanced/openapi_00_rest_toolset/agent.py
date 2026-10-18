@@ -36,7 +36,7 @@ openapi_toolset = OpenAPIToolset(spec_dict=openapi_spec_dict)
 # =====================================================================
 root_agent = LlmAgent(
     name="WarehouseInventoryAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Warehouse assistant with tools automatically synthesized from an OpenAPI 3.0 specification.",
     instruction=(
         "You are an automated warehouse management assistant. Use the generated OpenAPI REST tools "

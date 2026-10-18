@@ -15,7 +15,7 @@ Tuning hyperparameters or neural network topologies via brute-force grid search 
 By completing **Lesson 03.3: Hyperparameter & Architecture Optimization — Agent Platform Vizier vs. `HyperparameterTuningJob` vs. Neural Architecture Search (`PyGlove`)**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 3 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,9 +32,9 @@ By completing **Lesson 03.3: Hyperparameter & Architecture Optimization — Agen
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n03.3"] --> OPT1["Option 1:\nAgent Platform Vizier (`StudySpec` Ask-and-Tell API)"]
-    DEC["Architectural Decision:\n03.3"] --> OPT2["Option 2:\nManaged `HyperparameterTuningJob`"]
-    DEC["Architectural Decision:\n03.3"] --> OPT3["Option 3:\nNeural Architecture Search (`NasJob` + `PyGlove`)"]
+    DEC["Architectural Decision:<br/>03.3"] --> OPT1["Option 1:<br/>Agent Platform Vizier (`StudySpec` Ask-and-Tell API)"]
+    DEC["Architectural Decision:<br/>03.3"] --> OPT2["Option 2:<br/>Managed `HyperparameterTuningJob`"]
+    DEC["Architectural Decision:<br/>03.3"] --> OPT3["Option 3:<br/>Neural Architecture Search (`NasJob` + `PyGlove`)"]
 ```
 
 ---
@@ -43,9 +43,9 @@ flowchart TD
 
 | Option / Approach | SDK / Resource Abstraction | Latency / Performance Profile | Cost Model | ✅ Pros | ⚠️ Cons / Trade-Offs | 🎯 When to Choose |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ****Agent Platform Vizier (`StudySpec` Ask-and-Tell API)**** | `VizierServiceClient` (`SuggestTrials` / `CompleteTrial`) | Milliseconds per Bayesian suggestion | Free tier for standard studies / per-trial fee for advanced algorithms | **Decoupled from compute** (tune models running on Ray, BigQuery, local Cloudtop, or GKE!), supports **Multi-Objective Pareto Optimization** (e.g., maximize AUC AND minimize latency) | User code orchestrates the trial evaluation loop (`SuggestTrials` -> evaluate -> `AddTrialMeasurement`) | Multi-objective optimization, tuning non-CustomJob targets (Ray, BQML, prompt/RAG weights, pricing rules) |
-| ****Managed `HyperparameterTuningJob`**** | `aiplatform.HyperparameterTuningJob` | Spins up `max_parallel_trial_count` `CustomJob` containers | Pay only for the underlying `CustomJob` trial VMs | Fully managed container orchestration, automatic early stopping (`MedianAutomatedStoppingSpec` / `DecayCurveAutomatedStoppingSpec`), zero ask-and-tell boilerplate | Tied strictly to `CustomJob` training containers (each trial boots a container unless paired with `PersistentResource`) | Standard parallel hyperparameter tuning of containerized PyTorch/XGBoost/Sklearn training scripts |
-| ****Neural Architecture Search (`NasJob` + `PyGlove`)**** | `aiplatform.NasJob` + `pyglove` symbolic search spaces | Multi-trial reinforcement/evolutionary controller | Trial compute + NAS controller | Symbolically mutates Python model architectures (`pg.oneof`, layer depths, kernel sizes, attention heads) under hardware latency constraints | Higher compute budget required to explore large architectural search spaces | Designing custom hardware-aware Vision, Audio, or Edge neural network backbones |
+| **Agent Platform Vizier (`StudySpec` Ask-and-Tell API)** | `VizierServiceClient` (`SuggestTrials` / `CompleteTrial`) | Milliseconds per Bayesian suggestion | Free tier for standard studies / per-trial fee for advanced algorithms | **Decoupled from compute** (tune models running on Ray, BigQuery, local Cloudtop, or GKE!), supports **Multi-Objective Pareto Optimization** (e.g., maximize AUC AND minimize latency) | User code orchestrates the trial evaluation loop (`SuggestTrials` -> evaluate -> `AddTrialMeasurement`) | Multi-objective optimization, tuning non-CustomJob targets (Ray, BQML, prompt/RAG weights, pricing rules) |
+| **Managed `HyperparameterTuningJob`** | `aiplatform.HyperparameterTuningJob` | Spins up `max_parallel_trial_count` `CustomJob` containers | Pay only for the underlying `CustomJob` trial VMs | Fully managed container orchestration, automatic early stopping (`MedianAutomatedStoppingSpec` / `DecayCurveAutomatedStoppingSpec`), zero ask-and-tell boilerplate | Tied strictly to `CustomJob` training containers (each trial boots a container unless paired with `PersistentResource`) | Standard parallel hyperparameter tuning of containerized PyTorch/XGBoost/Sklearn training scripts |
+| **Neural Architecture Search (`NasJob` + `PyGlove`)** | `aiplatform.NasJob` + `pyglove` symbolic search spaces | Multi-trial reinforcement/evolutionary controller | Trial compute + NAS controller | Symbolically mutates Python model architectures (`pg.oneof`, layer depths, kernel sizes, attention heads) under hardware latency constraints | Higher compute budget required to explore large architectural search spaces | Designing custom hardware-aware Vision, Audio, or Edge neural network backbones |
 
 ---
 
@@ -77,7 +77,7 @@ vizier_study_spec = {
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

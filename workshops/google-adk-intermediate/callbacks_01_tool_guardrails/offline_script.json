@@ -1,0 +1,5 @@
+{
+  "lesson": "callbacks_01_tool_guardrails",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed callbacks_01_tool_guardrails workflow and tool execution."
+}

@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Long-Term Cross-Session Memory with Memory Bank** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **Long-Term Cross-Session Memory with Memory Bank** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
 By completing **Long-Term Cross-Session Memory with Memory Bank**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Long-Term Cross-Session Memory with Memory Bank**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **Long-Term Cross-Session Memory with Memory Bank**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -90,7 +90,7 @@ from google.adk.tools import load_memory
 
 root_agent = Agent(
     name="memory_architect_agent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="An AI enterprise architect assistant with access to persistent cross-session memory.",
     instruction=(
         "You are an enterprise AI architect. You have access to a long-term Memory Bank. "
@@ -126,6 +126,6 @@ adk web
 
 ## 🔗 Official Documentation Links
 
-- [Google ADK Memory Services Guide](https://adk.dev/memory/)
+- [Google ADK Memory Services Guide](https://adk.dev/sessions/)
 - [Vertex AI Agent Engine Documentation](https://cloud.google.com/vertex-ai/generative-ai/docs/agent-engine/overview)
 - [Vertex AI RAG Service Integration](https://cloud.google.com/vertex-ai/generative-ai/docs/rag-overview)

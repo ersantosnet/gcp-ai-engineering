@@ -83,3 +83,28 @@ FROM AI.DETECT_ANOMALIES(
 )
 WHERE is_anomaly = TRUE
 ORDER BY anomaly_prob DESC;
+
+-- 5. TimesFM 3.0 Multivariate Zero-Shot Forecasting with Exogenous Covariates (`future_covariates`)
+WITH history_with_covariates AS (
+  SELECT
+    sale_date,
+    category_name,
+    total_sales_usd,
+    IF(EXTRACT(DAYOFWEEK FROM sale_date) IN (1, 7), 1.0, 0.0) AS is_weekend_promo
+  FROM `bq_ai_workshop.v_daily_category_sales`
+  WHERE sale_date <= DATE('2024-05-31')
+)
+SELECT
+  category_name,
+  forecast_timestamp,
+  ROUND(forecast_value, 2) AS timesfm3_forecast_sales_usd
+FROM AI.FORECAST(
+  TABLE history_with_covariates,
+  data_col => 'total_sales_usd',
+  timestamp_col => 'sale_date',
+  id_cols => ['category_name'],
+  model => 'TimesFM 3.0',
+  horizon => 14,
+  confidence_level => 0.95
+)
+ORDER BY category_name, forecast_timestamp;

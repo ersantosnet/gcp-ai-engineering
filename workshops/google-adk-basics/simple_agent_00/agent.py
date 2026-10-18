@@ -8,6 +8,7 @@ Usage:
   - Interactive UI: `adk web` (discovers `root_agent` automatically)
   - Standalone CLI: `uv run python agent_noweb.py`
 """
+import os
 
 from google.adk.agents import LlmAgent  # Note: `from google.adk.agents import Agent` is also an alias
 
@@ -20,10 +21,10 @@ root_agent = LlmAgent(
     # [Required] Unique name for the agent within multi-agent networks and trace logs.
     name="simple_agent",
     # [Required] Gemini model identifier. Common choices:
-    #   - 'gemini-2.5-flash': Optimized for low latency, high throughput, and cost efficiency.
-    #   - 'gemini-2.5-pro':   Optimized for complex reasoning, mathematical problem-solving, and coding.
+    #   - 'gemini-3.8-flash': Optimized for low latency, high throughput, and cost efficiency.
+    #   - 'gemini-4-argon':   Optimized for complex reasoning, mathematical problem-solving, and coding.
     #   - Custom Gemini(...): Allows configuring client credentials, enterprise endpoints, and speech.
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     # [Recommended] Natural language description. Used by coordinator/router agents
     # in multi-agent systems to determine *when* to delegate tasks to this agent.
     description="A foundational general-purpose assistant that responds to user inquiries.",

@@ -8,6 +8,7 @@ Usage:
   - Interactive UI: `adk web`
   - Standalone CLI: `uv run python agent_noweb.py`
 """
+import os
 
 from datetime import datetime, timezone
 from google.adk.agents import LlmAgent
@@ -44,7 +45,7 @@ def dynamic_instruction_provider(context: ReadonlyContext) -> str:
 # -----------------------------------------------------------------------------
 root_agent = LlmAgent(
     name="dynamic_instruction_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent whose system instructions are dynamically generated at runtime via a Python callable.",
     # Passing a function reference (not a string):
     instruction=dynamic_instruction_provider,

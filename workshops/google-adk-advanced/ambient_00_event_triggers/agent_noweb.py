@@ -40,6 +40,15 @@ from simulate_event import create_pubsub_push_payload, decode_pubsub_payload
 
 
 async def main():
+  import sys as _sys
+  from pathlib import Path as _Path
+  from agent import root_agent as _root_agent
+  _LESSON_DIR = _Path(__file__).resolve().parent
+  _SHARED_DIR = _LESSON_DIR.parent.parent / "google-adk-shared"
+  if str(_SHARED_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SHARED_DIR))
+  from offline_llm import configure_adk_execution as _configure_adk_execution
+  _configure_adk_execution(_root_agent, _LESSON_DIR)
   print("=" * 75)
   print("⚡ ADK Ambient Agents: Background Event Trigger Simulation")
   print("=" * 75)

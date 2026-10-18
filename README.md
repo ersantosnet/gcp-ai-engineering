@@ -13,21 +13,21 @@ gcp-ai-engineering/
 ├── .gemini/
 │   ├── rules/                               # Modular Markdown rules (auto-loaded by agents)
 │   │   ├── 01-agentic-workflow-and-planning.md
-│   │   ├── 02-grounding-and-Documentation Theme.md
+│   │   ├── 02-grounding-and-notebooklm.md
 │   │   ├── 03-python-ml-and-data-standards.md
 │   │   └── 04-cloudtop-and-ui-standards.md
 │   └── skills/                              # Workspace-scoped skills
-│       └── wget-url-extractor/              # GNU wget --spider URL extractor to JSON for Documentation Theme
+│       └── wget-url-extractor/              # GNU wget --spider URL extractor to JSON for NotebookLM
 ├── _agents/
 │   ├── rules.json                           # Antigravity / Jetski rules discovery bridge
 │   └── skills.json                          # Antigravity / Jetski skills discovery bridge
 ├── docs/
 │   └── url-manifests/
-│       ├── bigquery-docs-urls.json          # 1,453 BigQuery documentation URLs (6 Documentation Theme partitions)
+│       ├── bigquery-docs-urls.json          # 1,453 BigQuery documentation URLs (6 NotebookLM partitions)
 │       ├── gemini-enterprise-agent-platform-urls.json # 749 Gemini Enterprise Agent Platform URLs (P1 & P2)
 │       ├── gemini-enterprise-docs-urls.json # 1,022 Gemini Enterprise documentation URLs (P1, P2 & P3)
 │       ├── model-armor-docs-urls.json       # 64 Google Cloud Model Armor documentation URLs (1 consolidated partition)
-│       └── spark-ml-docs-urls.json          # 308 Apache Spark ML & PySpark ML URLs (1 consolidated Documentation Theme)
+│       └── spark-ml-docs-urls.json          # 308 Apache Spark ML & PySpark ML URLs (1 consolidated NotebookLM)
 ├── workshops/
 │   ├── agent-platform-mlops/                # 6-Module, 24-Sub-Module Traditional MLOps on Gemini Enterprise Agent Platform Curriculum
 │   ├── apache-spark-ml/                     # 6-Module, 24-Sub-Module Apache Spark ML & PySpark ML Curriculum (308 URLs)
@@ -91,11 +91,11 @@ This repository enforces a structured **Agentic Engineering & Grounding Protocol
 1. **Plan-Before-Execution & Granular Phased Testing ([`01-agentic-workflow-and-planning.md`](.gemini/rules/01-agentic-workflow-and-planning.md)):**
    - Agents ask clarifying questions before planning, freely run read-only diagnostics or `scratch/` scripts to verify assumptions, and produce an **8-part implementation plan** with a **Test Plan at the end of every phase**.
    - Plans are never executed without explicit approval unless requested in the same prompt.
-2. **3-Tier Grounding Hierarchy ([`02-grounding-and-Documentation Theme.md`](.gemini/rules/02-grounding-and-Documentation Theme.md)):**
-   - **Tier 1:** **Documentation Theme** (via the `Documentation Theme` skill) → **Tier 2:** **Official Documentation / Web Search** → **Tier 3:** **Pre-Training Memory**.
-   - Every plan includes a **Source Attribution & Grounding Status** block and displays a prominent warning banner if Documentation Theme authentication is unavailable.
+2. **3-Tier Grounding Hierarchy ([`02-grounding-and-notebooklm.md`](.gemini/rules/02-grounding-and-notebooklm.md)):**
+   - **Tier 1:** **NotebookLM** (via the `NotebookLM` skill) → **Tier 2:** **Official Documentation / Web Search** → **Tier 3:** **Pre-Training Memory**.
+   - Every plan includes a **Source Attribution & Grounding Status** block and displays a prominent warning banner if NotebookLM authentication is unavailable.
 3. **Workspace Skill — `wget-url-extractor` ([`.gemini/skills/wget-url-extractor/SKILL.md`](.gemini/skills/wget-url-extractor/SKILL.md)):**
-   - Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating Documentation Theme notebooks:
+   - Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating NotebookLM notebooks:
      ```bash
      python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
        --url "https://docs.cloud.google.com/bigquery/docs/" \

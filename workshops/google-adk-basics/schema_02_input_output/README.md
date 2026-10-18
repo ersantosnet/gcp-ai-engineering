@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson 04: Full Schema Contracts (Input & Output Guarantees)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **🔄 Lesson 04: Full Schema Contracts (Input & Output Guarantees)** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Lesson 04: Full Schema Contracts (Input & Output Guarantees)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 04: Full Schema Contracts (Input & Output Guarantees)**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **🔄 Lesson 04: Full Schema Contracts (Input & Output Guarantees)**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **🔄 Lesson 04: Full Schema Contracts (Input & Output Guarantees)**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -86,7 +86,7 @@ class HiringEvaluation(BaseModel):
 
 root_agent = LlmAgent(
     name="hiring_screener_agent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="Evaluates job candidates based on structured profile inputs.",
     instruction="Analyze the candidate's skills and experience against their target role. Produce a rigorous evaluation.",
     input_schema=CandidateProfile,
@@ -143,6 +143,6 @@ Expected Output:
 ---
 
 ## 📚 Official Documentation Links
-- [Google ADK Schema Guide](https://adk.dev/agents/schemas/)
+- [Google ADK Schema Guide](https://adk.dev/agents/models/)
 - [Pydantic Models Documentation](https://docs.pydantic.dev/latest/concepts/models/)
 - [Gemini Constrained Generation Reference](https://ai.google.dev/gemini-api/docs/structured-output)

@@ -11,12 +11,12 @@ Concepts Covered:
 import sys
 
 try:
-  from mcp.server.fastmcp import FastMCP
+  from mcp.server.mcpserver import MCPServer
 except ImportError:
-  from google.adk.dependencies._mcp import FastMCP
+  from mcp.server.fastmcp import FastMCP as MCPServer
 
-# Initialize FastMCP Server
-mcp = FastMCP("FinancialCalculationServer")
+# Initialize MCPServer
+mcp = MCPServer("FinancialCalculationServer")
 
 
 @mcp.tool()

@@ -1,0 +1,5 @@
+{
+  "lesson": "openapi_00_rest_toolset",
+  "call_tools": false,
+  "final_response": "Warehouse Inventory Report:\\n  - Product: Enterprise NVMe SSD 4TB (ID: PROD-100)\\n  - Unit Price: $389.99 USD\\n  - Warehouse Region: us-central\\n  - Available Stock: 142 units (Status: AVAILABLE)"
+}

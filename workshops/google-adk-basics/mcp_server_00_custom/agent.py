@@ -40,7 +40,7 @@ toolset = McpToolset(
 # =====================================================================
 root_agent = LlmAgent(
     name="mcp_stdio_weather_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent that uses a local FastMCP weather service via Stdio transport.",
     instruction=(
         "You are a weather assistant. When asked about weather in any city, "

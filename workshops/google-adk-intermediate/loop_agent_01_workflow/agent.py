@@ -9,6 +9,7 @@ loops. The ADK Web platform automatically detects the global `root_agent` variab
 defined at the end of this file, runs it asynchronously, manages user sessions,
 and streams the interaction directly to the browser.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.workflow import Workflow
@@ -24,7 +25,7 @@ from google.genai import types
 # Proposes the initial design based on the user's prompt.
 basic_agent = LlmAgent(
     name="BasicArchagent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     instruction="""You are an agent specialized in the software architecture.
 You need to propose basic system design for the given scenario""",
     output_key="basic_arch_output"
@@ -34,7 +35,7 @@ You need to propose basic system design for the given scenario""",
 # Evaluates the proposed design and offers suggestions.
 critique_design_agent = LlmAgent(
     name="critique_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     instruction="""You are an agent specialized in critiquing software architecture designs.
 You need to critique the provided design and suggest improvements for scalability, maintainability, and performance.
 
@@ -48,7 +49,7 @@ You need to critique the provided design and suggest improvements for scalabilit
 # Uses the critique to improve the design.
 refine_design_agent = LlmAgent(
     name="refine_agent",
-    model="gemini-2.5-flash", 
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), 
     instruction="""You are an agent specialized in refining the given architecture design.
 IF the design is good, you should return the design as is with the phrase "The design is good"
 Else, you need to refine the provided design based on the critique and suggest improvements for scalability, maintainability, and performance.

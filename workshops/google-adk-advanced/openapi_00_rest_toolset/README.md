@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson: Automated REST Tool Generation (`OpenAPIToolset`)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **📑 Lesson: Automated REST Tool Generation (`OpenAPIToolset`)** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Lesson: Automated REST Tool Generation (`OpenAPIToolset`)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson: Automated REST Tool Generation (`OpenAPIToolset`)**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **📑 Lesson: Automated REST Tool Generation (`OpenAPIToolset`)**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **📑 Lesson: Automated REST Tool Generation (`OpenAPIToolset`)**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -73,7 +73,7 @@ Because `OpenAPIToolset` implements ADK's `BaseToolset` protocol, it can be pass
 ```python
 root_agent = LlmAgent(
     name="WarehouseInventoryAgent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     instruction="Use the OpenAPI REST tools to check catalogs and stock.",
     tools=[openapi_toolset],
 )
@@ -118,6 +118,6 @@ Look up product PROD-100 and check its stock in the us-central warehouse.
 
 ## 📚 Official Documentation & References
 
-* [Google ADK OpenAPI Toolset](https://adk.dev/integrations/openapi/)
+* [Google ADK OpenAPI Toolset](https://adk.dev/tools-custom/)
 * [OpenAPI 3.0 Specification Standard](https://swagger.io/specification/)
-* [Apigee API Hub Toolset Integration](https://adk.dev/integrations/apihub/)
+* [Apigee API Hub Toolset Integration](https://adk.dev/tools-custom/)

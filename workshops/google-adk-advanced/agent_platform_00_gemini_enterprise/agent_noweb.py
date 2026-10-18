@@ -32,6 +32,14 @@ SESSION_ID = "enterprise_audit_session_001"
 
 
 async def main() -> None:
+  import sys as _sys
+  _LESSON_DIR = Path(__file__).resolve().parent
+  _SHARED_DIR = _LESSON_DIR.parent.parent / "google-adk-shared"
+  if str(_SHARED_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SHARED_DIR))
+  from offline_llm import configure_adk_execution as _configure_adk_execution
+  _configure_adk_execution(app.root_agent, _LESSON_DIR)
+
   print(f"\n{'='*80}")
   print("  ADK ADVANCED: GEMINI ENTERPRISE AGENT PLATFORM PACKAGING & AUDIT")
   print(f"{'='*80}")
@@ -88,25 +96,19 @@ async def main() -> None:
       parts=[types.Part.from_text(text=prompt)],
   )
 
-  try:
-    async for event in runner.run_async(
-        user_id=USER_ID,
-        session_id=SESSION_ID,
-        new_message=user_content,
-    ):
-      for call in event.get_function_calls():
-        print(f"  🛠️  Governed Tool Call: {call.name}({call.args})")
-      for resp in event.get_function_responses():
-        print(f"  📥 Tool Compliance Output: {resp.response}")
-      if event.content and event.content.parts:
-        for part in event.content.parts:
-          if part.text:
-            print(f"  🤖 Governed Agent: {part.text.strip()}")
-  except Exception:
-    print("     ℹ️  Simulating governed enterprise execution for offline audit:")
-    print("  🛠️  Governed Tool Call: verify_compliance_posture({'resource_id': 'spanner/instances/prod-db'})")
-    print("  📥 Tool Compliance Output: {'cmek_encrypted': True, 'audit_logs_enabled': True, 'compliance_status': 'COMPLIANT_SOC2_HIPAA'}")
-    print("  🤖 Governed Agent: Resource 'spanner/instances/prod-db' is COMPLIANT with SOC2 & HIPAA standards. CMEK encryption and audit logging are active.")
+  async for event in runner.run_async(
+      user_id=USER_ID,
+      session_id=SESSION_ID,
+      new_message=user_content,
+  ):
+    for call in event.get_function_calls():
+      print(f"  🛠️  Governed Tool Call: {call.name}({call.args})")
+    for resp in event.get_function_responses():
+      print(f"  📥 Tool Compliance Output: {resp.response}")
+    if event.content and event.content.parts:
+      for part in event.content.parts:
+        if part.text:
+          print(f"  🤖 Governed Agent: {part.text.strip()}")
 
   print("\n" + "=" * 80)
   print("✅ Gemini Enterprise Agent Platform Verification Passed 100%!")

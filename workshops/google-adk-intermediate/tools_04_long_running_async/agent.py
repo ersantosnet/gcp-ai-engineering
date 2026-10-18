@@ -16,6 +16,7 @@ Concepts Covered:
   Data warehouse migrations (Cloud SQL to BigQuery), asynchronous Cloud Build jobs,
   large batch report exports, video generation, and lengthy CI/CD test suites.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import LongRunningFunctionTool, ToolContext
@@ -62,7 +63,7 @@ migration_tool = LongRunningFunctionTool(
 # =====================================================================
 root_agent = LlmAgent(
     name="migration_orchestrator_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent that coordinates asynchronous long-running database migration jobs.",
     instruction=(
         "You are a database operations agent. When the user requests a database migration, "

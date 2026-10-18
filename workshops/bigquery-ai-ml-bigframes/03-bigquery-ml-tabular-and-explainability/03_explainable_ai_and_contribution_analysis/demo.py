@@ -7,15 +7,23 @@ import argparse
 import json
 from pathlib import Path
 
+import sys as _sys
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+if str(_REPO_ROOT) not in _sys.path:
+    _sys.path.insert(0, str(_REPO_ROOT))
+from tools.bq_dry_run import validate_sql_text as _validate_sql_text
+
 CURRENT_DIR = Path(__file__).resolve().parent
 WORKSHOP_ROOT = CURRENT_DIR.parent.parent
 SYNTHETIC_CHURN = WORKSHOP_ROOT / "data/synthetic/customer_churn_tabular.json"
 DEMO_SQL = CURRENT_DIR / "demo.sql"
-EXERCISE_SQL = CURRENT_DIR / "exercise_and_solution.sql"
+EXERCISE_SQL = CURRENT_DIR / "solution.sql" if (CURRENT_DIR / "solution.sql").exists() else CURRENT_DIR / "solution.sql"
 
 
 def run_dry_run_validation() -> None:
     sql_text = DEMO_SQL.read_text(encoding="utf-8")
+    _errs = _validate_sql_text(sql_text, str(DEMO_SQL.name))
+    assert not _errs, "SQL validation failed: " + "; ".join(_errs)
     ex_text = EXERCISE_SQL.read_text(encoding="utf-8")
     rows = json.loads(SYNTHETIC_CHURN.read_text(encoding="utf-8"))
 
@@ -23,7 +31,7 @@ def run_dry_run_validation() -> None:
     print("=" * 78)
     print("[Sub-Module 03.3] Explainable AI (ML.EXPLAIN_PREDICT), AI.KEY_DRIVERS & Contribution Analysis — Dry-Run Validation")
     print("=" * 78)
-    print(f"  ✓ Loaded demo.sql ({len(sql_text.splitlines())} lines) and exercise_and_solution.sql ({len(ex_text.splitlines())} lines)")
+    print(f"  ✓ Loaded demo.sql ({len(sql_text.splitlines())} lines) and solution.sql ({len(ex_text.splitlines())} lines)")
     print(f"  ✓ Loaded {len(rows)} tabular customer records (Base Churn Rate: {churn_rate:.1%})")
     print("=" * 78)
     print("[PASS] Sub-Module 03.3 BQML Tabular & XAI dry-run checks succeeded!")

@@ -8,6 +8,7 @@ Usage:
   - Interactive UI: `adk web`
   - Standalone CLI: `uv run python agent_noweb.py`
 """
+import os
 
 from google.adk.agents import LlmAgent
 from pydantic import BaseModel, Field
@@ -33,7 +34,7 @@ class Country(BaseModel):
 # -----------------------------------------------------------------------------
 root_agent = LlmAgent(
     name="capital_input_validated_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent that accepts strictly validated country input schemas and reports capitals.",
     instruction=(
         "You are an authoritative geographic assistant. When provided with a validated Country "

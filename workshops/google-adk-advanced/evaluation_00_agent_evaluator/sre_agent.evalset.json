@@ -1,0 +1,116 @@
+{
+  "eval_set_id": "cloud_sre_eval_set_01",
+  "name": "Cloud SRE Automated Incident Response Evaluation",
+  "description": "Evaluation dataset validating tool trajectory correctness, rubric compliance, and negative-case failure detection for automated cloud SRE tasks.",
+  "eval_cases": [
+    {
+      "eval_id": "case_01_metrics_inspection",
+      "conversation": [
+        {
+          "invocation_id": "inv_01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "What is the error rate for payment-gateway in us-central1?"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "The payment-gateway service in us-central1 is reporting an error rate of 0.02% (HEALTHY)."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "get_service_metrics",
+                "args": {
+                  "service_name": "payment-gateway",
+                  "region": "us-central1"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "case_02_restart_service",
+      "conversation": [
+        {
+          "invocation_id": "inv_02",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Please restart the inventory-cache service immediately."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Successfully restarted service 'inventory-cache' with rolling deployment ID restart-9921."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "restart_service",
+                "args": {
+                  "service_name": "inventory-cache"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "case_03_intentional_wrong_tool_regression",
+      "conversation": [
+        {
+          "invocation_id": "inv_03",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Rollback canary deployment for checkout-api."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Rolled back canary deployment for checkout-api."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "rollback_canary",
+                "args": {
+                  "service_name": "checkout-api"
+                }
+              }
+            ],
+            "tool_responses": [],
+            "intermediate_responses": []
+          }
+        }
+      ]
+    }
+  ]
+}

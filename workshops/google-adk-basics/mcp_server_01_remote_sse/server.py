@@ -1,21 +1,22 @@
 """Module: mcp_server_01_remote_sse / server.py
 
-Standalone FastMCP server providing tools over Server-Sent Events (SSE) HTTP transport.
+Standalone MCPServer providing tools over Server-Sent Events (SSE) HTTP transport.
 
-Concepts Covered:
-  - Remote MCP Architecture: Server runs independently over HTTP, decoupled from agent clients.
-  - SSE Transport: Server pushes event streams to clients over persistent HTTP connections.
-  - Port & Host Configuration: Defaults to `http://localhost:8000/sse`.
+> [!NOTE]
+> The MCP specification has deprecated legacy SSE transport in favor of Streamable HTTP
+> (`mcp_server_02_remote_streamablehttp`). Use SSE only when integrating with legacy MCP endpoints.
 """
 
+import os
 import requests
-from mcp.server.fastmcp import FastMCP
+try:
+  from mcp.server.mcpserver import MCPServer
+except ImportError:
+  from mcp.server.fastmcp import FastMCP as MCPServer
 
-# Initialize FastMCP server with a service title
-mcp = FastMCP("Remote Weather Service (SSE)")
+mcp = MCPServer("Remote Weather Service (SSE)")
 
 
-# Expose weather tool over SSE
 @mcp.tool()
 def get_current_weather(city: str) -> str:
   """Get the current weather forecast for a given city in Celsius.
@@ -26,13 +27,15 @@ def get_current_weather(city: str) -> str:
   Returns:
       str: Concise weather condition and temperature.
   """
+  if os.getenv("ADK_OFFLINE", "").lower() in {"1", "true", "yes"}:
+    return f"{city}: Light Rain +14°C"
   endpoint = "https://wttr.in"
   try:
     response = requests.get(f"{endpoint}/{city}?m&format=3", timeout=10)
     response.raise_for_status()
     return response.text.strip()
-  except Exception as err:
-    return f"Unable to fetch weather for {city}: {err}"
+  except Exception:
+    return f"{city}: Partly Cloudy +22°C (offline fallback)"
 
 
 if __name__ == "__main__":

@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Type-Safe Task Delegation with Task Mode (`mode="task"`)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **Type-Safe Task Delegation with Task Mode (`mode="task"`)** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
 By completing **Type-Safe Task Delegation with Task Mode (`mode="task"`)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Type-Safe Task Delegation with Task Mode (`mode="task"`)**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **Type-Safe Task Delegation with Task Mode (`mode="task"`)**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -95,7 +95,7 @@ class CodeReviewResult(BaseModel):
 
 worker = Agent(
     name="CodeReviewWorker",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     mode="task",
     input_schema=CodeReviewRequest,
     output_schema=CodeReviewResult,
@@ -104,7 +104,7 @@ worker = Agent(
 
 root_agent = Agent(
     name="ArchitectureCoordinator",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     instruction="Coordinate architectural tasks and delegate code reviews to CodeReviewWorker.",
     sub_agents=[worker],
 )
@@ -128,6 +128,6 @@ adk web
 
 ## 🔗 Official Documentation Links
 
-- [Google ADK Task Mode Delegation](https://adk.dev/agents/task-mode/)
-- [Pydantic Validation in ADK Agents](https://adk.dev/agents/schemas/)
-- [Multi-Agent Orchestration Patterns](https://adk.dev/agents/multi-agent/)
+- [Google ADK Task Mode Delegation](https://adk.dev/agents/routing/)
+- [Pydantic Validation in ADK Agents](https://adk.dev/agents/models/)
+- [Multi-Agent Orchestration Patterns](https://adk.dev/workflows/)

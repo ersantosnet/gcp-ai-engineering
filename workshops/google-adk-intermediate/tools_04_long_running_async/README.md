@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson 12: Asynchronous Long-Running Operations (LongRunningFunctionTool)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **⏳ Lesson 12: Asynchronous Long-Running Operations (LongRunningFunctionTool)** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Lesson 12: Asynchronous Long-Running Operations (LongRunningFunctionTool)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 12: Asynchronous Long-Running Operations (LongRunningFunctionTool)**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **⏳ Lesson 12: Asynchronous Long-Running Operations (LongRunningFunctionTool)**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **⏳ Lesson 12: Asynchronous Long-Running Operations (LongRunningFunctionTool)**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -82,7 +82,7 @@ migration_tool = LongRunningFunctionTool(func=start_database_migration)
 
 root_agent = LlmAgent(
     name="migration_orchestrator_agent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="An agent that coordinates asynchronous long-running database migration jobs.",
     instruction="When asked to migrate data, use start_database_migration.",
     tools=[migration_tool],
@@ -130,5 +130,5 @@ Your tracking ticket is MIGRATE-9921 and the job is queued in the background.
 ---
 
 ## 📚 Official Documentation Links
-- [Google ADK Long-Running Tools Guide](https://adk.dev/tools-custom/long-running/)
+- [Google ADK Long-Running Tools Guide](https://adk.dev/tools-custom/function-tools/)
 - [Gemini Function Calling Lifecycle](https://ai.google.dev/gemini-api/docs/function-calling)

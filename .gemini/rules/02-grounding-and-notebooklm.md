@@ -11,11 +11,12 @@ All technical design, curriculum authoring, code generation, and documentation i
 
 Whenever researching APIs, designing plans, or generating code, consult sources in this strict order of precedence:
 
-1. **Tier 1 (Primary Authority) — User's NotebookLM Knowledge Base:**
+1. **Tier 1 (Primary Authority) — User's NotebookLM Knowledge Base (+ Installed Library Source Precedence):**
    - Always use the **`notebooklm` skill** ([`/usr/local/google/home/erisantos/.gemini/config/skills/notebooklm/SKILL.md`](file:///usr/local/google/home/erisantos/.gemini/config/skills/notebooklm/SKILL.md)) to list and query relevant NotebookLM notebooks (`notebooklm list`, `notebooklm ask -n <notebook_id> "..."`).
+   - **Installed Library Source & Live Dry-Run Precedence Rule:** For exact API symbol existence, import paths, method signatures, and `@deprecated` status, the installed package source in the active `.venv` (`google-adk 2.12.*`, `scikit-learn 1.9.*`, `pyspark 4.2.*`) and live BigQuery `--dry_run` probes take precedence over NotebookLM answers whenever a notebook contains older snapshots.
    - Whenever the user provides a documentation URL (e.g., `https://docs.cloud.google.com/bigquery/docs/`) to extract URLs for building a new NotebookLM, use the **`wget-url-extractor` workspace skill** ([`.gemini/skills/wget-url-extractor/SKILL.md`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/.gemini/skills/wget-url-extractor/SKILL.md)) to spider and generate a structured `.json` URL manifest.
 2. **Tier 2 (Secondary Fallback) — Official Documentation & Web Search:**
-   - When a topic is not covered by an existing NotebookLM notebook (or to verify exact URL paths and latest library releases), use `search_web` and `read_url_content` against official documentation (e.g., `docs.cloud.google.com`, `scikit-learn.org`, `google.github.io/adk-docs/`).
+   - When a topic is not covered by an existing NotebookLM notebook (or to verify exact URL paths and latest library releases), use `search_web` and `read_url_content` against official documentation (e.g., `docs.cloud.google.com`, `scikit-learn.org`, `adk.dev`).
 3. **Tier 3 (Tertiary Fallback) — Pre-Training Memory:**
    - Use internal model pre-training knowledge only for general software engineering patterns, glue logic, or after verifying against Tier 1 and Tier 2.
 
@@ -40,11 +41,11 @@ For all Machine Learning tasks in [`workshops/machine-learning/`](file:///usr/lo
 
 | Partition | Notebook Title | Notebook ID | Primary Coverage |
 | :--- | :--- | :--- | :--- |
-| **P1** | `Scikit-Learn 1.9 — P1: Core & User Guides` | `d0fc2eb6-b02f-4e6f-a60d-3a60e2a89811` | `Pipeline`, `ColumnTransformer`, `set_output(transform="pandas")`, `TunedThresholdClassifierCV`, cross-validation, metadata routing |
-| **P2** | `Scikit-Learn 1.9 — P2: Supervised Learning` | `c8505f06-e794-4ef6-88f2-4a2b308e5917` | Linear models, SVM, Decision Trees, Random Forests, `HistGradientBoostingClassifier` / `Regressor`, `CalibratedClassifierCV` |
-| **P3** | `Scikit-Learn 1.9 — P3: Unsupervised & Decomposition` | `07a14f66-e745-4191-a217-1d7a9bc82bc9` | `KMeans`, `DBSCAN`, `HDBSCAN`, `GaussianMixture`, `PCA`, `TSNE`, `IsolationForest`, `LocalOutlierFactor` |
-| **P4** | `Scikit-Learn 1.9 — P4: Preprocessing, Metrics & Inspection` | `8a885c48-2ff0-4c9a-9025-8356b43d69d8` | Scalers, `TargetEncoder`, `OneHotEncoder`, `SimpleImputer`, `IterativeImputer`, `permutation_importance`, `PartialDependenceDisplay`, `PredictionErrorDisplay` |
-| **P5** | `Scikit-Learn 1.9 — P5: Releases, Dev & Examples` | `bf5fc5a8-6348-41b3-b2b2-a65445721156` | Release highlights (1.4–1.9), API deprecations, `free-threaded` CPython 3.13+ support, array API (`xp`) support |
+| **P1** | `Scikit-Learn: Core & User Guides` | `ab0f0742-b5e2-4615-840a-3abea3d77ff7` | `Pipeline`, `ColumnTransformer`, `set_output(transform="pandas")`, `TunedThresholdClassifierCV`, cross-validation, metadata routing |
+| **P2** | `Scikit-Learn: Supervised Learning & Examples` | `e0e1812b-a97e-4234-840a-c25fd8a04028` | Linear models, SVM, Decision Trees, Random Forests, `HistGradientBoostingClassifier` / `Regressor`, `CalibratedClassifierCV` |
+| **P3** | `Scikit-Learn: Unsupervised Learning & Decomposition` | `2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d` | `KMeans`, `DBSCAN`, `HDBSCAN`, `GaussianMixture`, `PCA`, `TSNE`, `IsolationForest`, `LocalOutlierFactor` |
+| **P4** | `Scikit-Learn: Preprocessing, Metrics & Inspection` | `cfcd4add-daa0-4799-a6bb-4d71b6f521bc` | Scalers, `TargetEncoder`, `OneHotEncoder`, `SimpleImputer`, `IterativeImputer`, `permutation_importance`, `PartialDependenceDisplay`, `PredictionErrorDisplay` |
+| **P5** | `Scikit-Learn: Release Notes, Dev & Applications` | `9aaa2c80-cb83-4671-a340-343b4898c25a` | Release highlights (1.4–1.9), API deprecations, `free-threaded` CPython 3.13+ support, array API (`xp`) support |
 
 ## 4. Active BigQuery Documentation NotebookLM Registry
 
@@ -52,7 +53,7 @@ For all BigQuery, BigQuery AI (`AI.GENERATE`, `VECTOR_SEARCH`), BQML, BigFrames,
 
 | Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
 | :--- | :--- | :--- | :---: | :--- |
-| **P1** | `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames` | `12841aa1-4b61-4955-9146-ed32fafadf02` | **193** | `AI.GENERATE`, Gemini in BigQuery, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH`, RAG, BigQuery ML (`CREATE MODEL`), BigFrames, Notebooks, Spark |
+| **P1** | `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames` | `12841aa1-4b61-4955-9146-ed32fafadf02` | **193** | `AI.GENERATE`, Gemini in BigQuery, `AI.GENERATE_EMBEDDING`, `VECTOR_SEARCH`, RAG, BigQuery ML (`CREATE MODEL`), BigFrames, Notebooks, Spark |
 | **P2** | `BigQuery Docs — P2: Standard SQL, GQL & Query Syntax` | `91f3fc47-304e-490d-9412-2db96ebc2b5e` | **213** | GoogleSQL query syntax, functions, operators, `GRAPH_TABLE` / GQL property graphs, UDFs, stored procedures |
 | **P3** | `BigQuery Docs — P3: REST/RPC APIs, bq CLI, INFORMATION_SCHEMA & Reference (Part 1/2)` | `0b2c12b0-128c-46e7-9bf9-ab6234f1bbad` | **300** | BigQuery REST API v2 resources/methods, Reservation/Migration/Data Policy APIs, `bq` CLI reference, `INFORMATION_SCHEMA` |
 | **P4** | `BigQuery Docs — P4: REST/RPC APIs, bq CLI, INFORMATION_SCHEMA & Reference (Part 2/2)` | `911c47e6-cf0b-416b-bbf0-2770f6497909` | **268** | Remaining REST/RPC API endpoints, audit logs, quotas, error codes, release notes |
@@ -94,6 +95,8 @@ For all Gemini Enterprise (`docs.cloud.google.com/gemini/enterprise/docs`), Agen
 | **P2** | `Gemini Enterprise Docs — P2: Data Store & Action Connectors` | `daff8b84-d2c8-4dea-8b91-0c8e2314da7b` | **343** | All `343` Data Store & Action Connector guides (`connectors/*`: Google Drive, Gmail, Google Chat, Calendar, Jira, Confluence, GitHub, GitLab, SharePoint, OneDrive, Outlook, Dynamics 365, ServiceNow, Salesforce, Slack, Linear, Monday, Custom MCP Server, etc.) |
 | **P3** | `Gemini Enterprise Docs — P3: REST API v1 & Shared Types Reference` | `924c42b5-bfb0-4930-914b-80c75b781bdc` | **458** | All `437` stable `v1` REST API endpoints (`reference/rest/v1/projects.locations.collections.engines.*`, `dataStores.*`, `agents.*`, `assistants.*`, `conversations.*`, `sessions.*`, `NotebooklmConfig`, etc.) + `20` `Shared.Types` + `1` REST root |
 
+## 9. Google ADK (`google-adk 2.12.*` & `adk.dev`) Grounding Registry
 
-
-
+For all Google Agent Development Kit (`workshops/google-adk-*`) tasks:
+- **Primary API Authority:** Inspect the installed `google.adk` `2.12.*` package inside the `workshops/` `uv` workspace + `Gemini Enterprise Agent Platform — P1` (`52c2b8dc-d9f0-430a-8db2-00cf11c6a825`) + [`docs/url-manifests/adk-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/adk-docs-urls.json) and [`tools/adk_link_map.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/tools/adk_link_map.json).
+- **Legacy / Stale Warning (`d62a5c59-f34a-41f2-b678-0a98c6c50a5f`):** The older `Google ADK + AI Engineering` notebook (`d62a5c59-f34a-41f2-b678-0a98c6c50a5f`, created 2026-05-13) contains pre-ADK-2.0 sources and is **legacy/stale regarding workflow-agent deprecation** (`SequentialAgent`, `ParallelAgent`, and `LoopAgent` ARE `@deprecated` in ADK `2.0.0–2.12.0` in favor of graph-based `Workflow`, with the caveat that `Workflow` cannot yet be nested directly inside `LlmAgent.sub_agents`). Always verify ADK 2.x symbols and deprecations against the installed `google.adk` source first.

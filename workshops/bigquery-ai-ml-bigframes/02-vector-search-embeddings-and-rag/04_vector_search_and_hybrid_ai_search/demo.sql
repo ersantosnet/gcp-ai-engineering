@@ -16,7 +16,6 @@ FROM VECTOR_SEARCH(
     SELECT
       AI.EMBED(
         'central bank interest rate decisions and inflation outlook',
-        connection_id => 'DEFAULT',
         endpoint => 'text-embedding-005'
       ).result AS query_embedding
   ),

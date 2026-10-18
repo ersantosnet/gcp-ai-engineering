@@ -20,7 +20,7 @@ By completing **Module 05: Model Evaluation, Hyperparameter Tuning, `TorchDistri
 
 - **Local Execution (Free & Recommended for Quickstart):**
   - Python `3.11+` and [`uv`](https://docs.astral.sh/uv/) (`uv sync --directory workshops/apache-spark-ml`).
-  - OpenJDK `21` (`java-21-openjdk-amd64`, automatically detected by the lesson scripts).
+  - OpenJDK `17`, `21`, or `25` (`java-25-openjdk-amd64` / `java-21-openjdk-amd64` / `java-17-openjdk-amd64`, automatically detected by the lesson scripts; fails fast on Java 26+).
 - **Google Cloud Execution (Optional — Managed Spark):**
   - A Google Cloud Project with **Dataproc Serverless** or **BigQuery Studio Apache Spark** enabled.
   - IAM Roles: `roles/dataproc.worker`, `roles/bigquery.jobUser`, and `roles/storage.objectUser`.

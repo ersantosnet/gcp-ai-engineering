@@ -7,12 +7,12 @@
 
 ## 💡 Why This Matters
 
-Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— AI.GENERATE, AI.GENERATE_TABLE & Typed Scalar Outputs** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **AI.GENERATE, AI.GENERATE_TABLE & Typed Scalar Outputs** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
 
 ## 🎯 Learning Objectives
 
-By completing **— AI.GENERATE, AI.GENERATE_TABLE & Typed Scalar Outputs**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— AI.GENERATE, AI.GENERATE_TABLE & Typed Scalar Outputs**.
+By completing **AI.GENERATE, AI.GENERATE_TABLE & Typed Scalar Outputs**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **AI.GENERATE, AI.GENERATE_TABLE & Typed Scalar Outputs**.
 2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
 3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
 
@@ -59,8 +59,7 @@ BigQuery provides two complementary patterns for structured extraction:
        ticket_id,
        AI.GENERATE(
          CONCAT('Extract urgency and root cause from: ', ticket_text),
-         connection_id => 'DEFAULT',
-         endpoint => 'gemini-2.5-flash',
+         endpoint => 'gemini-3.8-flash',
          output_schema => 'urgency STRING, root_cause STRING, requires_engineering BOOL'
        ) AS extracted
      FROM `bq_ai_workshop.support_tickets`;
@@ -85,7 +84,7 @@ BigQuery provides two complementary patterns for structured extraction:
 
 1. **[`demo.sql`](./demo.sql)** — Complete, runnable BigQuery GoogleSQL script demonstrating `AI.GENERATE, AI.GENERATE_TABLE & Typed Scalar Outputs`.
 2. **[`demo.py`](./demo.py)** — Python / BigFrames runner supporting `--dry-run` (offline validation on Cloudtop) and `--live --project <PROJECT_ID>`.
-3. **[`exercise_and_solution.sql`](./exercise_and_solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
+3. **[`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
 
 ---
 

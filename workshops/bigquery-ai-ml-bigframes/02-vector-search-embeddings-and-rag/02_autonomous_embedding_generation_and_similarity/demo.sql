@@ -10,7 +10,7 @@ CREATE OR REPLACE TABLE `bq_ai_workshop.kb_articles_autonomous` (
   body STRING,
   body_embedding STRUCT<result ARRAY<FLOAT64>, status STRING>
     GENERATED ALWAYS AS (
-      AI.EMBED(body, connection_id => 'DEFAULT', endpoint => 'text-embedding-005')
+      AI.EMBED(body, endpoint => 'text-embedding-005')
     ) STORED OPTIONS (asynchronous = TRUE)
 );
 
@@ -37,10 +37,17 @@ SELECT
     AI.SIMILARITY(
       ticket_text,
       'How do I build a ScaNN vector index and optimize embedding search latency?',
-      connection_id => 'DEFAULT',
       endpoint => 'text-embedding-005'
     ),
     4
   ) AS cosine_similarity_to_query
 FROM `bq_ai_workshop.support_tickets`
 ORDER BY cosine_similarity_to_query DESC;
+
+-- 5. Next-Generation Embeddings: Multimodal `gemini-embedding-2` & Open-Weights `embeddinggemma-300m`
+SELECT
+  ticket_id,
+  ARRAY_LENGTH(AI.EMBED(ticket_text, endpoint => 'gemini-embedding-2').result) AS gemini_embedding_2_dim,
+  ARRAY_LENGTH(AI.EMBED(ticket_text, endpoint => 'embeddinggemma-300m').result) AS embeddinggemma_dim
+FROM `bq_ai_workshop.support_tickets`
+LIMIT 3;

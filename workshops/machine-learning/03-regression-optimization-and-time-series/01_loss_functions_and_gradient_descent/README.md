@@ -95,7 +95,7 @@ q90_model = make_pipeline(
 ## ⚠️ Production Pitfalls & Best Practices
 
 1. **Unscaled Features Break `SGDRegressor`**:
-   - Gradient descent steps along $\nabla_{\mathbf{w}} \mathcal{L} = -\frac{1}{B}\mathbf{X}_B^T \mathbf{r}$. If feature $x_1 \in [0, 10^5]$ and $x_2 \in [0, 1]$, the loss surface becomes an elongated ravine with huge condition number $\kappa(\mathbf{X}^T\mathbf{X})$. Always wrap `SGDRegressor` inside a `Pipeline` with `StandardScaler` or `RobustScaler`.
+   - Gradient descent steps along $\nabla_{\mathbf{w}} \mathcal{L} = -\frac{1}{B}\mathbf{X}_B^T \mathbf{r}$. If feature $x_1 \in [0, 10^5]$ and $x_2 \in$, the loss surface becomes an elongated ravine with huge condition number $\kappa(\mathbf{X}^T\mathbf{X})$. Always wrap `SGDRegressor` inside a `Pipeline` with `StandardScaler` or `RobustScaler`.
 2. **Evaluating an $L_1$/Quantile Model with RMSE**:
    - Always align your evaluation metric with the training loss! A median model (`QuantileRegressor(quantile=0.5)`) will beat OLS on **MAE** (`mean_absolute_error`), whereas OLS is mathematically guaranteed to minimize in-sample **MSE** (`mean_squared_error`). Use `mean_pinball_loss(y_true, y_pred, alpha=tau)` when validating quantile models.
 3. **Target Outliers vs Leverage Points (Feature Outliers)**:

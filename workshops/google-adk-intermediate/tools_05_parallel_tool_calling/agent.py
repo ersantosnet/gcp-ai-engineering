@@ -15,6 +15,7 @@ Concepts Covered:
   Executive morning briefings, flight/hotel/car rental travel search, unified health check monitors,
   and cross-system dashboard aggregation.
 """
+import os
 
 import asyncio
 from google.adk.agents import LlmAgent
@@ -87,7 +88,7 @@ async def get_flight_status(flight_number: str) -> dict:
 # Gemini 2.5 Flash produces parallel function calls in one step.
 root_agent = LlmAgent(
     name="executive_briefing_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An executive assistant that gathers weather, stock, and flight data concurrently.",
     instruction=(
         "You are an executive morning assistant. When asked about morning updates or multiple topics, "

@@ -12,6 +12,7 @@ Concepts Covered:
   Fact-checking, breaking news summaries, market research, competitor intelligence,
   and up-to-date documentation lookups beyond the model's knowledge cutoff.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import google_search
@@ -24,7 +25,7 @@ from google.adk.tools import google_search
 # into the Gemini API request, activating real-time web retrieval.
 root_agent = LlmAgent(
     name="search_grounded_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="A research agent grounded with live, real-time Google Search results.",
     instruction=(
         "You are an expert research assistant. Ground all your answers with up-to-date facts "

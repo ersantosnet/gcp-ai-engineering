@@ -9,8 +9,7 @@ WITH token_audit AS (
     customer_tier,
     AI.COUNT_TOKENS(
       CONCAT('Extract root cause and severity: ', ticket_text),
-      connection_id => 'DEFAULT',
-      endpoint => 'gemini-2.5-flash'
+      endpoint => 'gemini-3.8-flash'
     ) AS input_tokens
   FROM `bq_ai_workshop.support_tickets`
 )
@@ -35,8 +34,7 @@ enriched_categories AS (
     department,
     AI.GENERATE(
       CONCAT('Provide a 5-word merchandising strategy for ', department, ' - ', category),
-      connection_id => 'DEFAULT',
-      endpoint => 'gemini-2.5-flash'
+      endpoint => 'gemini-3.8-flash'
     ).result AS merchandising_strategy
   FROM distinct_categories
 )

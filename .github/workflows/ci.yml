@@ -1,0 +1,139 @@
+name: Workshop Verification CI (Offline)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  LOKY_MAX_CPU_COUNT: "1"
+  MPLBACKEND: "Agg"
+  ADK_OFFLINE: "1"
+
+jobs:
+  lint-and-guards:
+    name: Lint, Retired Models, Markdown & Relative Links
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync tools environment
+        run: uv sync --locked --project tools
+      - name: Run unit tests and negative fixture checks
+        run: uv run --project tools pytest -q tests/
+      - name: Check for retired Gemini & embedding models
+        run: uv run --project tools python tools/check_retired_models.py
+      - name: Validate Markdown hygiene
+        run: uv run --project tools python tools/check_markdown.py
+      - name: Validate relative links & ADK URL mappings
+        run: uv run --project tools python tools/check_links.py --relative-only
+
+  notebooks:
+    name: Notebook Structure & AST Syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync tools environment
+        run: uv sync --locked --project tools
+      - name: Validate all workshop Jupyter notebooks
+        run: uv run --project tools python tools/check_notebooks.py
+
+  bigquery-and-graph:
+    name: BigQuery AI, BQML, BigFrames & Graph Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync environments
+        run: |
+          uv sync --locked --project tools
+          uv sync --locked --project workshops/bigquery-ai-ml-bigframes
+          uv sync --locked --project workshops/bigquery-graph
+      - name: Validate SQL & GQL statements
+        run: uv run --project tools python tools/bq_dry_run.py
+      - name: Verify bigquery-ai-ml-bigframes & bigquery-graph workshops
+        run: |
+          uv run --project tools verify-workshop bigquery-ai-ml-bigframes
+          uv run --project tools verify-workshop bigquery-graph
+
+  machine-learning:
+    name: Scikit-Learn 1.9 Machine Learning Workshop
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync environments
+        run: |
+          uv sync --locked --project tools
+          uv sync --locked --project workshops/machine-learning
+      - name: Verify machine-learning workshop
+        run: uv run --project tools verify-workshop machine-learning
+
+  apache-spark-ml:
+    name: Apache Spark ML 4.2 Workshop (Temurin JDK 21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.0
+        with:
+          distribution: "temurin"
+          java-version: "21"
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync environments
+        run: |
+          uv sync --locked --project tools
+          uv sync --locked --project workshops/apache-spark-ml
+      - name: Verify apache-spark-ml workshop
+        run: uv run --project tools verify-workshop apache-spark-ml --workers 2
+
+  adk-and-mlops:
+    name: Google ADK (4 Workshops) & Agent Platform MLOps
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync environments
+        run: |
+          uv sync --locked --project tools
+          uv sync --locked --project workshops/agent-platform-mlops
+          uv sync --locked --project workshops/google-adk-basics
+          uv sync --locked --project workshops/google-adk-intermediate
+          uv sync --locked --project workshops/google-adk-advanced
+          uv sync --locked --project workshops/google-adk-agentcli
+      - name: Verify MLOps and ADK workshops
+        run: |
+          uv run --project tools verify-workshop agent-platform-mlops
+          uv run --project tools verify-workshop google-adk-basics
+          uv run --project tools verify-workshop google-adk-intermediate
+          uv run --project tools verify-workshop google-adk-advanced
+          uv run --project tools verify-workshop google-adk-agentcli

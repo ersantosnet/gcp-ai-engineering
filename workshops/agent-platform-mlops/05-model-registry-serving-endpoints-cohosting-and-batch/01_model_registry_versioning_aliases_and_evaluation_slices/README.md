@@ -15,7 +15,7 @@ Storing raw `.joblib` or `.pt` files in loose Cloud Storage folders makes it imp
 By completing **Lesson 05.1: Agent Platform Model Registry — Versioning, Aliases (`champion`/`challenger`) & Evaluation Slices**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 3 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,9 +32,9 @@ By completing **Lesson 05.1: Agent Platform Model Registry — Versioning, Alias
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n05.1"] --> OPT1["Option 1:\nAgent Platform Model Registry (`Model.upload` with `parent_model`)"]
-    DEC["Architectural Decision:\n05.1"] --> OPT2["Option 2:\nBigQuery ML Registered Models (`OPTIONS(model_registry='vertex_ai')`)"]
-    DEC["Architectural Decision:\n05.1"] --> OPT3["Option 3:\nRaw GCS Artifact Folders (`gs://bucket/models/v1/model.joblib`)"]
+    DEC["Architectural Decision:<br/>05.1"] --> OPT1["Option 1:<br/>Agent Platform Model Registry (`Model.upload` with `parent_model`)"]
+    DEC["Architectural Decision:<br/>05.1"] --> OPT2["Option 2:<br/>BigQuery ML Registered Models (`OPTIONS(model_registry='vertex_ai')`)"]
+    DEC["Architectural Decision:<br/>05.1"] --> OPT3["Option 3:<br/>Raw GCS Artifact Folders (`gs://bucket/models/v1/model.joblib`)"]
 ```
 
 ---
@@ -43,9 +43,9 @@ flowchart TD
 
 | Option / Approach | SDK / Resource Abstraction | Latency / Performance Profile | Cost Model | ✅ Pros | ⚠️ Cons / Trade-Offs | 🎯 When to Choose |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ****Agent Platform Model Registry (`Model.upload` with `parent_model`)**** | `aiplatform.Model.upload(parent_model=..., version_aliases=['challenger'])` | Instant alias pointer swap | **$0 Registry metadata fee** (pay only for GCS artifact bytes) | Central governance across Custom Jobs, AutoML, and **BigQuery ML models**, mutable `version_aliases` (`champion`/`challenger`), direct 1-click deployment to Endpoints or Batch jobs | Model weights still reside in an underlying GCS `artifact_uri` | **Universal system of record for all production models on Google Cloud** |
-| ****BigQuery ML Registered Models (`OPTIONS(model_registry='vertex_ai')`)**** | In-Warehouse SQL $\rightarrow$ Model Registry Sync | Automatic on `CREATE MODEL` completion | $0 Registry fee | Allows SQL-trained BQML models to be deployed directly to real-time `<10ms` Agent Platform Online Endpoints alongside Python models | Requires specifying `vertex_ai_model_id` in BQML `OPTIONS` | Unifying SQL-trained BQML models and Python-trained custom models in one enterprise registry |
-| ****Raw GCS Artifact Folders (`gs://bucket/models/v1/model.joblib`)**** | Unregistered Object Storage | Direct GCS download | $0.02/GB/mo | Simple file storage | Zero version aliasing, no evaluation slice attachment, no audit trail of which endpoint serves which artifact | Internal staging only—always register into Model Registry via `Model.upload()` |
+| **Agent Platform Model Registry (`Model.upload` with `parent_model`)** | `aiplatform.Model.upload(parent_model=..., version_aliases=['challenger'])` | Instant alias pointer swap | **$0 Registry metadata fee** (pay only for GCS artifact bytes) | Central governance across Custom Jobs, AutoML, and **BigQuery ML models**, mutable `version_aliases` (`champion`/`challenger`), direct 1-click deployment to Endpoints or Batch jobs | Model weights still reside in an underlying GCS `artifact_uri` | **Universal system of record for all production models on Google Cloud** |
+| **BigQuery ML Registered Models (`OPTIONS(model_registry='vertex_ai')`)** | In-Warehouse SQL $\rightarrow$ Model Registry Sync | Automatic on `CREATE MODEL` completion | $0 Registry fee | Allows SQL-trained BQML models to be deployed directly to real-time `<10ms` Agent Platform Online Endpoints alongside Python models | Requires specifying `vertex_ai_model_id` in BQML `OPTIONS` | Unifying SQL-trained BQML models and Python-trained custom models in one enterprise registry |
+| **Raw GCS Artifact Folders (`gs://bucket/models/v1/model.joblib`)** | Unregistered Object Storage | Direct GCS download | $0.02/GB/mo | Simple file storage | Zero version aliasing, no evaluation slice attachment, no audit trail of which endpoint serves which artifact | Internal staging only—always register into Model Registry via `Model.upload()` |
 
 ---
 
@@ -73,7 +73,7 @@ registered_model = aiplatform.Model.upload(
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

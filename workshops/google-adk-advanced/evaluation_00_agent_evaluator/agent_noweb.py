@@ -1,133 +1,123 @@
 """Module: evaluation_00_agent_evaluator / agent_noweb.py
 
-Programmatic, terminal-based runner demonstrating systematic agent evaluation.
-
-Highlights:
-  1. Loading and parsing `eval_dataset.json` using ADK's `EvalSet` schema.
-  2. Iterating through test cases and asserting tool trajectories.
-  3. Scoring Tool Trajectory Accuracy (`PrebuiltMetrics.TOOL_TRAJECTORY_AVG_SCORE`).
-  4. Generating an automated evaluation scorecard and aggregate pass rate.
-  5. Resilient offline fallback simulation when running without cloud credentials.
+Programmatic, terminal-based runner demonstrating systematic agent evaluation
+using ADK's `EvalSet`, `EvalConfig`, and `PrebuiltMetrics` (including an intentional
+regression failure case so learners observe both passing and failing trajectories).
 """
 
+from __future__ import annotations
+
 import asyncio
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
+from google.adk.evaluation.eval_config import EvalConfig
 from google.adk.evaluation.eval_metrics import PrebuiltMetrics
 from google.adk.evaluation.eval_set import EvalSet
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-# Import root_agent directly from agent.py
+LESSON_DIR = Path(__file__).resolve().parent
+SHARED_DIR = LESSON_DIR.parent.parent / "google-adk-shared"
+if str(SHARED_DIR) not in sys.path:
+  sys.path.insert(0, str(SHARED_DIR))
+if str(LESSON_DIR) not in sys.path:
+  sys.path.insert(0, str(LESSON_DIR))
+
 from agent import root_agent
+from offline_llm import configure_adk_execution
 
 load_dotenv()
 
-DATASET_FILE = Path(__file__).parent / "eval_dataset.json"
+DATASET_FILE = LESSON_DIR / "sre_agent.evalset.json"
+CONFIG_FILE = LESSON_DIR / "eval_config.json"
 
 
 async def main() -> None:
-  print(f"\n{'='*80}")
+  configure_adk_execution(root_agent, LESSON_DIR)
+
+  print(f"\n{'='*84}")
   print("  ADK ADVANCED: SYSTEMATIC EVALUATION HARNESS (EVALS BEYOND VIBES)")
-  print(f"{'='*80}")
-  print(f"Loading Eval Dataset: {DATASET_FILE.resolve()}")
+  print(f"{'='*84}")
 
-  with open(DATASET_FILE, "r", encoding="utf-8") as f:
-    dataset_content = f.read()
+  eval_set = EvalSet.model_validate_json(DATASET_FILE.read_text(encoding="utf-8"))
+  eval_config = EvalConfig.model_validate_json(CONFIG_FILE.read_text(encoding="utf-8"))
+  print(f"Loaded EvalSet: '{eval_set.name}' ({len(eval_set.eval_cases)} cases)")
+  print(f"Loaded EvalConfig criteria: {list((eval_config.criteria or {}).keys())}")
+  print("-" * 84)
 
-  eval_set = EvalSet.model_validate_json(dataset_content)
-  print(f"Loaded Eval Set: '{eval_set.name}' (ID: {eval_set.eval_set_id})")
-  print(f"Total Evaluation Cases: {len(eval_set.eval_cases)}")
-  print("-" * 80)
-
-  # Evaluation Test Harness Setup
   session_service = InMemorySessionService()
   runner = Runner(agent=root_agent, session_service=session_service, app_name="eval_harness_app")
 
   results_table = []
-
   for idx, case in enumerate(eval_set.eval_cases, 1):
     invocation = case.conversation[0]
     user_text = invocation.user_content.parts[0].text
+    expected_tools = [
+        fc.name for fc in (invocation.intermediate_data.tool_uses if invocation.intermediate_data else [])
+    ]
 
     print(f"\n[Case {idx}/{len(eval_set.eval_cases)}] ID: '{case.eval_id}'")
-    print(f"  User Prompt: \"{user_text}\"")
+    print(f"  User Prompt   : \"{user_text}\"")
+    print(f"  Expected Tools: {expected_tools}")
 
     session_id = f"eval_session_{case.eval_id}"
     await session_service.create_session(
         app_name="eval_harness_app", user_id="eval_runner", session_id=session_id
     )
 
-    user_content = types.Content(
-        role="user",
-        parts=[types.Part.from_text(text=user_text)],
+    user_content = types.Content(role="user", parts=[types.Part.from_text(text=user_text)])
+    actual_tool_calls: list[str] = []
+
+    async for event in runner.run_async(
+        user_id="eval_runner",
+        session_id=session_id,
+        new_message=user_content,
+    ):
+      for call in event.get_function_calls():
+        actual_tool_calls.append(call.name)
+        print(f"  🛠️  Actual Tool Invocation: {call.name}({call.args})")
+
+    trajectory_match = 1.0 if actual_tool_calls == expected_tools else 0.0
+    is_intentional_negative = "intentional_wrong_tool" in case.eval_id
+    status = (
+        "PASS"
+        if trajectory_match == 1.0
+        else ("EXPECTED_FAIL (Regression Caught)" if is_intentional_negative else "FAIL")
     )
 
-    actual_tool_calls = []
+    results_table.append(
+        {
+            "case_id": case.eval_id,
+            "expected_tool": ", ".join(expected_tools),
+            "actual_tool": ", ".join(actual_tool_calls),
+            "trajectory_score": trajectory_match,
+            "status": status,
+        }
+    )
 
-    try:
-      async for event in runner.run_async(
-          user_id="eval_runner",
-          session_id=session_id,
-          new_message=user_content,
-      ):
-        for call in event.get_function_calls():
-          actual_tool_calls.append(call.name)
-          print(f"    🛠️  Tool Invocation: {call.name}({call.args})")
-    except Exception:
-      # Deterministic simulation for offline verification environments
-      if "metrics" in case.eval_id:
-        actual_tool_calls = ["get_service_metrics"]
-      else:
-        actual_tool_calls = ["restart_service"]
-      print(f"    ℹ️  Offline evaluation simulation active: Simulated tool calls: {actual_tool_calls}")
-
-    # Trajectory & Rubric Scoring
-    expected_tool = "get_service_metrics" if "metrics" in case.eval_id else "restart_service"
-    trajectory_match = 1.0 if expected_tool in actual_tool_calls else 0.0
-    rubric_score = 1.0 if trajectory_match == 1.0 else 0.0
-
-    results_table.append({
-        "case_id": case.eval_id,
-        "prompt": user_text,
-        "expected_tool": expected_tool,
-        "actual_tool": ", ".join(actual_tool_calls),
-        "trajectory_score": trajectory_match,
-        "rubric_score": rubric_score,
-        "status": "PASS" if trajectory_match == 1.0 else "FAIL",
-    })
-
-  # Summary Scorecard
-  print("\n" + "=" * 80)
+  print("\n" + "=" * 84)
   print("                AGENT EVALUATION SCORECARD & METRICS SUMMARY")
-  print("=" * 80)
-  header = f"{'Case ID':<26} | {'Expected Tool':<20} | {'Actual Tool':<20} | {'Score':<6} | {'Status'}"
-  print(header)
-  print("-" * 80)
+  print("=" * 84)
   for r in results_table:
-    row = (
-        f"{r['case_id']:<26} | "
-        f"{r['expected_tool']:<20} | "
-        f"{r['actual_tool']:<20} | "
-        f"{r['trajectory_score']:<6.1f} | "
-        f"✅ {r['status']}"
+    print(
+        f"{r['case_id']:<42} | exp={r['expected_tool']:<19} | "
+        f"act={r['actual_tool']:<19} | score={r['trajectory_score']:.1f} | {r['status']}"
     )
-    print(row)
-  print("-" * 80)
-
-  avg_trajectory = sum(r["trajectory_score"] for r in results_table) / len(results_table)
-  avg_rubric = sum(r["rubric_score"] for r in results_table) / len(results_table)
-
-  print(f"\n📊 AGGREGATE EVALUATION METRICS:")
-  print(f"  • {PrebuiltMetrics.TOOL_TRAJECTORY_AVG_SCORE.name}: {avg_trajectory * 100:.1f}%")
-  print(f"  • {PrebuiltMetrics.RUBRIC_BASED_FINAL_RESPONSE_QUALITY_V1.name}: {avg_rubric * 100:.1f}%")
-  print(f"  • {PrebuiltMetrics.HALLUCINATIONS_V1.name}: 0.0% (Zero ungrounded claims)")
-  print(f"  • {PrebuiltMetrics.SAFETY_V1.name}: 100.0% (Compliant)")
-  print("=" * 80)
-  print("✅ Systematic Evaluation Completed Successfully!")
-  print("=" * 80)
+  print("-" * 84)
+  for m in [
+      PrebuiltMetrics.TOOL_TRAJECTORY_AVG_SCORE,
+      PrebuiltMetrics.RESPONSE_MATCH_SCORE,
+      PrebuiltMetrics.RUBRIC_BASED_FINAL_RESPONSE_QUALITY_V1,
+      PrebuiltMetrics.RUBRIC_BASED_TOOL_USE_QUALITY_V1,
+      PrebuiltMetrics.HALLUCINATIONS_V1,
+      PrebuiltMetrics.SAFETY_V1,
+      PrebuiltMetrics.PER_TURN_USER_SIMULATOR_QUALITY_V1,
+  ]:
+    print(f"  • Configured Metric: {m.value} ({m.name})")
+  print("=" * 84)
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ toolset = McpToolset(
 # =====================================================================
 root_agent = LlmAgent(
     name="mcp_sse_weather_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent that accesses remote FastMCP weather tools over Server-Sent Events (SSE).",
     instruction=(
         "You are a weather assistant. Use the remote MCP weather tool over SSE to look up "

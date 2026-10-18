@@ -1,0 +1,5 @@
+{
+  "lesson": "deploy_00_fastapi_server",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed deploy_00_fastapi_server workflow and tool execution."
+}

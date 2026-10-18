@@ -1,6 +1,6 @@
 # Lecture 01: Phase 0 Spec-Driven Design & Project Scaffolding
 
-In Lecture 01, we examine the critical first steps of agent engineering: writing a formal design specification (`.agents-cli-spec.md`) and bootstrapping clean, reproducible projects using `agents-cli create`.
+In Lecture 01, we examine the critical first steps of agent engineering: writing a formal design specification (`.agents-cli-spec.md`) and bootstrapping clean, reproducible projects using `agents-cli scaffold create`.
 
 ---
 
@@ -32,7 +32,7 @@ With the spec approved, use `agents-cli` to scaffold the project structure.
 ### The Prototype-First Philosophy
 Google strongly recommends starting with `--prototype`:
 ```bash
-agents-cli create invoice-auditor --prototype --yes
+agents-cli scaffold create invoice-auditor --prototype --yes
 ```
 * **Why Prototype First?** It creates a zero-infrastructure project that runs 100% locally. You can develop your tools and iterate prompts without provisioning cloud resources, waiting for Terraform, or incurring GCP costs.
 * **Non-Destructive Enhancement Later**: When your agent logic is verified, running `agents-cli scaffold enhance .` adds Dockerfiles, Terraform scripts, and CI/CD pipelines in-place.

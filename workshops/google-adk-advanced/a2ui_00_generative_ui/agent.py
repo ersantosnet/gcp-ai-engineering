@@ -14,6 +14,7 @@ Concepts Covered:
   Interactive flight tracking cards, e-commerce checkout widgets, interactive calendar pickers,
   and dynamic dashboards rendered inside conversation feeds.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.events.ui_widget import UiWidget
@@ -80,7 +81,7 @@ def get_flight_status(flight_number: str, tool_context: ToolContext) -> dict:
 # =====================================================================
 root_agent = LlmAgent(
     name="A2uiTravelAssistant",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Travel assistant capable of emitting rich interactive Generative UI cards for flight tracking.",
     instruction=(
         "You are a helpful travel assistant. When users ask for flight information, use the "

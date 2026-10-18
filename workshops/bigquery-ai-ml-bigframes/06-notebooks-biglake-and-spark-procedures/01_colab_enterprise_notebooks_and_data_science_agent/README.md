@@ -81,7 +81,7 @@ flowchart LR
 | [`demo.ipynb`](./demo.ipynb) | Interactive BigQuery Studio / Colab Enterprise notebook (`%%bigquery` + Python + Exercise & Solution). |
 | [`demo.sql`](./demo.sql) | Annotated BigQuery GoogleSQL script for `Colab Enterprise Notebooks, %%bigquery Magics & Data Science Agent`. |
 | [`demo.py`](./demo.py) | Python CLI runner supporting `--dry-run` (offline validation) and `--live --project <PROJECT_ID>`. |
-| [`exercise_and_solution.sql`](./exercise_and_solution.sql) | Guided hands-on lab exercise with `TODO` blocks and complete reference solution. |
+| [`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql) | Guided hands-on lab exercise with `TODO` blocks and complete reference solution. |
 
 ### Quick CLI Validation (Offline Dry-Run)
 ```bash

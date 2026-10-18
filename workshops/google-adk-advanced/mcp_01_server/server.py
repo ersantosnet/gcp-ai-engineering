@@ -14,12 +14,12 @@ Concepts Covered:
 import sys
 
 try:
-  from mcp.server.fastmcp import FastMCP
+  from mcp.server.mcpserver import MCPServer
 except ImportError:
-  from google.adk.dependencies._mcp import FastMCP
+  from mcp.server.fastmcp import FastMCP as MCPServer
 
-# Initialize FastMCP Server with service name
-mcp = FastMCP("EnterpriseCustomerService")
+# Initialize MCPServer with service name
+mcp = MCPServer("EnterpriseCustomerService")
 
 
 # In-memory customer record store

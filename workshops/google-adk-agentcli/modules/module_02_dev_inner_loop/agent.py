@@ -20,6 +20,7 @@ Usage:
 - Standalone runner:
     uv run python agent_noweb.py
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import ToolContext
@@ -76,7 +77,7 @@ def calculate_jurisdiction_tax(
 # ==============================================================================
 root_agent = LlmAgent(
     name="TaxAuditAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Calculates municipal tax rates and tracks cumulative transaction amounts.",
     instruction=(
         "You are an expert sales tax and billing calculation assistant. "

@@ -14,6 +14,7 @@ Concepts Covered:
   and containerized microservices deployed on Cloud Run or Kubernetes where instances
   scale to zero.
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -25,7 +26,7 @@ from google.adk.agents import LlmAgent
 # at the Runner / Server level, ensuring total architectural portability.
 root_agent = LlmAgent(
     name="persistent_companion_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="A helpful assistant that remembers details across persistent sessions.",
     instruction=(
         "You are a helpful companion assistant. "

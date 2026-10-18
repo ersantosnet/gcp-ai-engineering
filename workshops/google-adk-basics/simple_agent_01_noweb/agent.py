@@ -7,6 +7,7 @@ Usage:
   - Interactive UI: `adk web`
   - Standalone CLI: `uv run python agent_noweb.py`
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -15,7 +16,7 @@ from google.adk.agents import LlmAgent
 # -----------------------------------------------------------------------------
 root_agent = LlmAgent(
     name="simple_agent_01",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="A conversational assistant demonstrating multi-turn session memory.",
     instruction=(
         "You are a helpful, observant assistant. Pay close attention to details the user "

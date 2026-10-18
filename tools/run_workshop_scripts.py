@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Unified Workshop Script Runner (`tools/run_workshop_scripts.py`).
+
+Features:
+- Caps `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, and `LOKY_MAX_CPU_COUNT=1`
+  to prevent CPU/BLAS oversubscription during parallel runs.
+- Treats `NotImplementedError` in `exercise.py` (or legacy `exercise_and_solution.py` stubs in `machine-learning`)
+  as an expected `EXERCISE_STUB` status.
+- Captures `DeprecationWarning`s raised from lesson files.
+- Writes a structured JSON report when `--json-report` is specified.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+DEPRECATION_RE = re.compile(r"([^\s:]+:\d+: DeprecationWarning: .+)")
+
+
+def resolve_workshop_python(workshop_dir: Path) -> str:
+    venv_py = workshop_dir / ".venv" / "bin" / "python"
+    if venv_py.exists():
+        return str(venv_py)
+    shared_venv_py = workshop_dir.parent / ".venv" / "bin" / "python"
+    if shared_venv_py.exists():
+        return str(shared_venv_py)
+    return sys.executable
+
+
+def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
+    """Return list of `(script_path, extra_args, is_exercise_stub_allowed)` for `workshop_dir`."""
+    wname = workshop_dir.name
+    out = subprocess.check_output(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", f"workshops/{wname}"],
+        cwd=REPO_ROOT,
+        text=True,
+    ).splitlines()
+    py_files = sorted(
+        REPO_ROOT / f
+        for f in out
+        if f.endswith(".py")
+        and (REPO_ROOT / f).exists()
+        and "/data/" not in f
+        and not f.endswith("/main.py")
+        and "/mlops_lab/" not in f
+        and "/__init__.py" not in f
+    )
+
+    items: list[tuple[Path, list[str], bool]] = []
+    for p in py_files:
+        name = p.name
+        if wname in {"bigquery-ai-ml-bigframes", "bigquery-graph", "agent-platform-mlops"}:
+            if name == "demo.py":
+                items.append((p, ["--dry-run"], False))
+            elif name in {"solution.py", "exercise_and_solution.py"}:
+                items.append((p, [], False))
+            elif name == "exercise.py":
+                items.append((p, [], True))
+        elif wname in {"machine-learning", "apache-spark-ml"}:
+            if name == "demo.py":
+                items.append((p, [], False))
+            elif name == "solution.py":
+                items.append((p, [], False))
+            elif name == "exercise.py":
+                items.append((p, [], True))
+            elif name == "exercise_and_solution.py":
+                # In machine-learning prior to Phase 6 split, 7 files are exercise stubs
+                items.append((p, [], wname == "machine-learning"))
+        elif wname.startswith("google-adk-"):
+            if name in {"agent_noweb.py", "demo.py", "solution.py"}:
+                items.append((p, [], False))
+            elif name == "exercise.py":
+                items.append((p, [], True))
+            elif name == "verify_environment.py":
+                items.append((p, [], False))
+    return items
+
+
+def run_one(
+    py_bin: str,
+    script_path: Path,
+    extra_args: list[str],
+    allow_not_implemented: bool,
+    timeout_sec: int = 180,
+) -> dict:
+    env = os.environ.copy()
+    env.update(
+        {
+            "OMP_NUM_THREADS": "1",
+            "OPENBLAS_NUM_THREADS": "1",
+            "MKL_NUM_THREADS": "1",
+            "VECLIB_MAXIMUM_THREADS": "1",
+            "NUMEXPR_NUM_THREADS": "1",
+            "LOKY_MAX_CPU_COUNT": "1",
+            "MPLBACKEND": "Agg",
+            "MPLCONFIGDIR": "/tmp",
+            "SPARK_LOCAL_IP": "127.0.0.1",
+            "PYSPARK_PYTHON": py_bin,
+            "PYSPARK_DRIVER_PYTHON": py_bin,
+            "ADK_OFFLINE": env.get("ADK_OFFLINE", "1"),
+        }
+    )
+    cmd = [py_bin, "-W", "default::DeprecationWarning", str(script_path), *extra_args]
+    t0 = time.monotonic()
+    try:
+        res = subprocess.run(
+            cmd,
+            cwd=script_path.parent,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+            check=False,
+        )
+        elapsed = round(time.monotonic() - t0, 3)
+        combined = (res.stderr or "") + "\n" + (res.stdout or "")
+        deprecations = [
+            m.group(1)
+            for m in DEPRECATION_RE.finditer(res.stderr or "")
+            if str(script_path.name) in m.group(1) or "workshops/" in m.group(1)
+        ]
+        fell_back = (
+            script_path.name == "agent_noweb.py"
+            and (
+                ("Falling back" in (res.stdout or "") and "⚠️" in (res.stdout or ""))
+                or "ℹ️ Live model turn skipped" in (res.stdout or "")
+            )
+        )
+        if res.returncode == 0 and not fell_back:
+            status = "PASS"
+        elif allow_not_implemented and "NotImplementedError" in combined:
+            status = "EXERCISE_STUB"
+        else:
+            status = "FAIL"
+        return {
+            "script": str(script_path.relative_to(REPO_ROOT)),
+            "args": extra_args,
+            "status": status,
+            "returncode": res.returncode,
+            "elapsed_sec": elapsed,
+            "deprecation_warnings": deprecations,
+            "output_tail": combined[-1200:] if status == "FAIL" else "",
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "script": str(script_path.relative_to(REPO_ROOT)),
+            "args": extra_args,
+            "status": "TIMEOUT",
+            "returncode": -1,
+            "elapsed_sec": timeout_sec,
+            "deprecation_warnings": [],
+            "output_tail": f"Timed out after {timeout_sec}s",
+        }
+
+
+def run_workshop(workshop_name: str, workers: int = 4, timeout_sec: int = 180) -> dict:
+    wdir = REPO_ROOT / (workshop_name if workshop_name.startswith("workshops/") else f"workshops/{workshop_name}")
+    py_bin = resolve_workshop_python(wdir)
+    items = discover_scripts(wdir)
+
+    if wdir.name == "apache-spark-ml":
+        workers = min(workers, 2)
+
+    results: list[dict] = []
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futs = [
+            pool.submit(run_one, py_bin, spath, extra, allow_ni, timeout_sec)
+            for spath, extra, allow_ni in items
+        ]
+        for fut in as_completed(futs):
+            results.append(fut.result())
+
+    results.sort(key=lambda r: r["script"])
+    counts = {"PASS": 0, "EXERCISE_STUB": 0, "FAIL": 0, "TIMEOUT": 0}
+    total_deprecations = 0
+    for r in results:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+        total_deprecations += len(r["deprecation_warnings"])
+
+    return {
+        "workshop": wdir.name,
+        "python": py_bin,
+        "total_scripts": len(results),
+        "counts": counts,
+        "lesson_deprecation_warnings": total_deprecations,
+        "results": results,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Execute workshop scripts with thread caps and structured reporting.")
+    parser.add_argument("--workshop", required=True, help="Workshop name (e.g. machine-learning) or 'all'")
+    parser.add_argument("--workers", type=int, default=4, help="Max parallel processes")
+    parser.add_argument("--timeout", type=int, default=180, help="Per-script timeout in seconds")
+    parser.add_argument("--json-report", type=str, default=None, help="Optional path to write JSON report")
+    args = parser.parse_args()
+
+    workshops = (
+        sorted(d.name for d in (REPO_ROOT / "workshops").iterdir() if d.is_dir() and not d.name.startswith(".") and d.name != "google-adk-shared")
+        if args.workshop == "all"
+        else [args.workshop]
+    )
+
+    reports = [run_workshop(w, workers=args.workers, timeout_sec=args.timeout) for w in workshops]
+    if args.json_report:
+        Path(args.json_report).write_text(json.dumps(reports if len(reports) > 1 else reports[0], indent=2) + "\n")
+
+    failed = 0
+    for rep in reports:
+        c = rep["counts"]
+        print(
+            f"[{rep['workshop']}] total={rep['total_scripts']} PASS={c['PASS']} "
+            f"EXERCISE_STUB={c['EXERCISE_STUB']} FAIL={c['FAIL']} TIMEOUT={c['TIMEOUT']} "
+            f"deprecations={rep['lesson_deprecation_warnings']}"
+        )
+        for r in rep["results"]:
+            if r["status"] in {"FAIL", "TIMEOUT"}:
+                failed += 1
+                print(f"  [FAIL] {r['script']} (rc={r['returncode']}):\n{r['output_tail']}", file=sys.stderr)
+
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

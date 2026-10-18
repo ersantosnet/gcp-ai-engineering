@@ -1,0 +1,5 @@
+{
+  "lesson": "loop_agent_01_workflow",
+  "call_tools": true,
+  "final_response": "The design is good: Event-driven microservices with Cloud Spanner and Pub/Sub."
+}

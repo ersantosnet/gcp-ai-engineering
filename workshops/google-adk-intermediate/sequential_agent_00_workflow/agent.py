@@ -14,6 +14,7 @@ Concepts Covered:
 💡 Real-World Use Case:
   Content production and editorial review pipelines (e.g., Draft Writer -> Editor -> Legal Compliance).
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.workflow import Workflow
@@ -23,7 +24,7 @@ from google.adk.workflow import Workflow
 # =====================================================================
 create_essay_agent = LlmAgent(
     name="create_essay_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Drafts a concise essay on a specified topic.",
     instruction="Write a concise 2-paragraph essay about the topic given by the user.",
     output_key="essay_output",
@@ -34,7 +35,7 @@ create_essay_agent = LlmAgent(
 # =====================================================================
 review_essay_agent = LlmAgent(
     name="review_essay_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Critiques and provides quality feedback on the drafted essay.",
     instruction=(
         "Review the drafted essay below:\n"

@@ -96,7 +96,7 @@ print("Clean Cluster Silhouette:", silhouette_score(X_scaled[non_noise], hdb.lab
 ## 4. Production Pitfalls & Engineering Best Practices
 
 1. **Pitfall: Running Clustering on Unscaled Features**:
-   * If `annual_spend` is in `[0, 50000]` and `visit_frequency` is in `[1, 12]`, Euclidean distance $\|x_i - x_j\|_2$ is 99.99% dominated by `annual_spend`. Always standardize or apply `RobustScaler` prior to `KMeans`, `DBSCAN`, or `HDBSCAN`.
+   * If `annual_spend` is in `[0, 50000]` and `visit_frequency` is in ``, Euclidean distance $\|x_i - x_j\|_2$ is 99.99% dominated by `annual_spend`. Always standardize or apply `RobustScaler` prior to `KMeans`, `DBSCAN`, or `HDBSCAN`.
 2. **Pitfall: Evaluating `silhouette_score` on Non-Convex Manifolds or Including `-1` Noise**:
    * Standard Euclidean `silhouette_score` penalizes crescent/ring clusters because the Euclidean center of a ring lies in another cluster. Furthermore, always filter out noise (`labels != -1`) when computing cluster compactness for `DBSCAN`/`HDBSCAN`.
 

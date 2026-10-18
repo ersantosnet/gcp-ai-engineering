@@ -7,12 +7,12 @@
 
 ## 💡 Why This Matters
 
-Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— LLM Orchestration in Python with bigframes.ml.llm.GeminiTextGenerator** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **LLM Orchestration in Python with bigframes.ml.llm.GeminiTextGenerator** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
 
 ## 🎯 Learning Objectives
 
-By completing **— LLM Orchestration in Python with bigframes.ml.llm.GeminiTextGenerator**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— LLM Orchestration in Python with bigframes.ml.llm.GeminiTextGenerator**.
+By completing **LLM Orchestration in Python with bigframes.ml.llm.GeminiTextGenerator**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **LLM Orchestration in Python with bigframes.ml.llm.GeminiTextGenerator**.
 2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
 3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
 
@@ -51,7 +51,7 @@ flowchart LR
 ### 1. Combining Classical ML (`bigframes.ml`) + Generative AI (`GeminiTextGenerator`)
 One of the most powerful patterns in `bigframes` is chaining a classical predictive model (`LogisticRegression`, `KMeans`, or `ARIMAPlus`) with `bigframes.ml.llm.GeminiTextGenerator`:
 1. **Stage 1 (Predictive Scoring at Scale)**: Score 10 million customers with `LogisticRegression` or `KMeans` inside BigQuery slots for pennies.
-2. **Stage 2 (Targeted Generative Synthesis)**: Filter to the top 500 high-risk enterprise accounts (`df[df["predicted_churned"] == 1]`), construct a vectorized prompt column (`df["prompt"] = "Draft retention offer for: " + df["ticket_text"]`), and invoke `GeminiTextGenerator(model_name="gemini-2.5-flash").predict(df[["prompt"]])`!
+2. **Stage 2 (Targeted Generative Synthesis)**: Filter to the top 500 high-risk enterprise accounts (`df[df["predicted_churned"] == 1]`), construct a vectorized prompt column (`df["prompt"] = "Draft retention offer for: " + df["ticket_text"]`), and invoke `GeminiTextGenerator(model_name="gemini-3.8-flash").predict(df[["prompt"]])`!
 
 ---
 
@@ -59,7 +59,7 @@ One of the most powerful patterns in `bigframes` is chaining a classical predict
 
 1. **[`demo.py`](./demo.py)** — Executable `bigframes` Python runner (`--dry-run` local verification + `--live` BigQuery session).
 2. **[`demo.sql`](./demo.sql)** — Underlying compiled BigQuery GoogleSQL equivalent.
-3. **[`exercise_and_solution.py`](./exercise_and_solution.py) & [`exercise_and_solution.sql`](./exercise_and_solution.sql)** — Hands-on BigFrames Python & SQL exercises with reference solutions.
+3. **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py) & [`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql)** — Hands-on BigFrames Python & SQL exercises with reference solutions.
 
 ---
 

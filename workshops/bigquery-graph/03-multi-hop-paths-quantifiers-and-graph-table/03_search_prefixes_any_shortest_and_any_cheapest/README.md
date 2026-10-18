@@ -22,7 +22,7 @@ By completing **Sub-Module 03.3: Search Prefixes (ANY, ANY SHORTEST, ANY CHEAPES
   - Python `3.10+` (`python3 demo.py --dry-run`) to verify ISO GQL queries and inspect simulated graph paths.
 - **Live Google Cloud Mode (BigQuery Studio):**
   - A Google Cloud Project with **BigQuery** enabled (`roles/bigquery.dataEditor`, `roles/bigquery.jobUser`).
-  - Run [`00_setup_graph_environment.ipynb`](../00_setup_graph_environment.ipynb) once to create the `bq_graph_workshop` dataset and property graphs.
+  - Run [`00_setup_graph_environment.ipynb`](../../00_setup_graph_environment.ipynb) once to create the `bq_graph_workshop` dataset and property graphs.
 
 ---
 
@@ -66,7 +66,7 @@ Notice in `FinGraph` there are two routes from `A102` to `A104`:
 | [`demo.ipynb`](./demo.ipynb) | Unified BigQuery Studio / Colab Enterprise Interactive Notebook (`%%bigquery`, NetworkX/Matplotlib visualization, Exercise & Solution). |
 | [`demo.sql`](./demo.sql) | Annotated GoogleSQL / ISO GQL script for `Search Prefixes (ANY, ANY SHORTEST, ANY CHEAPEST) & Path Extraction Functions`. |
 | [`demo.py`](./demo.py) | Python CLI validator supporting `--dry-run` (offline GQL AST & fixture verification) and `--live --project <PROJECT_ID>`. |
-| [`exercise_and_solution.sql`](./exercise_and_solution.sql) | Guided hands-on graph exercise with `TODO` starter blocks and verified reference solution. |
+| [`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql) | Guided hands-on graph exercise with `TODO` starter blocks and verified reference solution. |
 
 ### Quick CLI Validation (Offline Dry-Run)
 ```bash

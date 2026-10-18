@@ -20,8 +20,7 @@ SELECT
   uri,
   AI.GENERATE(
     ('Identify the pet product in this image, its dominant color, and target animal.', OBJ.GET_ACCESS_URL(ref, 'r')),
-    connection_id => 'DEFAULT',
-    endpoint => 'gemini-2.5-flash',
+    endpoint => 'gemini-3.8-flash',
     output_schema => 'product_title STRING, animal_type STRING, dominant_color STRING'
   ) AS visual_attributes
 FROM `bq_ai_workshop.cymbal_product_images` AS ref

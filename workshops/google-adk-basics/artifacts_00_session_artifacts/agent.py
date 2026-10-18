@@ -16,6 +16,7 @@ Concepts Covered:
   Document analysis, contract review, invoice processing, PDF Q&A, log analysis,
   and large dataset exploration without context window exhaustion.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import load_artifacts
@@ -28,7 +29,7 @@ from google.adk.tools import load_artifacts
 # in the session's ArtifactService (e.g., InMemoryArtifactService or GcsArtifactService).
 root_agent = LlmAgent(
     name="artifact_reader_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent that inspects and answers questions about session artifacts and uploaded documents.",
     instruction=(
         "You are an analytical document assistant with access to session artifacts. "

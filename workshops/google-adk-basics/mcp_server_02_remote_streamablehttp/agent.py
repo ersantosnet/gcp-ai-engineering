@@ -35,7 +35,7 @@ toolset = McpToolset(
 # =====================================================================
 root_agent = LlmAgent(
     name="mcp_streamable_http_weather_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent that accesses remote FastMCP weather tools over modern Streamable HTTP.",
     instruction=(
         "You are a weather assistant. Use the remote Streamable HTTP weather tool to look up "

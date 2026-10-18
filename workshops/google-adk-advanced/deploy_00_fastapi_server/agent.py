@@ -15,6 +15,7 @@ Concepts Covered:
   Exposing internal agents to frontend single-page apps (React/Next.js/Vue), mobile apps,
   or enterprise Slack/Teams bots via standard HTTP and Server-Sent Events (SSE).
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -46,7 +47,7 @@ def get_cloud_cost_summary(billing_account: str) -> dict[str, str | float]:
 # =====================================================================
 root_agent = LlmAgent(
     name="finops_microservice_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Enterprise FinOps assistant providing real-time cloud cost analytics.",
     instruction=(
         "You are an enterprise FinOps assistant. "

@@ -20,14 +20,14 @@ By completing **Apache Spark ML & PySpark ML Mastery Workshop (`workshops/apache
 
 - **Local Execution (Free & Recommended for Quickstart):**
   - Python `3.11+` and [`uv`](https://docs.astral.sh/uv/) (`uv sync --directory workshops/apache-spark-ml`).
-  - OpenJDK `21` (`java-21-openjdk-amd64`, automatically detected by the lesson scripts).
+  - OpenJDK `17`, `21`, or `25` (`java-25-openjdk-amd64` / `java-21-openjdk-amd64` / `java-17-openjdk-amd64`, automatically detected by the lesson scripts; fails fast on Java 26+).
 - **Google Cloud Execution (Optional — Managed Spark):**
   - A Google Cloud Project with **Dataproc Serverless** or **BigQuery Studio Apache Spark** enabled.
   - IAM Roles: `roles/dataproc.worker`, `roles/bigquery.jobUser`, and `roles/storage.objectUser`.
 
 ---
 
-Welcome to the **Apache Spark ML & PySpark ML Mastery Workshop**, grounded **100%** in the **308 official URLs** of your consolidated **Documentation Theme** knowledge base (**`Apache Spark ML & PySpark ML — Guides & Python API Reference`**, Notebook) and the Google Cloud **`gcp-spark` & `ml-best-practices` Skills**.
+Welcome to the **Apache Spark ML & PySpark ML Mastery Workshop**, grounded **100%** in the **308 official URLs** of your consolidated **Official Documentation** knowledge base (**`Apache Spark ML & PySpark ML — Guides & Python API Reference`**, Notebook) and the Google Cloud **`gcp-spark` & `ml-best-practices` Skills**.
 
 ---
 
@@ -45,7 +45,7 @@ Every lesson across all **6 Modules (24 Sub-Modules)** is self-contained in its 
    - Every code cell is followed by a **Markdown narrative cell** analyzing the mathematical and distributed systems results (`ml-best-practices`), Matplotlib charts, and an interactive **Hands-On Exercise (`TODO`) + Complete Reference Solution** at the bottom.
 3. 🐍 **`demo.py` (Standalone Dual-Mode PySpark CLI Script)**:
    - Runnable immediately from the terminal (`uv run --directory workshops/apache-spark-ml python <module>/<submodule>/demo.py`) with headless Matplotlib output (`matplotlib.use("Agg")`).
-4. 🛠️ **`exercise_and_solution.py` (Hands-On PySpark ML Engineering Challenge)**:
+4. 🛠️ **`exercise.py` & `solution.py` (Hands-On PySpark ML Engineering Challenge)**:
    - Standalone engineering exercise with guided `TODO` starter scaffolding and an automated verification harness.
 
 ---
@@ -87,7 +87,7 @@ uv run --directory workshops/apache-spark-ml python \
 
 # 3. Run any sub-module hands-on exercise & verification suite
 uv run --directory workshops/apache-spark-ml python \
-  01-spark-ml-pipelines-linalg-and-statistics/01_spark_ml_overview_dataframes_and_pipeline_architecture/exercise_and_solution.py
+  01-spark-ml-pipelines-linalg-and-statistics/01_spark_ml_overview_dataframes_and_pipeline_architecture/solution.py
 ```
 
 ---
@@ -141,3 +141,13 @@ uv run --directory workshops/apache-spark-ml python \
 | **06.2** | [`02_mllib_supervised_classifiers_regressors_and_decision_trees`](./06-rdd-mllib-interop-optimization-and-migration/02_mllib_supervised_classifiers_regressors_and_decision_trees/README.md) | `mllib-classification-regression.html`, `mllib-linear-methods.html`, `mllib-decision-tree.html`, `mllib-ensembles.html`, `mllib-naive-bayes.html`, `mllib-isotonic-regression.html`, `pyspark.mllib.classification.*`, `pyspark.mllib.regression.*`, `pyspark.mllib.tree.*`. |
 | **06.3** | [`03_mllib_clustering_svd_pca_als_and_evaluation_metrics`](./06-rdd-mllib-interop-optimization-and-migration/03_mllib_clustering_svd_pca_als_and_evaluation_metrics/README.md) | `mllib-clustering.html`, `mllib-dimensionality-reduction.html`, `mllib-collaborative-filtering.html`, `mllib-frequent-pattern-mining.html`, `mllib-evaluation-metrics.html`, `pyspark.mllib.clustering.*`, `pyspark.mllib.recommendation.*`, `pyspark.mllib.fpm.*`, `pyspark.mllib.evaluation.*`. |
 | **06.4** | [`04_mllib_optimization_pmml_export_and_dataframe_ml_migration`](./06-rdd-mllib-interop-optimization-and-migration/04_mllib_optimization_pmml_export_and_dataframe_ml_migration/README.md) | `mllib-optimization.html`, `mllib-pmml-model-export.html`, `ml-migration-guide.html` (SGD, L-BFGS, PMML export, and converting `pyspark.mllib` RDD pipelines to `pyspark.ml` DataFrames). |
+
+---
+
+## Verify This Workshop
+
+Run the unified verification suite for `apache-spark-ml` from the repository root:
+
+```bash
+uv run --project tools verify-workshop apache-spark-ml
+```

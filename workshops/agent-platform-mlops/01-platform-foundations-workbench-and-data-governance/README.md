@@ -13,7 +13,7 @@ Master the transition from Vertex AI to Gemini Enterprise Agent Platform, compar
 By completing **Module 01: Platform Evolution, Workbench, Colab Enterprise & Data Governance**, you will be able to:
 1. Evaluate every competing architectural pattern on **Gemini Enterprise Agent Platform** for this MLOps domain using structured Pros/Cons/SLA/Cost decision matrices.
 2. Execute the 4 hands-on sub-module demos (`demo.py` and `demo.ipynb`) and validate quantitative latency and TCO trade-offs.
-3. Solve the 4 enterprise architecture & SDK engineering exercises (`exercise_and_solution.py`).
+3. Solve the 4 enterprise architecture & SDK engineering exercises (`exercise.py` & `solution.py`).
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -24,10 +24,10 @@ By completing **Module 01: Platform Evolution, Workbench, Colab Enterprise & Dat
 
 ## 🗺️ Sub-Modules in Module 01: Platform Evolution, Workbench, Colab Enterprise & Data Governance
 
-- **[`01.1 — Lesson 01.1: Vertex AI to Gemini Enterprise Agent Platform Evolution & SDK Architecture`](./01_vertex_to_agent_platform_evolution_and_sdk/README.md)** ([`demo.py`](./01_vertex_to_agent_platform_evolution_and_sdk/demo.py) | [`demo.ipynb`](./01_vertex_to_agent_platform_evolution_and_sdk/demo.ipynb) | [`exercise_and_solution.py`](./01_vertex_to_agent_platform_evolution_and_sdk/exercise_and_solution.py))
-- **[`01.2 — Lesson 01.2: Interactive Notebook Runtimes Compared — Colab Enterprise vs. Workbench Instances vs. BigQuery Studio`](./02_notebook_runtimes_colab_enterprise_vs_workbench/README.md)** ([`demo.py`](./02_notebook_runtimes_colab_enterprise_vs_workbench/demo.py) | [`demo.ipynb`](./02_notebook_runtimes_colab_enterprise_vs_workbench/demo.ipynb) | [`exercise_and_solution.py`](./02_notebook_runtimes_colab_enterprise_vs_workbench/exercise_and_solution.py))
-- **[`01.3 — Lesson 01.3: Headless Scheduled Notebooks (`NotebookExecutionJob`) vs. Pipelines & Composer`](./03_headless_scheduled_notebooks_and_execution_jobs/README.md)** ([`demo.py`](./03_headless_scheduled_notebooks_and_execution_jobs/demo.py) | [`demo.ipynb`](./03_headless_scheduled_notebooks_and_execution_jobs/demo.ipynb) | [`exercise_and_solution.py`](./03_headless_scheduled_notebooks_and_execution_jobs/exercise_and_solution.py))
-- **[`01.4 — Lesson 01.4: Managed Datasets (`TabularDataset`) vs. Direct BigQuery/GCS & Enterprise Security Controls (VPC-SC, PSC, CMEK)`](./04_managed_datasets_and_enterprise_security_controls/README.md)** ([`demo.py`](./04_managed_datasets_and_enterprise_security_controls/demo.py) | [`demo.ipynb`](./04_managed_datasets_and_enterprise_security_controls/demo.ipynb) | [`exercise_and_solution.py`](./04_managed_datasets_and_enterprise_security_controls/exercise_and_solution.py))
+- **[`01.1 — Lesson 01.1: Vertex AI to Gemini Enterprise Agent Platform Evolution & SDK Architecture`](./01_vertex_to_agent_platform_evolution_and_sdk/README.md)** ([`demo.py`](./01_vertex_to_agent_platform_evolution_and_sdk/demo.py) | [`demo.ipynb`](./01_vertex_to_agent_platform_evolution_and_sdk/demo.ipynb) | [`exercise.py` & `solution.py`](./01_vertex_to_agent_platform_evolution_and_sdk/solution.py))
+- **[`01.2 — Lesson 01.2: Interactive Notebook Runtimes Compared — Colab Enterprise vs. Workbench Instances vs. BigQuery Studio`](./02_notebook_runtimes_colab_enterprise_vs_workbench/README.md)** ([`demo.py`](./02_notebook_runtimes_colab_enterprise_vs_workbench/demo.py) | [`demo.ipynb`](./02_notebook_runtimes_colab_enterprise_vs_workbench/demo.ipynb) | [`exercise.py` & `solution.py`](./02_notebook_runtimes_colab_enterprise_vs_workbench/solution.py))
+- **[`01.3 — Lesson 01.3: Headless Scheduled Notebooks (`NotebookExecutionJob`) vs. Pipelines & Composer`](./03_headless_scheduled_notebooks_and_execution_jobs/README.md)** ([`demo.py`](./03_headless_scheduled_notebooks_and_execution_jobs/demo.py) | [`demo.ipynb`](./03_headless_scheduled_notebooks_and_execution_jobs/demo.ipynb) | [`exercise.py` & `solution.py`](./03_headless_scheduled_notebooks_and_execution_jobs/solution.py))
+- **[`01.4 — Lesson 01.4: Managed Datasets (`TabularDataset`) vs. Direct BigQuery/GCS & Enterprise Security Controls (VPC-SC, PSC, CMEK)`](./04_managed_datasets_and_enterprise_security_controls/README.md)** ([`demo.py`](./04_managed_datasets_and_enterprise_security_controls/demo.py) | [`demo.ipynb`](./04_managed_datasets_and_enterprise_security_controls/demo.ipynb) | [`exercise.py` & `solution.py`](./04_managed_datasets_and_enterprise_security_controls/solution.py))
 
 ---
 

@@ -15,7 +15,7 @@ Detecting drift is useless if nobody acts on the alert—yet blindly auto-promot
 By completing **Lesson 06.3: Closed-Loop Automated Retraining (`Zero-Touch` vs. `Human-in-the-Loop`) & FinOps Cost Governance**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 3 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,9 +32,9 @@ By completing **Lesson 06.3: Closed-Loop Automated Retraining (`Zero-Touch` vs. 
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n06.3"] --> OPT1["Option 1:\nGated Automatic Retraining + Canary Promotion (Recommended Enterprise Pattern)"]
-    DEC["Architectural Decision:\n06.3"] --> OPT2["Option 2:\nHuman-in-the-Loop (`HITL`) Registry Approval Gate"]
-    DEC["Architectural Decision:\n06.3"] --> OPT3["Option 3:\nFinOps Compute Optimization (`Spot` vs. `DWS` vs. `DeploymentResourcePool` vs. `ScaleToZeroSpec`)"]
+    DEC["Architectural Decision:<br/>06.3"] --> OPT1["Option 1:<br/>Gated Automatic Retraining + Canary Promotion (Recommended Enterprise Pattern)"]
+    DEC["Architectural Decision:<br/>06.3"] --> OPT2["Option 2:<br/>Human-in-the-Loop (`HITL`) Registry Approval Gate"]
+    DEC["Architectural Decision:<br/>06.3"] --> OPT3["Option 3:<br/>FinOps Compute Optimization (`Spot` vs. `DWS` vs. `DeploymentResourcePool` vs. `ScaleToZeroSpec`)"]
 ```
 
 ---
@@ -43,9 +43,9 @@ flowchart TD
 
 | Option / Approach | SDK / Resource Abstraction | Latency / Performance Profile | Cost Model | ✅ Pros | ⚠️ Cons / Trade-Offs | 🎯 When to Choose |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ****Gated Automatic Retraining + Canary Promotion (Recommended Enterprise Pattern)**** | Drift Alert $\rightarrow$ Pub/Sub $\rightarrow$ KFP `PipelineJob` $\rightarrow$ `ModelEvaluation` Gate $\rightarrow$ `10%` Canary | Fully automated up to `10%` canary; auto-promotes to `100%` after 24h zero-anomaly check | $0.03 per retraining pipeline + training compute | Combines immediate automated retraining on fresh BigQuery data with strict offline `ModelEvaluation` slice gates (`challenger_auc >= champion_auc + 0.005`) and safe canary rollout | Requires maintaining an automated golden holdout evaluation dataset in BigQuery | **Tier-1 production fraud, churn, pricing, and recommendation systems** |
-| ****Human-in-the-Loop (`HITL`) Registry Approval Gate**** | Drift Alert $\rightarrow$ KFP Trains `challenger` Version $\rightarrow$ Pauses for Lead DS Approval (`champion` alias swap) | Automated training; manual sign-off for production promotion | $0.03 per pipeline + training compute | Guarantees regulatory sign-off (SR 11-7 / EU AI Act high-risk models) before any weight change affects live customer decisions | Human review latency (hours to days) | **Regulated credit underwriting, clinical decision support, and compliance-mandated models** |
-| ****FinOps Compute Optimization (`Spot` vs. `DWS` vs. `DeploymentResourcePool` vs. `ScaleToZeroSpec`)**** | Cross-stack cost governance | 0% accuracy loss; 60–90% TCO reduction | Saves 60–70% on Training (`Spot`) & 70–90% on Serving (`Co-Hosting` / `ScaleToZero`) | Matches every workload to its lowest-cost execution tier without sacrificing production SLAs | Requires checkpointing (`AIP_CHECKPOINT_DIR`) on Spot training jobs | **Mandatory FinOps hygiene for every enterprise AI/ML platform team** |
+| **Gated Automatic Retraining + Canary Promotion (Recommended Enterprise Pattern)** | Drift Alert $\rightarrow$ Pub/Sub $\rightarrow$ KFP `PipelineJob` $\rightarrow$ `ModelEvaluation` Gate $\rightarrow$ `10%` Canary | Fully automated up to `10%` canary; auto-promotes to `100%` after 24h zero-anomaly check | $0.03 per retraining pipeline + training compute | Combines immediate automated retraining on fresh BigQuery data with strict offline `ModelEvaluation` slice gates (`challenger_auc >= champion_auc + 0.005`) and safe canary rollout | Requires maintaining an automated golden holdout evaluation dataset in BigQuery | **Tier-1 production fraud, churn, pricing, and recommendation systems** |
+| **Human-in-the-Loop (`HITL`) Registry Approval Gate** | Drift Alert $\rightarrow$ KFP Trains `challenger` Version $\rightarrow$ Pauses for Lead DS Approval (`champion` alias swap) | Automated training; manual sign-off for production promotion | $0.03 per pipeline + training compute | Guarantees regulatory sign-off (SR 11-7 / EU AI Act high-risk models) before any weight change affects live customer decisions | Human review latency (hours to days) | **Regulated credit underwriting, clinical decision support, and compliance-mandated models** |
+| **FinOps Compute Optimization (`Spot` vs. `DWS` vs. `DeploymentResourcePool` vs. `ScaleToZeroSpec`)** | Cross-stack cost governance | 0% accuracy loss; 60–90% TCO reduction | Saves 60–70% on Training (`Spot`) & 70–90% on Serving (`Co-Hosting` / `ScaleToZero`) | Matches every workload to its lowest-cost execution tier without sacrificing production SLAs | Requires checkpointing (`AIP_CHECKPOINT_DIR`) on Spot training jobs | **Mandatory FinOps hygiene for every enterprise AI/ML platform team** |
 
 ---
 
@@ -73,7 +73,7 @@ def evaluate_retraining_promotion_gate(
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

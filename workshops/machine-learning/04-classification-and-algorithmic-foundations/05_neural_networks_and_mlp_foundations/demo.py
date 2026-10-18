@@ -45,7 +45,7 @@ def main():
     configs = [
         ("MLP (ReLU + Adam + EarlyStop)", MLPClassifier(hidden_layer_sizes=(64, 32), activation="relu", solver="adam", alpha=0.05, early_stopping=True, random_state=42)),
         ("MLP (Tanh + Adam + L2=1.0)", MLPClassifier(hidden_layer_sizes=(64, 32), activation="tanh", solver="adam", alpha=1.0, early_stopping=True, random_state=42)),
-        ("MLP (ReLU + SGD Nesterov)", MLPClassifier(hidden_layer_sizes=(64, 32), activation="relu", solver="sgd", learning_rate="adaptive", learning_rate_init=0.02, momentum=0.9, nesterov_momentum=True, max_iter=200, random_state=42)),
+        ("MLP (ReLU + SGD Nesterov)", MLPClassifier(hidden_layer_sizes=(64, 32), activation="relu", solver="sgd", learning_rate="adaptive", learning_rate_init=0.02, momentum=0.9, nesterovs_momentum=True, max_iter=200, random_state=42)),
         ("HistGradientBoosting Baseline", HistGradientBoostingClassifier(random_state=42)),
     ]
 

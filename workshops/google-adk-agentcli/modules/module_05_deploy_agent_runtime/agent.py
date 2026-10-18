@@ -5,7 +5,7 @@ AGENT METADATA:
 - Name: Enterprise Support Reasoning Agent
 - Deployment Target: Google Cloud Vertex AI Agent Runtime (Reasoning Engine)
 - ADK Pattern: State-Preserving Conversational Agent with Enterprise Tools
-- Model: gemini-2.5-flash
+- Model: gemini-3.8-flash
 - CLI Command: agents-cli deploy agent-runtime --project $PROJECT_ID --region $LOCATION
 ================================================================================
 
@@ -180,7 +180,7 @@ Operational Guidelines:
 
 agent = Agent(
     name="enterprise_support_reasoning_agent",
-    model=os.getenv("AGENT_MODEL", "gemini-2.5-flash"),
+    model=os.getenv("AGENT_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.8-flash")),
     instruction=SYSTEM_INSTRUCTION,
     tools=[
         lookup_order_status,

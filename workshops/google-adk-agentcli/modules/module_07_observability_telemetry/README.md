@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Module 07: Production Observability, Tracing & BigQuery Agent Analytics** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **Module 07: Production Observability, Tracing & BigQuery Agent Analytics** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
 By completing **Module 07: Production Observability, Tracing & BigQuery Agent Analytics**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Module 07: Production Observability, Tracing & BigQuery Agent Analytics**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **Module 07: Production Observability, Tracing & BigQuery Agent Analytics**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -40,7 +40,7 @@ flowchart TD
 
     subgraph ADKInstrumentation ["ADK OpenTelemetry Pipeline"]
         RootSpan["Span: adk.invocation<br/>(Trace ID: 4bf92f3577b34da6a3ce929d0e0e4736)"]
-        LLMSpan["Span: gemini.generate_content<br/>(Model: gemini-2.5-flash, Tokens: 412)"]
+        LLMSpan["Span: gemini.generate_content<br/>(Model: gemini-3.8-flash, Tokens: 412)"]
         ToolSpan["Span: tool.execution<br/>(Tool: query_system_metrics, Latency: 42ms)"]
         EvalSpan["Span: safety.validation<br/>(Passed: True)"]
     end

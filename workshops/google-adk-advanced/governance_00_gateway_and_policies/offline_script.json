@@ -1,0 +1,18 @@
+{
+  "lesson": "governance_00_gateway_and_policies",
+  "turns": [
+    {
+      "function_call": {
+        "name": "issue_customer_refund",
+        "args": {
+          "customer_id": "CUST-1001",
+          "amount_usd": 1200.0,
+          "region": "us-central1"
+        }
+      }
+    },
+    {
+      "text": "Policy Engine blocked the $1,200.00 refund (`BLOCKED_BY_POLICY_ENGINE`: exceeds $500.00 autonomous limit). Escalating to human supervisor."
+    }
+  ]
+}

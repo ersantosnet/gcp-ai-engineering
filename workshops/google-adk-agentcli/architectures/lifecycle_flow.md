@@ -78,7 +78,7 @@ flowchart TD
 | Phase # | Phase Name | Primary Artifact / File | Key CLI Commands |
 |---|---|---|---|
 | **Phase 0** | **Understand & Spec** | `.agents-cli-spec.md` | Interactive interview, spec approval |
-| **Phase 1** | **Scaffold** | `app/agent.py`, `pyproject.toml` | `agents-cli create <name> --prototype` |
+| **Phase 1** | **Scaffold** | `app/agent.py`, `pyproject.toml` | `agents-cli scaffold create <name> --prototype` |
 | **Phase 2** | **Build & Dev Loop** | `app/agent.py` | `agents-cli playground`, `run`, `lint` |
 | **Phase 3** | **Orchestrate** | Multi-agent DAGs | `SequentialAgent`, `ParallelAgent`, `Workflow` |
 | **Phase 4** | **Evaluate** | `tests/eval/datasets/*.json` | `agents-cli eval run`, `compare`, `optimize` |

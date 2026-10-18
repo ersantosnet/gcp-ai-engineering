@@ -45,15 +45,11 @@ def run_halving_tournament(
     # TODO 1: Instantiate HalvingRandomSearchCV with HistGradientBoostingClassifier(max_iter=60, random_state=42),
     # param_distributions=param_dist, n_candidates=18, factor=3, resource="n_samples",
     # min_resources=150, cv=3, scoring="roc_auc", random_state=42, and fit on (X, y).
-    search = None
-
     # TODO 2: Convert search.cv_results_ to a DataFrame and group by "iter" to compute:
     # - 'candidates': count of evaluations in that round
     # - 'n_resources': first value of 'n_resources' in that round
     # - 'max_score': maximum 'mean_test_score' in that round
-    round_df = None
-
-    return search, round_df
+    raise NotImplementedError("TODO 1 & 2: Implement run_halving_tournament")
 
 
 def audit_nested_cv_optimism(

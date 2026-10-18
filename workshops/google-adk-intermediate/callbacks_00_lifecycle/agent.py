@@ -15,6 +15,7 @@ Concepts Covered:
   Production APM (Application Performance Monitoring), emitting metrics to Cloud Monitoring/Datadog,
   pre-populating user context from enterprise identity tokens, audit logging.
 """
+import os
 
 import time
 from google.adk.agents import LlmAgent
@@ -66,7 +67,7 @@ def on_agent_end(callback_context: CallbackContext):
 # =====================================================================
 root_agent = LlmAgent(
     name="lifecycle_demo_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent instrumented with lifecycle timing and audit callbacks.",
     instruction=(
         "You are a helpful cybersecurity assistant. "

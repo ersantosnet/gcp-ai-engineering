@@ -15,7 +15,7 @@ With the introduction of **Agent Retrieval (formerly Vector Search 2.0)** alongs
 By completing **Lesson 02.4: Agent Retrieval (Vector Search 2.0) vs. Vector Search 1.0 vs. `FeatureOnlineStore` vs. `RagManagedDb` vs. BigQuery**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 5 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,11 +32,11 @@ By completing **Lesson 02.4: Agent Retrieval (Vector Search 2.0) vs. Vector Sear
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n02.4"] --> OPT1["Option 1:\nAgent Retrieval (`Vector Search 2.0`)"]
-    DEC["Architectural Decision:\n02.4"] --> OPT2["Option 2:\nVector Search 1.0 (`ScaNN`)"]
-    DEC["Architectural Decision:\n02.4"] --> OPT3["Option 3:\n`FeatureOnlineStore` (Optimized Embedding Search)"]
-    DEC["Architectural Decision:\n02.4"] --> OPT4["Option 4:\n`RagManagedDb` (Cloud Spanner-Backed RAG)"]
-    DEC["Architectural Decision:\n02.4"] --> OPT5["Option 5:\nBigQuery `VECTOR_SEARCH` (`TreeAH` / `IVF`)"]
+    DEC["Architectural Decision:<br/>02.4"] --> OPT1["Option 1:<br/>Agent Retrieval (`Vector Search 2.0`)"]
+    DEC["Architectural Decision:<br/>02.4"] --> OPT2["Option 2:<br/>Vector Search 1.0 (`ScaNN`)"]
+    DEC["Architectural Decision:<br/>02.4"] --> OPT3["Option 3:<br/>`FeatureOnlineStore` (Optimized Embedding Search)"]
+    DEC["Architectural Decision:<br/>02.4"] --> OPT4["Option 4:<br/>`RagManagedDb` (Cloud Spanner-Backed RAG)"]
+    DEC["Architectural Decision:<br/>02.4"] --> OPT5["Option 5:<br/>BigQuery `VECTOR_SEARCH` (`TreeAH` / `IVF`)"]
 ```
 
 ---
@@ -45,11 +45,11 @@ flowchart TD
 
 | Option / Approach | SDK / Resource Abstraction | Latency / Performance Profile | Cost Model | ✅ Pros | ⚠️ Cons / Trade-Offs | 🎯 When to Choose |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ****Agent Retrieval (`Vector Search 2.0`)**** | `Collection` + `DataObject` (`vectorsearch_v1beta`) | **~5 – 12 ms p99** | Serverless Collection storage + query ops | **Unified vector + full JSON payload storage** (no second DB lookup!), **Gemini Auto-Embeddings**, native **Hybrid Search (Dense + Sparse RRF)** + server-side **`VertexRanker`** | Slightly higher per-query latency than raw ID-only ScaNN 1.0 at billion scale | Modern semantic search, RAG, multimodal retrieval, and agentic memory requiring rich JSON filtering & reranking |
-| ****Vector Search 1.0 (`ScaNN`)**** | `MatchingEngineIndex` + `IndexEndpoint` | **~2 – 6 ms p99** | Dedicated `IndexEndpoint` VM replica hourly rate | Extreme 100k+ QPS pure vector ANN speed at 100M–1B+ scale | Stores only `datapoint_id` + small `embedding_metadata`; requires secondary Bigtable/Firestore/BQ lookup for full text | Ultra-high-QPS recommendation candidate generation (`Retrieval Stage 1`) |
-| ****`FeatureOnlineStore` (Optimized Embedding Search)**** | `FeatureView` with `index_config` | **~2 – 4 ms p99** | Included in `FeatureOnlineStore` node cost | Combines **entity scalar feature lookup + nearest-neighbor embedding search in one service** synced from BigQuery | Scoped to entity-keyed BigQuery `FeatureGroup` tables | Two-tower recommendation systems & fraud models needing both user features and item ANN in one call |
-| ****`RagManagedDb` (Cloud Spanner-Backed RAG)**** | `RagCorpus` with `RagManagedDbConfig` | **~10 – 20 ms p99** | Managed Spanner edition tier (`Basic` / `Enterprise`) | Regional Spanner high availability, transactional consistency, native CMEK, and automatic document chunking | Opinionated around RAG document chunks (`RagFile`) | Regulated enterprise RAG knowledge bases requiring Spanner HA & CMEK compliance |
-| ****BigQuery `VECTOR_SEARCH` (`TreeAH` / `IVF`)**** | In-Warehouse SQL Function | **300 – 900 ms** | BigQuery SQL slot/bytes scanned ($0 idle cost) | Zero data movement, joins 10M+ vectors directly with petabyte SQL tables in one query | Analytical query latency (`~500ms`) is too high for synchronous `<20ms` microservice APIs | Batch semantic enrichment, entity deduplication, and analytical SQL RAG |
+| **Agent Retrieval (`Vector Search 2.0`)** | `Collection` + `DataObject` (`vectorsearch_v1beta`) | **~5 – 12 ms p99** | Serverless Collection storage + query ops | **Unified vector + full JSON payload storage** (no second DB lookup!), **Gemini Auto-Embeddings**, native **Hybrid Search (Dense + Sparse RRF)** + server-side **`VertexRanker`** | Slightly higher per-query latency than raw ID-only ScaNN 1.0 at billion scale | Modern semantic search, RAG, multimodal retrieval, and agentic memory requiring rich JSON filtering & reranking |
+| **Vector Search 1.0 (`ScaNN`)** | `MatchingEngineIndex` + `IndexEndpoint` | **~2 – 6 ms p99** | Dedicated `IndexEndpoint` VM replica hourly rate | Extreme 100k+ QPS pure vector ANN speed at 100M–1B+ scale | Stores only `datapoint_id` + small `embedding_metadata`; requires secondary Bigtable/Firestore/BQ lookup for full text | Ultra-high-QPS recommendation candidate generation (`Retrieval Stage 1`) |
+| **`FeatureOnlineStore` (Optimized Embedding Search)** | `FeatureView` with `index_config` | **~2 – 4 ms p99** | Included in `FeatureOnlineStore` node cost | Combines **entity scalar feature lookup + nearest-neighbor embedding search in one service** synced from BigQuery | Scoped to entity-keyed BigQuery `FeatureGroup` tables | Two-tower recommendation systems & fraud models needing both user features and item ANN in one call |
+| **`RagManagedDb` (Cloud Spanner-Backed RAG)** | `RagCorpus` with `RagManagedDbConfig` | **~10 – 20 ms p99** | Managed Spanner edition tier (`Basic` / `Enterprise`) | Regional Spanner high availability, transactional consistency, native CMEK, and automatic document chunking | Opinionated around RAG document chunks (`RagFile`) | Regulated enterprise RAG knowledge bases requiring Spanner HA & CMEK compliance |
+| **BigQuery `VECTOR_SEARCH` (`TreeAH` / `IVF`)** | In-Warehouse SQL Function | **300 – 900 ms** | BigQuery SQL slot/bytes scanned ($0 idle cost) | Zero data movement, joins 10M+ vectors directly with petabyte SQL tables in one query | Analytical query latency (`~500ms`) is too high for synchronous `<20ms` microservice APIs | Batch semantic enrichment, entity deduplication, and analytical SQL RAG |
 
 ---
 
@@ -77,7 +77,7 @@ collection_spec = {
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

@@ -12,6 +12,7 @@ Concepts Covered:
 💡 Real-World Use Case:
   Customer success desks, IT service management (ITSM), and CRM integrations.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from server import create_support_ticket, lookup_customer
@@ -22,7 +23,7 @@ from server import create_support_ticket, lookup_customer
 # Reuses the exact same functions defined in server.py
 root_agent = LlmAgent(
     name="EnterpriseCustomerDesk",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Enterprise customer desk agent that looks up customer tiers and files support tickets.",
     instruction=(
         "You are an enterprise customer success desk agent. Use `lookup_customer` to verify accounts "

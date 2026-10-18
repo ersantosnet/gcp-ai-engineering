@@ -74,7 +74,7 @@ Scikit-Learn allows any business cost function `func(y_true, y_pred)` to drive c
 from sklearn.metrics import make_scorer, confusion_matrix
 
 def net_retention_profit_per_account(y_true, y_pred):
-    tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
+    tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=).ravel()
     total_profit = (tp * 1800.0) + (fp * -250.0) + (fn * -2500.0) + (tn * 0.0)
     return total_profit / len(y_true)
 

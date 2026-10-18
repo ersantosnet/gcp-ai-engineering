@@ -5,7 +5,7 @@ AGENT METADATA:
 - Name: Inventory Event Agent
 - Deployment Target: Google Cloud Run (Containerized Microservice)
 - ADK Pattern: Event-Driven Agent with Pub/Sub Push Triggers & HTTP Webhooks
-- Model: gemini-2.5-flash
+- Model: gemini-3.8-flash
 - CLI Command: agents-cli deploy cloudrun --project $PROJECT_ID --region $LOCATION
 ================================================================================
 
@@ -139,7 +139,7 @@ Operational Protocol:
 
 agent = Agent(
     name="inventory_event_agent",
-    model=os.getenv("AGENT_MODEL", "gemini-2.5-flash"),
+    model=os.getenv("AGENT_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.8-flash")),
     instruction=SYSTEM_INSTRUCTION,
     tools=[
         check_warehouse_stock,

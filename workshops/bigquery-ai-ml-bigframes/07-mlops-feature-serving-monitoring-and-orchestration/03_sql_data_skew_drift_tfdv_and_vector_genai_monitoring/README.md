@@ -13,7 +13,7 @@ Connects directly to **Module 01 (`support_tickets` & `AI.COUNT_TOKENS`)**, **Mo
 By completing **07.3 — In-Warehouse Statistical Monitoring (`ML.VALIDATE_DATA_SKEW`, `ML.VALIDATE_DATA_DRIFT`, `ML.TFDV_VALIDATE`) & Vector/GenAI Health Audits**, you will be able to:
 1. **Connect Warehouse AI/ML to Production MLOps:** Operationalize the `bq_ai_workshop` tables and models from Modules 01–06 without data duplication.
 2. **Compare All Competing Options ("More Than One Way To Do It"):** Use the structured trade-off matrix below to choose between in-warehouse SQL functions and managed **Gemini Enterprise Agent Platform** services based on latency SLAs, scale, and TCO.
-3. **Execute & Verify End-to-End Code:** Run the annotated GoogleSQL (`demo.sql`), Python/BigFrames runner (`demo.py`), interactive notebook (`demo.ipynb`), and hands-on exercise (`exercise_and_solution.sql`).
+3. **Execute & Verify End-to-End Code:** Run the annotated GoogleSQL (`demo.sql`), Python/BigFrames runner (`demo.py`), interactive notebook (`demo.ipynb`), and hands-on exercise (`exercise.sql` & `solution.sql`).
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -111,7 +111,7 @@ FROM `bq_ai_workshop.INFORMATION_SCHEMA.VECTOR_INDEXES`;
 1. **[`demo.ipynb`](./demo.ipynb)** — Interactive BigQuery Studio / Colab Enterprise Notebook (`%%bigquery` + `bigframes` + Trade-Off Chart + `df_exercise` & `df_solution`).
 2. **[`demo.sql`](./demo.sql)** — Annotated GoogleSQL script operating directly on `bq_ai_workshop`.
 3. **[`demo.py`](./demo.py)** — Python / BigFrames runner supporting `--dry-run` (offline validation on Cloudtop) and `--live --project <PROJECT_ID>`.
-4. **[`exercise_and_solution.sql`](./exercise_and_solution.sql)** & **[`exercise_and_solution.py`](./exercise_and_solution.py)** — Hands-on MLOps challenge and verified reference solution.
+4. **[`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql)** & **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** — Hands-on MLOps challenge and verified reference solution.
 
 ---
 

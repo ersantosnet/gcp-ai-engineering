@@ -14,6 +14,7 @@ Concepts Covered:
   Mathematical simulations, financial formulas, statistical analysis, string manipulation,
   Fibonacci/prime number computations, and JSON/CSV data transformations.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.code_executors import BuiltInCodeExecutor
@@ -26,7 +27,7 @@ from google.adk.code_executors import BuiltInCodeExecutor
 # code interpreter capability.
 root_agent = LlmAgent(
     name="code_execution_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent that solves math, data analysis, and algorithmic problems using Python code execution.",
     instruction=(
         "You are an analytical assistant. When asked complex mathematical, data processing, "

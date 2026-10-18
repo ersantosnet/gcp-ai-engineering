@@ -15,7 +15,7 @@ In regulated healthcare, finance, and government environments, training data can
 By completing **Lesson 01.4: Managed Datasets (`TabularDataset`) vs. Direct BigQuery/GCS & Enterprise Security Controls (VPC-SC, PSC, CMEK)**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 4 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,10 +32,10 @@ By completing **Lesson 01.4: Managed Datasets (`TabularDataset`) vs. Direct BigQ
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n01.4"] --> OPT1["Option 1:\nAgent Platform Managed Dataset (`TabularDataset` / `ImageDataset`)"]
-    DEC["Architectural Decision:\n01.4"] --> OPT2["Option 2:\nDirect BigQuery Storage Read API (`BigQueryReadClient`)"]
-    DEC["Architectural Decision:\n01.4"] --> OPT3["Option 3:\nDirect Cloud Storage Sharded Parquet / TFRecord"]
-    DEC["Architectural Decision:\n01.4"] --> OPT4["Option 4:\nSecurity Perimeter: VPC-SC + Private Service Connect (PSC) + CMEK"]
+    DEC["Architectural Decision:<br/>01.4"] --> OPT1["Option 1:<br/>Agent Platform Managed Dataset (`TabularDataset` / `ImageDataset`)"]
+    DEC["Architectural Decision:<br/>01.4"] --> OPT2["Option 2:<br/>Direct BigQuery Storage Read API (`BigQueryReadClient`)"]
+    DEC["Architectural Decision:<br/>01.4"] --> OPT3["Option 3:<br/>Direct Cloud Storage Sharded Parquet / TFRecord"]
+    DEC["Architectural Decision:<br/>01.4"] --> OPT4["Option 4:<br/>Security Perimeter: VPC-SC + Private Service Connect (PSC) + CMEK"]
 ```
 
 ---
@@ -71,7 +71,7 @@ dataset = aiplatform.TabularDataset.create(
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

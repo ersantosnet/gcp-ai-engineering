@@ -104,3 +104,18 @@ docs/url-manifests/
 .coverage
 htmlcov/
 .ipynb_checkpoints/
+
+# Additional database & credential patterns (Phase 1b)
+*.sqlite3
+**/*.sqlite3
+*.db-journal
+**/*.db-journal
+*sa*.json
+*credentials*.json
+*.p12
+*.pkcs12
+
+# MLOps Lab local state ledger & generated chart outputs (Phase 7)
+.mlops_lab_state.json
+**/.mlops_lab_state.json
+workshops/agent-platform-mlops/**/outputs/*.png

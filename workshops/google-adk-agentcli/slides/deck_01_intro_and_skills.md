@@ -61,7 +61,7 @@ Before writing a single line of code, align on requirements:
 
 Start fast with the prototype-first workflow:
 ```bash
-agents-cli create customer-agent --prototype --yes
+agents-cli scaffold create customer-agent --prototype --yes
 ```
 
 **Why Prototype First?**

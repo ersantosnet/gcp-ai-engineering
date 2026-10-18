@@ -17,6 +17,7 @@ Concepts Covered:
   Customer support front-desk triage routing inquiries to Billing, Tech Support,
   Returns, or Account Security specialists.
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -26,7 +27,7 @@ from google.adk.agents import LlmAgent
 # Crucial: The `description` field guides the coordinator's routing decisions.
 billing_agent = LlmAgent(
     name="BillingSpecialist",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Handles questions regarding payments, invoices, refunds, charges, and subscription plans.",
     instruction=(
         "You are a billing specialist. Assist the user with invoices, payment methods, and charges. "
@@ -38,7 +39,7 @@ billing_agent = LlmAgent(
 
 tech_agent = LlmAgent(
     name="TechSupportSpecialist",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Handles technical software issues, bug reports, system errors, and API integration questions.",
     instruction=(
         "You are a technical support engineer. Help the user diagnose errors, fix bugs, and debug API calls. "
@@ -54,7 +55,7 @@ tech_agent = LlmAgent(
 # Attaching sub_agents automatically provisions `transfer_to_agent` tool in the LLM prompt.
 root_agent = LlmAgent(
     name="CustomerSupportCoordinator",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Main triage desk that routes customers to the appropriate department.",
     instruction=(
         "You are the front-desk coordinator for customer support. "

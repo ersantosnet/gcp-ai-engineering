@@ -29,7 +29,7 @@ agents-cli info
 
 ```bash
 # Create minimal local prototype (skips heavy cloud infra setup)
-agents-cli create <project-name> --prototype --yes
+agents-cli scaffold create <project-name> --prototype --yes
 
 # Create with explicit template and deployment target
 agents-cli scaffold create <project-name> \

@@ -18,6 +18,7 @@ Concepts Covered:
   Enterprise architecture companions remembering historical Architecture Decision Records (ADRs),
   longitudinal healthcare advisors, cross-ticket IT support assistants.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import load_memory
@@ -29,7 +30,7 @@ from google.adk.tools import load_memory
 # against the runner's configured MemoryService.
 root_agent = LlmAgent(
     name="memory_architect_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An AI enterprise architect assistant with access to persistent cross-session memory.",
     instruction=(
         "You are an enterprise AI architect. You have access to a long-term Memory Bank. "

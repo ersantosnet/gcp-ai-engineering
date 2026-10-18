@@ -4,6 +4,7 @@ Demonstrates linear multi-agent workflow pipelines using `SequentialAgent` and
 inter-agent data handoff via `output_key` and session state templating (`{key}`).
 
 Concepts Covered:
+  - DEPRECATION NOTE (ADK 2.0+): `SequentialAgent`, `ParallelAgent`, and `LoopAgent` are `@deprecated` in favor of `Workflow` (see `sequential_agent_00_workflow`). Only use them when nesting directly inside `LlmAgent.sub_agents`.
   - `SequentialAgent`: Executes child sub-agents in deterministic, serial order.
   - State Handoff Pipeline:
       1. Agent 1 computes a value and saves it into `session.state` via `output_key`.
@@ -16,6 +17,7 @@ Concepts Covered:
 💡 Real-World Use Case:
   Data enrichment pipelines (e.g., Extract Entity -> Lookup Enrichment Data -> Format Final Report).
 """
+import os
 
 from google.adk.agents import LlmAgent, SequentialAgent
 
@@ -25,7 +27,7 @@ from google.adk.agents import LlmAgent, SequentialAgent
 # output_key automatically writes the text response into session.state["capital_city"]
 capital_agent = LlmAgent(
     name="capital_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Identifies the capital city of a given country.",
     instruction=(
         "You are an agent that identifies the capital city of a country. "
@@ -43,7 +45,7 @@ capital_agent = LlmAgent(
 # Reads {capital_city} directly from session.state via prompt templating
 population_agent = LlmAgent(
     name="population_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Provides demographic information for a capital city.",
     instruction=(
         "You are a demographic analyst. Given the capital city: {capital_city}, "

@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Module 01: Spec-Driven Design & Prototype Scaffolding** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **Module 01: Spec-Driven Design & Prototype Scaffolding** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
 By completing **Module 01: Spec-Driven Design & Prototype Scaffolding**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Module 01: Spec-Driven Design & Prototype Scaffolding**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **Module 01: Spec-Driven Design & Prototype Scaffolding**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -32,7 +32,7 @@ This module covers **Phase 0 (Understand & Spec)** and **Phase 1 (Scaffold)** us
 
 1. **The Spec Gate (`.agents-cli-spec.md`)**:
    Before generating code, define the agent's core goal, tool dependencies, security constraints, and deployment preferences.
-2. **Prototype-First Scaffolding (`agents-cli create`)**:
+2. **Prototype-First Scaffolding (`agents-cli scaffold create`)**:
    - Starting with `--prototype` creates a lightweight, zero-cloud project for rapid local iteration.
    - Eliminates upfront cloud resource creation, Terraform complexity, and premature cost commitments.
 3. **Generated Layout**:
@@ -46,11 +46,11 @@ This module covers **Phase 0 (Understand & Spec)** and **Phase 1 (Scaffold)** us
 
 ### 1. Scaffold a New Prototype Agent
 ```bash
-agents-cli create invoice-auditor --prototype --yes
+agents-cli scaffold create invoice-auditor --prototype --yes
 ```
 
 ### 2. Inspect the Specification
-Read [.agents-cli-spec.md](file://.agents-cli-spec.md) to see how requirements are documented for both human teams and AI coding assistants.
+Read `.agents-cli-spec.md` to see how requirements are documented for both human teams and AI coding assistants.
 
 ### 3. Run the Prototype
 - Standalone runner: `uv run python agent_noweb.py`

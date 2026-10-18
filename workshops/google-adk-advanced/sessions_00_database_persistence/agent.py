@@ -14,6 +14,7 @@ Concepts Covered:
   Production enterprise chatbots, multi-day user onboarding workflows, customer preference centers,
   and stateful microservices running on Cloud Run or GKE.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import ToolContext
@@ -78,7 +79,7 @@ def list_saved_preferences(tool_context: ToolContext) -> dict[str, str]:
 # =====================================================================
 root_agent = LlmAgent(
     name="durable_preferences_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="An agent that manages user profile preferences backed by durable database sessions.",
     instruction=(
         "You are an intelligent preference management assistant. "

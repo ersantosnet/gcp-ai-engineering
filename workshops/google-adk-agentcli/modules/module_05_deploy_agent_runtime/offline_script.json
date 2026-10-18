@@ -1,0 +1,5 @@
+{
+  "lesson": "module_05_deploy_agent_runtime",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed module_05_deploy_agent_runtime workflow and tool execution."
+}

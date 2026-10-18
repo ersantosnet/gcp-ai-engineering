@@ -15,7 +15,7 @@ Manual notebook or CLI pipeline submissions do not scale across `dev`, `staging`
 By completing **Lesson 04.4: Pipeline Scheduling (`PipelineJobSchedule`), CI/CD Promotion & Event-Driven Retraining Triggers**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 3 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,9 +32,9 @@ By completing **Lesson 04.4: Pipeline Scheduling (`PipelineJobSchedule`), CI/CD 
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n04.4"] --> OPT1["Option 1:\nNative `PipelineJobSchedule` (`create_schedule`)"]
-    DEC["Architectural Decision:\n04.4"] --> OPT2["Option 2:\nEventarc + Cloud Run / Cloud Functions Trigger"]
-    DEC["Architectural Decision:\n04.4"] --> OPT3["Option 3:\nGitOps CI/CD Promotion (Cloud Build / GitHub Actions)"]
+    DEC["Architectural Decision:<br/>04.4"] --> OPT1["Option 1:<br/>Native `PipelineJobSchedule` (`create_schedule`)"]
+    DEC["Architectural Decision:<br/>04.4"] --> OPT2["Option 2:<br/>Eventarc + Cloud Run / Cloud Functions Trigger"]
+    DEC["Architectural Decision:<br/>04.4"] --> OPT3["Option 3:<br/>GitOps CI/CD Promotion (Cloud Build / GitHub Actions)"]
 ```
 
 ---
@@ -43,9 +43,9 @@ flowchart TD
 
 | Option / Approach | SDK / Resource Abstraction | Latency / Performance Profile | Cost Model | ✅ Pros | ⚠️ Cons / Trade-Offs | 🎯 When to Choose |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ****Native `PipelineJobSchedule` (`create_schedule`)**** | `pipeline_job.create_schedule(cron='0 2 * * 0')` | Managed cron dispatcher inside Agent Platform | No extra scheduler fee ($0.03 per triggered `PipelineJob`) | Zero external infrastructure (no Cloud Scheduler or Composer needed), manages `max_concurrent_run_count`, pause/resume via SDK or Console | Time-based cron only (`TZ=America/New_York 0 2 * * *`); cannot react directly to a Pub/Sub message payload | Weekly/nightly scheduled model retraining and scheduled feature/evaluation audits |
-| ****Eventarc + Cloud Run / Cloud Functions Trigger**** | Pub/Sub or Cloud Audit Log $\rightarrow$ `PipelineJob.submit()` | 1–3 seconds from event to pipeline start | Serverless pennies per million events | Reacts immediately to **Model Monitoring Drift Alerts**, **BigQuery table load completion**, or **GCS object finalize** events with dynamic parameters | Requires a 30-line Cloud Run / Function handler and service account IAM binding | Drift-triggered closed-loop retraining and data-arrival-driven pipelines |
-| ****GitOps CI/CD Promotion (Cloud Build / GitHub Actions)**** | Git Tag / PR Merge $\rightarrow$ Compile KFP YAML $\rightarrow$ Artifact Registry | Triggered on code/config commit | Standard CI runner minutes | Compiles `@dsl.pipeline` into versioned KFP YAML/OCI templates in **Artifact Registry**, runs unit tests, and promotes immutable templates from `staging` to `prod` | Triggered by code changes rather than data drift | Continuous Delivery of ML pipelines (`CT` + `CI/CD`) |
+| **Native `PipelineJobSchedule` (`create_schedule`)** | `pipeline_job.create_schedule(cron='0 2 * * 0')` | Managed cron dispatcher inside Agent Platform | No extra scheduler fee ($0.03 per triggered `PipelineJob`) | Zero external infrastructure (no Cloud Scheduler or Composer needed), manages `max_concurrent_run_count`, pause/resume via SDK or Console | Time-based cron only (`TZ=America/New_York 0 2 * * *`); cannot react directly to a Pub/Sub message payload | Weekly/nightly scheduled model retraining and scheduled feature/evaluation audits |
+| **Eventarc + Cloud Run / Cloud Functions Trigger** | Pub/Sub or Cloud Audit Log $\rightarrow$ `PipelineJob.submit()` | 1–3 seconds from event to pipeline start | Serverless pennies per million events | Reacts immediately to **Model Monitoring Drift Alerts**, **BigQuery table load completion**, or **GCS object finalize** events with dynamic parameters | Requires a 30-line Cloud Run / Function handler and service account IAM binding | Drift-triggered closed-loop retraining and data-arrival-driven pipelines |
+| **GitOps CI/CD Promotion (Cloud Build / GitHub Actions)** | Git Tag / PR Merge $\rightarrow$ Compile KFP YAML $\rightarrow$ Artifact Registry | Triggered on code/config commit | Standard CI runner minutes | Compiles `@dsl.pipeline` into versioned KFP YAML/OCI templates in **Artifact Registry**, runs unit tests, and promotes immutable templates from `staging` to `prod` | Triggered by code changes rather than data drift | Continuous Delivery of ML pipelines (`CT` + `CI/CD`) |
 
 ---
 
@@ -70,7 +70,7 @@ schedule = pipeline_job.create_schedule(
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

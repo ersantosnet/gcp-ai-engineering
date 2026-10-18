@@ -15,6 +15,7 @@ Concepts Covered:
   Master coordinator agents delegating domain-specific tasks to dedicated specialists
   (e.g., Code Review Agent, SQL Query Generator, Summarizer, Compliance Validator).
 """
+import os
 
 import requests
 from google.adk.agents import LlmAgent
@@ -33,6 +34,8 @@ def get_weather(city: str) -> str:
   Returns:
       str: Raw weather description.
   """
+  if os.getenv("ADK_OFFLINE", "").lower() in {"1", "true", "yes"}:
+    return f"{city}: Clear +20°C"
   endpoint = "https://wttr.in"
   try:
     response = requests.get(f"{endpoint}/{city}?m&format=3", timeout=10)
@@ -48,7 +51,7 @@ def get_weather(city: str) -> str:
 # This agent has its own specific prompt and its own set of tools (get_weather).
 summary_agent = LlmAgent(
     name="weather_summary_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Specialist agent that retrieves weather and summarizes key temperature statistics.",
     instruction=(
         "You are a meteorology specialist. When asked about weather in a city, "
@@ -57,7 +60,7 @@ summary_agent = LlmAgent(
     ),
     tools=[get_weather],
     # 💡 Learning Note: Other Useful Options
-    # - model: You could choose a smaller, faster model (e.g. 'gemini-2.5-flash-lite')
+    # - model: You could choose a smaller, faster model (e.g. 'gemini-3.5-flash-lite')
     #   for narrow specialist tasks to minimize cost and latency.
 )
 
@@ -70,7 +73,7 @@ summary_agent = LlmAgent(
 # collects its final response, and feeds it back to the root agent as tool output.
 root_agent = LlmAgent(
     name="root_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Main coordinator assistant that delegates weather inquiries to the summary agent.",
     instruction=(
         "You are a general helpful assistant. When the user asks about weather, "

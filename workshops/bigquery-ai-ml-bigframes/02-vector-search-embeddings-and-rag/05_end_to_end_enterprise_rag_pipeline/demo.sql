@@ -29,7 +29,7 @@ retrieved_chunks AS (
       SELECT
         question_id,
         user_question,
-        AI.EMBED(user_question, connection_id => 'DEFAULT', endpoint => 'text-embedding-005').result AS q_vec
+        AI.EMBED(user_question, endpoint => 'text-embedding-005').result AS q_vec
       FROM user_questions
     ),
     'q_vec',
@@ -60,8 +60,7 @@ SELECT
       'QUESTION: ', user_question, '\n\n',
       'RETRIEVED SOURCES:\n', retrieved_context
     ),
-    connection_id => 'DEFAULT',
-    endpoint => 'gemini-2.5-flash',
+    endpoint => 'gemini-3.8-flash',
     output_schema => 'grounded_answer STRING, cited_source_ids ARRAY<STRING>, unanswerable_from_context BOOL'
   ) AS rag_response
 FROM assembled_prompt;

@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Agent2Agent (A2A) Protocol - Server Microservice** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **Agent2Agent (A2A) Protocol - Server Microservice** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
 By completing **Agent2Agent (A2A) Protocol - Server Microservice**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Agent2Agent (A2A) Protocol - Server Microservice**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **Agent2Agent (A2A) Protocol - Server Microservice**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -89,7 +89,7 @@ from google.adk.agents import Agent
 
 currency_agent = Agent(
     name="CurrencyExchangeAgent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="Provides real-time currency conversion rates.",
     instruction="Convert currency amounts between USD, EUR, GBP, and JPY.",
 )
@@ -122,5 +122,5 @@ uv run python -m uvicorn agent:a2a_app --port 8001 --reload
 ## 🔗 Official Documentation Links
 
 - [Google ADK A2A Protocol Guide](https://adk.dev/a2a/)
-- [A2A Specification & Agent Cards](https://adk.dev/a2a/specification/)
+- [A2A Specification & Agent Cards](https://adk.dev/a2a/)
 - [Deploying ASGI Services on Cloud Run](https://cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-python-service)

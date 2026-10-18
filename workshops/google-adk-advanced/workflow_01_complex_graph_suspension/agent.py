@@ -16,11 +16,12 @@ Concepts Covered:
   Critical incident response (approving production database schema migrations or hotfix rollouts),
   high-value procurement approvals, and compliance verification checkpoints in automated pipelines.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.context import Context
 from google.adk.events import Event, RequestInput
-from google.adk.workflow import Workflow
+from google.adk.workflow import FunctionNode, Workflow
 from google.genai import types
 
 # =====================================================================
@@ -28,7 +29,7 @@ from google.genai import types
 # =====================================================================
 classifier = LlmAgent(
     name="classifier",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Categorizes inbound requests into BUG, CUSTOMER_SUPPORT, or LOGISTICS.",
     instruction=(
         'Classify the user message into one category: "BUG", "CUSTOMER_SUPPORT", or "LOGISTICS". '
@@ -108,7 +109,7 @@ root_agent = Workflow(
         (
             router,
             {
-                "BUG": bug_handler,                           # Suspends node on first entry
+                "BUG": FunctionNode(func=bug_handler, rerun_on_resume=True),  # Suspends node on first entry, reruns on resume
                 "CUSTOMER_SUPPORT": customer_support_handler,
                 "LOGISTICS": logistics_handler,
             },

@@ -1,8 +1,8 @@
 # Workflow Implementation Comparison
 
 This document provides a detailed comparison between two implementations of the offline (no-web) loop agent workflow in this directory:
-1. **[agent_noweb.py](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/google-adk-intermediate/loop_agent_01_workflow/agent_noweb.py)**
-2. **[agent_noweb_simpler.py](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/google-adk-intermediate/loop_agent_01_workflow/agent_noweb_simpler.py)**
+1. **[agent_noweb.py](./agent_noweb.py)**
+2. **[agent_noweb_simpler.py](./agent_noweb_simpler.py)**
 
 > [!NOTE]
 > **Both implementations are fully valid and functional.** They successfully run the multi-agent loop workflow (Propose → Critique → Refine) to generate and iterate on software architecture designs.

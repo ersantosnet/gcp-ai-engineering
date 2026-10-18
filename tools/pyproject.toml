@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gcp-ai-engineering-tools"
+version = "0.1.0"
+description = "Unified verification, link checking, markdown linting, notebook checking, and BigQuery dry-run tools for gcp-ai-engineering workshops."
+requires-python = ">=3.12"
+dependencies = [
+    "nbformat>=5.10.4",
+    "pytest>=8.3.0",
+]
+
+[project.scripts]
+verify-workshop = "verify_workshop:main"
+
+[tool.setuptools]
+py-modules = [
+    "bq_dry_run",
+    "check_links",
+    "check_markdown",
+    "check_notebooks",
+    "check_retired_models",
+    "run_workshop_scripts",
+    "verify_workshop",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["../tests", "tests"]
+pythonpath = ["..", "."]
+

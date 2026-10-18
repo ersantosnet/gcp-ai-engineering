@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson 10: Persistent Database Sessions (SQLite & DatabaseSessionService)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **💾 Lesson 10: Persistent Database Sessions (SQLite & DatabaseSessionService)** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Lesson 10: Persistent Database Sessions (SQLite & DatabaseSessionService)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 10: Persistent Database Sessions (SQLite & DatabaseSessionService)**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **💾 Lesson 10: Persistent Database Sessions (SQLite & DatabaseSessionService)**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **💾 Lesson 10: Persistent Database Sessions (SQLite & DatabaseSessionService)**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -78,7 +78,7 @@ from google.adk.agents import LlmAgent
 
 root_agent = LlmAgent(
     name="persistent_support_agent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="A support assistant that maintains conversational context across server restarts.",
     instruction="You are a helpful persistent assistant. Remember facts the user shares across sessions.",
 )
@@ -125,5 +125,10 @@ uv run python agent_noweb.py
 ---
 
 ## 📚 Official Documentation Links
-- [Google ADK Database Sessions Guide](https://adk.dev/sessions/database/)
+- [Google ADK Database Sessions Guide](https://adk.dev/sessions/)
 - [SQLAlchemy 2.0 Async Reference](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html)
+
+> [!IMPORTANT]
+> **`DatabaseSessionService` Best Practices & Schema Migration (ADK 2.x):**
+> - Always check `await session_service.get_session(...)` before calling `await session_service.create_session(...)` when resuming existing conversations so prior turns are preserved.
+> - When upgrading `google-adk` across minor/major versions with an existing SQLite/PostgreSQL database, run `adk migrate session --db_url <DB_URL>` to apply schema migrations cleanly.

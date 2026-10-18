@@ -15,6 +15,7 @@ Concepts Covered:
   Financial transactions (fund transfers, invoice refunds), cloud infrastructure operations
   (deleting databases, restarting servers), sending official customer emails, or executing code.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool
@@ -60,7 +61,7 @@ transfer_tool = FunctionTool(
 # =====================================================================
 root_agent = LlmAgent(
     name="financial_assistant",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="A banking assistant capable of initiating fund transfers after operator approval.",
     instruction=(
         "You are a helpful banking assistant. When the user asks to transfer money, "

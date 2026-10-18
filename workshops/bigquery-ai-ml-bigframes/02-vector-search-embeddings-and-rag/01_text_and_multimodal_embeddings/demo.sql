@@ -15,7 +15,6 @@ SELECT
   product_area,
   AI.EMBED(
     ticket_text,
-    connection_id => 'DEFAULT',
     endpoint => 'text-embedding-005'
   ).result AS embedding_vector
 FROM `bq_ai_workshop.support_tickets`

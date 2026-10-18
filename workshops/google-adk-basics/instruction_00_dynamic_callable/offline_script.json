@@ -1,0 +1,5 @@
+{
+  "lesson": "instruction_00_dynamic_callable",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed instruction_00_dynamic_callable workflow and tool execution."
+}

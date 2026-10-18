@@ -14,6 +14,7 @@ Concepts Covered:
   CI/CD regression testing for AI agents, verifying that prompt or tool modifications
   never break critical operational workflows before deploying to production.
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -63,7 +64,7 @@ def restart_service(service_name: str) -> dict[str, str]:
 # =====================================================================
 root_agent = LlmAgent(
     name="sre_eval_target_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Automated SRE assistant for microservice telemetry and rolling deployments.",
     instruction=(
         "You are an automated Site Reliability Engineer (SRE). "

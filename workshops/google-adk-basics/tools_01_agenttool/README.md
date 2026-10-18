@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson 06: Agents as Tools (Hierarchical AgentTool Composition)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **🤖 Lesson 06: Agents as Tools (Hierarchical AgentTool Composition)** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Lesson 06: Agents as Tools (Hierarchical AgentTool Composition)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 06: Agents as Tools (Hierarchical AgentTool Composition)**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **🤖 Lesson 06: Agents as Tools (Hierarchical AgentTool Composition)**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **🤖 Lesson 06: Agents as Tools (Hierarchical AgentTool Composition)**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -78,7 +78,7 @@ from google.adk.tools import AgentTool
 # 1. Define the specialized expert agent
 researcher_agent = LlmAgent(
     name="hardware_specialist",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="Specialist in semiconductor manufacturing and supply chain analysis.",
     instruction="You are a deep-tech semiconductor analyst. Provide rigorous, concise supply-chain breakdowns.",
 )
@@ -89,7 +89,7 @@ researcher_tool = AgentTool(agent=researcher_agent)
 # 3. Supply the wrapped agent as a tool to the coordinator
 root_agent = LlmAgent(
     name="executive_coordinator",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="Executive briefing assistant that delegates technical research to specialist agents.",
     instruction="When asked technical hardware questions, use the hardware_specialist tool to gather facts, then synthesize.",
     tools=[researcher_tool],
@@ -128,5 +128,5 @@ uv run python agent_noweb.py
 ---
 
 ## 📚 Official Documentation Links
-- [Google ADK AgentTool Guide](https://adk.dev/tools-custom/agent-tools/)
-- [Multi-Agent Design Patterns](https://adk.dev/agents/multi-agent/)
+- [Google ADK AgentTool Guide](https://adk.dev/tools-custom/)
+- [Multi-Agent Design Patterns](https://adk.dev/workflows/)

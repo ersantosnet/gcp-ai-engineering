@@ -35,6 +35,15 @@ async def main(
         "the stock price of GOOGL, and the status of flight AA100?"
     )
 ):
+  import sys as _sys
+  from pathlib import Path as _Path
+  _LESSON_DIR = _Path(__file__).resolve().parent
+  _SHARED_DIR = _LESSON_DIR.parent.parent / "google-adk-shared"
+  if str(_SHARED_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SHARED_DIR))
+  from offline_llm import configure_adk_execution as _configure_adk_execution
+  _configure_adk_execution(root_agent, _LESSON_DIR)
+
   print(f"\n{'='*60}")
   print(f"🚀 Running tools_05_parallel_tool_calling noweb demo")
   print(f"   Compound User Query: {query}")
@@ -56,11 +65,7 @@ async def main(
   start_time = time.time()
   content = types.Content(role="user", parts=[types.Part.from_text(text=query)])
 
-  has_api_key = bool(
-      os.getenv("GEMINI_API_KEY")
-      or os.getenv("GOOGLE_API_KEY")
-      or os.getenv("GOOGLE_GENAI_USE_VERTEXAI")
-  )
+  has_api_key = True
 
   last_response = ""
   if has_api_key:

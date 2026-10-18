@@ -1,7 +1,7 @@
 [project]
 name = "adk-workshop"
 version = "0.1.0"
-description = "Add your description here"
+description = "Google Agent Development Kit (ADK 2.x) Foundations Workshop: Agents, Tools, Schemas, Sessions, State, Artifacts & MCP"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -10,7 +10,7 @@ dependencies = [
     "google-cloud-storage>=3.10.1",
     "google-genai>=1.75.0",
     "joserfc>=1.6.8",
-    "mcp[cli]>=1.27.1",
+    "mcp[cli]>=1.24.0,<2.0.0",
     "python-multipart>=0.0.29",
     "sqlalchemy>=2.0.0",
 ]

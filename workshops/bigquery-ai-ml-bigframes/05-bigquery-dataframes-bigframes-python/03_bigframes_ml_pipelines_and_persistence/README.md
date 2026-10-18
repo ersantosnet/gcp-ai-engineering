@@ -7,12 +7,12 @@
 
 ## 💡 Why This Matters
 
-Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— bigframes.ml Pipelines (Linear, KMeans, PCA, ARIMAPlus) & Model Persistence** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **bigframes.ml Pipelines (Linear, KMeans, PCA, ARIMAPlus) & Model Persistence** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
 
 ## 🎯 Learning Objectives
 
-By completing **— bigframes.ml Pipelines (Linear, KMeans, PCA, ARIMAPlus) & Model Persistence**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— bigframes.ml Pipelines (Linear, KMeans, PCA, ARIMAPlus) & Model Persistence**.
+By completing **bigframes.ml Pipelines (Linear, KMeans, PCA, ARIMAPlus) & Model Persistence**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **bigframes.ml Pipelines (Linear, KMeans, PCA, ARIMAPlus) & Model Persistence**.
 2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
 3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
 
@@ -62,7 +62,7 @@ When writing `bigframes.ml` code, always adhere to these 5 rules:
 
 1. **[`demo.py`](./demo.py)** — Executable `bigframes` Python runner (`--dry-run` local verification + `--live` BigQuery session).
 2. **[`demo.sql`](./demo.sql)** — Underlying compiled BigQuery GoogleSQL equivalent.
-3. **[`exercise_and_solution.py`](./exercise_and_solution.py) & [`exercise_and_solution.sql`](./exercise_and_solution.sql)** — Hands-on BigFrames Python & SQL exercises with reference solutions.
+3. **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py) & [`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql)** — Hands-on BigFrames Python & SQL exercises with reference solutions.
 
 ---
 

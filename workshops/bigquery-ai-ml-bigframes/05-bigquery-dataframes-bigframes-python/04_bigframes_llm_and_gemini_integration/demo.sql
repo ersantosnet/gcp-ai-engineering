@@ -21,8 +21,7 @@ SELECT
   predicted_is_high_margin,
   AI.GENERATE(
     CONCAT('Write a 1-sentence ad copy for high-margin product: ', product_name, ' in ', category),
-    connection_id => 'DEFAULT',
-    endpoint => 'gemini-2.5-flash'
+    endpoint => 'gemini-3.8-flash'
   ).result AS ad_copy
 FROM scored_products
 WHERE predicted_is_high_margin = 1;

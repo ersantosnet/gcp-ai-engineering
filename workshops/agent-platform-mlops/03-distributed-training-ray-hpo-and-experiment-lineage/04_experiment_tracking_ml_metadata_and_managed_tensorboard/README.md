@@ -15,7 +15,7 @@ When a production model exhibits drift 6 months after deployment, compliance aud
 By completing **Lesson 03.4: Experiment Tracking & Lineage Compared — Agent Platform Experiments vs. ML Metadata (`MetadataStore`) vs. Managed TensorBoard**, you will be able to:
 1. **Compare All Platform Options ("More Than One Way To Do It"):** Analyze the architectural trade-offs, p99 latency SLAs, throughput ceilings, and monthly cost models across all 3 options on **Gemini Enterprise Agent Platform**.
 2. **Write Production SDK Configurations:** Implement clean `google.cloud.aiplatform` and `kfp` configurations via [`demo.py`](./demo.py) and [`demo.ipynb`](./demo.ipynb).
-3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise_and_solution.py`](./exercise_and_solution.py).
+3. **Verify Architectural Decisions Quantitatively:** Complete the hands-on engineering challenge in [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py).
 
 ---
 
@@ -32,9 +32,9 @@ By completing **Lesson 03.4: Experiment Tracking & Lineage Compared — Agent Pl
 
 ```mermaid
 flowchart TD
-    DEC["Architectural Decision:\n03.4"] --> OPT1["Option 1:\nAgent Platform Experiments (`aiplatform.init(experiment=...)`)"]
-    DEC["Architectural Decision:\n03.4"] --> OPT2["Option 2:\nAgent Platform ML Metadata (`MetadataStore`)"]
-    DEC["Architectural Decision:\n03.4"] --> OPT3["Option 3:\nManaged TensorBoard (`Tensorboard` / `TensorboardExperiment`)"]
+    DEC["Architectural Decision:<br/>03.4"] --> OPT1["Option 1:<br/>Agent Platform Experiments (`aiplatform.init(experiment=...)`)"]
+    DEC["Architectural Decision:<br/>03.4"] --> OPT2["Option 2:<br/>Agent Platform ML Metadata (`MetadataStore`)"]
+    DEC["Architectural Decision:<br/>03.4"] --> OPT3["Option 3:<br/>Managed TensorBoard (`Tensorboard` / `TensorboardExperiment`)"]
 ```
 
 ---
@@ -43,9 +43,9 @@ flowchart TD
 
 | Option / Approach | SDK / Resource Abstraction | Latency / Performance Profile | Cost Model | ✅ Pros | ⚠️ Cons / Trade-Offs | 🎯 When to Choose |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ****Agent Platform Experiments (`aiplatform.init(experiment=...)`)**** | `start_run()`, `log_params()`, `log_metrics()`, `get_experiment_df()` | Real-time scalar/param logging | $0 (Backed by `MetadataStore`) | Clean MLflow-style Python API (`log_params`, `log_metrics`, `log_classification_metrics`), instant `pd.DataFrame` comparison across runs | Focused on flat run comparison rather than deep multi-hop DAG execution graphs | Interactive hyperparameter experiment comparisons in notebooks and `CustomJob` scripts |
-| ****Agent Platform ML Metadata (`MetadataStore`)**** | `Artifact`, `Execution`, `Context` Lineage Graph | Transactional graph writes | $0 metadata storage | Captures the **complete bipartite lineage DAG** (`Dataset` $\rightarrow$ `PreprocessExecution` $\rightarrow$ `TransformedData` $\rightarrow$ `TrainExecution` $\rightarrow$ `Model`); powers KFP step caching | Low-level graph schema if queried directly without KFP or Experiments SDK | Automated end-to-end compliance auditing, artifact provenance, and KFP cache resolution |
-| ****Managed TensorBoard (`Tensorboard` / `TensorboardExperiment`)**** | `aiplatform.upload_tb_logs()` / Continuous Profiler | Streaming tfevents upload | Per-active-user or storage-backed | Rich high-frequency step curves (loss/gradients per batch), embedding projector, and **PyTorch/TF GPU kernel profiling** | Overkill for simple 10-row tabular Scikit-Learn summary metrics | Deep learning training diagnostics, gradient explosion debugging, and GPU utilization profiling |
+| **Agent Platform Experiments (`aiplatform.init(experiment=...)`)** | `start_run()`, `log_params()`, `log_metrics()`, `get_experiment_df()` | Real-time scalar/param logging | $0 (Backed by `MetadataStore`) | Clean MLflow-style Python API (`log_params`, `log_metrics`, `log_classification_metrics`), instant `pd.DataFrame` comparison across runs | Focused on flat run comparison rather than deep multi-hop DAG execution graphs | Interactive hyperparameter experiment comparisons in notebooks and `CustomJob` scripts |
+| **Agent Platform ML Metadata (`MetadataStore`)** | `Artifact`, `Execution`, `Context` Lineage Graph | Transactional graph writes | $0 metadata storage | Captures the **complete bipartite lineage DAG** (`Dataset` $\rightarrow$ `PreprocessExecution` $\rightarrow$ `TransformedData` $\rightarrow$ `TrainExecution` $\rightarrow$ `Model`); powers KFP step caching | Low-level graph schema if queried directly without KFP or Experiments SDK | Automated end-to-end compliance auditing, artifact provenance, and KFP cache resolution |
+| **Managed TensorBoard (`Tensorboard` / `TensorboardExperiment`)** | `aiplatform.upload_tb_logs()` / Continuous Profiler | Streaming tfevents upload | Per-active-user or storage-backed | Rich high-frequency step curves (loss/gradients per batch), embedding projector, and **PyTorch/TF GPU kernel profiling** | Overkill for simple 10-row tabular Scikit-Learn summary metrics | Deep learning training diagnostics, gradient explosion debugging, and GPU utilization profiling |
 
 ---
 
@@ -69,7 +69,7 @@ with aiplatform.start_run("run-histgbdt-v4") as run:
 | :--- | :--- | :--- |
 | **[`demo.py`](./demo.py)** | Quantitative Multi-Option Trade-Off Simulator, Headless Matplotlib Chart Generator & SDK Blueprint | `python3 demo.py --dry-run` |
 | **[`demo.ipynb`](./demo.ipynb)** | Interactive Jupyter Notebook with Trade-Off DataFrames, Visualizations, `df_exercise` & `df_solution` | Open in Jupyter / Colab Enterprise / VS Code |
-| **[`exercise_and_solution.py`](./exercise_and_solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 exercise_and_solution.py` |
+| **[`exercise.py`](./exercise.py) & [`solution.py`](./solution.py)** | Enterprise SLA & TCO Architecture Selection Challenge + Verified Reference Solution | `python3 solution.py` |
 
 ---
 

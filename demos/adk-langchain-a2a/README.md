@@ -24,19 +24,19 @@ This production-ready demo showcases **bidirectional cross-framework communicati
 ```mermaid
 flowchart LR
     subgraph ADK["Google ADK Service (:8001)"]
-        ADK_COORD["AdkCustomerOpsCoordinator\n(LlmAgent + RemoteA2aAgent)"]
-        ADK_SRV["AdkPolicyA2aService\n(Exposed via to_a2a)"]
+        ADK_COORD["AdkCustomerOpsCoordinator<br/>(LlmAgent + RemoteA2aAgent)"]
+        ADK_SRV["AdkPolicyA2aService<br/>(Exposed via to_a2a)"]
     end
 
     subgraph LC["LangChain / LangGraph Service (:8002)"]
-        LC_SRV["LangChainDataSpecialistAgent\n(Starlette + AgentExecutor)"]
-        LC_A2A["consult_adk_policy_agent_via_a2a\n(LangChain @tool A2A Client)"]
+        LC_SRV["LangChainDataSpecialistAgent<br/>(Starlette + AgentExecutor)"]
+        LC_A2A["consult_adk_policy_agent_via_a2a<br/>(LangChain @tool A2A Client)"]
     end
 
-    DB[("SQLite Database\necommerce_ops.sqlite3")]
+    DB[("SQLite Database<br/>ecommerce_ops.sqlite3")]
 
-    ADK_COORD -- "1. ADK -> LangChain\nA2A JSON-RPC (:8002)" --> LC_SRV
-    LC_A2A -- "2. LangChain -> ADK\nA2A JSON-RPC (:8001)" --> ADK_SRV
+    ADK_COORD -- "1. ADK -> LangChain<br/>A2A JSON-RPC (:8002)" --> LC_SRV
+    LC_A2A -- "2. LangChain -> ADK<br/>A2A JSON-RPC (:8001)" --> ADK_SRV
     LC_SRV --> DB
 ```
 

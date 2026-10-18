@@ -35,29 +35,29 @@
 ```mermaid
 flowchart TB
     subgraph Clients["1. Cross-Device Clients (Desktop & Mobile PWA)"]
-        DesktopUI["💻 Desktop Split-Workspace\n(Focus Stream • Habit Rings • Coach Panel)"]
-        MobilePWA["📱 Installable Mobile PWA\n(Bottom Nav • Voice Capture • Service Worker)"]
-        CollabLink["🤝 Collaborator Proposal View\n(Authenticated Peer or /share/:token Capability Link)"]
+        DesktopUI["💻 Desktop Split-Workspace<br/>(Focus Stream • Habit Rings • Coach Panel)"]
+        MobilePWA["📱 Installable Mobile PWA<br/>(Bottom Nav • Voice Capture • Service Worker)"]
+        CollabLink["🤝 Collaborator Proposal View<br/>(Authenticated Peer or /share/:token Capability Link)"]
     end
 
     subgraph SecurityEdge["2. Hardened FastAPI BFF Security Edge (127.0.0.1:8085)"]
-        AuthGate["🔐 OAuth / Firebase ID Token Verifier\n__Host-stride_session HttpOnly Cookie + Local Demo Switcher"]
-        SecMiddleware["🛡️ BFF Security Middleware\nDouble-Submit X-CSRF-Token • Rate Limiter • CSP • Method Allow-List (GET/POST)"]
-        CronGate["⏰ OIDC Scheduler Triggers\n(/api/v1/cron/morning | midday | evening)"]
+        AuthGate["🔐 OAuth / Firebase ID Token Verifier<br/>__Host-stride_session HttpOnly Cookie + Local Demo Switcher"]
+        SecMiddleware["🛡️ BFF Security Middleware<br/>Double-Submit X-CSRF-Token • Rate Limiter • CSP • Method Allow-List (GET/POST)"]
+        CronGate["⏰ OIDC Scheduler Triggers<br/>(/api/v1/cron/morning | midday | evening)"]
     end
 
     subgraph ADKCore["3. Google ADK Multi-Agent Life Coach & FinOps Core"]
-        ModelRouter["🧭 FinOps before_model_callback + ContextCacheConfig\n85% gemini-2.5-flash-lite ($0.075/1M) | 15% gemini-2.5-flash ($0.150/1M)"]
-        RootCoach["🧠 personal_life_coach_agent (LlmAgent)\nPreloadMemoryTool + EventsCompactionConfig(20) + ToolContext"]
-        TriageAgent["⚡ task_errand_triage_specialist\n(AgentTool: NL Parsing, RRULE/Cadence)"]
-        HabitAgent["🏋️ habit_discipline_specialist\n(AgentTool: Streaks, Never Miss Twice, 2-Min MVE)"]
-        InboxTools["📥 Owner-Scoped FunctionTools + HITL Gate\n(Server-Injected owner_uid + require_confirmation)"]
+        ModelRouter["🧭 FinOps before_model_callback + ContextCacheConfig<br/>85% gemini-2.5-flash-lite ($0.075/1M) | 15% gemini-2.5-flash ($0.150/1M)"]
+        RootCoach["🧠 personal_life_coach_agent (LlmAgent)<br/>PreloadMemoryTool + EventsCompactionConfig(20) + ToolContext"]
+        TriageAgent["⚡ task_errand_triage_specialist<br/>(AgentTool: NL Parsing, RRULE/Cadence)"]
+        HabitAgent["🏋️ habit_discipline_specialist<br/>(AgentTool: Streaks, Never Miss Twice, 2-Min MVE)"]
+        InboxTools["📥 Owner-Scoped FunctionTools + HITL Gate<br/>(Server-Injected owner_uid + require_confirmation)"]
     end
 
     subgraph StorageAndChannels["4. Zero-Idle-Cost Storage & 4 Proactive Channels"]
-        RepoLayer["🗄️ Tenant-Isolated Repository (users/{owner_uid}/...)\nFirestore Native Mode (Prod Free Tier) ↔ Parameterized SQLite (Local Dev)"]
+        RepoLayer["🗄️ Tenant-Isolated Repository (users/{owner_uid}/...)<br/>Firestore Native Mode (Prod Free Tier) ↔ Parameterized SQLite (Local Dev)"]
         GCalSync["📅 Google Calendar & Tasks Sync"]
-        NotifyHub["🔔 Timezone & Quiet-Hours Notification Hub\n(Web Push VAPID • Email • Telegram/WhatsApp/SMS)"]
+        NotifyHub["🔔 Timezone & Quiet-Hours Notification Hub<br/>(Web Push VAPID • Email • Telegram/WhatsApp/SMS)"]
     end
 
     DesktopUI & MobilePWA --> AuthGate --> SecMiddleware --> RootCoach

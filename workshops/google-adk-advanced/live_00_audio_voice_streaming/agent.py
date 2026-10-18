@@ -17,6 +17,7 @@ Concepts Covered:
   Hands-free field engineering, SRE voice command center, customer support voice hotlines,
   and in-vehicle AI copilots.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.models.google_llm import Gemini
@@ -59,7 +60,7 @@ speech_config = types.SpeechConfig(
 # Using Gemini 2.0 Flash / Gemini 2.5 with live speech configuration
 root_agent = LlmAgent(
     name="voice_operations_agent",
-    model=Gemini(model="gemini-2.0-flash-exp", speech_config=speech_config),
+    model=Gemini(model=os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live"), speech_config=speech_config),
     description="Real-time multimodal operations assistant configured for bidirectional voice streaming.",
     instruction=(
         "You are an automated voice operations assistant for Google Cloud Platform. "

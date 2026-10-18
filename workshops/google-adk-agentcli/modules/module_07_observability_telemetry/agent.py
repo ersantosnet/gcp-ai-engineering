@@ -5,7 +5,7 @@ AGENT METADATA:
 - Name: Cloud Reliability & Telemetry Agent
 - Deployment Target: Cloud Run / Agent Runtime with OpenTelemetry Tracing
 - ADK Pattern: Traced Agent with Custom Span Attributes & BigQuery Analytics
-- Model: gemini-2.5-flash
+- Model: gemini-3.8-flash
 - CLI Command: agents-cli deploy cloudrun --enable-cloud-trace --bq-analytics $DATASET
 ================================================================================
 
@@ -173,7 +173,7 @@ Protocol:
 
 agent = Agent(
     name="cloud_telemetry_agent",
-    model=os.getenv("AGENT_MODEL", "gemini-2.5-flash"),
+    model=os.getenv("AGENT_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.8-flash")),
     instruction=SYSTEM_INSTRUCTION,
     tools=[
         query_service_slo,

@@ -38,3 +38,11 @@ SELECT
   index_column_name,
   index_field_path
 FROM `bq_ai_workshop.INFORMATION_SCHEMA.VECTOR_INDEX_COLUMNS`;
+
+-- 5. Inspect Partition/List Distribution Skew via VECTOR_INDEX.STATISTICS TVF
+SELECT *
+FROM VECTOR_INDEX.STATISTICS(
+  TABLE `bq_ai_workshop.bbc_article_embeddings`,
+  'bbc_articles_tree_ah_idx'
+)
+LIMIT 10;

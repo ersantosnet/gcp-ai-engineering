@@ -31,7 +31,7 @@ def compare_mdi_vs_permutation(
     """
     # TODO 1: Extract rf_model.feature_importances_ and run permutation_importance
     # on (X_test, y_test) with scoring="roc_auc", n_repeats=10, random_state=42.
-    return pd.DataFrame()
+    raise NotImplementedError("TODO 1: Implement compare_mdi_vs_permutation")
 
 
 def quantify_pdp_vs_ice_heterogeneity(

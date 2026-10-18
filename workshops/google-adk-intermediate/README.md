@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Google ADK: Intermediate Multi-Agent Orchestration & Workflows** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **🚀 Google ADK: Intermediate Multi-Agent Orchestration & Workflows** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Google ADK: Intermediate Multi-Agent Orchestration & Workflows**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Google ADK: Intermediate Multi-Agent Orchestration & Workflows**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **🚀 Google ADK: Intermediate Multi-Agent Orchestration & Workflows**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **🚀 Google ADK: Intermediate Multi-Agent Orchestration & Workflows**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -63,7 +63,7 @@ flowchart TD
 
 ---
 
-## 🗺️ Complete 14-Lesson Curriculum
+## 🗺️ Complete 15-Lesson Curriculum
 
 Every lesson follows the **dual-entry pattern**:
 * **`agent.py`**: Declarative agent definition exposing `root_agent` for the interactive Web UI (`adk web`).
@@ -71,9 +71,10 @@ Every lesson follows the **dual-entry pattern**:
 
 | # | Lesson | Directory | Primary Pattern / Key Classes |
 | :---: | :--- | :--- | :--- |
-| **00** | **Linear Pipelines** | [`sequential_agent_00`](./sequential_agent_00/README.md) | `SequentialAgent`, `output_key`, prompt interpolation `{key}` |
+| **00** | **Linear Pipelines (Legacy `@deprecated`)** | [`sequential_agent_00`](./sequential_agent_00/README.md) | `SequentialAgent`, `output_key`, prompt interpolation `{key}` |
 | **01** | **Graph Sequences** | [`sequential_agent_00_workflow`](./sequential_agent_00_workflow/README.md) | `google.adk.workflow.Workflow`, directed DAG edge tuples |
-| **02** | **Parallel Fan-out & Merge** | [`parallel_agent_00_googlesearch_outputkey`](./parallel_agent_00_googlesearch_outputkey/README.md) | `ParallelAgent`, `google_search` grounding, map-reduce synthesis |
+| **02** | **Parallel Fan-out & Merge (Legacy `@deprecated`)** | [`parallel_agent_00_googlesearch_outputkey`](./parallel_agent_00_googlesearch_outputkey/README.md) | `ParallelAgent`, `google_search` grounding, map-reduce synthesis |
+| **02b** | **Graph Parallel Fan-out & `JoinNode` (ADK 2.0)** | [`parallel_agent_01_workflow`](./parallel_agent_01_workflow/README.md) | `Workflow` fan-out `("START", [a,b,c])`, `JoinNode` barrier synchronization |
 | **03** | **Autonomous Routing** | [`routing_00_transfer_to_agent`](./routing_00_transfer_to_agent/README.md) | `transfer_to_agent`, `sub_agents`, description-guided LLM handoff |
 | **04** | **Conditional Branching** | [`workflow_00_conditional_branching`](./workflow_00_conditional_branching/README.md) | `Workflow` router node, dictionary edge routing `{"urgent": A, "standard": B}` |
 | **05** | **Iterative Refinement Loop** | [`loop_agent_01_workflow`](./loop_agent_01_workflow/README.md) | Cyclic `Workflow` graph, evaluator router node, state iteration counter |
@@ -127,9 +128,19 @@ uv run python agent_noweb.py
 ## 📚 Official Documentation & Resources
 
 * [Google ADK Documentation Home](https://adk.dev/)
-* [Multi-Agent Orchestration](https://adk.dev/agents/multi-agent/)
+* [Multi-Agent Orchestration](https://adk.dev/workflows/)
 * [Workflows & Directed Graphs](https://adk.dev/workflows/)
-* [Agent & Tool Callbacks](https://adk.dev/agents/callbacks/)
+* [Agent & Tool Callbacks](https://adk.dev/context/)
 * [Human-in-the-Loop Confirmation](https://adk.dev/tools-custom/confirmation/)
 * [Custom Tools & Async Tools](https://adk.dev/tools-custom/)
 * [Events and State Management](https://adk.dev/events/)
+
+---
+
+## Verify This Workshop
+
+Run the unified verification suite for `google-adk-intermediate` from the repository root:
+
+```bash
+uv run --project tools verify-workshop google-adk-intermediate
+```

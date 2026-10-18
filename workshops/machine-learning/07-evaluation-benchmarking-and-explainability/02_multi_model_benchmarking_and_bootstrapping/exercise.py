@@ -36,13 +36,7 @@ def compute_paired_bootstrap_test(
     # TODO 1: Resample indices with replacement `n_bootstraps` times using
     # np.random.default_rng(random_state), evaluate both models on identical resampled
     # indices (skipping degenerate single-class resamples), and compute the percentiles.
-    return {
-        "candidate_ci_low": 0.0,
-        "candidate_ci_high": 0.0,
-        "diff_ci_low": 0.0,
-        "diff_ci_high": 0.0,
-        "statistically_significant": False,
-    }
+    raise NotImplementedError("TODO 1: Implement compute_paired_bootstrap_test")
 
 
 def find_pareto_optimal_models(

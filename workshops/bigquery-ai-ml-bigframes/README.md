@@ -46,7 +46,7 @@ Every single lesson across all **6 Modules (26 Sub-Modules)** is self-contained 
    - Production-ready BigQuery SQL script using **BigQuery Public Datasets** (`bigquery-public-data.thelook_ecommerce`, `bigquery-public-data.bbc_news`, `bigquery-public-data.iowa_liquor_sales`) and the workshop schema (`bq_ai_workshop`).
 4. 🐍 **`demo.py` (Executable Python / BigFrames Runner with Offline Dry-Run Mode)**:
    - Runnable immediately on Cloudtop (`python3 demo.py --dry-run`) to validate SQL AST patterns, schema transformations, and sample outputs offline, or with `--live --project <PROJECT_ID>` to execute against a live Google Cloud project.
-5. 🛠️ **`exercise_and_solution.sql` (plus `.py` for BigFrames Modules)**:
+5. 🛠️ **`exercise.sql` & `solution.sql` (plus `.py` for BigFrames Modules)**:
    - Hands-on engineering challenge with guided `TODO` prompts, verification criteria, and a complete production reference solution.
 
 ```mermaid
@@ -91,7 +91,7 @@ flowchart TD
 | :---: | :--- | :--- |
 | **01.1** | [`01_genai_overview_and_remote_models`](./01-generative-ai-and-managed-sql-functions/01_genai_overview_and_remote_models/README.md) | Vertex AI `'DEFAULT'` connection, `CREATE MODEL ... REMOTE WITH CONNECTION`, Gemini / Claude / Llama / Open models, IAM roles. |
 | **01.2** | [`02_ai_generate_and_structured_outputs`](./01-generative-ai-and-managed-sql-functions/02_ai_generate_and_structured_outputs/README.md) | `AI.GENERATE` (`output_schema`), `AI.GENERATE_TABLE` (TVF), `AI.GENERATE_TEXT`, typed scalars (`AI.GENERATE_BOOL`, `AI.GENERATE_INT`, `AI.GENERATE_DOUBLE`). |
-| **01.3** | [`03_managed_ai_functions_if_classify_score_agg`](./01-generative-ai-and-managed-sql-functions/03_managed_ai_functions_if_classify_score_agg/README.md) | Managed zero-DDL SQL operators: `WHERE AI.IF(...)`, `GROUP BY AI.CLASSIFY(...)`, `ORDER BY AI.SCORE(...)`, and `AI.AGG(...)`. |
+| **01.3** | [`03_managed_ai_functions_if_classify_score_agg`](./01-generative-ai-and-managed-sql-functions/03_managed_ai_functions_if_classify_score_agg/README.md) | Managed zero-DDL SQL operators: `WHERE AI.IF((instr, col))`, `GROUP BY AI.CLASSIFY(...)`, `ORDER BY AI.SCORE((rubric, col))`, and `AI.AGG(...)`. |
 | **01.4** | [`04_multimodal_object_tables_and_remote_functions`](./01-generative-ai-and-managed-sql-functions/04_multimodal_object_tables_and_remote_functions/README.md) | BigLake Object Tables over GCS (`ObjectRef`), multimodal inference over PDFs/images, Cloud Run `REMOTE FUNCTION`. |
 | **01.5** | [`05_token_estimation_cost_control_and_optimization`](./01-generative-ai-and-managed-sql-functions/05_token_estimation_cost_control_and_optimization/README.md) | Pre-flight token auditing with `AI.COUNT_TOKENS`, query optimization, batch sizing, and Vertex AI quota governance. |
 
@@ -157,4 +157,14 @@ python3 workshops/bigquery-ai-ml-bigframes/01-generative-ai-and-managed-sql-func
 
 # 3. Run the full 26-lesson automated verification suite
 python3 workshops/bigquery-ai-ml-bigframes/data/verify_all_lessons.py
+```
+
+---
+
+## Verify This Workshop
+
+Run the unified verification suite for `bigquery-ai-ml-bigframes` from the repository root:
+
+```bash
+uv run --project tools verify-workshop bigquery-ai-ml-bigframes
 ```

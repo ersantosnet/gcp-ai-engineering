@@ -1,0 +1,5 @@
+{
+  "lesson": "workflow_00_conditional_branching",
+  "call_tools": true,
+  "final_response": "[ScriptedLlm Offline Verification] Completed workflow_00_conditional_branching workflow and tool execution."
+}

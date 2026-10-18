@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Lesson 00: Hello, Agent! (The Minimal LlmAgent)** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **🐣 Lesson 00: Hello, Agent! (The Minimal LlmAgent)** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
-By completing **Lesson 00: Hello, Agent! (The Minimal LlmAgent)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Lesson 00: Hello, Agent! (The Minimal LlmAgent)**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+By completing **🐣 Lesson 00: Hello, Agent! (The Minimal LlmAgent)**, you will be able to:
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **🐣 Lesson 00: Hello, Agent! (The Minimal LlmAgent)**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -32,7 +32,7 @@ Welcome to your very first step with the **Google Agent Development Kit (ADK)**!
 
 In traditional software, functions execute deterministic instructions. In agentic AI, an **Agent** is an entity powered by a Large Language Model (LLM) that combines:
 1. **Identity & Scope**: A descriptive `name` and `description` defining what the agent does.
-2. **Brain**: A specific model identifier (e.g. `gemini-2.5-flash`).
+2. **Brain**: A specific model identifier (e.g. `gemini-3.8-flash`).
 3. **Behavioral Boundary**: System `instruction` (the system prompt) establishing persona, role, tone, and operational rules.
 
 `simple_agent_00` strips away all tools, states, and complex orchestration to show you the bare minimum code needed to define a functional AI agent.
@@ -59,7 +59,7 @@ flowchart LR
     end
 
     subgraph MODEL["Google Gemini"]
-        GEMINI["gemini-2.5-flash"]
+        GEMINI["gemini-3.8-flash"]
     end
 
     WEB -->|"Imports"| ROOT
@@ -80,13 +80,13 @@ from google.adk.agents import LlmAgent
 
 root_agent = LlmAgent(
     name="simple_agent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     description="a simple agent that responds to user requests",
     instruction="You are a helpful assistant.",
 )
 ```
 - **`name`**: The unique identifier for this agent. In multi-agent systems, parent agents and routers use this name to dispatch tasks.
-- **`model`**: Specifies the underlying Gemini model. `gemini-2.5-flash` offers ultra-low latency and strong reasoning for general tasks.
+- **`model`**: Specifies the underlying Gemini model. `gemini-3.8-flash` offers ultra-low latency and strong reasoning for general tasks.
 - **`instruction`**: The foundational system prompt passed to Gemini on every interaction turn.
 - **`root_agent`**: The mandatory variable name exported at module level so `adk web` can automatically discover and mount the agent.
 
@@ -129,7 +129,7 @@ uv run python agent_noweb.py
 ## 💡 Key Takeaways & Best Practices
 - Every agent file in ADK should export a `root_agent` so CLI and Web tools can load it effortlessly.
 - Provide clear, descriptive instructions; the LLM uses them as its primary operational directive.
-- Always use `gemini-2.5-flash` for fast, cost-effective prototyping before switching to `gemini-2.5-pro` for deep reasoning.
+- Always use `gemini-3.8-flash` for fast, cost-effective prototyping before switching to `gemini-4-argon` for deep reasoning.
 
 ---
 

@@ -7,12 +7,12 @@
 
 ## 💡 Why This Matters
 
-Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— VECTOR_SEARCH & Hybrid Semantic Search (AI.SEARCH)** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **VECTOR_SEARCH & Hybrid Semantic Search (AI.SEARCH)** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
 
 ## 🎯 Learning Objectives
 
-By completing **— VECTOR_SEARCH & Hybrid Semantic Search (AI.SEARCH)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— VECTOR_SEARCH & Hybrid Semantic Search (AI.SEARCH)**.
+By completing **VECTOR_SEARCH & Hybrid Semantic Search (AI.SEARCH)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **VECTOR_SEARCH & Hybrid Semantic Search (AI.SEARCH)**.
 2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
 3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
 
@@ -58,7 +58,7 @@ BigQuery provides two table-valued search functions (both placed in the `FROM` c
      FROM VECTOR_SEARCH(
        TABLE `bq_ai_workshop.bbc_article_embeddings`,
        'embedding',
-       (SELECT AI.EMBED('semiconductor supply chain shortage', connection_id => 'DEFAULT', endpoint => 'text-embedding-005').result AS query_vec),
+       (SELECT AI.EMBED('semiconductor supply chain shortage', endpoint => 'text-embedding-005').result AS query_vec),
        top_k => 5,
        distance_type => 'COSINE',
        options => '{"fraction_lists_to_search": 0.05, "use_brute_force": false}'
@@ -74,7 +74,7 @@ BigQuery provides two table-valued search functions (both placed in the `FROM` c
 
 1. **[`demo.sql`](./demo.sql)** — Complete, runnable BigQuery GoogleSQL script demonstrating `VECTOR_SEARCH & Hybrid Semantic Search (AI.SEARCH)`.
 2. **[`demo.py`](./demo.py)** — Python / BigFrames runner supporting `--dry-run` (offline validation on Cloudtop) and `--live --project <PROJECT_ID>`.
-3. **[`exercise_and_solution.sql`](./exercise_and_solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
+3. **[`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
 
 ---
 

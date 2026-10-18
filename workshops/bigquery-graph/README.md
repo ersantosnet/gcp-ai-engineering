@@ -20,7 +20,7 @@ By completing **BigQuery Graph (`CREATE PROPERTY GRAPH`, ISO GQL, Semantic Measu
   - Python `3.10+` (`python3 demo.py --dry-run`) to verify ISO GQL queries and inspect simulated graph paths.
 - **Live Google Cloud Mode (BigQuery Studio):**
   - A Google Cloud Project with **BigQuery** enabled (`roles/bigquery.dataEditor`, `roles/bigquery.jobUser`).
-  - Run [`00_setup_graph_environment.ipynb`](../00_setup_graph_environment.ipynb) once to create the `bq_graph_workshop` dataset and property graphs.
+  - Run [`00_setup_graph_environment.ipynb`](./00_setup_graph_environment.ipynb) once to create the `bq_graph_workshop` dataset and property graphs.
 
 ---
 
@@ -44,7 +44,7 @@ Every lesson across all **5 Modules (20 Sub-Modules)** is self-contained in its 
    - Production-ready GQL & SQL scripts querying the workshop's three property graphs (`FinGraph`, `CommerceGraph`, and `OrgHierarchyGraph` in `bq_graph_workshop`).
 4. 🐍 **`demo.py` (Executable Python CLI Validator with Offline Dry-Run Mode)**:
    - Runnable immediately on Cloudtop (`python3 demo.py --dry-run`) to validate GQL syntax guardrails and simulate graph traversals offline, or with `--live --project <PROJECT_ID>` against a live Google Cloud project.
-5. 🛠️ **`exercise_and_solution.sql`**:
+5. 🛠️ **`exercise.sql` & `solution.sql`**:
    - Hands-on graph engineering problem with guided `TODO` starter blocks and a verified reference solution.
 
 ---
@@ -113,3 +113,13 @@ flowchart LR
 | **05.2** | [`02_end_to_end_enterprise_graphrag_with_gemini`](./05-graphrag-vector-search-and-lakehouse-graphs/02_end_to_end_enterprise_graphrag_with_gemini/README.md) | End-to-End **GraphRAG**: semantic entry-node retrieval via `VECTOR_SEARCH`, multi-hop relational context traversal via `GRAPH_TABLE`, and grounded reasoning with `AI.GENERATE`. |
 | **05.3** | [`03_conversational_analytics_chat_with_a_graph_and_agents`](./05-graphrag-vector-search-and-lakehouse-graphs/03_conversational_analytics_chat_with_a_graph_and_agents/README.md) | Chat with a Graph (`graph-chat`): configuring Gemini Conversational Analytics & Data Agents over Property Graphs using descriptions, synonyms, and measures. |
 | **05.4** | [`04_borderless_lakehouse_property_graphs_over_apache_iceberg`](./05-graphrag-vector-search-and-lakehouse-graphs/04_borderless_lakehouse_property_graphs_over_apache_iceberg/README.md) | Building zero-ETL `CREATE PROPERTY GRAPH` definitions directly over BigLake Managed/External **Apache Iceberg** tables (`graph-iceberg`) and Spanner Graph federation. |
+
+---
+
+## Verify This Workshop
+
+Run the unified verification suite for `bigquery-graph` from the repository root:
+
+```bash
+uv run --project tools verify-workshop bigquery-graph
+```

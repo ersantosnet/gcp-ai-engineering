@@ -1,0 +1,6 @@
+# Retired or deprecated Gemini model prefixes / IDs disallowed in workshops/
+# Enforced by tools/check_retired_models.py in CI and pre-commit verification.
+gemini-1.0-
+gemini-1.5-
+gemini-2.0-
+gemini-2.5-

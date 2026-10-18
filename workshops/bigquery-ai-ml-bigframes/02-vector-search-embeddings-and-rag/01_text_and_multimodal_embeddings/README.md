@@ -7,12 +7,12 @@
 
 ## 💡 Why This Matters
 
-Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **— Text, Image & Multimodal Embedding Generation (AI.EMBED & AI.GENERATE_EMBEDDING)** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
+Traditionally, applying AI and machine learning to enterprise warehouse data required exporting terabytes of tables to external GPU clusters. **Text, Image & Multimodal Embedding Generation (AI.EMBED & AI.GENERATE_EMBEDDING)** brings generative AI, vector search, and machine learning directly inside BigQuery's petabyte-scale engine—eliminating data movement and keeping governance under standard SQL and Python (`BigFrames`).
 
 ## 🎯 Learning Objectives
 
-By completing **— Text, Image & Multimodal Embedding Generation (AI.EMBED & AI.GENERATE_EMBEDDING)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— Text, Image & Multimodal Embedding Generation (AI.EMBED & AI.GENERATE_EMBEDDING)**.
+By completing **Text, Image & Multimodal Embedding Generation (AI.EMBED & AI.GENERATE_EMBEDDING)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Text, Image & Multimodal Embedding Generation (AI.EMBED & AI.GENERATE_EMBEDDING)**.
 2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
 3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
 
@@ -51,7 +51,7 @@ flowchart LR
 ### 1. Scalar `AI.EMBED` vs. Table-Valued `AI.GENERATE_EMBEDDING`
 BigQuery supports three embedding generation paradigms:
 1. **Scalar `AI.EMBED`**:
-   - Generates a single `STRUCT<result ARRAY<FLOAT64>, status STRING>` directly inside a `SELECT` list without requiring a pre-created `MODEL` when `connection_id => 'DEFAULT'` and `endpoint => 'text-embedding-005'` are passed.
+   - Generates a single `STRUCT<result ARRAY<FLOAT64>, status STRING>` directly inside a `SELECT` list without requiring a pre-created `MODEL` when `endpoint => 'text-embedding-005'` is passed (using the built-in default connection when `connection_id` is omitted).
 2. **Table-Valued `AI.GENERATE_EMBEDDING` (Placed in `FROM` Clause)**:
    - Processes an entire table or subquery containing a column named **`content`** against a remote embedding model (`text-embedding-005`, `multimodalembedding@001`, or open models like `embeddinggemma-300m`).
 3. **In-Engine ONNX / TensorFlow Embeddings**:
@@ -63,7 +63,7 @@ BigQuery supports three embedding generation paradigms:
 
 1. **[`demo.sql`](./demo.sql)** — Complete, runnable BigQuery GoogleSQL script demonstrating `Text, Image & Multimodal Embedding Generation (AI.EMBED & AI.GENERATE_EMBEDDING)`.
 2. **[`demo.py`](./demo.py)** — Python / BigFrames runner supporting `--dry-run` (offline validation on Cloudtop) and `--live --project <PROJECT_ID>`.
-3. **[`exercise_and_solution.sql`](./exercise_and_solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
+3. **[`exercise.sql`](./exercise.sql) & [`solution.sql`](./solution.sql)** — Hands-on practice exercise with starter `TODO` blocks and the full reference solution.
 
 ---
 

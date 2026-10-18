@@ -20,6 +20,7 @@ Usage:
 - Standalone runner:
     uv run python agent_noweb.py
 """
+import os
 
 from google.adk.agents import LlmAgent
 
@@ -59,7 +60,7 @@ def calculate_jurisdiction_tax(amount: float, city: str, state: str) -> dict:
 
 root_agent = LlmAgent(
     name="TaxEvaluatedAgent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="Agent subject to automated evaluation testing and prompt optimization.",
     instruction=(
         "You are an automated tax calculation agent. When asked for tax, "

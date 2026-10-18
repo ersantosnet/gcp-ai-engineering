@@ -32,11 +32,11 @@ flowchart TD
     end
 
     subgraph SERVING["Vertex AI Gemini Infrastructure"]
-        PT["🛡️ Provisioned Throughput\n(Reserved GSUs • Dedicated SLA)"]
-        STD["⚖️ Standard PayGo\n(Dynamic Shared Quota • 1.0x)"]
-        PRIO["⚡ Priority PayGo\n(High-Precedence Queue • 1.8x)"]
-        FLEX["⏳ Flex PayGo\n(Sheddable Off-Peak Queue • 50% Off)"]
-        BATCH["📦 Batch Prediction\n(Cloud Storage / BigQuery • 50% Off)"]
+        PT["🛡️ Provisioned Throughput<br/>(Reserved GSUs • Dedicated SLA)"]
+        STD["⚖️ Standard PayGo<br/>(Dynamic Shared Quota • 1.0x)"]
+        PRIO["⚡ Priority PayGo<br/>(High-Precedence Queue • 1.8x)"]
+        FLEX["⏳ Flex PayGo<br/>(Sheddable Off-Peak Queue • 50% Off)"]
+        BATCH["📦 Batch Prediction<br/>(Cloud Storage / BigQuery • 50% Off)"]
     end
 
     Q --> DECIDE

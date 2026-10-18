@@ -7,12 +7,12 @@
 
 ## 💡 Why This Matters
 
-When datasets grow beyond single-node RAM into hundreds of millions of rows, single-machine ML pipelines fail with out-of-memory errors. **— RDD `pyspark.mllib` Data Types (`LabeledPoint`), Statistics & Distributed Matrices (`RowMatrix`, `BlockMatrix`)** lets you process, featurize, and train models across distributed partitions in parallel—without writing low-level MapReduce code or risking training-to-test data leakage.
+When datasets grow beyond single-node RAM into hundreds of millions of rows, single-machine ML pipelines fail with out-of-memory errors. **RDD `pyspark.mllib` Data Types (`LabeledPoint`), Statistics & Distributed Matrices (`RowMatrix`, `BlockMatrix`)** lets you process, featurize, and train models across distributed partitions in parallel—without writing low-level MapReduce code or risking training-to-test data leakage.
 
 ## 🎯 Learning Objectives
 
-By completing **— RDD `pyspark.mllib` Data Types (`LabeledPoint`), Statistics & Distributed Matrices (`RowMatrix`, `BlockMatrix`)**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **— RDD `pyspark.mllib` Data Types (`LabeledPoint`), Statistics & Distributed Matrices (`RowMatrix`, `BlockMatrix`)**.
+By completing **RDD `pyspark.mllib` Data Types (`LabeledPoint`), Statistics & Distributed Matrices (`RowMatrix`, `BlockMatrix`)**, you will be able to:
+1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **RDD `pyspark.mllib` Data Types (`LabeledPoint`), Statistics & Distributed Matrices (`RowMatrix`, `BlockMatrix`)**.
 2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
 3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
 
@@ -20,7 +20,7 @@ By completing **— RDD `pyspark.mllib` Data Types (`LabeledPoint`), Statistics 
 
 - **Local Execution (Free & Recommended for Quickstart):**
   - Python `3.11+` and [`uv`](https://docs.astral.sh/uv/) (`uv sync --directory workshops/apache-spark-ml`).
-  - OpenJDK `21` (`java-21-openjdk-amd64`, automatically detected by the lesson scripts).
+  - OpenJDK `17`, `21`, or `25` (`java-25-openjdk-amd64` / `java-21-openjdk-amd64` / `java-17-openjdk-amd64`, automatically detected by the lesson scripts; fails fast on Java 26+).
 - **Google Cloud Execution (Optional — Managed Spark):**
   - A Google Cloud Project with **Dataproc Serverless** or **BigQuery Studio Apache Spark** enabled.
   - IAM Roles: `roles/dataproc.worker`, `roles/bigquery.jobUser`, and `roles/storage.objectUser`.
@@ -55,7 +55,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | 📓 **Interactive Dual-Mode Notebook** | [`demo.ipynb`](./demo.ipynb) | Open in VS Code Jupyter (`workshops/apache-spark-ml/.venv`) or upload to **GCP Dataproc Serverless / BigQuery Studio Colab Enterprise** |
 | 🐍 **Standalone PySpark CLI Demo** | [`demo.py`](./demo.py) | `uv run --directory workshops/apache-spark-ml python 06-rdd-mllib-interop-optimization-and-migration/01_mllib_rdd_data_types_labeled_point_and_distributed_matrices/demo.py` |
-| 🛠️ **Hands-On Exercise & Solution** | [`exercise_and_solution.py`](./exercise_and_solution.py) | `uv run --directory workshops/apache-spark-ml python 06-rdd-mllib-interop-optimization-and-migration/01_mllib_rdd_data_types_labeled_point_and_distributed_matrices/exercise_and_solution.py` |
+| 🛠️ **Hands-On Exercise & Solution** | [`exercise.py`](./exercise.py) & [`solution.py`](./solution.py) | `uv run --directory workshops/apache-spark-ml python 06-rdd-mllib-interop-optimization-and-migration/01_mllib_rdd_data_types_labeled_point_and_distributed_matrices/solution.py` |
 
 ---
 

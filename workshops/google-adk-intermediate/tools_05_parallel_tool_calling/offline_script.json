@@ -1,0 +1,13 @@
+{
+  "lesson": "tools_05_parallel_tool_calling",
+  "turns": [
+    {
+      "function_calls": [
+        {"name": "get_weather", "args": {"city": "New York"}},
+        {"name": "get_stock_price", "args": {"ticker": "GOOGL"}},
+        {"name": "get_flight_status", "args": {"flight_number": "AA100"}}
+      ]
+    }
+  ],
+  "final_response": "☀️ Weather in New York: 19°C, Partly Cloudy | 📈 GOOGL Stock: $182.50 (+1.8%) | ✈️ Flight AA100: ON_TIME at Gate B22"
+}

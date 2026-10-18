@@ -15,6 +15,7 @@ Concepts Covered:
 💡 Real-World Use Case:
   Querying external APIs (weather, CRM, inventory databases, order tracking, internal microservices).
 """
+import os
 
 import requests
 from google.adk.agents import LlmAgent
@@ -32,6 +33,8 @@ def get_weather(city: str) -> str:
   Returns:
       str: Human-readable weather summary from the wttr.in service.
   """
+  if os.getenv("ADK_OFFLINE", "").lower() in {"1", "true", "yes"}:
+    return f"{city}: Sunny +21°C"
   endpoint = "https://wttr.in"
   try:
     # Adding m for metric units (Celsius) and format=3 for a concise one-liner output
@@ -47,7 +50,7 @@ def get_weather(city: str) -> str:
 # =====================================================================
 root_agent = LlmAgent(
     name="weather_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     description="A weather assistant that calls external APIs to retrieve real-time weather.",
     instruction=(
         "You are a friendly weather assistant. When the user asks about the weather in any location, "

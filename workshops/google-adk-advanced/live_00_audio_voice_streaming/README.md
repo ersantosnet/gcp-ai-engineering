@@ -5,14 +5,14 @@
 
 ## 💡 Why This Matters
 
-Building reliable AI agents requires more than a single LLM prompt—you need structured state, deterministic tool execution, guardrails, and multi-agent coordination. **Real-Time Multimodal Voice & Audio Streaming with Gemini Live API** shows you how to engineer modular, observable, and production-ready AI agents using the **Google Agent Development Kit (ADK)**.
+Production AI agent systems require deterministic orchestration, structured tool contracts, and auditable session state. **Real-Time Multimodal Voice & Audio Streaming with Gemini Live API** provides a core building block in the Google Agent Development Kit (`google-adk 2.x`) for designing reliable, testable agentic workflows that run both locally in deterministic `--offline` mode and against live Gemini models.
 
 ## 🎯 Learning Objectives
 
 By completing **Real-Time Multimodal Voice & Audio Streaming with Gemini Live API**, you will be able to:
-1. **Understand the Core Architecture:** Explain the intuition, execution model, and real-world use cases behind **Real-Time Multimodal Voice & Audio Streaming with Gemini Live API**.
-2. **Write Production-Grade Code:** Implement and run the complete working examples (`demo.py` / `demo.ipynb`) following best-practice guardrails.
-3. **Diagnose & Optimize Performance:** Avoid common anti-patterns (such as data leakage, memory bottlenecks, or uncalibrated outputs) and validate results on held-out exercises.
+1. **Understand the Agentic Architecture:** Explain the control flow, state lifecycle, and production trade-offs behind **Real-Time Multimodal Voice & Audio Streaming with Gemini Live API**.
+2. **Write Production-Grade ADK Code:** Implement and execute the complete working agent via `agent.py` (`adk web`) and headless `agent_noweb.py --offline`.
+3. **Enforce Operational Safety & Verification:** Avoid fragile prompt-only guardrails, validate tool/schema contracts deterministically, and verify event traces.
 
 ## 🛠️ Required Resources & Prerequisites
 
@@ -20,7 +20,7 @@ By completing **Real-Time Multimodal Voice & Audio Streaming with Gemini Live AP
   - Python `3.11+`, [`uv`](https://docs.astral.sh/uv/) (`uv sync --directory workshops/google-adk-advanced`), and `google-adk`.
 - **Model API Credentials (Choose One):**
   - **Option A — Google AI Studio (Fastest):** A free `GOOGLE_API_KEY` set in `.env` with `GOOGLE_GENAI_USE_VERTEXAI=FALSE`.
-  - **Option B — Google Cloud Vertex AI:** A GCP Project with **Vertex AI API** enabled (`gcloud auth application-default login` and `GOOGLE_GENAI_USE_VERTEXAI=TRUE`).
+  - **Option B — Google Cloud Vertex AI:** A GCP Project with **Vertex AI API** enabled (`gcloud auth application-default login`, `GOOGLE_GENAI_USE_VERTEXAI=TRUE`, and `GOOGLE_CLOUD_LOCATION=us-central1` for `gemini-3.8-live`).
 
 ---
 
@@ -107,7 +107,7 @@ speech_config = types.SpeechConfig(
 
 root_agent = Agent(
     name="voice_operations_agent",
-    model=Gemini(model="gemini-2.0-flash-exp", speech_config=speech_config),
+    model=Gemini(model=os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live"), speech_config=speech_config),
     description="Real-time multimodal operations assistant configured for voice.",
     instruction="Provide concise spoken responses suitable for voice streaming.",
     tools=[check_cluster_status],

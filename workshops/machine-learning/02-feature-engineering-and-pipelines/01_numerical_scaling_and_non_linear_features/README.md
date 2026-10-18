@@ -28,7 +28,7 @@ By completing **Lesson 02.1: Numerical Scaling, Power Transforms & Non-Linear B-
 
 ## 1. Theoretical Foundations: Feature Geometry & Non-Linear Basis Expansion
 
-Gradient-based estimators (`LogisticRegression`, `Ridge`, `MLPClassifier`), distance-based models (`KNeighborsClassifier`, `SVC`), and principal component projections (`PCA`) are **not scale-invariant**. If feature $X_1$ is measured in milliseconds ($[0, 10^5]$) and $X_2$ is a utilization ratio ($[0, 1]$), Euclidean distances and $L_2$ regularization penalties $\lambda \|\mathbf{w}\|_2^2$ are completely dominated by $X_1$.
+Gradient-based estimators (`LogisticRegression`, `Ridge`, `MLPClassifier`), distance-based models (`KNeighborsClassifier`, `SVC`), and principal component projections (`PCA`) are **not scale-invariant**. If feature $X_1$ is measured in milliseconds ($[0, 10^5]$) and $X_2$ is a utilization ratio ($$), Euclidean distances and $L_2$ regularization penalties $\lambda \|\mathbf{w}\|_2^2$ are completely dominated by $X_1$.
 
 ```mermaid
 flowchart TD

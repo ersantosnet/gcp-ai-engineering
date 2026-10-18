@@ -11,6 +11,7 @@ that design, critique, and refine a software architecture system, demonstrating:
   5. Asynchronous retrieval of the workflow via a helper function.
   6. Robust parsing of both plain string outputs and structured message content.
 """
+import os
 
 from google.adk.agents import LlmAgent
 from google.adk.workflow import Workflow
@@ -43,7 +44,7 @@ SESSION_ID = "session_001"
 # This agent takes the initial user prompt and proposes a draft design.
 basic_agent = LlmAgent(
     name = "BasicArchagent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     instruction= """ You are an agent specialized in the software architecture.
 You need to propose basic system design for the given scenario""",
     # The output of this agent will be stored in the session context under this key.
@@ -55,7 +56,7 @@ You need to propose basic system design for the given scenario""",
 # This agent reviews the draft design and suggests improvements.
 critique_design_agent = LlmAgent(
     name = "critique_agent",
-    model="gemini-2.5-flash",
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
     # {basic_arch_output} is a placeholder. The ADK framework automatically
     # interpolates the output of `basic_agent` here before sending it to the LLM.
     instruction= """ You are an agent specialized in critiquing software architecture designs.
@@ -73,7 +74,7 @@ You need to critique the provided design and suggest improvements for scalabilit
 # This agent receives the original design and the critique, then generates a refined version.
 refine_design_agent = LlmAgent(
     name = "refine_agent",
-    model="gemini-2.5-flash", 
+    model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), 
     # This instruction references both the original proposal and the critique.
     # It is also instructed to include a specific phrase ("The design is good") if no further changes are needed.
     instruction= """ You are an agent specialized in refining the given architecture design.
@@ -175,6 +176,19 @@ async def main(query: str):
   
   # 3. Asynchronously retrieve the agent workflow definition.
   root_agent = await get_agent()
+
+  import sys as _sys
+  from pathlib import Path as _Path
+  _LESSON_DIR = _Path(__file__).resolve().parent
+  _SHARED_DIR = _LESSON_DIR.parent.parent / "google-adk-shared"
+  if str(_SHARED_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SHARED_DIR))
+  from offline_llm import configure_adk_execution as _configure_adk_execution
+  _configure_adk_execution(
+      root_agent,
+      _LESSON_DIR,
+      extra_agents=[basic_agent, critique_design_agent, refine_design_agent],
+  )
 
   # 4. Create a Runner instance. The Runner manages orchestration, session history,
   #    and triggers execution of the agent workflow.

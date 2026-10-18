@@ -1,7 +1,7 @@
 [project]
 name = "google-adk-advanced"
 version = "0.1.0"
-description = "Add your description here"
+description = "Google Agent Development Kit (ADK 2.x) Advanced Workshop: BaseAgent, Context Caching/Compaction, Global Plugins, SkillToolset, A2A, A2UI, Live Audio & Governance"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

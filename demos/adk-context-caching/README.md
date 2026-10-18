@@ -19,17 +19,17 @@ This demo implements and benchmarks **Implicit Context Caching** (`90%` discount
 
 ```mermaid
 flowchart LR
-    CORPUS["Synthetic Enterprise Runbook\n(~7,450 Tokens | >2,048 Floor)"]
+    CORPUS["Synthetic Enterprise Runbook<br/>(~7,450 Tokens | >2,048 Floor)"]
 
     subgraph IMPLICIT["1. Implicit Caching (Default)"]
-        I1["Place Static Corpus at Start of Prompt\nNo API Setup Required"]
+        I1["Place Static Corpus at Start of Prompt<br/>No API Setup Required"]
         I2["90% Discount on Cached Tokens"]
         I1 --> I2
     end
 
     subgraph EXPLICIT["2. Explicit Caching (60-Min Default TTL)"]
-        E1["ADK ContextCacheConfig(ttl_seconds=3600)\nOR client.caches.create/update/delete"]
-        E2["Guaranteed 90% Discount\nReused Across Turns & Sessions"]
+        E1["ADK ContextCacheConfig(ttl_seconds=3600)<br/>OR client.caches.create/update/delete"]
+        E2["Guaranteed 90% Discount<br/>Reused Across Turns & Sessions"]
         E1 --> E2
     end
 
