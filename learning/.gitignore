@@ -1,0 +1,33 @@
+# learning/ — local state that must never be committed (AGENTS.md §4).
+# Secrets and local configuration (only .env.example is committed)
+.env
+.env.*
+!.env.example
+
+# Datasets, model weights, checkpoints, caches (learnkit points every cache here)
+.cache/
+# Percent-format notebook sources used while authoring (see shared/templates/AUTHORING.md)
+.authoring/
+
+# Training runs and experiment trackers
+checkpoints/
+runs/
+mlruns/
+wandb/
+lightning_logs/
+
+# Model weights and indexes
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.gguf
+*.faiss
+*.onnx
+*.onnx.data
+
+# Python / Jupyter noise
+__pycache__/
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/

@@ -1,0 +1,6 @@
+[
+  {"kind": "torchvision", "dataset": "FashionMNIST", "why": "Fashion-MNIST (Zalando, MIT) — 05/03 deep-network training, 05/04 small CNN, 05/05 autoencoders + VAE, 05/06 notebook → model artifact"},
+  {"kind": "torchvision_weights", "weights": "MobileNet_V3_Small_Weights.DEFAULT", "why": "torchvision MobileNetV3-Small ImageNet-1k weights (~10 MB; BSD-3 code, ImageNet research/education terms) — 05/04 transfer learning (frozen features vs full fine-tune)"},
+  {"kind": "torchvision_weights", "weights": "ResNet18_Weights.DEFAULT", "why": "torchvision ResNet-18 ImageNet-1k weights (~45 MB; BSD-3 code, ImageNet research/education terms) — 05/04 transfer learning alternative"},
+  {"kind": "url", "url": "https://download.pytorch.org/tutorial/hymenoptera_data.zip", "filename": "hymenoptera_data.zip", "subdir": "images", "why": "Ants vs bees (~400 ImageNet images, PyTorch transfer-learning tutorial data, BSD-3 tutorial repo) — 05/04 tiny transfer-learning dataset"}
+]

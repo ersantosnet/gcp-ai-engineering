@@ -1,0 +1,149 @@
+{
+  "about": "Templates for the synthetic ticket-router benchmark of learning/02-supervised-learning/06_supervised_learning_for_ai_engineers.ipynb. Long-tail paraphrases (same intents, different words), confusable intent pairs for multi-intent tickets, and two products launched after training (distribution shift). All text is synthetic.",
+  "intents": ["billing_refund", "password_reset", "shipping_delay", "bug_report", "feature_request", "cancel_subscription", "account_upgrade", "outage"],
+  "complexity": {
+    "password_reset": "simple", "cancel_subscription": "simple", "shipping_delay": "simple",
+    "billing_refund": "moderate", "account_upgrade": "moderate", "feature_request": "moderate",
+    "bug_report": "complex", "outage": "complex"
+  },
+  "confusable": {
+    "billing_refund": "cancel_subscription", "password_reset": "bug_report", "shipping_delay": "billing_refund",
+    "bug_report": "outage", "feature_request": "account_upgrade", "cancel_subscription": "billing_refund",
+    "account_upgrade": "feature_request", "outage": "bug_report"
+  },
+  "fill": {
+    "plan": ["Basic", "Plus", "Pro", "Business"],
+    "amount": ["$9.99", "$19.99", "$49.00", "$99.00", "$249.00"],
+    "product": ["Atlas Router", "Nimbus Cloud Drive", "Pulse Smartwatch", "Orbit Mobile App", "Vertex Desk Lamp", "Echo Earbuds"],
+    "error": ["E1042", "ERR_TIMEOUT_504", "0x80070005", "SYNC-409", "AUTH_EXPIRED"],
+    "feature": ["dark mode", "CSV export", "offline sync", "shared folders", "bulk edit"]
+  },
+  "openers": ["", "", "", "Hi, ", "Hello team, ", "Quick question: "],
+  "closers": ["", "", "", " Thanks.", " Please advise.", " Cheers."],
+  "tail_templates": {
+    "billing_refund": [
+      "Your system took {amount} from my account two times. I need that reversed.",
+      "There's a mystery {amount} transaction from you on my statement, please reverse it.",
+      "I sent the {product} back a month ago and still haven't seen the credit.",
+      "Overcharged again! {amount} instead of the price on your website.",
+      "Please credit back the {amount} you deducted after the trial ended.",
+      "My bank shows two identical payments to your company for order {order}.",
+      "The {plan} price went up without any notice. Give me the difference back.",
+      "I was promised a goodwill credit of {amount} last week and it never came."
+    ],
+    "password_reset": [
+      "Can't get past the sign-in screen, it keeps saying my credentials are wrong.",
+      "The 'forgot login' link takes me in a circle back to the start.",
+      "I changed phones and the verification code goes to my old number, so I can't get in.",
+      "I don't remember the passphrase I set and now my account access is gone.",
+      "Sign-in rejects me even though I set new credentials yesterday.",
+      "Stuck at the login page of the {product} with no way to recover access.",
+      "My login got disabled after I typed the wrong code a few times.",
+      "Need help getting back into my profile, the recovery email goes to an old address."
+    ],
+    "shipping_delay": [
+      "Package {order} seems to be lost somewhere between the warehouse and my house.",
+      "The parcel with my {product} has been stuck in transit for {days} days.",
+      "Where is my stuff?? Paid for 2-day delivery and it's day {days}.",
+      "The carrier website shows no movement on {order} at all.",
+      "My {product} delivery keeps getting pushed back, now another week.",
+      "Box never showed up and my neighbour doesn't have it either. Order {order}.",
+      "Estimated arrival keeps changing for {order}, first Monday, now next month.",
+      "Your warehouse says dispatched but the label was created {days} days ago and nothing since."
+    ],
+    "bug_report": [
+      "The {product} keeps quitting on its own whenever I rotate the screen.",
+      "Something's broken: the settings page is blank and the buttons do nothing.",
+      "Pressing save does nothing, my changes vanish after a refresh ({error}).",
+      "Since the new version the {product} gets stuck on the loading spinner.",
+      "Exported PDFs come out with garbled characters and missing pages.",
+      "The {product} randomly restarts and shows code {error} in the logs.",
+      "Notifications on the {product} arrive twice and then the screen flickers.",
+      "Search returns results from other folders and sorting by date is reversed."
+    ],
+    "feature_request": [
+      "It would be great if the {product} could do {feature}. Any chance?",
+      "Suggestion for your roadmap: {feature}. Lots of us want this.",
+      "Is {feature} something you'd consider building? I'd pay extra for it.",
+      "Wish list: {feature} on the {plan} tier.",
+      "My team keeps asking whether {feature} is coming to the {product}.",
+      "Idea: let users switch on {feature} from the settings page.",
+      "Voting for {feature}, the workaround with spreadsheets is painful.",
+      "Could you make keyboard shortcuts customizable in the {product}?"
+    ],
+    "cancel_subscription": [
+      "Please terminate my membership, I'm switching to another provider.",
+      "Stop renewing my {plan} membership. I'm done.",
+      "I no longer need the service, end my contract at the end of this month.",
+      "How do I quit the {plan} membership without being billed again?",
+      "Remove my card and end the recurring payments for the {product}.",
+      "We're moving to a competitor; shut down our {plan} account please.",
+      "I'd like to opt out of the yearly renewal that's coming up.",
+      "Delete my profile and everything attached to it, I'm leaving."
+    ],
+    "account_upgrade": [
+      "We've outgrown the starter tier. What does {plan} cost for 40 people?",
+      "Thinking of moving the whole company onto {plan}, can sales call me?",
+      "Need more storage than Basic gives me; what are my options?",
+      "Can I switch to the yearly {plan} package mid-cycle?",
+      "Our team doubled. How do we get a bigger tier with {feature}?",
+      "Quote request: {plan} for 120 users, invoiced annually.",
+      "What's the cheapest way to get admin controls for our 15-person team?",
+      "Ready to go premium if the {plan} tier comes with priority support."
+    ],
+    "outage": [
+      "Nothing works right now, the whole {product} service seems dead for everyone here.",
+      "All of our users are getting {error}, the platform is unreachable.",
+      "Your servers look offline, dashboards won't load anywhere in the office.",
+      "Total blackout: none of the {product} features respond since this morning.",
+      "Is there an incident? Every page returns {error} for our whole region.",
+      "Critical: customers cannot check out because the {product} is unreachable.",
+      "Every request has been hanging for an hour, across all accounts and networks.",
+      "Our monitoring shows 100% failures on your endpoints since 14:05 UTC."
+    ]
+  },
+  "new_products": ["Quasar VR Headset", "Helix Smart Thermostat"],
+  "shift_templates": {
+    "billing_refund": [
+      "Pre-order deposit for the {new} was taken but the order got voided. Where is my deposit?",
+      "The launch promo wasn't applied to my {new}, I paid 80 more than advertised.",
+      "Got hit with a restocking fee on the {new} I sent back unopened."
+    ],
+    "password_reset": [
+      "The {new} companion app won't accept my PIN after the reboot.",
+      "The two-step code for the {new} portal never shows up on my phone.",
+      "My {new} profile is locked and wants a passkey I never created."
+    ],
+    "shipping_delay": [
+      "My {new} pre-order still says awaiting fulfilment after launch day.",
+      "Customs is holding my {new} and nobody tells me when it ships.",
+      "The {new} I ordered for the holidays hasn't left the depot."
+    ],
+    "bug_report": [
+      "The {new} controllers won't pair after the update.",
+      "Controller drift on the {new}: the cursor slides left on its own.",
+      "The {new} bricked during the firmware update, now only a blinking LED.",
+      "Firmware brick: the {new} display stays black after flashing v4."
+    ],
+    "feature_request": [
+      "Could the {new} get a hand-tracking mode? Holding controllers is tiring.",
+      "Please let the {new} schedule eco temperatures from my calendar.",
+      "It would be cool if the {new} had a guest mode for visitors."
+    ],
+    "cancel_subscription": [
+      "End my {new} premium content pass, I won't renew it.",
+      "Unsubscribe me from the {new} energy-insights plan.",
+      "Terminate the {new} cloud history add-on before it renews."
+    ],
+    "account_upgrade": [
+      "We want to move our office {new} fleet to the enterprise management tier.",
+      "Is there a family tier for the {new} so 4 people share one library?",
+      "Can I add the pro analytics add-on to my {new} account?"
+    ],
+    "outage": [
+      "The {new} cloud is unreachable, no device in the building can sync.",
+      "Every {new} in our hotel lost connection at once and the portal is dead.",
+      "Multiplayer servers for the {new} are down for all of us."
+    ]
+  }
+}

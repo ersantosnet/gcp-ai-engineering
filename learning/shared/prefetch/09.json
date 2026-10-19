@@ -1,0 +1,4 @@
+[
+  {"kind": "hf_model", "repo_id": "HuggingFaceTB/SmolLM2-135M-Instruct", "why": "SmolLM2-135M-Instruct (Apache-2.0, ~270 MB safetensors) — 09/06 TRL DPOTrainer + LoRA, 09/07 GRPOTrainer CPU smoke mode"},
+  {"kind": "hf_dataset", "path": "openai/gsm8k", "name": "main", "why": "GSM8K grade-school math (MIT) — 09/07 verifiable-reward slice for GRPOTrainer"}
+]

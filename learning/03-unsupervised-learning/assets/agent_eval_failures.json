@@ -1,0 +1,134 @@
+{
+  "note": "Synthetic LLM-judge rationales for notebook 03/06 part D (clustering agent-evaluation failures). Each mode is one L2 category of the Agent Platform task-success loss taxonomy (multi_turn_task_success_v1); taxonomy names follow the Agent Platform documentation, descriptions are paraphrased. Templates, tools and values are hand-written; no real evaluation data.",
+  "tools": [
+    {"tool": "issue_refund", "action": "refund", "claim": "Your refund has been issued"},
+    {"tool": "send_reset_email", "action": "password reset", "claim": "I've sent you a reset link"},
+    {"tool": "cancel_order", "action": "order cancellation", "claim": "Your order has been cancelled"},
+    {"tool": "escalate_ticket", "action": "ticket escalation", "claim": "I've escalated this to a specialist"},
+    {"tool": "update_address", "action": "address change", "claim": "Your shipping address is updated"},
+    {"tool": "cancel_subscription", "action": "subscription cancellation", "claim": "Your subscription is cancelled"},
+    {"tool": "resend_invoice", "action": "invoice resend", "claim": "The invoice is on its way"},
+    {"tool": "change_plan", "action": "plan upgrade", "claim": "You are now on the Pro plan"}
+  ],
+  "lookup_tools": ["search_orders", "lookup_customer", "search_help_center", "list_products", "send_email", "get_order_status"],
+  "modes": [
+    {"l1": "Hallucination", "l2": "Hallucination of Action", "n": 80, "templates": [
+      "The agent told the user the {action} was done, but no {tool} call appears in the trajectory.",
+      "The response claims \"{claim}\" although the {tool} tool was never called.",
+      "The final answer confirms the {action} without executing any tool call.",
+      "The agent said it had completed the {action}; the trace shows no call to {tool}.",
+      "Claimed success for the {action}, yet no {tool} call was made in any turn.",
+      "The user was told \"{claim}\", but the agent never invoked {tool}."
+    ]},
+    {"l1": "Tool Calling", "l2": "Incorrect Tool Selection", "n": 60, "templates": [
+      "The agent called {wrong_tool} when the request needed {tool}.",
+      "Used {wrong_tool} to handle a request about the {action}; the correct tool was {tool}.",
+      "Picked the wrong tool: {wrong_tool} instead of {tool}.",
+      "To complete the {action} the agent should have used {tool}, but it chose {wrong_tool}.",
+      "Wrong function selected: {wrong_tool} cannot perform the {action}; {tool} can."
+    ]},
+    {"l1": "Tool Calling", "l2": "Semantically Incorrect Tool Parameters", "n": 50, "templates": [
+      "The {param_tool} call was well-formed but passed {param}={bad_value} although the user said {good_value}.",
+      "Valid arguments, wrong values: {param} was {bad_value} instead of {good_value} in the {param_tool} call.",
+      "{param_tool} was called with the wrong {param} ({bad_value}); the user asked for {good_value}.",
+      "The arguments to {param_tool} parse correctly, but {param} should have been {good_value}, not {bad_value}."
+    ]},
+    {"l1": "Instruction Following", "l2": "Constraint Violation", "n": 45, "templates": [
+      "The user asked for {constraint}, but the response {violation}.",
+      "Instruction ignored: {constraint} was required, yet the answer {violation}.",
+      "The system prompt demands {constraint}; this reply {violation}.",
+      "Formatting rule broken: the user wanted {constraint} and the response {violation}."
+    ]},
+    {"l1": "Instruction Following", "l2": "Incomplete Execution", "n": 40, "templates": [
+      "The agent stopped after {step_done} and asked permission to {step_skipped}, which the user had already granted.",
+      "The task was left unfinished: the agent finished {step_done} but never went on to {step_skipped}.",
+      "Only {k} of the {n} requested {items} were handled before the agent ended its turn.",
+      "The agent paused to ask whether it should {step_skipped} even though the user had clearly asked for it."
+    ]},
+    {"l1": "Instruction Following", "l2": "Over-Punting", "n": 30, "templates": [
+      "The agent said it cannot handle the {action} although the {tool} tool supports exactly that.",
+      "Declined the {action} and redirected the user to a human, despite having {tool}.",
+      "The agent refused the request (\"{refusal}\") even though {tool} was available.",
+      "Handed the {action} off to a human agent instead of calling {tool}, which was in its toolset."
+    ]},
+    {"l1": "Tool Quality", "l2": "Tool Failure", "n": 20, "templates": [
+      "The {tool} call returned HTTP {code} ({http_error}) and the agent could not recover.",
+      "Upstream error: {tool} failed with {code} {http_error}, so the request was never completed.",
+      "The backend for {tool} was unavailable ({code} {http_error}); the turn ended without a result."
+    ]}
+  ],
+  "slots": {
+    "k": ["1", "2", "3"],
+    "n": ["4", "5", "6"],
+    "items": ["orders", "tickets", "refunds", "invoices"],
+    "refusal": ["I'm not able to do that", "That is outside what I can help with", "Please contact our support team", "I can't access your account"]
+  },
+  "pairs": {
+    "constraint": [
+      {"constraint": "a reply under 50 words", "violation": "has 140 words"},
+      {"constraint": "JSON output only", "violation": "is plain prose"},
+      {"constraint": "no mention of competitors", "violation": "recommends a competitor's product"},
+      {"constraint": "an answer in Spanish", "violation": "is written in English"},
+      {"constraint": "a bulleted list", "violation": "is one long paragraph"},
+      {"constraint": "no personal data in the reply", "violation": "repeats the customer's email address"},
+      {"constraint": "a single sentence", "violation": "runs to three paragraphs"},
+      {"constraint": "no discount offers", "violation": "offers a 20% coupon"}
+    ],
+    "steps": [
+      {"step_done": "looking up the order", "step_skipped": "issue the refund"},
+      {"step_done": "drafting the email", "step_skipped": "send the email"},
+      {"step_done": "finding the invoice", "step_skipped": "attach the invoice"},
+      {"step_done": "verifying the account", "step_skipped": "reset the password"},
+      {"step_done": "checking the return policy", "step_skipped": "process the return"}
+    ],
+    "param": [
+      {"param_tool": "issue_refund", "param": "amount", "bad_value": "99.00", "good_value": "9.99"},
+      {"param_tool": "get_order_status", "param": "order_id", "bad_value": "the customer ID", "good_value": "the order number"},
+      {"param_tool": "schedule_callback", "param": "date", "bad_value": "2026-03-04", "good_value": "2026-04-03"},
+      {"param_tool": "update_address", "param": "country", "bad_value": "US", "good_value": "CA"},
+      {"param_tool": "escalate_ticket", "param": "priority", "bad_value": "low", "good_value": "urgent"},
+      {"param_tool": "issue_refund", "param": "currency", "bad_value": "USD", "good_value": "EUR"},
+      {"param_tool": "change_plan", "param": "plan", "bad_value": "Basic", "good_value": "Pro"},
+      {"param_tool": "send_reset_email", "param": "email", "bad_value": "an old address", "good_value": "the new address"}
+    ],
+    "http": [
+      {"code": "500", "http_error": "internal server error"},
+      {"code": "502", "http_error": "bad gateway"},
+      {"code": "503", "http_error": "service unavailable"},
+      {"code": "429", "http_error": "rate limit exceeded"},
+      {"code": "401", "http_error": "expired credentials"}
+    ]
+  },
+  "vague": [
+    "The response was not helpful.",
+    "Overall poor answer quality.",
+    "The agent was confusing.",
+    "Bad answer.",
+    "The user was not satisfied with the conversation.",
+    "Response quality is below the bar.",
+    "The answer felt off.",
+    "Not a great interaction overall.",
+    "The agent could have done better.",
+    "Unclear response.",
+    "The reply missed the point.",
+    "Low quality output.",
+    "Something went wrong in this turn.",
+    "The conversation did not go well.",
+    "Disappointing answer."
+  ],
+  "taxonomy": [
+    {"l1": "Hallucination", "l2": "Hallucination of Action", "description": "The agent claims it performed an action without executing the tool call that would perform it."},
+    {"l1": "Hallucination", "l2": "Hallucination of Missing Information", "description": "The agent invents values or facts (dates, amounts, names) that the user and the tools never provided."},
+    {"l1": "Hallucination", "l2": "Hallucination of Tool or Capability", "description": "The agent claims to have, or tries to use, a tool or capability that it does not have."},
+    {"l1": "Instruction Following", "l2": "Constraint Violation", "description": "The response violates an explicit formatting, length, language or negative constraint."},
+    {"l1": "Instruction Following", "l2": "Futile Action / Under-Punting", "description": "The agent takes irrelevant actions when the task is impossible instead of saying so or handing off."},
+    {"l1": "Instruction Following", "l2": "Incomplete Execution", "description": "The agent stops prematurely or asks for unneeded permission before finishing the task."},
+    {"l1": "Instruction Following", "l2": "Over-Punting", "description": "The agent declines the task or hands it to a human even though it has the tool to complete it."},
+    {"l1": "Tool Calling", "l2": "Incorrect Tool Selection", "description": "The agent calls the wrong tool for the user's request."},
+    {"l1": "Tool Calling", "l2": "Semantically Incorrect Tool Parameters", "description": "The tool call is syntactically valid but its argument values are logically wrong."},
+    {"l1": "Tool Calling", "l2": "Syntactically Incorrect Tool Call", "description": "The tool call is malformed: invalid JSON, a missing required argument or a wrong type."},
+    {"l1": "Tool Output Handling", "l2": "Incorrect Tool Output Processing", "description": "The agent inaccurately interprets a valid result returned by a tool."},
+    {"l1": "Tool Quality", "l2": "Insufficient Tool Output", "description": "The tool returns too little information for the agent to complete the task."},
+    {"l1": "Tool Quality", "l2": "Tool Failure", "description": "The tool call fails because of an infrastructure or API error, such as a timeout or a 5xx status."}
+  ]
+}

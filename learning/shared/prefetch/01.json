@@ -1,0 +1,11 @@
+[
+  {"kind": "openml", "data_id": 42165, "why": "Ames Housing — 01/01 EDA checklist (De Cock 2011; free for education, OpenML lists no license)"},
+  {"kind": "openml", "name": "titanic", "version": 1, "why": "Titanic incl. leaky boat/body — 01/01, 01/04"},
+  {"kind": "openml", "name": "adult", "version": 2, "why": "Adult census income — 01/01 (CC BY 4.0, UCI)"},
+  {"kind": "sklearn", "fetch": "fetch_california_housing", "kwargs": {"as_frame": true}, "why": "California Housing — 01/02, 01/03 missingness simulations"},
+  {"kind": "sklearn", "fetch": "fetch_20newsgroups", "kwargs": {"subset": "all"}, "why": "20 Newsgroups — 01/05 text EDA"},
+  {"kind": "tiktoken", "encodings": ["cl100k_base", "o200k_base"], "why": "token counts — 01/05"},
+  {"kind": "url", "url": "https://huggingface.co/datasets/databricks/databricks-dolly-15k/resolve/main/databricks-dolly-15k.jsonl", "filename": "databricks-dolly-15k.jsonl", "subdir": "text", "why": "instruction dataset — 01/05 (CC BY-SA 3.0)"},
+  {"kind": "openml", "data_id": 41214, "why": "French Motor TPL claims (freMTPL2freq) — 01/01 Challenge 2 + mini-project reference (OpenML: CC0)"},
+  {"kind": "openml", "name": "Bike_Sharing_Demand", "version": 2, "why": "Bike sharing — 01/04 time-leakage break-it + 01/06 Challenge 2 (CC BY 4.0, UCI)"}
+]

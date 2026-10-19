@@ -1,0 +1,6 @@
+[
+  {"kind": "sklearn", "fetch": "fetch_olivetti_faces", "why": "Olivetti faces (AT&T Laboratories Cambridge 1992-94; no explicit license, used by the sklearn docs) — 03/03 eigenfaces + component slider"},
+  {"kind": "sklearn", "fetch": "fetch_20newsgroups", "kwargs": {"subset": "all"}, "why": "20 Newsgroups — 03/05 topic discovery (NMF / LDA vs embed → UMAP → HDBSCAN)"},
+  {"kind": "sklearn", "fetch": "fetch_kddcup99", "kwargs": {"subset": "SA", "percent10": true, "as_frame": true}, "why": "KDD Cup 1999 SA subset (UCI, CC BY 4.0) — 03/04 optional real-data PR-AUC benchmark (sklearn 'Evaluation of outlier detection estimators')"},
+  {"kind": "hf_model", "repo_id": "sentence-transformers/all-MiniLM-L6-v2", "why": "MiniLM sentence encoder (Apache-2.0, ~90 MB) — 03/04 OOD-prompt detector, 03/05 embedding topics, 03/06 intent discovery + semantic cache (reused by 08)"}
+]

@@ -37,14 +37,14 @@ Whenever researching APIs, designing plans, or generating code, consult sources 
 
 ## 3. Active Scikit-Learn 1.9 NotebookLM Registry
 
-For all Machine Learning tasks in [`workshops/machine-learning/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/machine-learning/), query these 5 partitioned NotebookLM notebooks:
+For all Machine Learning tasks in [`workshops/machine-learning/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/machine-learning/) and [`learning/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/learning/), query these 5 partitioned NotebookLM notebooks:
 
 | Partition | Notebook Title | Notebook ID | Primary Coverage |
 | :--- | :--- | :--- | :--- |
 | **P1** | `Scikit-Learn: Core & User Guides` | `ab0f0742-b5e2-4615-840a-3abea3d77ff7` | `Pipeline`, `ColumnTransformer`, `set_output(transform="pandas")`, `TunedThresholdClassifierCV`, cross-validation, metadata routing |
 | **P2** | `Scikit-Learn: Supervised Learning & Examples` | `e0e1812b-a97e-4234-840a-c25fd8a04028` | Linear models, SVM, Decision Trees, Random Forests, `HistGradientBoostingClassifier` / `Regressor`, `CalibratedClassifierCV` |
 | **P3** | `Scikit-Learn: Unsupervised Learning & Decomposition` | `2f1e3943-ddf9-4bd4-96df-30aa7fb29d3d` | `KMeans`, `DBSCAN`, `HDBSCAN`, `GaussianMixture`, `PCA`, `TSNE`, `IsolationForest`, `LocalOutlierFactor` |
-| **P4** | `Scikit-Learn: Preprocessing, Metrics & Inspection` | `cfcd4add-daa0-4799-a6bb-4d71b6f521bc` | Scalers, `TargetEncoder`, `OneHotEncoder`, `SimpleImputer`, `IterativeImputer`, `permutation_importance`, `PartialDependenceDisplay`, `PredictionErrorDisplay` |
+| **P4** | `Scikit-Learn: Preprocessing, Pipelines & Metrics` | `cfcd4add-daa0-4799-a6bb-4d71b6f521bc` | Scalers, `TargetEncoder`, `OneHotEncoder`, `SimpleImputer`, `IterativeImputer`, `permutation_importance`, `PartialDependenceDisplay`, `PredictionErrorDisplay` |
 | **P5** | `Scikit-Learn: Release Notes, Dev & Applications` | `9aaa2c80-cb83-4671-a340-343b4898c25a` | Release highlights (1.4–1.9), API deprecations, `free-threaded` CPython 3.13+ support, array API (`xp`) support |
 
 ## 4. Active BigQuery Documentation NotebookLM Registry

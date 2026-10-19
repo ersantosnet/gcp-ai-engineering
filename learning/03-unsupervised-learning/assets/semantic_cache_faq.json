@@ -1,0 +1,415 @@
+{
+ "note": "Hand-written FAQ cache for notebook 03/06 part C (semantic cache). Each entry: a cached question, its cached answer and five paraphrases that should be served the same answer. near_misses are similar-but-different questions whose answer is NOT cached (the right behaviour is a cache miss); closest names the cached entry each one was written to resemble.",
+ "entries": [
+  {
+   "id": "cancel_subscription",
+   "question": "How do I cancel my subscription?",
+   "answer": "Open Settings → Billing → Cancel subscription. You keep access until the end of the billing period.",
+   "paraphrases": [
+    "I want to stop my subscription. How do I do that?",
+    "how can i end my monthly plan",
+    "Where is the option to cancel my membership?",
+    "Please tell me how to unsubscribe from the paid plan.",
+    "I'd like to cancel the subscription before it renews next month."
+   ]
+  },
+  {
+   "id": "cancel_order",
+   "question": "How do I cancel an order I just placed?",
+   "answer": "Open Orders, select the order and choose Cancel order. Orders can be cancelled until they ship.",
+   "paraphrases": [
+    "Can I still cancel the order I placed this morning?",
+    "I ordered the wrong lamp by mistake, how do I cancel it?",
+    "How do I call off a purchase that hasn't shipped yet?",
+    "need to cancel my order asap",
+    "Is it possible to cancel an order before it is shipped?"
+   ]
+  },
+  {
+   "id": "reset_password",
+   "question": "How do I reset my password?",
+   "answer": "Click 'Forgot password' on the sign-in page; we email you a reset link that is valid for 30 minutes.",
+   "paraphrases": [
+    "I forgot my password and can't log in.",
+    "How can I change my password if I don't remember the old one?",
+    "password reset please, locked out of my account",
+    "Where do I go to get a new password?",
+    "The login page says my password is wrong. How do I set a new one?"
+   ]
+  },
+  {
+   "id": "change_email",
+   "question": "How do I change the email address on my account?",
+   "answer": "Go to Settings → Profile → Email, enter the new address and confirm it from the verification email.",
+   "paraphrases": [
+    "I have a new email address. How do I update it in my account?",
+    "Can I switch the login email to my work address?",
+    "how to update my account email",
+    "My old email no longer works; how do I replace it on my profile?",
+    "Where can I edit the email address I sign in with?"
+   ]
+  },
+  {
+   "id": "upgrade_plan",
+   "question": "How do I upgrade from Basic to Pro?",
+   "answer": "Open Settings → Plan and choose Pro. The price difference is prorated for the rest of the month.",
+   "paraphrases": [
+    "I want to move up to the Pro plan.",
+    "How can I switch my Basic plan to Pro?",
+    "upgrade to pro how",
+    "What do I need to do to get the Pro features?",
+    "Can I upgrade my plan in the middle of the month?"
+   ]
+  },
+  {
+   "id": "refund_damaged",
+   "question": "How do I get a refund for a damaged item?",
+   "answer": "Send a photo of the damage from Orders → Report a problem; we refund the item within 5 business days.",
+   "paraphrases": [
+    "My lamp arrived broken. Can I get my money back?",
+    "The smartwatch screen was cracked when it arrived, I want a refund.",
+    "How do I request a refund for something that came damaged?",
+    "item arrived damaged, refund please",
+    "What is the refund process for a product that arrived broken?"
+   ]
+  },
+  {
+   "id": "where_is_package",
+   "question": "Where is my package? It has not arrived yet.",
+   "answer": "Open Orders → Track package for live tracking. If it is more than 3 days late, we reship it for free.",
+   "paraphrases": [
+    "My order still hasn't arrived. Where is it?",
+    "How can I track my delivery?",
+    "package not delivered yet, what's going on",
+    "It's been a week and my parcel is nowhere to be seen.",
+    "Can you tell me the status of my shipment?"
+   ]
+  },
+  {
+   "id": "change_shipping_address",
+   "question": "How do I change the shipping address for an order?",
+   "answer": "Before the order ships, open Orders → Edit address. After it ships, contact the carrier with your tracking number.",
+   "paraphrases": [
+    "I moved. Can I change where my order is delivered?",
+    "How do I fix the delivery address on an order I placed?",
+    "wrong shipping address on my order, how to change",
+    "Can I send my order to a different address?",
+    "I need to update the address my package is going to."
+   ]
+  },
+  {
+   "id": "enable_2fa",
+   "question": "How do I turn on two-factor authentication?",
+   "answer": "Go to Settings → Security → Two-factor authentication and scan the QR code with your authenticator app.",
+   "paraphrases": [
+    "How can I enable 2FA on my account?",
+    "I want to add an extra layer of security to my login.",
+    "set up two factor auth",
+    "Where do I activate two-step verification?",
+    "Can I protect my account with an authenticator app?"
+   ]
+  },
+  {
+   "id": "card_declined",
+   "question": "Why was my card declined at checkout?",
+   "answer": "Declines usually come from the bank: check the billing ZIP code and the card's expiry date, or try another card.",
+   "paraphrases": [
+    "My credit card keeps getting rejected when I pay.",
+    "Payment failed at checkout, card declined. Why?",
+    "why does my card not work on your site",
+    "The checkout says my card was declined even though it has funds.",
+    "I can't complete my purchase because the card is refused."
+   ]
+  },
+  {
+   "id": "download_invoices",
+   "question": "How do I download my invoices?",
+   "answer": "Open Settings → Billing → Invoices and click Download PDF next to any invoice.",
+   "paraphrases": [
+    "Where can I get a copy of my invoice?",
+    "I need my invoices as PDFs for my accountant.",
+    "how to download receipts",
+    "Can I export all my past invoices?",
+    "Where do I find the bills for my subscription payments?"
+   ]
+  },
+  {
+   "id": "pair_watch",
+   "question": "How do I pair my Pulse Smartwatch with my phone?",
+   "answer": "Turn on Bluetooth, open the Pulse app, tap Add device and hold the watch's side button for 3 seconds.",
+   "paraphrases": [
+    "My watch won't connect to my phone. How do I pair them?",
+    "How do I connect the Pulse Smartwatch to my iPhone?",
+    "pairing smartwatch with android",
+    "What are the steps to link my new smartwatch to the app?",
+    "Bluetooth pairing for the Pulse watch, how does it work?"
+   ]
+  },
+  {
+   "id": "update_firmware",
+   "question": "How do I update the firmware on my smartwatch?",
+   "answer": "Keep the watch on its charger, open the Pulse app → Device → Firmware and tap Update.",
+   "paraphrases": [
+    "How can I install the latest software on my Pulse watch?",
+    "My smartwatch firmware update keeps failing.",
+    "update watch firmware",
+    "Is there a new version for my smartwatch and how do I get it?",
+    "How do I upgrade the watch software to the newest release?"
+   ]
+  },
+  {
+   "id": "lamp_wont_turn_on",
+   "question": "The desk lamp will not turn on. What should I do?",
+   "answer": "Check the adapter light, try another outlet, then hold the touch panel for 10 seconds to reset the lamp.",
+   "paraphrases": [
+    "My Vertex Desk Lamp doesn't switch on anymore.",
+    "lamp is dead, no light at all",
+    "I plugged in the desk lamp but nothing happens.",
+    "The lamp stopped working; how do I fix it?",
+    "My new desk lamp won't power on, any troubleshooting tips?"
+   ]
+  },
+  {
+   "id": "export_data",
+   "question": "How do I export my data?",
+   "answer": "Go to Settings → Privacy → Export data; we email you a ZIP archive within 24 hours.",
+   "paraphrases": [
+    "Can I download all the data you have about me?",
+    "How do I get a copy of my account data?",
+    "export my information",
+    "I want a backup of everything in my account.",
+    "Where is the data export option?"
+   ]
+  },
+  {
+   "id": "delete_account",
+   "question": "How do I delete my account permanently?",
+   "answer": "Go to Settings → Privacy → Delete account. Deletion becomes final after a 14-day grace period.",
+   "paraphrases": [
+    "I want to close my account for good.",
+    "How can I permanently remove my profile and data?",
+    "delete my account",
+    "Please explain how to erase my account completely.",
+    "What are the steps to shut down my account forever?"
+   ]
+  },
+  {
+   "id": "international_shipping",
+   "question": "Do you ship internationally?",
+   "answer": "Yes, we ship to 40 countries; duties and taxes are calculated at checkout.",
+   "paraphrases": [
+    "Can you deliver to Canada?",
+    "Do you send orders outside the US?",
+    "international delivery available?",
+    "Is shipping to Europe possible?",
+    "Which countries do you ship to?"
+   ]
+  },
+  {
+   "id": "shipping_time",
+   "question": "How long does standard shipping take?",
+   "answer": "Standard shipping takes 3–5 business days after the order ships.",
+   "paraphrases": [
+    "How many days until my order arrives with regular delivery?",
+    "What is the delivery time for standard shipping?",
+    "standard shipping how long",
+    "When should I expect my package if I choose the free shipping option?",
+    "How fast is your normal delivery?"
+   ]
+  },
+  {
+   "id": "add_team_member",
+   "question": "How do I add a team member to my Business plan?",
+   "answer": "Admins open Settings → Team → Invite and enter the colleague's email; each seat is billed monthly.",
+   "paraphrases": [
+    "How can I invite a coworker to our Business account?",
+    "I need to give my colleague access to our team plan.",
+    "add user to business plan",
+    "Where do I add new seats for my team?",
+    "How do I invite people to my company workspace?"
+   ]
+  },
+  {
+   "id": "change_billing_date",
+   "question": "How do I change my billing date?",
+   "answer": "Open Settings → Billing → Billing date and pick a new day; the next invoice is prorated.",
+   "paraphrases": [
+    "Can I move my payment date to the 1st of the month?",
+    "How do I switch the day my subscription renews?",
+    "change billing cycle date",
+    "I'd like to be charged on a different day each month.",
+    "Is it possible to change when I get billed?"
+   ]
+  },
+  {
+   "id": "student_discount",
+   "question": "Is there a student discount?",
+   "answer": "Yes, students get 50% off Pro after verifying a school email address.",
+   "paraphrases": [
+    "Do you offer discounts for students?",
+    "I'm a university student, can I get a cheaper plan?",
+    "student pricing?",
+    "How do I get the education discount?",
+    "Is there a reduced price for college students?"
+   ]
+  },
+  {
+   "id": "human_agent",
+   "question": "How do I contact a human agent?",
+   "answer": "Type 'agent' in the chat or call support; a person replies within 10 minutes during business hours.",
+   "paraphrases": [
+    "Can I talk to a real person?",
+    "I want to speak with someone from support, not a bot.",
+    "connect me to a human",
+    "How do I reach a live support agent?",
+    "Is there a phone number to talk to customer service?"
+   ]
+  },
+  {
+   "id": "return_policy",
+   "question": "What is your return policy?",
+   "answer": "You can return unused items within 30 days for a full refund; we email you a prepaid label.",
+   "paraphrases": [
+    "Can I return something I don't like?",
+    "How many days do I have to send an item back?",
+    "return policy?",
+    "What are the rules for returning a product?",
+    "Can I send back an item I bought last week?"
+   ]
+  },
+  {
+   "id": "promo_code",
+   "question": "How do I apply a promo code?",
+   "answer": "Enter the code in the 'Promo code' field on the checkout page before you pay.",
+   "paraphrases": [
+    "Where do I enter my discount code?",
+    "How can I use a coupon at checkout?",
+    "apply voucher code",
+    "I have a promo code; where does it go?",
+    "My coupon code: where do I type it in?"
+   ]
+  }
+ ],
+ "near_misses": [
+  {
+   "query": "How do I cancel my account deletion request?",
+   "closest": "delete_account"
+  },
+  {
+   "query": "How do I reset my smartwatch to factory settings?",
+   "closest": "reset_password"
+  },
+  {
+   "query": "How do I change the phone number on my account?",
+   "closest": "change_email"
+  },
+  {
+   "query": "How do I downgrade from Pro to Basic?",
+   "closest": "upgrade_plan"
+  },
+  {
+   "query": "Can I get a refund on my subscription?",
+   "closest": "refund_damaged"
+  },
+  {
+   "query": "Where is my refund? It has not arrived yet.",
+   "closest": "where_is_package"
+  },
+  {
+   "query": "How do I change the billing address on my account?",
+   "closest": "change_shipping_address"
+  },
+  {
+   "query": "How do I turn off two-factor authentication?",
+   "closest": "enable_2fa"
+  },
+  {
+   "query": "Why was my promo code rejected at checkout?",
+   "closest": "card_declined"
+  },
+  {
+   "query": "How do I download the mobile app?",
+   "closest": "download_invoices"
+  },
+  {
+   "query": "How do I unpair my smartwatch from my old phone?",
+   "closest": "pair_watch"
+  },
+  {
+   "query": "How do I roll back the firmware on my smartwatch?",
+   "closest": "update_firmware"
+  },
+  {
+   "query": "The desk lamp keeps flickering. What should I do?",
+   "closest": "lamp_wont_turn_on"
+  },
+  {
+   "query": "How do I import my data from another app?",
+   "closest": "export_data"
+  },
+  {
+   "query": "How do I remove a team member from my Business plan?",
+   "closest": "add_team_member"
+  },
+  {
+   "query": "Do you ship to PO boxes?",
+   "closest": "international_shipping"
+  },
+  {
+   "query": "How long does express shipping take?",
+   "closest": "shipping_time"
+  },
+  {
+   "query": "How do I change my billing currency?",
+   "closest": "change_billing_date"
+  },
+  {
+   "query": "Is there a nonprofit discount?",
+   "closest": "student_discount"
+  },
+  {
+   "query": "What is your warranty policy?",
+   "closest": "return_policy"
+  },
+  {
+   "query": "How do I cancel my order after it has shipped?",
+   "closest": "cancel_order"
+  },
+  {
+   "query": "How do I change my password if I still know the current one?",
+   "closest": "reset_password"
+  },
+  {
+   "query": "How do I pause my subscription for a month?",
+   "closest": "cancel_subscription"
+  },
+  {
+   "query": "Can I share my Pro plan with my family?",
+   "closest": "upgrade_plan"
+  },
+  {
+   "query": "How do I change the email address for shipping notifications?",
+   "closest": "change_email"
+  },
+  {
+   "query": "Why was my refund request declined?",
+   "closest": "card_declined"
+  },
+  {
+   "query": "How do I delete a single order from my history?",
+   "closest": "delete_account"
+  },
+  {
+   "query": "Is there a discount for teachers?",
+   "closest": "student_discount"
+  },
+  {
+   "query": "How do I contact the delivery carrier directly?",
+   "closest": "human_agent"
+  },
+  {
+   "query": "Can I return an item I received as a gift without a receipt?",
+   "closest": "return_policy"
+  }
+ ]
+}

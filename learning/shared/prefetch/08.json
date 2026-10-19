@@ -1,0 +1,7 @@
+[
+  {"kind": "url", "url": "https://huggingface.co/datasets/databricks/databricks-dolly-15k/resolve/main/databricks-dolly-15k.jsonl", "filename": "databricks-dolly-15k.jsonl", "subdir": "text", "why": "Databricks Dolly-15k instruction dataset (CC BY-SA 3.0) — 08/01 SVD/PPMI word embeddings, 08/02 skip-gram training corpus"},
+  {"kind": "url", "url": "https://mattmahoney.net/dc/text8.zip", "filename": "text8.zip", "subdir": "text", "why": "text8 (first 10^8 bytes of cleaned English Wikipedia, CC BY-SA) — optional large corpus for 08/02 skip-gram training when cached"},
+  {"kind": "hf_model", "repo_id": "sentence-transformers/all-MiniLM-L6-v2", "why": "MiniLM sentence encoder (Apache-2.0) — 08/03 contextual vs sentence embeddings, 08/04 semantic search, 08/06 router/cache/zero-shot, 08/07 fine-tuning base"},
+  {"kind": "hf_model", "repo_id": "BAAI/bge-small-en-v1.5", "why": "BGE-small-en-v1.5 (MIT, 33M params, 384-d) — 08/03 + 08/04 second embedding model (incompatible-vector-space demo), 08/07 fine-tuning alternative"},
+  {"kind": "hf_model", "repo_id": "cross-encoder/ms-marco-MiniLM-L6-v2", "why": "MS MARCO MiniLM cross-encoder reranker (Apache-2.0) — 08/04 reranking stage"}
+]

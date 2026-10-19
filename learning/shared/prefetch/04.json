@@ -1,0 +1,6 @@
+[
+  {"kind": "url", "url": "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt", "filename": "tinyshakespeare.txt", "subdir": "text", "why": "Tiny Shakespeare (public domain text, char-rnn repo MIT) — 04/05 char model trained under each LR schedule (matches learnkit.data.load_tiny_shakespeare)"},
+  {"kind": "torchvision", "dataset": "FashionMNIST", "why": "Fashion-MNIST (Zalando, MIT) — 04/04 small-MLP optimizer race, 04/06 eight-seeded-bugs lab (matches learnkit.data.load_fashion_mnist)"},
+  {"kind": "sklearn", "fetch": "fetch_california_housing", "kwargs": {"as_frame": true}, "why": "California Housing — 04/02 GD vs closed form, feature-scaling effect, SGDRegressor"},
+  {"kind": "sklearn", "fetch": "fetch_20newsgroups", "kwargs": {"subset": "all"}, "why": "20 Newsgroups — 04/02 out-of-core SGDClassifier.partial_fit over hashed text streams"}
+]

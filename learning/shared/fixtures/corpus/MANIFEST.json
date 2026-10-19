@@ -1,0 +1,73 @@
+{
+  "code": {
+    "bytes": 159815,
+    "files": 32,
+    "sha256": {
+      "demos/adk-context-caching/adk_cache_agent/__init__.py": "2148e019f9d385dbbe10a7e4bb514459fa5d0ad78e1b504af0399557dc9e84ae",
+      "demos/adk-context-caching/adk_cache_agent/agent.py": "7fef328f228ed5eb16e470107c872e4dfa64538bf0e83332f8bfb70a1a39ec05",
+      "demos/adk-context-caching/caching/__init__.py": "060c7829e2f42fafb81984b78a776429d2006f9def81b268d24b9366d04cc177",
+      "demos/adk-context-caching/caching/explicit_cache_runner.py": "6607e4eb876498396826d0a56200934f30beafcfc09fd562f3f43eae81b7e0ca",
+      "demos/adk-context-caching/caching/implicit_cache_runner.py": "08d4df9a2320b56c4c1143931f05f6829b4ad13bb701ad039b72d9a759b4b3e7",
+      "demos/adk-context-caching/caching/metrics.py": "098b56544b898e6946104f8ef06d277a2797a054ad34e4ae680d9ecf9b62b9ff",
+      "demos/adk-context-caching/data/__init__.py": "ffb67e212eac70e55d7d71d51eca17c4b235844db01f8a947a16f71eacde491f",
+      "demos/adk-context-caching/data/synthetic_knowledge_base.py": "a5ab2e9c81a30d60dc83d58556dd1957edb1c6514246d05a61ed3068a84deb0c",
+      "demos/adk-context-caching/demo.py": "0001f151ae066cbef12c993abbd9617999cc2bb09fe706e2ef7a61b961fda472",
+      "demos/adk-context-caching/tests/test_context_caching.py": "1762c254e0e73c400bdffbf386bfc3cc0a828828350f58f321f9c0defc288044",
+      "demos/adk-context-caching/web_ui.py": "7c79b39922e1cabdd927e14ee06a538306610d356436b80c3739a273727c511a",
+      "demos/adk-langchain-a2a/adk_service/__init__.py": "f652027d87c05ae8adeefec251c0338dc63f4196bcf63e334692532e664ff46a",
+      "demos/adk-langchain-a2a/adk_service/a2a_server.py": "204e4cf8af2a1e65865caea81ef6ff7b251a2ac43089f1dc2c9d9141e7647178",
+      "demos/adk-langchain-a2a/adk_service/agent.py": "0cc1a916c94def88ca9be21d35fd5c67773adf7ce08319da98c1baf2e43182d8",
+      "demos/adk-langchain-a2a/adk_service/policy_tools.py": "e55ea3c0811630acc9289f50d90d253c4098c4de28cb6f0638762d466ecec16e",
+      "demos/adk-langchain-a2a/data/__init__.py": "828adb0721ed6d4c600333b523e6d9943f86d20c4a3aa7d627d459c9022b86de",
+      "demos/adk-langchain-a2a/data/seed_data.py": "f9e62ac5cfc2f7d85653b03ee1c3c84b74f04e2c7d2da2e40fa82e58f454b5ae",
+      "demos/adk-langchain-a2a/demo.py": "27ee2343bfdeccba2081fd9251ff5a28980f7be1092d84a55e0bfa40a4d0f35b",
+      "demos/adk-langchain-a2a/langchain_service/__init__.py": "5ba6c2f0ed21f585cee7ff67de0cf3fd8c750fa37321d5cb6a6d390130040270",
+      "demos/adk-langchain-a2a/langchain_service/a2a_client_tool.py": "e9bdfe3aed7d22a7e78e5e1f7984029a37fdc44bd2027fad23286a19ee1d2b4c",
+      "demos/adk-langchain-a2a/langchain_service/a2a_server.py": "22d1dcd8c3ec994b193fbeba0ae0a1c227d9949618da1e926293226daaccff63",
+      "demos/adk-langchain-a2a/langchain_service/lc_agent.py": "b0731b43ba557efa4f25ed1929fa6cdd675a57e6183e6761f6bd8d2c94b9951a",
+      "demos/adk-langchain-a2a/langchain_service/sql_tools.py": "03ca510bb15f676cbb5782b16cc2581743cbb12e51628e43d3f456ff9a02f5a0",
+      "demos/adk-langchain-a2a/tests/test_bidirectional_a2a.py": "ddebce364afe9ed2deaa8e8dba96600f52c34ccceb42fbf8cdc88248246cd31a",
+      "demos/adk-langchain-a2a/web_ui.py": "e688b9759e451ae5143e5ec1325096a002406e99046db9e1568d4ab7e5406113",
+      "demos/adk-model-routing/adk_router_agent/__init__.py": "03bcfc57826b575b57d48391529a192e83629171b473cd87842e04b2acd80077",
+      "demos/adk-model-routing/data/__init__.py": "7052bd00458a963c14965c66e326a0de82b216ac617412b5e75845bf3c5f9b72",
+      "demos/adk-model-routing/routers/__init__.py": "e3b56929fa2f0ef40e2ddf3ef9712e2696c1c2ba327bf93814f420fb4734e1fb",
+      "demos/adk-subagent-permissions/subagent_permissions_agent/__init__.py": "230fe9db6066c5a8a90f0298cea6fdea7060942d11594342774849925331fcad",
+      "demos/adk-tools-showcase/tools_showcase_agent/__init__.py": "42f9561e8e5161442b8c45882917aa6802b7c394f8a35526efe17133f6f1102c",
+      "demos/ai-writer-books-articles/ai_writer_agent/__init__.py": "4a89ca2ceb321d88caeb42d4c01ff60f89801f201bb72c72bb681e1ab5bcefa8",
+      "demos/da-unstructured-insights/code/spark_convert_parquet_to_iceberg.py": "f482acdfabc005cb94d88906d4804fd07209f914606d64625b0b00d45c6bea68"
+    }
+  },
+  "docs": {
+    "bytes": 198617,
+    "files": 21,
+    "sha256": {
+      "README.md": "275591295aae132fe1ad4abdc0a46cad83fa5aaaf92e93c96432573c992477af",
+      "ai-apps/README.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "demos/README.md": "eb60d6add966894c2b108948bed3a8e43b80f8ef39cd48a6ec7a6fe0a4db386e",
+      "demos/adk-context-caching/README.md": "211578795daa8328e19bcb72b1f9c4c5199e2bf0fd32a2b247e7684faa887361",
+      "demos/adk-langchain-a2a/README.md": "4b5153602cf84fbec890878099293d03646d0c1bec05ac17dfeaacacc72cbf61",
+      "demos/adk-model-routing/README.md": "fc374f9aba53823424f2f0c139da8593ab80377511916e1c8e39d1ff08eab987",
+      "demos/adk-subagent-permissions/README.md": "984e023c572aa7dfd0bcb54d9b5f3b46034ab04d014560233e88f5996e886e90",
+      "demos/adk-tools-showcase/README.md": "24b5bfd78dae06aeb137f792ded370c9a9898165b061ca9639ef1fe0ea241d06",
+      "demos/ai-writer-books-articles/README.md": "e20431914dc432f54737fbbc0a5a00439b61ad77a418030234ad82fa61832629",
+      "demos/da-unstructured-insights/README.md": "9dd34e7b031c971d109ccc41bb276fd80a51c69078ed89025bbab1251340ebce",
+      "demos/vertex-consumption-options/README.md": "6ed5eca3384e205cdbff737b7a42956cd7596cca8e77526c62909913fd77740a",
+      "research/README.md": "c34559ab19c55b37c7f77c1e8a5db5fa571d876605962f22b940c93cf5a4ce4a",
+      "workshops/agent-platform-mlops/README.md": "9d33696a7679546287d89fc6f71abcb38d7bf1bee1be1d6e027108c64b40b101",
+      "workshops/apache-spark-ml/README.md": "0f19056f51ade2820e5affbb5ee72f816375c9ffce8dbbdd5df9fb25efac441b",
+      "workshops/bigquery-ai-ml-bigframes/README.md": "08f5094580bc3c1c3af8eaef94e7f4b13928a81d10eb0a01ba3a2c69f5023302",
+      "workshops/bigquery-graph/README.md": "b8530a91e945e0e1e3f61db7547ed17b0ac4c01b9ba10e46b01236578a1d0246",
+      "workshops/google-adk-advanced/README.md": "b474213547c043c896824eb9c2e948301b37e012a1d1ca84c9a8ab1fbf8dd522",
+      "workshops/google-adk-agentcli/README.md": "5dc79661f8e25b87d52586908ce9fe72e15c99ec500bcfc272f9f6ca757df0d4",
+      "workshops/google-adk-basics/README.md": "d400f2ccb1c97bff175c4de0aeca809b31b0ca5cd0ee43b699ad656e64a70693",
+      "workshops/google-adk-intermediate/README.md": "4bdade2891517d26ab6ccab2c5af651c63ff1045a7ede9bd112dd16213537cdb",
+      "workshops/machine-learning/README.md": "c2d89b6d7b93461a755e8f8277a751d212316bc6f86a32f6cef17d44ad271ce9"
+    }
+  },
+  "generator": "learning/shared/fixtures/corpus/generators/make_repo_corpus.py",
+  "generator_version": 1,
+  "redactions": {
+    "service_account_email": 3
+  },
+  "source_commit": "bec87c63cee8"
+}

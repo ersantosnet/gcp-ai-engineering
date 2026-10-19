@@ -28,6 +28,30 @@ gcp-ai-engineering/
 │       ├── gemini-enterprise-docs-urls.json # 1,022 Gemini Enterprise documentation URLs (P1, P2 & P3)
 │       ├── model-armor-docs-urls.json       # 64 Google Cloud Model Armor documentation URLs (1 consolidated partition)
 │       └── spark-ml-docs-urls.json          # 308 Apache Spark ML & PySpark ML URLs (1 consolidated NotebookLM)
+├── learning/                                # Applied AI Engineering, One Concept at a Time (21 folders 00–20, 145 notebooks)
+│   ├── shared/                              # learnkit helpers, linters, link checker, templates & offline LLM fixtures
+│   ├── 00-math-for-ai/                      # Vectors/shapes, calculus/chain rule, entropy/KL, bootstrap/FDR, SVD & float precision
+│   ├── 01-exploratory-data-analysis/        # EDA checklist, transformations, missingness, leakage, text/LLM EDA & data contracts
+│   ├── 02-supervised-learning/              # kNN, linear/logistic, trees/boosting, metrics/calibration, CV & LLM routing cascades
+│   ├── 03-unsupervised-learning/            # k-means, DBSCAN/HDBSCAN/GMM, PCA/t-SNE/UMAP, anomalies, topic discovery & intent mining
+│   ├── 04-gradient-descent/                 # Finite differences, batch/SGD, micrograd autograd, AdamW/Muon, WSD schedules & 8-bug lab
+│   ├── 05-deep-learning/                    # NumPy MLP backprop, PyTorch/Keras 3/Flax NNX, ResNets, CNNs, VAEs & ONNX Runtime artifacts
+│   ├── 06-attention-and-transformers/       # Scaled dot-product, causal/padding masks, RoPE, TinyGPT, GQA/FlashAttention, MoE & scaling laws
+│   ├── 07-tokenization/                     # UTF-8/bytes, BPE from scratch, WordPiece/Unigram/SentencePiece, glitch tokens & context budgets
+│   ├── 08-embeddings/                       # PPMI/SVD, Skip-gram Word2Vec, InfoNCE/Matryoshka, Hybrid RRF search, IVF-PQ/HNSW & FineWeb-Edu
+│   ├── 09-reinforcement-learning/           # Bandits/LinUCB, MDPs/Bellman, Q-learning/SARSA, DQN, PPO, Bradley–Terry/DPO & RLVR/GRPO
+│   ├── 10-nlp-foundations/                  # N-grams/Kneser-Ney, TF-IDF/BM25, BIO NER, modern encoders, hybrid PII redaction & routing
+│   ├── 11-llm-internals-and-generation/     # Logit Lens, calibration, temperature/top-p/min-p, KV cache/GQA, CFG/JSON FSM & RULER
+│   ├── 12-prompt-and-context-engineering/   # Prompt anatomy, JSON schema/tool loops, coordinate ascent, context packing & cache economics
+│   ├── 13-retrieval-augmented-generation/   # Naive RAG, layout/parent-child chunking, HyDE/RRF/MMR, RAG Triad evals, GraphRAG & CRAG
+│   ├── 14-evaluation-and-llm-as-judge/      # Eval-driven dev, metrics zoo, position/length-debiased LLM judges, trajectory evals & CI gates
+│   ├── 15-fine-tuning-and-post-training/    # Prompting vs RAG vs SFT, completion-only loss masking, LoRA/QLoRA/DoRA, TIES/DARE & evals
+│   ├── 16-agents-and-tool-use/              # ReAct loop, parallel tool calling, Episodic/Semantic/Procedural memory, Supervisor/Handoff & MCP/A2A
+│   ├── 17-inference-optimization-and-serving/ # TTFT/TPOT roofline, INT8/INT4/LLM.int8(), PagedAttention, speculative decoding & serving economics
+│   ├── 18-guardrails-security-and-llmops/   # OWASP threat graph, CaMeL taint tracking, guardrail classifiers, OpenTelemetry GenAI & canary LLMOps
+│   ├── 19-dataset-engineering-and-synthetic-data/ # FineWeb curation, additive rubric distillation, Cosmopedia/Evol-Instruct, 13-gram decontam & DPO debiasing
+│   ├── 20-multimodal-ai/                    # ViT patchify/CLIP, LLaVA VLM connector, XY-cut document layout, STFT/Mel/CTC speech & ColPali MaxSim
+│   └── capstones/                           # 4 cross-folder capstones (nano-ChatGPT, Support Copilot, Ask this repo, BigQuery Analytics)
 ├── workshops/
 │   ├── agent-platform-mlops/                # 6-Module, 24-Sub-Module Traditional MLOps on Gemini Enterprise Agent Platform Curriculum
 │   ├── apache-spark-ml/                     # 6-Module, 24-Sub-Module Apache Spark ML & PySpark ML Curriculum (308 URLs)

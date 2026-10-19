@@ -1,0 +1,6 @@
+[
+  {"kind": "openml", "name": "adult", "version": 2, "why": "Adult census income — 02/01 unscaled-features break-it, 02/03 trees and HGB, 02/04 calibration, 02/05 model selection, challenges 03–05 (CC BY 4.0, UCI)"},
+  {"kind": "sklearn", "fetch": "fetch_california_housing", "kwargs": {"as_frame": true}, "why": "California Housing — 02/02 regression, 02/03 trees, challenges 01–02 (public, StatLib)"},
+  {"kind": "openml", "data_id": 41214, "why": "French Motor TPL claims (freMTPL2freq) — 02/02 Poisson regression (sklearn example dataset)"},
+  {"kind": "openml", "name": "Bike_Sharing_Demand", "version": 2, "why": "Bike sharing — 02/03 RF vs HGB comparison (sklearn example dataset)"}
+]

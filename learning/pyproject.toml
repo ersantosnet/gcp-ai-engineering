@@ -1,0 +1,74 @@
+[project]
+name = "learning"
+version = "0.1.0"
+description = "Applied AI Engineering, one concept at a time: build it from scratch, break it on purpose, apply it, scale it on Google Cloud."
+readme = "README.md"
+# 3.12 is the reference interpreter (.python-version); 3.13 is allowed for local experiments.
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "matplotlib>=3.9",
+    "scikit-learn>=1.9",
+    "skops>=0.10",          # safe scikit-learn persistence (no pickle) — roadmap §12
+    "ipykernel>=6.29",
+    "ipywidgets>=8.1",
+    "tqdm>=4.66",
+]
+
+[dependency-groups]
+eda = ["skrub", "seaborn", "pandera", "polars", "pyarrow", "scipy", "datasketch", "datasets"]
+deep-learning = ["torch>=2.9", "torchvision", "safetensors", "tensorboard", "onnx", "onnxscript", "onnxruntime"]
+tokenization = ["tiktoken", "tokenizers", "sentencepiece", "transformers"]
+embeddings = ["sentence-transformers", "faiss-cpu", "umap-learn", "bm25s", "datasketch"]
+rl = ["gymnasium>=1.0", "stable-baselines3>=2.4", "trl", "peft", "datasets"]
+jax = ["jax", "flax", "optax", "keras>=3"]
+gcp = ["google-genai", "google-cloud-aiplatform", "google-cloud-bigquery", "bigframes>=2.38.0"]
+dev = ["jupyterlab", "nbmake", "nbclient", "nbformat", "pytest", "pytest-xdist", "ruff"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["uv_build>=0.11.0,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# `learnkit` lives in shared/learnkit/ (never call it lib/ — the root .gitignore ignores every lib/).
+module-name = "learnkit"
+module-root = "shared"
+
+[tool.pytest.ini_options]
+testpaths = ["shared/tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".cache", ".authoring"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = [
+    "S101",  # assert is the point of parity checks and tests
+    "E501",  # long lines are fine in docstrings and messages
+]
+
+[tool.ruff.lint.per-file-ignores]
+"shared/tests/**" = ["S"]
+# Percent-format notebook sources: imports after markdown cells, bare expressions displayed as output.
+"shared/templates/*.py" = ["E402", "B018"]
+# Notebooks import a library where a concept first needs it and end cells with bare expressions on purpose.
+"*.ipynb" = ["E402", "B018"]
+# ☁️ notebooks build SQL from notebook-level constants (dataset, table and model names, never user input), and
+# `%%bqsql <name>` cells define variables that ruff cannot see.
+"*scale_on_gcp*.ipynb" = ["S608", "F821"]

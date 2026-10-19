@@ -1,0 +1,10 @@
+[
+  {"kind": "url", "url": "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt", "filename": "tinyshakespeare.txt", "subdir": "text", "why": "Tiny Shakespeare (public-domain text, char-rnn repo MIT) — 06/01 copy-task contrast, 06/04 character-level tiny GPT"},
+  {"kind": "hf_model", "repo_id": "google-bert/bert-base-uncased", "allow_patterns": ["config.json"], "why": "BERT-base config only (Apache-2.0) — 06/06 encoder-only parameter count via AutoConfig"},
+  {"kind": "hf_model", "repo_id": "openai-community/gpt2", "allow_patterns": ["config.json"], "why": "GPT-2 config only (MIT) — 06/06 decoder-only parameter count via AutoConfig"},
+  {"kind": "hf_model", "repo_id": "google-t5/t5-small", "allow_patterns": ["config.json"], "why": "T5-small config only (Apache-2.0) — 06/06 encoder–decoder parameter count via AutoConfig"},
+  {"kind": "hf_model", "repo_id": "HuggingFaceTB/SmolLM2-135M", "allow_patterns": ["config.json"], "why": "SmolLM2-135M config only (Apache-2.0) — 06/06 + 06/07 modern small decoder (GQA, RoPE, SwiGLU, tied embeddings)"},
+  {"kind": "hf_model", "repo_id": "Qwen/Qwen2.5-0.5B", "allow_patterns": ["config.json"], "why": "Qwen2.5-0.5B config only (Apache-2.0) — 06/05 + 06/07 GQA KV-cache calculator"},
+  {"kind": "hf_model", "repo_id": "Qwen/Qwen3-30B-A3B", "allow_patterns": ["config.json"], "why": "Qwen3-30B-A3B config only (Apache-2.0) — 06/06 MoE total vs active parameters"},
+  {"kind": "hf_model", "repo_id": "deepseek-ai/DeepSeek-V3", "allow_patterns": ["config.json"], "why": "DeepSeek-V3 config only (MIT code / DeepSeek model license) — 06/05 MLA KV-cache + 06/06 MoE (671B total / 37B active)"}
+]
