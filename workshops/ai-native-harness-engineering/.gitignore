@@ -1,0 +1,27 @@
+# Local environment & credentials (Zero Secrets Policy)
+.env
+.env.*
+!.env.example
+*service_account*.json
+*sa*.json
+*credentials*.json
+*.key
+*.pem
+*.pkcs12
+*cookies*
+
+# Python virtual environments & caches
+.venv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local ADK / SQLite / Artifact runtime state
+.adk/
+*.sqlite3
+*.db
+*.db-journal
+artifacts_out/
+*.png

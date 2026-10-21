@@ -15,8 +15,10 @@ adk_members = [
 ]
 independent_members = [
     "agent-platform-mlops",
+    "ai-native-harness-engineering",
     "apache-spark-ml",
     "bigquery-ai-ml-bigframes",
     "bigquery-graph",
     "machine-learning",
+    "model-armor",
 ]

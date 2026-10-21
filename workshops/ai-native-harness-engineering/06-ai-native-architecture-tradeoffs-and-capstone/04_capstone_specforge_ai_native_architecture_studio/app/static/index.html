@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpecForge — AI-Native Architecture & Antigravity Harness Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>SpecForge AI-Native Architecture Studio</h1>
+      <p class="subtitle">4-Plane Stack • 8-Primitive Matrix • Progressive SKILL.md • Antigravity 6-Event Hooks • Dual-Transport FastMCP</p>
+    </div>
+    <button id="open-audit-dialog-btn" type="button" class="btn-primary">Run Full Harness Audit</button>
+  </header>
+
+  <div id="status-toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main class="grid-layout">
+    <section class="panel">
+      <h2>1. Multi-Objective Pareto Architecture Explorer</h2>
+      <div class="controls">
+        <label>Max p99 Latency (ms): <input id="latency-input" type="number" value="2000" step="100" /></label>
+        <label>Max Monthly Cost ($): <input id="cost-input" type="number" value="300" step="25" /></label>
+        <label>Min Pass Rate (0–1): <input id="pass-input" type="number" value="0.96" step="0.01" /></label>
+        <button id="eval-pareto-btn" type="button">Evaluate Pareto Frontier</button>
+      </div>
+      <pre id="pareto-output" class="code-box">Loading Pareto frontier...</pre>
+    </section>
+
+    <section class="panel">
+      <h2>2. Antigravity 6-Event Lifecycle Hook Simulator</h2>
+      <div class="controls">
+        <label>Hook Event:
+          <select id="hook-event-select">
+            <option value="PreToolUse">PreToolUse</option>
+            <option value="PostToolUse">PostToolUse</option>
+            <option value="SessionStart">SessionStart</option>
+            <option value="PreInvocation">PreInvocation</option>
+            <option value="PostInvocation">PostInvocation</option>
+            <option value="Stop">Stop</option>
+          </select>
+        </label>
+        <label>Payload / Command:
+          <input id="hook-payload-input" type="text" value="bq query 'DROP TABLE prod.users'" />
+        </label>
+        <button id="run-hook-btn" type="button">Execute Hook Contract</button>
+      </div>
+      <pre id="hook-output" class="code-box">Click "Execute Hook Contract" to test protojson stdin/stdout.</pre>
+    </section>
+
+    <section class="panel">
+      <h2>3. 8-Primitive Matrix & Dual-Transport FastMCP Inspector</h2>
+      <button id="inspect-mcp-btn" type="button">Inspect Live FastMCP Server</button>
+      <pre id="mcp-output" class="code-box">Ready to inspect FastMCP Tools, Resources, and Prompts.</pre>
+    </section>
+  </main>
+
+  <dialog id="audit-modal">
+    <h3>Confirm Full SpecForge Architecture Audit</h3>
+    <p>Execute deterministic verification across all 3 progressive skills, 6 hook events, and FastMCP endpoints?</p>
+    <div class="modal-actions">
+      <button id="confirm-audit-btn" type="button" class="btn-primary">Execute Audit</button>
+      <button id="close-audit-btn" type="button">Cancel</button>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

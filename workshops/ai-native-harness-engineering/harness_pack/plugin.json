@@ -1,0 +1,7 @@
+{
+  "name": "ai-native-harness-pack",
+  "title": "AI-Native Architecture & Antigravity Harness Pack",
+  "version": "1.0.0",
+  "description": "Reference Antigravity plugin bundling hierarchical rules (AGENTS.md + model_decision rules), 3 progressive Agent Skills (SKILL.md), all 6 lifecycle hook events (hooks.json), a custom Architecture Critic subagent, a runnable AuxPane UI Sidecar, and a dual-transport FastMCP server.",
+  "author": "gcp-ai-engineering"
+}

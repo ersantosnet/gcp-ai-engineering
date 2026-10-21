@@ -1,0 +1,12 @@
+{
+  "name": "harness-inspector-sidecar",
+  "title": "Harness & Pareto Inspector",
+  "description": "AuxPane UI Sidecar inspecting the 20,000-token Rule Budget, 3-Tier Progressive Skills, 6-Event Hooks, and Pareto Architecture Tradeoffs.",
+  "command": "python3",
+  "args": ["server.py"],
+  "agent_permissions": {
+    "workspace_uris": [
+      "workshops/ai-native-harness-engineering/harness_pack"
+    ]
+  }
+}

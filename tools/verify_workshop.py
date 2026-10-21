@@ -23,10 +23,12 @@ from tools import bq_dry_run, check_links, check_markdown, check_notebooks, chec
 
 WORKSHOP_NAMES = [
     "agent-platform-mlops",
+    "ai-native-harness-engineering",
     "apache-spark-ml",
     "bigquery-ai-ml-bigframes",
     "bigquery-graph",
     "machine-learning",
+    "model-armor",
     "google-adk-basics",
     "google-adk-intermediate",
     "google-adk-advanced",
@@ -75,7 +77,17 @@ def verify_single_workshop(
         nb_errors: list[str] = []
         for nbp in nb_files:
             # machine-learning notebooks currently have outputs until Phase 9 scrubbing
-            require_clean = wname in {"agent-platform-mlops", "bigquery-ai-ml-bigframes", "bigquery-graph"} or strict_docs
+            require_clean = (
+                wname
+                in {
+                    "agent-platform-mlops",
+                    "ai-native-harness-engineering",
+                    "bigquery-ai-ml-bigframes",
+                    "bigquery-graph",
+                    "model-armor",
+                }
+                or strict_docs
+            )
             nb_errors.extend(check_notebooks.check_notebook_file(nbp, require_clean_outputs=require_clean))
         if nb_errors:
             for e in nb_errors[:20]:
@@ -134,6 +146,32 @@ def verify_single_workshop(
                 print(f"  [FAIL] Expected >={expected} files in {hub}/, found {found}", file=sys.stderr)
                 return False
         print("[PASS] 4. Verified all 19 Reference Hub files in agent-platform-mlops.")
+    elif wname == "ai-native-harness-engineering":
+        for hub, expected in [("architectures", 6), ("cheatsheets", 6), ("lectures", 6), ("slides", 2)]:
+            found = len(list((wdir / hub).glob("*.md")))
+            if found < expected:
+                print(f"  [FAIL] Expected >={expected} files in {hub}/, found {found}", file=sys.stderr)
+                return False
+        print("[PASS] 4. Verified all 20 Reference Hub files in ai-native-harness-engineering.")
+    elif wname == "model-armor":
+        ma_manifest = json.loads((wdir / "data" / "model_armor_docs_urls.json").read_text(encoding="utf-8"))
+        linked_urls = set()
+        for p in tracked_paths:
+            if p.name == "README.md":
+                txt = p.read_text(encoding="utf-8")
+                linked_urls.update(re.findall(r"https://docs\.cloud\.google\.com/model-armor/[^\s\)\]#]+", txt))
+        missing = [u for u in ma_manifest["urls"] if u not in linked_urls]
+        if missing:
+            print(f"  [FAIL] Missing {len(missing)} Model Armor URLs in {wname}: {missing[:5]}", file=sys.stderr)
+            return False
+        for hub, expected in [("architectures", 6), ("cheatsheets", 5), ("lectures", 6), ("slides", 3)]:
+            found = len(list((wdir / hub).glob("*.md")))
+            if found < expected:
+                print(f"  [FAIL] Expected >={expected} files in {hub}/, found {found}", file=sys.stderr)
+                return False
+        print(
+            f"[PASS] 4. Verified 100% ({len(ma_manifest['urls'])}/{len(ma_manifest['urls'])}) Model Armor URL coverage and all 20 Reference Hub files."
+        )
     else:
         readme_count = sum(1 for p in tracked_paths if p.name == "README.md")
         print(f"[PASS] 4. Verified workshop structure ({readme_count} README.md files).")

@@ -36,6 +36,7 @@ uv run python agent_noweb.py --offline
 
 ## 📚 Official Documentation & References
 
+- **Full 24-Lesson Deep-Dive Workshop:** [`workshops/model-armor/README.md`](../../model-armor/README.md) (Covers all 64 official Model Armor pages, SDP Advanced de-identification, FloorSettings, Exclusion Rules, built-in ADK `ModelArmorPlugin` + `after_tool_callback` hardening, MCP/Apigee/GKE integrations, and the Live Arena Web UI on `:8088`)
 - [Google Cloud Model Armor Overview](https://docs.cloud.google.com/model-armor/overview)
 - [Sanitize Prompts and Responses with Model Armor](https://docs.cloud.google.com/model-armor/sanitize-prompts-responses)
 - [Model Armor Integration with Agent Gateway & Gemini Enterprise](https://docs.cloud.google.com/model-armor/model-armor-gemini-enterprise-integration)

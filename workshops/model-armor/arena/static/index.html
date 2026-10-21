@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Google Cloud Model Armor — Live Arena (:8088)</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top-bar">
+    <div>
+      <h1>🛡️ Google Cloud Model Armor — Live Red-Team vs. Blue-Team Arena</h1>
+      <p id="env-subtitle" class="subtitle">Connecting to regional endpoint...</p>
+    </div>
+    <div class="badge-group">
+      <span class="pill pill-info">127.0.0.1:8088</span>
+      <button id="open-help-modal" type="button" class="btn btn-secondary">Architecture &amp; Docs</button>
+    </div>
+  </header>
+
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <main class="arena-grid">
+    <section class="card">
+      <h2>1. Select Attack Gallery Scenario or Enter Custom Payload</h2>
+      <div class="control-row">
+        <label for="scenario-select">Preset Scenario:</label>
+        <select id="scenario-select"></select>
+      </div>
+      <div class="control-row">
+        <label for="template-select">Model Armor Template:</label>
+        <select id="template-select"></select>
+        <label for="direction-select">Direction:</label>
+        <select id="direction-select">
+          <option value="prompt">sanitizeUserPrompt (Inbound)</option>
+          <option value="response">sanitizeModelResponse (Outbound)</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label class="checkbox-label">
+          <input id="mld-checkbox" type="checkbox" checked />
+          Enable MultiLanguageDetectionMetadata (ES / PT / JA)
+        </label>
+      </div>
+      <label for="payload-input">Prompt / Model Response Payload:</label>
+      <textarea id="payload-input" rows="5" placeholder="Select a scenario or type a prompt to inspect..."></textarea>
+      <div class="button-row">
+        <button id="btn-sanitize" type="button" class="btn btn-primary">🛡️ Run Model Armor Sanitize</button>
+        <button id="btn-compare" type="button" class="btn btn-secondary">⚖️ Compare All 4 Templates</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Live SanitizationResult Breakdown</h2>
+      <div id="verdict-banner" class="verdict-banner verdict-neutral" role="alert">
+        Ready — select a scenario and click "Run Model Armor Sanitize".
+      </div>
+      <div id="sdp-redacted-box" class="sdp-box hidden">
+        <strong>🔒 SDP De-identified Output (deidentify_result.data.text):</strong>
+        <pre id="sdp-redacted-text"></pre>
+      </div>
+      <table class="verdict-table">
+        <thead>
+          <tr>
+            <th>Filter</th>
+            <th>Execution State</th>
+            <th>Match State</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="verdict-tbody"></tbody>
+      </table>
+    </section>
+
+    <section class="card full-width">
+      <h2>3. Side-by-Side 4-Template Policy Comparison</h2>
+      <div id="comparison-grid" class="comparison-grid"></div>
+    </section>
+  </main>
+
+  <dialog id="help-dialog" class="modal-dialog">
+    <h3>Model Armor Regional Endpoint &amp; Workshop Architecture</h3>
+    <p>
+      All template and sanitization operations call the regional REP endpoint
+      (<code>modelarmor.{location}.rep.googleapis.com</code>). Only FloorSettings use
+      <code>modelarmor.googleapis.com</code>.
+    </p>
+    <div class="button-row">
+      <button id="close-help-modal" type="button" class="btn btn-primary">Close</button>
+    </div>
+  </dialog>
+
+  <script src="/static/arena.js"></script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Antigravity Harness Inspector Sidecar</title>
+  <style>
+    :root {
+      --background: #0f172a;
+      --foreground: #f8fafc;
+      --card: #1e293b;
+      --primary: #38bdf8;
+      --border: #334155;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    button {
+      background: var(--primary);
+      color: #020617;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #toast-banner {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #065f46;
+      color: #ecfdf5;
+      margin-bottom: 12px;
+    }
+    dialog {
+      background: var(--card);
+      color: var(--foreground);
+      border: 1px solid var(--primary);
+      border-radius: 8px;
+      padding: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div id="toast-banner" role="status" aria-live="polite"></div>
+
+  <div class="card">
+    <h2>Harness Inspector AuxPane Sidecar</h2>
+    <p>Rules Budget Used: <strong id="budget-val">412 / 20,000 tokens</strong></p>
+    <p>40-Skill Progressive Disclosure Savings: <strong id="savings-val">95.0%</strong></p>
+    <button id="open-modal-btn" type="button">Dispatch ADR Audit via agentapi</button>
+  </div>
+
+  <dialog id="confirm-dialog">
+    <h3>Confirm Agent Handoff</h3>
+    <p>Send structured ADR audit instruction to the active Antigravity agent conversation?</p>
+    <button id="confirm-send-btn" type="button">Send via agentapi</button>
+    <button id="cancel-modal-btn" type="button">Cancel</button>
+  </dialog>
+
+  <script>
+    const toast = document.getElementById("toast-banner");
+    const modal = document.getElementById("confirm-dialog");
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.style.display = "block";
+      setTimeout(() => { toast.style.display = "none"; }, 3500);
+    }
+
+    document.getElementById("open-modal-btn").addEventListener("click", () => {
+      modal.showModal();
+    });
+
+    document.getElementById("cancel-modal-btn").addEventListener("click", () => {
+      modal.close();
+    });
+
+    document.getElementById("confirm-send-btn").addEventListener("click", async () => {
+      modal.close();
+      const res = await fetch("/api/agentapi-dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "Run architecture-adr-auditor skill on current workspace" })
+      });
+      const data = await res.json();
+      showToast(data.status_toast);
+    });
+  </script>
+</body>
+</html>

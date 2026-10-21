@@ -53,13 +53,25 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
         and "/data/" not in f
         and not f.endswith("/main.py")
         and "/mlops_lab/" not in f
+        and "/ma_lab/" not in f
+        and "/shared_harness_lab/" not in f
+        and "/harness_pack/" not in f
+        and "/app/" not in f
+        and "/arena/" not in f
+        and "/tests/" not in f
+        and "/scripts/" not in f
         and "/__init__.py" not in f
     )
 
     items: list[tuple[Path, list[str], bool]] = []
     for p in py_files:
         name = p.name
-        if wname in {"bigquery-ai-ml-bigframes", "bigquery-graph", "agent-platform-mlops"}:
+        if wname in {
+            "bigquery-ai-ml-bigframes",
+            "bigquery-graph",
+            "agent-platform-mlops",
+            "ai-native-harness-engineering",
+        }:
             if name == "demo.py":
                 items.append((p, ["--dry-run"], False))
             elif name in {"solution.py", "exercise_and_solution.py"}:
@@ -83,6 +95,18 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
                 items.append((p, [], True))
             elif name == "verify_environment.py":
                 items.append((p, [], False))
+        elif wname == "model-armor":
+            if name in {
+                "demo.py",
+                "solution.py",
+                "grade.py",
+                "setup_project.py",
+                "create_workshop_templates.py",
+                "verify_environment.py",
+            }:
+                items.append((p, ["--dry-run"], False))
+            elif name == "exercise.py":
+                items.append((p, [], True))
     return items
 
 

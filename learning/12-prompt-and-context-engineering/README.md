@@ -57,6 +57,7 @@ flowchart LR
 
 - **⚡ Express Track (Notebooks 01 → 02 → 04, ~2.5 hours):** Master production prompt anatomy and versioned prompts, configure Pydantic structured outputs and governed tool calling modes, and implement a production `ContextBudgetManager` with active compaction and context rot mitigation.
 - **Full Track (Notebooks 01–07 + Mini-Project, ~5.5 hours):** Complete journey from core prompt anatomy and automated evaluation-driven prompt optimization to KV block prefix cache simulators, break-even caching FinOps math, multi-vector prompt injection defenses, and enterprise Google Cloud deployment with `google.genai` `CachedContent` and Model Armor.
+- **Production Workshop Extension:** See [`workshops/ai-native-harness-engineering/`](../../workshops/ai-native-harness-engineering/README.md) (Modules 01, 03 & 04) for production Antigravity `20,000`-token rule budgeting, 3-tier `SKILL.md` progressive disclosure, and 6-event lifecycle hooks.
 
 ## Notebooks
 

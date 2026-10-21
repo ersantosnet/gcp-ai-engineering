@@ -1,0 +1,25 @@
+# Local Environment & Secrets (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*service_account*.json
+*sa*.json
+*credentials*.json
+*.key
+*.pem
+*.pkcs12
+
+# Virtual Environment & Python Bytecode
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local ADK & Workshop Runtime State
+.adk/
+*.sqlite3
+*.db-journal
+.ma_workshop_state.json
+.floor_setting_snapshot.json
+outputs/
+scoreboard.csv

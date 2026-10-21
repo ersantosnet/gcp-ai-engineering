@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "harness-architecture-mcp": {
+      "command": "python3",
+      "args": ["mcp_server/server.py", "--transport", "stdio"],
+      "env": {
+        "MCP_LOADING_MODE": "lazy"
+      }
+    },
+    "harness-architecture-http": {
+      "serverUrl": "http://127.0.0.1:8090/mcp",
+      "headers": {
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Param-Region": "us-central1"
+      }
+    }
+  }
+}

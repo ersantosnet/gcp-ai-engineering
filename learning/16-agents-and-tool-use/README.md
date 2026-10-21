@@ -46,6 +46,8 @@ flowchart LR
 | 3 | [`03_memory_and_state.ipynb`](03_memory_and_state.ipynb) | Google ADK 4-tier scoped state architecture (`temp:*`, `session:*`, `user:*`, `app:*`), long-term semantic memory bank using local MiniLM embeddings with composite scoring ($\text{Sim} + \text{Recency} + \text{Importance}$), and rolling conversation compaction | 55 min | ≈ 21 s | Notebooks 01 & 02 |
 | 4 | [`04_multi_agent_patterns.ipynb`](04_multi_agent_patterns.ipynb) | The 4 canonical multi-agent topologies (Sequential Pipeline, Parallel Fan-Out/Gather, Generator–Critic Loop with `exit_loop`, Hierarchical Router with strict context isolation); latency, token, and quality benchmarks | 60 min | ≈ 5 s | Notebooks 01–03 |
 
+> 🔗 **Production Workshop Extension:** Continue to [`workshops/ai-native-harness-engineering/`](../../workshops/ai-native-harness-engineering/README.md) (Modules 02, 04, 05 & 06) for compounding $p^k$ reliability math, Antigravity `run_workflow` & `swarm`, portable `SKILL.md` bundles, 6-event `hooks.json` guardrails, dual-transport `FastMCP` servers, and the **SpecForge AI-Native Architecture Studio** (`:8088`).
+
 ## How to run
 
 ```bash
