@@ -5,13 +5,144 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.parse
+from collections.abc import Sequence
 from pathlib import Path
 
 LEARNING_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = LEARNING_ROOT.parent
 CACHE_DIR = LEARNING_ROOT / ".cache"
 DOWNLOADS_DIR = CACHE_DIR / "downloads"
 FOLDER_RE = re.compile(r"^(\d{2})-[a-z0-9-]+$")
 CLOUD_MARKER = "scale_on_gcp"
+
+REPO_GITHUB_SLUG = "ersantosnet/gcp-ai-engineering"
+REPO_BRANCH = "main"
+AUTHOR_NAME = "Eri Santos"
+AUTHOR_LINKEDIN = "https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/"
+AUTHOR_MARKDOWN = f"**Author:** [{AUTHOR_NAME}]({AUTHOR_LINKEDIN})"
+
+COLAB_ICON_URL = "https://www.gstatic.com/pantheon/images/bigquery/welcome_page/colab-logo.svg"
+COLAB_ENTERPRISE_ICON_URL = (
+    "https://lh3.googleusercontent.com/JmcxdQi-qOpctIvWKgPtrzZdJJK-J3sWE1RsfjZNwshCFgE_9fULcNpuXYTilIR2hjwN"
+)
+WORKBENCH_ICON_URL = "https://storage.googleapis.com/github-repo/workbench-icon.svg"
+BIGQUERY_STUDIO_ICON_URL = "https://www.gstatic.com/images/branding/gcpiconscolors/bigquery/v1/32px.svg"
+GITHUB_ICON_URL = (
+    "https://raw.githubusercontent.com/googleapis/python-bigquery-dataframes/refs/heads/main/third_party/logo/github-logo.png"
+)
+
+LICENSE_CELL_SOURCE = (
+    "# @title Copyright & License (click to expand)\n"
+    f"# Copyright 2026 {AUTHOR_NAME} ({AUTHOR_LINKEDIN})\n"
+    "#\n"
+    '# Licensed under the Apache License, Version 2.0 (the "License");\n'
+    "# you may not use this file except in compliance with the License.\n"
+    "# You may obtain a copy of the License at\n"
+    "#\n"
+    "#     https://www.apache.org/licenses/LICENSE-2.0\n"
+    "#\n"
+    "# Unless required by applicable law or agreed to in writing, software\n"
+    '# distributed under the License is distributed on an "AS IS" BASIS,\n'
+    "# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n"
+    "# See the License for the specific language governing permissions and\n"
+    "# limitations under the License."
+)
+
+
+def build_badge_table(
+    rel_repo_path: str,
+    *,
+    cloud: bool = False,
+    bigquery_studio: bool = False,
+    repo_slug: str = REPO_GITHUB_SLUG,
+    branch: str = REPO_BRANCH,
+) -> str:
+    """Build the non-floating HTML launch badge bar for ``rel_repo_path``."""
+    rel = rel_repo_path.lstrip("/")
+    colab_url = f"https://colab.research.google.com/github/{repo_slug}/blob/{branch}/{rel}"
+    github_url = f"https://github.com/{repo_slug}/blob/{branch}/{rel}"
+    raw_url = f"https://raw.githubusercontent.com/{repo_slug}/{branch}/{rel}"
+    encoded_raw = urllib.parse.quote(raw_url, safe=":")
+
+    items: list[tuple[str, str, str, str]] = [
+        (colab_url, COLAB_ICON_URL, "Google Colaboratory logo", "Open in Colab"),
+    ]
+    if cloud:
+        items.append((
+            f"https://console.cloud.google.com/vertex-ai/colab/import/{encoded_raw}",
+            COLAB_ENTERPRISE_ICON_URL,
+            "Google Cloud Colab Enterprise logo",
+            "Open in Colab Enterprise",
+        ))
+        items.append((
+            f"https://console.cloud.google.com/vertex-ai/workbench/deploy-notebook?download_url={raw_url}",
+            WORKBENCH_ICON_URL,
+            "Vertex AI Workbench logo",
+            "Open in Vertex AI Workbench",
+        ))
+    if bigquery_studio:
+        items.append((
+            f"https://console.cloud.google.com/bigquery/import?url={raw_url}",
+            BIGQUERY_STUDIO_ICON_URL,
+            "BigQuery Studio logo",
+            "Open in BigQuery Studio",
+        ))
+    items.append((github_url, GITHUB_ICON_URL, "GitHub logo", "View on GitHub"))
+
+    cells_html = []
+    for href, icon, alt, label in items:
+        cells_html.append(
+            '    <td style="text-align: center">\n'
+            f'      <a href="{href}">\n'
+            f'        <img width="32px" src="{icon}" alt="{alt}"><br>{label}\n'
+            "      </a>\n"
+            "    </td>"
+        )
+    return "<table>\n  <tr>\n" + "\n".join(cells_html) + "\n  </tr>\n</table>"
+
+
+def build_colab_bootstrap_snippet(
+    folder_name: str,
+    groups: Sequence[str] | None = None,
+    *,
+    repo_slug: str = REPO_GITHUB_SLUG,
+) -> str:
+    """Build the ruff-clean guarded Google Colab sparse-checkout + ``colab_setup`` block."""
+    sparse_paths = [
+        '"learning/pyproject.toml"',
+        '"learning/.env.example"',
+        '"learning/shared"',
+    ]
+    if folder_name and not folder_name.startswith("NN"):
+        sparse_paths.append(f'"learning/{folder_name}"')
+    sparse_args = ", ".join(sparse_paths)
+    groups_repr = json.dumps(list(groups or []))
+    return (
+        "# Setup — Colab bootstrap (no-op locally) + import learnkit FIRST (points caches at learning/.cache)\n"
+        "import sys\n"
+        "\n"
+        'if "google.colab" in sys.modules and "/content/_gcp_ai_eng/learning/shared" not in sys.path:\n'
+        "    import shutil\n"
+        "    import subprocess\n"
+        "\n"
+        '    _git = shutil.which("git") or "/usr/bin/git"\n'
+        "    subprocess.run(  # noqa: S603\n"
+        '        [_git, "clone", "--depth=1", "--filter=blob:none", "--sparse",\n'
+        f'         "https://github.com/{repo_slug}.git", "/content/_gcp_ai_eng"],\n'
+        "        check=False,\n"
+        "    )\n"
+        "    subprocess.run(  # noqa: S603\n"
+        '        [_git, "-C", "/content/_gcp_ai_eng", "sparse-checkout", "set",\n'
+        f"         {sparse_args}],\n"
+        "        check=False,\n"
+        "    )\n"
+        '    sys.path.insert(0, "/content/_gcp_ai_eng/learning/shared")\n'
+        "\n"
+        "import learnkit  # noqa: I001\n"
+        "\n"
+        f'learnkit.colab_setup(folder="{folder_name}", groups={groups_repr})'
+    )
 # Library cache variables → sub-directory of the downloads dir (kept in sync with learnkit.paths;
 # a unit test checks that the two mappings agree).
 LIBRARY_CACHE_SUBDIRS = {

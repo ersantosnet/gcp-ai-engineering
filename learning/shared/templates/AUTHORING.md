@@ -4,11 +4,17 @@ This guide turns the [roadmap](../../roadmap.md) into concrete rules. Every note
 
 ## 1. Workflow (one notebook)
 
+Use the workspace skill [`repo-notebook-creator`](../../../.gemini/skills/repo-notebook-creator/SKILL.md) (`scaffold_notebook.py`) to generate a compliant `.authoring` + `.ipynb` pair with the collapsed Apache-2.0 license header, launch badges, clickable Author LinkedIn attribution, and guarded Colab bootstrap pre-populated:
+
 ```bash
 cd learning
-# 1. Author a percent-format source (git-ignored) — copy the template first
-cp shared/templates/notebook_template.py .authoring/01-exploratory-data-analysis/01_first_look_and_eda_checklist.py
-# 2. Convert it to a notebook inside the folder
+# 1. Scaffold (or copy shared/templates/notebook_template.py) into .authoring/<folder>/<stem>.py
+uv run python ../.gemini/skills/repo-notebook-creator/scripts/scaffold_notebook.py \
+  --profile learning-express \
+  --path 01-exploratory-data-analysis/01_first_look_and_eda_checklist.ipynb \
+  --title "First look and the EDA checklist" \
+  --groups eda
+# 2. Convert .authoring/*.py to .ipynb inside the folder (after editing body cells)
 uv run python shared/tools/py2nb.py .authoring/01-exploratory-data-analysis/01_first_look_and_eda_checklist.py --outdir 01-exploratory-data-analysis
 # 3. Execute on a fresh kernel and save outputs (FAST_MODE=1, ☁️ notebooks are skipped)
 uv run python shared/tools/execute_notebooks.py 01-exploratory-data-analysis/01_first_look_and_eda_checklist.ipynb --jobs 1
@@ -44,9 +50,10 @@ broken_call()
 | Rule | Details |
 | :--- | :--- |
 | **File name** | `NN_snake_case.ipynb`, numbering restarts in each folder, names exactly as in the roadmap |
-| **Header card** (first cell) | H1 `# NN · Title` (+ ` ⚡` for express, + ` ☁️` for cloud), promise line, table with 🎯 Goals, ⏱️ Time (incl. the **measured** FAST_MODE runtime), 💻 CPU budget, 📋 **Prerequisites**, 📦 Install (`uv sync --group …`), 🚀 **FAST_MODE** |
+| **License cell** (`Cell 0`) | Collapsed form code cell (`tags=["license"]`, `cellView="form"`, `# @title Copyright & License (click to expand)`) containing comment-only Apache-2.0 text attributed to `Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)` |
+| **Header card** (`Cell 1`) | H1 `# NN · Title` (+ ` ⚡` for express, + ` ☁️` for cloud), tiered launch badge `<table>` (`Open in Colab` + `View on GitHub` on CPU; `+ Open in Colab Enterprise` + `Open in Vertex AI Workbench` on ☁️), clickable `**Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)`, promise line, table with 🎯 Goals, ⏱️ Time (incl. the **measured** FAST_MODE runtime), 💻 CPU budget, 📋 **Prerequisites**, 📦 Install (`uv sync --group …`), 🚀 **FAST_MODE** |
 | **Anatomy** | H2 sections, in order: `## 🧠 Intuition`, `## 🔮 Predict`, `## 🛠️ Build …`, `## 🔬 Verify …`, `## 🎛️ Play`, `## 💥 Break-it lab`, `## 🏭 Where this shows up in production AI systems` (with `### Key takeaways`), `## ✅ Self-check` (≥ 3 numbered questions + 2 🧩 challenges), `## 📚 Go deeper` (official docs table + papers + a NotebookLM prompt). Sections may repeat (e.g. several Build/Verify pairs) |
-| **Setup cell** | `import learnkit` **before** `transformers`/`torch`/`datasets`; `rng = learnkit.setup()` after the imports; `FAST_MODE = learnkit.FAST_MODE` |
+| **Setup cell** (`Cell 2`) | Guarded `if "google.colab" in sys.modules:` sparse-checkout bootstrap (local `0.00 ms` no-op), `import learnkit` **before** `transformers`/`torch`/`datasets`, `learnkit.colab_setup(folder=..., groups=[...])`, `rng = learnkit.setup()` after imports, `FAST_MODE = learnkit.FAST_MODE` |
 | **Storytelling (Q6)** | Every code cell is followed by Markdown that *interprets* the output (numbers, not vibes). Never 3+ code cells in a row. Baselines first. Bootstrap CIs (`learnkit.stats.bootstrap_ci` / `paired_bootstrap`) whenever models are compared. Slice analysis where relevant |
 | **Parity (Q4)** | Every from-scratch build is checked against a library: `learnkit.assert_close(ours, theirs, rtol=…, name=…)`, `learnkit.assert_equal`, `learnkit.check(cond, msg)` |
 | **Break-it (Q5)** | ≥ 1 💥 lab: seeded failure → diagnosis → fix. Real tracebacks go in `raises-exception` cells; silent failures (e.g. leakage, collapse) are shown with numbers/plots and `learnkit.check` |
@@ -66,7 +73,7 @@ broken_call()
 ## 4. ☁️ "Scale it on Google Cloud" notebooks
 
 * Last notebook of every folder, file name contains `scale_on_gcp`, `metadata.learning.cloud = true`, never ⚡.
-* Sections: `## 🧠 Intuition` (what the managed service adds), `## ✈️ Pre-flight` (code cell tagged `preflight`: checks ADC, required env vars set and not placeholders, prints a cost estimate, BigQuery dry run + `maximum_bytes_billed`), the steps, `## 🧹 Cleanup` (code cell tagged `cleanup`: deletes and **verifies deletion** of everything created), `## 📚 Go deeper`.
+* Sections: `## 🧠 Intuition` (what the managed service adds), `## ✈️ Pre-flight` (code cell tagged `preflight`: runs `if "google.colab" in sys.modules: auth.authenticate_user()`, exposes `PROJECT_ID` & `LOCATION` `# @param` fields falling back to `learning/.env` via `learnkit.gcp.preflight(...)`, prints a `Q10`-masked readiness summary + cost estimate, BigQuery dry run + `maximum_bytes_billed`), the steps, `## 🧹 Cleanup` (code cell tagged `cleanup`: deletes and **verifies deletion** of everything created), `## 📚 Go deeper`.
 * Every created resource carries a `learning-folder` label (`{"learning-folder": "NN"}`); names include a short random suffix.
 * BigQuery from notebooks: BigFrames `%%bqsql` magics (`%load_ext bigframes`, `bigframes>=2.38`), `bigframes.pandas.options.compute.maximum_bytes_billed`; never string-concatenate user input into SQL (use query parameters).
 * Project, region, dataset and model IDs come from `learning/.env`. They are drafted in the folder's phase and executed for real only in Phase 6 (excluded from CI with `--ignore-glob="*scale_on_gcp*"`).

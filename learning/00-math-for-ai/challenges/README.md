@@ -22,6 +22,7 @@
 | **04** | Simulation-based power curve for LLM benchmark sizing | Step-down Holm-Bonferroni & sequential stopping | — | [`04_solutions.py`](solutions/04_solutions.py) |
 | **05** | Halko–Martinsson–Tropp randomized SVD | Cosine similarity vs Euclidean distance on unit sphere | — | [`05_solutions.py`](solutions/05_solutions.py) |
 | **06** | Stochastic rounding for low-precision quantization | Stable cross-entropy with label smoothing | — | [`06_solutions.py`](solutions/06_solutions.py) |
+| **07** | Vectorized multi-tier token billing & scatter-add `GROUP BY` (`np.bincount`) | Zero-decompression `RLEColumn` kernel & Apache Arrow zero-copy validity verifier | — | [`07_solutions.py`](solutions/07_solutions.py) |
 | **🎯 Mini-Project** | **Unified Mathematical Foundations & Evaluation Engine** (AutoDiff + Information Theory + Paired Bootstrap FDR + LoRA SVD + Stable Numerics) | | | [`mini_project_reference.py`](solutions/mini_project_reference.py) |
 
 ```bash
@@ -32,6 +33,7 @@ uv run --offline python 00-math-for-ai/challenges/solutions/03_solutions.py
 uv run --offline python 00-math-for-ai/challenges/solutions/04_solutions.py
 uv run --offline python 00-math-for-ai/challenges/solutions/05_solutions.py
 uv run --offline python 00-math-for-ai/challenges/solutions/06_solutions.py
+uv run --offline python 00-math-for-ai/challenges/solutions/07_solutions.py
 uv run --offline python 00-math-for-ai/challenges/solutions/mini_project_reference.py
 ```
 
@@ -79,6 +81,13 @@ uv run --offline python 00-math-for-ai/challenges/solutions/mini_project_referen
 
 - **Challenge 1: Stochastic Rounding for Low-Precision Weights.** Implement stochastic rounding to quantization step $\epsilon$, prove that $\mathbb{E}[\text{round}_{\text{stochastic}}(x)] = x$ (unbiased estimator), and demonstrate that accumulating 5,000 tiny gradient updates avoids the swamping disaster where round-to-nearest loses 100% of progress.
 - **Challenge 2: Stable Multi-Class Cross-Entropy with Label Smoothing.** Implement cross-entropy with label smoothing $\alpha = 0.15$ using only `logsumexp`, proving that loss values remain strictly finite even on extreme logits, and verifying parity against `torch.nn.CrossEntropyLoss(label_smoothing=0.15)`.
+
+---
+
+## 07 · Vectorized vs. Row-Based Processing
+
+- **Challenge 1: Vectorized Multi-Tier Token Billing & Scatter-Add `GROUP BY` (`np.bincount`).** Implement piecewise multi-tier LLM request pricing (`np.select`) and per-tenant aggregation (`np.bincount(tenant_ids, weights=...)`) with zero Python loops and zero `dict` accumulators, verifying exact parity against both a row-by-row `dict` loop and `pandas.DataFrame.groupby`.
+- **Challenge 2: Zero-Decompression `RLEColumn` Kernel & Apache Arrow Zero-Copy Verifier.** Evaluate masked weighted sums directly on compressed `(run_values, run_lengths)` arrays in $O(R)$ runs without expanding $O(N)$ elements, and verify zero-copy memory sharing (`np.shares_memory` with `zero_copy_only=True`) plus LSB 1-bit validity bitmap byte parity against `pyarrow.Array.buffers()[0]`.
 
 ---
 

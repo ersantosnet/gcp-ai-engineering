@@ -51,7 +51,7 @@ def _parse_header(rest: str) -> tuple[str, list[str]]:
     return kind, tags
 
 
-def py_to_notebook(source: str) -> nbformat.NotebookNode:
+def py_to_notebook(source: str, *, name: str | None = None) -> nbformat.NotebookNode:
     """Parse percent-format ``source`` into a notebook node."""
     meta: dict = {}
     cells: list[tuple[str, list[str], list[str]]] = []
@@ -73,6 +73,10 @@ def py_to_notebook(source: str) -> nbformat.NotebookNode:
     nb = new_notebook()
     nb.metadata["kernelspec"] = dict(KERNELSPEC)
     nb.metadata["language_info"] = {"name": "python"}
+    colab_meta: dict[str, object] = {"toc_visible": True}
+    if name:
+        colab_meta["name"] = name
+    nb.metadata["colab"] = colab_meta
     if meta:
         nb.metadata["learning"] = meta
     for kind, tags, lines in cells:
@@ -94,6 +98,8 @@ def py_to_notebook(source: str) -> nbformat.NotebookNode:
             cell = new_markdown_cell("\n".join(text_lines))
         else:
             cell = new_code_cell("\n".join(lines))
+            if "license" in tags or (lines and lines[0].startswith("# @title")):
+                cell.metadata["cellView"] = "form"
         if tags:
             cell.metadata["tags"] = list(tags)
         nb.cells.append(cell)
@@ -135,8 +141,8 @@ def main(argv: list[str] | None = None) -> int:
             dest = args.output or (args.outdir or src.parent) / (src.stem + ".py")
             dest.write_text(notebook_to_py(nb), encoding="utf-8")
         else:
-            nb = py_to_notebook(src.read_text(encoding="utf-8"))
             dest = args.output or (args.outdir or src.parent) / (src.stem + ".ipynb")
+            nb = py_to_notebook(src.read_text(encoding="utf-8"), name=dest.name)
             dest.parent.mkdir(parents=True, exist_ok=True)
             nbformat.write(nb, dest)
         print(f"wrote {dest}")

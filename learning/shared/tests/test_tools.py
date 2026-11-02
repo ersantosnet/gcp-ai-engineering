@@ -45,13 +45,37 @@ def _write_notebook(path: Path, cells: list, learning: dict | None = None) -> Pa
 
 # --- py2nb ------------------------------------------------------------------------------------
 def test_py2nb_parses_metadata_cells_and_tags():
-    nb = py2nb.py_to_notebook(SAMPLE)
+    nb = py2nb.py_to_notebook(SAMPLE, name="01_sample.ipynb")
     assert nb.metadata["learning"] == {"folder": "99", "express": True, "cloud": False}
     assert nb.metadata["kernelspec"]["name"] == "python3"
+    assert nb.metadata["colab"] == {"toc_visible": True, "name": "01_sample.ipynb"}
     assert [c.cell_type for c in nb.cells] == ["markdown", "code", "code"]
     assert nb.cells[0].source == "# Title\n\nText with `code`."
     assert nb.cells[1].source == "x = 1\nx + 1"
     assert nb.cells[2].metadata["tags"] == ["raises-exception"]
+
+
+def test_py2nb_sets_form_cellview_on_license_cells_and_round_trips():
+    src = f'# %% tags=["license"]\n{_common.LICENSE_CELL_SOURCE}\n\n# %% [markdown]\n# # H1\n'
+    nb = py2nb.py_to_notebook(src)
+    assert nb.cells[0].metadata["tags"] == ["license"]
+    assert nb.cells[0].metadata["cellView"] == "form"
+    again = py2nb.py_to_notebook(py2nb.notebook_to_py(nb))
+    assert again.cells[0].metadata["cellView"] == "form"
+    assert again.cells[0].source == nb.cells[0].source
+
+
+def test_build_badge_table_tiers():
+    cpu_html = _common.build_badge_table("learning/01-exploratory-data-analysis/01_a.ipynb", cloud=False)
+    assert "Open in Colab" in cpu_html and "View on GitHub" in cpu_html
+    assert "Colab Enterprise" not in cpu_html and "Vertex AI Workbench" not in cpu_html
+    cloud_html = _common.build_badge_table(
+        "learning/01-exploratory-data-analysis/07_scale_on_gcp_bigquery_eda.ipynb",
+        cloud=True,
+        bigquery_studio=True,
+    )
+    for label in ("Open in Colab", "Open in Colab Enterprise", "Open in Vertex AI Workbench", "Open in BigQuery Studio", "View on GitHub"):
+        assert label in cloud_html
 
 
 def test_py2nb_round_trip_is_stable():
@@ -157,6 +181,42 @@ def test_linter_checks_cloud_notebooks(tmp_path):
     assert "tagged 'preflight'" in text
     assert "maximum_bytes_billed" in text
     assert "learning-folder" in text
+    assert "auth.authenticate_user()" in text
+    assert "Open in Colab Enterprise" in text
+
+
+def test_linter_enforces_comment_only_license_and_linkedin_attribution(tmp_path):
+    bad_lic = code("# @title Copyright & License\n# Copyright 2026 Someone Else\nx = 42")
+    bad_lic.metadata["tags"] = ["license"]
+    bad_lic.metadata["cellView"] = "form"
+    nb_path = _write_notebook(
+        tmp_path / "01_bad_license.ipynb",
+        [bad_lic, md("# 01 · Title\nPrerequisites · uv sync · FAST_MODE")],
+    )
+    rep = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep, allow_unexecuted=False, forbidden=[])
+    text = "\n".join(rep.errors)
+    assert "only '#' comment lines" in text
+    assert _common.AUTHOR_LINKEDIN in text
+    # Executable code sneaking into tags=['license'] is ALSO flagged as unexecuted under Q1:
+    assert "cell 0: not executed" in text
+
+
+def test_comment_only_license_cell_exempt_from_q1_execution_count(tmp_path):
+    nb_src = (TEMPLATES / "notebook_template.py").read_text(encoding="utf-8")
+    nb = py2nb.py_to_notebook(nb_src)
+    # Mark all non-license code cells as executed (including raises-exception output)
+    for idx, cell in enumerate(nb.cells):
+        if cell.cell_type == "code" and "license" not in cell.metadata.get("tags", []):
+            cell.execution_count = idx
+            if "raises-exception" in cell.metadata.get("tags", []):
+                cell.outputs = [nbformat.v4.new_output("error", ename="ValueError", evalue="boom", traceback=[])]
+    nb.metadata["learning"] = {"folder": "01", "express": False, "cloud": False}
+    nb_path = tmp_path / "01_executed_sample.ipynb"
+    nbformat.write(nb, nb_path)
+    rep = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep, allow_unexecuted=False, forbidden=[])
+    assert rep.errors == []
 
 
 def test_lint_folder_requires_readme_sections_and_challenges(tmp_path):
@@ -198,12 +258,31 @@ def test_check_links_reports_broken_links_anchors_and_file_urls(tmp_path):
     assert any("file://" in e for e in errors)
 
 
-def test_check_links_reads_notebook_markdown(tmp_path):
-    nb_path = _write_notebook(tmp_path / "01_a.ipynb", [md("# A\n[bad](nowhere.md)"), code("x = '[not](a-link.md)'")])
+def test_check_links_reads_notebook_markdown_and_html_badges(tmp_path):
+    html = '<a href="missing_badge_target.md"><img src="missing_icon.svg"></a>'
+    nb_path = _write_notebook(
+        tmp_path / "01_a.ipynb",
+        [md(f"# A\n[bad](nowhere.md)\n{html}"), code("x = '[not](a-link.md)'")],
+    )
     errors: list[str] = []
-    check_links.check_file(nb_path, external=False, errors=errors, seen_external={})
-    assert len(errors) == 1
-    assert "nowhere.md" in errors[0]
+    count = check_links.check_file(nb_path, external=False, errors=errors, seen_external={})
+    assert count == 3
+    assert len(errors) == 3
+    assert any("nowhere.md" in e for e in errors)
+    assert any("missing_badge_target.md" in e for e in errors)
+    assert any("missing_icon.svg" in e for e in errors)
+
+
+def test_check_links_linkedin_http_999_handling(monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    def fake_urlopen(req, timeout=20):
+        raise urllib.error.HTTPError(req.full_url, 999, "Request denied", hdrs=None, fp=None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    assert check_links._url_ok(_common.AUTHOR_LINKEDIN) is True
+    assert check_links._url_ok("https://example.com/some-page") is False
 
 
 # --- executor (starts a real kernel) ------------------------------------------------------------

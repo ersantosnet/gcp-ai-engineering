@@ -23,8 +23,9 @@ from learnkit import paths as _paths
 
 _paths.configure_environment()
 
-from learnkit import calculators, checks, data, llm, meters, plots, stats  # noqa: E402
+from learnkit import calculators, checks, colab, data, gcp, llm, meters, plots, stats  # noqa: E402
 from learnkit.checks import assert_close, assert_equal, check, expect_failure  # noqa: E402
+from learnkit.colab import colab_setup  # noqa: E402
 from learnkit.paths import (  # noqa: E402
     ARTIFACTS_DIR,
     CACHE_DIR,
@@ -51,10 +52,13 @@ __all__ = [
     "calculators",
     "check",
     "checks",
+    "colab",
+    "colab_setup",
     "data",
     "download_path",
     "expect_failure",
     "fast_mode",
+    "gcp",
     "llm",
     "meters",
     "plots",

@@ -1,6 +1,39 @@
 # learning-meta: {"folder": "NN", "number": 0, "title": "Notebook title", "express": false, "cloud": false, "minutes": 60, "groups": []}
+# %% tags=["license"]
+# @title Copyright & License (click to expand)
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # %% [markdown]
 # # NN · Notebook title
+#
+# <table>
+#   <tr>
+#     <td style="text-align: center">
+#       <a href="https://colab.research.google.com/github/ersantosnet/gcp-ai-engineering/blob/main/learning/shared/templates/notebook_template.ipynb">
+#         <img width="32px" src="https://www.gstatic.com/pantheon/images/bigquery/welcome_page/colab-logo.svg" alt="Google Colaboratory logo"><br>Open in Colab
+#       </a>
+#     </td>
+#     <td style="text-align: center">
+#       <a href="https://github.com/ersantosnet/gcp-ai-engineering/blob/main/learning/shared/templates/notebook_template.ipynb">
+#         <img width="32px" src="https://raw.githubusercontent.com/googleapis/python-bigquery-dataframes/refs/heads/main/third_party/logo/github-logo.png" alt="GitHub logo"><br>View on GitHub
+#       </a>
+#     </td>
+#   </tr>
+# </table>
+#
+# **Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
 #
 # > **Promise:** one sentence describing what you will be able to do after this notebook.
 #
@@ -16,8 +49,29 @@
 # **Map:** 🧠 Intuition → 🔮 Predict → 🛠️ Build → 🔬 Verify → 🎛️ Play → 💥 Break-it → 🏭 Production → ✅ Self-check → 📚 Go deeper
 
 # %%
-# Setup — import learnkit FIRST: it points every cache (Hugging Face, torch, matplotlib...) at learning/.cache
-import learnkit
+# Setup — Colab bootstrap (no-op locally) + import learnkit FIRST (points caches at learning/.cache)
+import sys
+
+if "google.colab" in sys.modules and "/content/_gcp_ai_eng/learning/shared" not in sys.path:
+    import shutil
+    import subprocess
+
+    _git = shutil.which("git") or "/usr/bin/git"
+    subprocess.run(  # noqa: S603
+        [_git, "clone", "--depth=1", "--filter=blob:none", "--sparse",
+         "https://github.com/ersantosnet/gcp-ai-engineering.git", "/content/_gcp_ai_eng"],
+        check=False,
+    )
+    subprocess.run(  # noqa: S603
+        [_git, "-C", "/content/_gcp_ai_eng", "sparse-checkout", "set",
+         "learning/pyproject.toml", "learning/.env.example", "learning/shared"],
+        check=False,
+    )
+    sys.path.insert(0, "/content/_gcp_ai_eng/learning/shared")
+
+import learnkit  # noqa: I001
+
+learnkit.colab_setup(folder="NN-folder-name", groups=[])
 import matplotlib.pyplot as plt
 import numpy as np
 

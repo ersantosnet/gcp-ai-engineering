@@ -17,6 +17,7 @@ gcp-ai-engineering/
 │   │   ├── 03-python-ml-and-data-standards.md
 │   │   └── 04-cloudtop-and-ui-standards.md
 │   └── skills/                              # Workspace-scoped skills
+│       ├── repo-notebook-creator/           # Standardized .ipynb scaffolder (Apache-2.0, LinkedIn, GCP badges, Q1–Q17)
 │       └── wget-url-extractor/              # GNU wget --spider URL extractor to JSON for NotebookLM
 ├── _agents/
 │   ├── rules.json                           # Antigravity / Jetski rules discovery bridge
@@ -29,9 +30,9 @@ gcp-ai-engineering/
 │       ├── harness-skills-mcp-docs-urls.json # 73 Antigravity, Agent Skills (SKILL.md) & MCP specification URLs
 │       ├── model-armor-docs-urls.json       # 64 Google Cloud Model Armor documentation URLs (1 consolidated partition)
 │       └── spark-ml-docs-urls.json          # 308 Apache Spark ML & PySpark ML URLs (1 consolidated NotebookLM)
-├── learning/                                # Applied AI Engineering, One Concept at a Time (21 folders 00–20, 145 notebooks)
+├── learning/                                # Applied AI Engineering, One Concept at a Time (21 folders 00–20, 146 notebooks)
 │   ├── shared/                              # learnkit helpers, linters, link checker, templates & offline LLM fixtures
-│   ├── 00-math-for-ai/                      # Vectors/shapes, calculus/chain rule, entropy/KL, bootstrap/FDR, SVD & float precision
+│   ├── 00-math-for-ai/                      # Vectors/shapes, calculus, entropy/KL, bootstrap/FDR, SVD, float precision & vectorized processing
 │   ├── 01-exploratory-data-analysis/        # EDA checklist, transformations, missingness, leakage, text/LLM EDA & data contracts
 │   ├── 02-supervised-learning/              # kNN, linear/logistic, trees/boosting, metrics/calibration, CV & LLM routing cascades
 │   ├── 03-unsupervised-learning/            # k-means, DBSCAN/HDBSCAN/GMM, PCA/t-SNE/UMAP, anomalies, topic discovery & intent mining
@@ -121,13 +122,14 @@ This repository enforces a structured **Agentic Engineering & Grounding Protocol
 2. **3-Tier Grounding Hierarchy ([`02-grounding-and-notebooklm.md`](.gemini/rules/02-grounding-and-notebooklm.md)):**
    - **Tier 1:** **NotebookLM** (via the `NotebookLM` skill) → **Tier 2:** **Official Documentation / Web Search** → **Tier 3:** **Pre-Training Memory**.
    - Every plan includes a **Source Attribution & Grounding Status** block and displays a prominent warning banner if NotebookLM authentication is unavailable.
-3. **Workspace Skill — `wget-url-extractor` ([`.gemini/skills/wget-url-extractor/SKILL.md`](.gemini/skills/wget-url-extractor/SKILL.md)):**
-   - Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating NotebookLM notebooks:
+3. **Workspace Skills — `wget-url-extractor` & `repo-notebook-creator` ([`.gemini/skills/`](.gemini/skills/)):**
+   - **[`wget-url-extractor/SKILL.md`](.gemini/skills/wget-url-extractor/SKILL.md):** Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating NotebookLM notebooks:
      ```bash
      python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
        --url "https://docs.cloud.google.com/bigquery/docs/" \
        --output "docs/url-manifests/bigquery-docs-urls.json"
      ```
+   - **[`repo-notebook-creator/SKILL.md`](.gemini/skills/repo-notebook-creator/SKILL.md):** Scaffolds and upgrades Jupyter notebooks across `learning/`, `workshops/`, and `demos/` with collapsed Apache-2.0 `Cell 0` license headers, clickable author & LinkedIn attribution, tiered Google Cloud launch badges (`Colab`, `Colab Enterprise`, `Vertex AI Workbench`, `BigQuery Studio`, `GitHub`), guarded zero-overhead Colab bootstrap, and `Q1`–`Q17` validation.
 4. **Cloudtop, VS Code & UI Standards ([`04-cloudtop-and-ui-standards.md`](.gemini/rules/04-cloudtop-and-ui-standards.md)):**
    - Designed for **Cloudtop + VS Code Remote SSH** automated port forwarding (`127.0.0.1` on unprivileged ports `8000`–`8999`, `5173`, `8501`).
    - Strictly prohibits blocking browser native alerts (`window.alert()`, `window.confirm()`, `window.prompt()`) in favor of non-blocking toast notifications, inline banners, or accessible modals.

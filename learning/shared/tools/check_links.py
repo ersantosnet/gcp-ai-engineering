@@ -18,6 +18,8 @@ import argparse
 import json
 import re
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -26,6 +28,8 @@ from _common import _ALWAYS_SKIPPED, walk_files  # noqa: E402
 
 LINK_RE = re.compile(r"(?<!!)\[(?P<text>[^\]]*)\]\((?P<target>[^)\s]+)(?:\s+\"[^\"]*\")?\)")
 IMG_RE = re.compile(r"!\[[^\]]*\]\((?P<target>[^)\s]+)\)")
+HTML_HREF_RE = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["'](?P<target>[^"']+)["']""", re.IGNORECASE)
+HTML_SRC_RE = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*["'](?P<target>[^"']+)["']""", re.IGNORECASE)
 HEADING_RE = re.compile(r"^(#{1,6})\s+(?P<title>.+?)\s*#*\s*$", re.MULTILINE)
 CODE_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
@@ -57,7 +61,12 @@ def check_file(path: Path, *, external: bool, errors: list[str], seen_external: 
     for label, text in _markdown_docs(path):
         stripped = INLINE_CODE_RE.sub("", CODE_FENCE_RE.sub("", text))
         slugs = {github_slug(m.group("title")) for m in HEADING_RE.finditer(CODE_FENCE_RE.sub("", text))}
-        targets = [m.group("target") for m in LINK_RE.finditer(stripped)] + [m.group("target") for m in IMG_RE.finditer(stripped)]
+        targets = (
+            [m.group("target") for m in LINK_RE.finditer(stripped)]
+            + [m.group("target") for m in IMG_RE.finditer(stripped)]
+            + [m.group("target") for m in HTML_HREF_RE.finditer(stripped)]
+            + [m.group("target") for m in HTML_SRC_RE.finditer(stripped)]
+        )
         for target in targets:
             count += 1
             if target.startswith(("mailto:", "tel:")):
@@ -89,12 +98,18 @@ def check_file(path: Path, *, external: bool, errors: list[str], seen_external: 
 
 def _url_ok(url: str) -> bool:
     headers = {"User-Agent": "Mozilla/5.0 (learning link checker)"}
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
     for method in ("HEAD", "GET"):
         try:
             req = urllib.request.Request(url, method=method, headers=headers)  # noqa: S310 - http(s) only
             with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310 - http(s) only
                 if resp.status < 400:
                     return True
+        except urllib.error.HTTPError as exc:
+            # LinkedIn edge servers return HTTP 999 to unauthenticated automated Python clients.
+            if exc.code == 999 and host in {"www.linkedin.com", "linkedin.com"}:
+                return True
+            continue
         except Exception:  # noqa: BLE001, S112 - try the next method
             continue
     return False

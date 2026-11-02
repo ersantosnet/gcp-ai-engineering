@@ -18,12 +18,12 @@ cp .env.example .env          # optional — only ☁️ notebooks and the Gemin
 uv run jupyter lab --ip 127.0.0.1 --port 8888 --no-browser   # then open http://localhost:8888
 ```
 
-In VS Code, pick `learning/.venv` as the notebook kernel instead. Every notebook starts with `import learnkit` and `learnkit.setup()`: seed 42, a consistent plot style, and all downloads cached in `learning/.cache/` (git-ignored).
+In VS Code, pick `learning/.venv` as the notebook kernel instead — or click the **Open in Colab** / **Colab Enterprise** / **Vertex AI Workbench** badge at the top of any notebook to launch it directly in the browser. Every notebook starts with a collapsed Apache-2.0 Copyright & License cell (`Cell 0`), launch badges + clickable author attribution (`Cell 1`), and `import learnkit` + `learnkit.colab_setup(...)` + `learnkit.setup()` (`Cell 2`): seed 42, a consistent plot style, zero-overhead local runs (`0.00 ms` Colab guard), and all downloads cached in `learning/.cache/` (git-ignored).
 
 | Dependency group | Used by |
 | :--- | :--- |
 | *(default)* | NumPy, pandas, matplotlib, scikit-learn 1.9, ipywidgets — every folder |
-| `eda` | 01 (skrub, seaborn, pandera, polars, SciPy, datasketch, 🤗 datasets) |
+| `eda` | 00 (nb 07), 01 (skrub, seaborn, pandera, polars, pyarrow, SciPy, datasketch, 🤗 datasets) |
 | `deep-learning` | 04–06 and 09 (PyTorch CPU wheels, torchvision, safetensors, TensorBoard, ONNX + ONNX Runtime) |
 | `tokenization` | 07 (tiktoken, 🤗 tokenizers, SentencePiece, 🤗 transformers) |
 | `embeddings` | 03, 08 (sentence-transformers, FAISS, UMAP, bm25s) |
@@ -40,7 +40,7 @@ Each folder answers one core question in the same rhythm: **👀 See → 🛠️
 
 | # | Folder | Core question | ⚡ Express notebooks | Status |
 | :---: | :--- | :--- | :--- | :--- |
-| 00 | [`00-math-for-ai/`](00-math-for-ai/) | What are the ~12 mathematical ideas behind every folder in this curriculum? | *(all 6 self-contained)* | ✅ Ready |
+| 00 | [`00-math-for-ai/`](00-math-for-ai/) | What are the ~12 mathematical & computational ideas behind every folder in this curriculum? | *(all 7 self-contained)* | ✅ Ready |
 
 ### Track 1 — Data and classical ML
 
@@ -114,9 +114,9 @@ Notebooks are committed **with outputs**, so they read well on GitHub before you
 
 | Path | What it is |
 | :--- | :--- |
-| [`shared/learnkit/`](shared/learnkit/) | Tiny helper package: `setup()` / seeding, parity checks and `expect_failure`, bootstrap CIs, latency/token/cost meters, plotting style, cached dataset loaders and synthetic datasets (support tickets, PII samples, a messy web crawl), and `learnkit.llm()` — one interface over an offline **fixture** backend (default), a small **local** Hugging Face model and the **Gemini** API (model name from `.env`) |
+| [`shared/learnkit/`](shared/learnkit/) | Tiny helper package: `setup()` / seeding, `colab_setup()` remote Colab bootstrap, `gcp.preflight()` hybrid `# @param` + `.env` cloud config, parity checks and `expect_failure`, bootstrap CIs, latency/token/cost meters, plotting style, cached dataset loaders and synthetic datasets (support tickets, PII samples, a messy web crawl), and `learnkit.llm()` — one interface over an offline **fixture** backend (default), a small **local** Hugging Face model and the **Gemini** API (model name from `.env`) |
 | [`shared/tools/`](shared/tools/) | `py2nb.py` (percent-format source ↔ notebook), `execute_notebooks.py` (headless execution with saved outputs), `lint_notebooks.py` (quality gates, incl. the ⚡ standalone check), `check_links.py` |
-| [`shared/templates/`](shared/templates/) | The notebook template, the folder README template and the [authoring guide](shared/templates/AUTHORING.md) |
+| [`shared/templates/`](shared/templates/) | The notebook template, the folder README template and the [authoring guide](shared/templates/AUTHORING.md) (paired with the [`.gemini/skills/repo-notebook-creator/`](../.gemini/skills/repo-notebook-creator/SKILL.md) workspace skill) |
 | [`shared/fixtures/llm/`](shared/fixtures/llm/) | Recorded and synthetic LLM responses, so notebooks that "call an LLM" run offline and in CI |
 
 ## ✅ Running the checks

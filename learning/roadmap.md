@@ -849,6 +849,7 @@ Builds on Folders 02, 06 and 07. Small models still win many production text tas
 4. `04_statistics_for_evaluation.ipynb` — sampling, confidence intervals, the bootstrap, hypothesis tests, multiple comparisons (bridge to Folders 02 and 14).
 5. `05_linear_algebra_for_embeddings.ipynb` — eigenvectors and SVD intuition, projections, low rank (bridge to PCA, LoRA and embeddings).
 6. `06_numerics_and_precision.ipynb` — fp32 / bf16 / fp16 / fp8, overflow and underflow, log-sum-exp, numerical stability.
+7. `07_vectorized_vs_row_based_processing.ipynb` — AoS vs SoA memory layouts, 64-byte cache lines and SIMD, Volcano iterators vs vectorized batch execution, Apache Arrow 1-bit validity bitmaps, RLE/dictionary compression pushdown, BigQuery Capacitor and BigFrames.
 
 ### Suggested Folder 19: Dataset Engineering and Synthetic Data (Priority C)
 
@@ -1234,7 +1235,7 @@ Only the first row is part of this change. Everything else is proposed for the p
 | [`.gemini/rules/02-grounding-and-notebooklm.md`](../.gemini/rules/02-grounding-and-notebooklm.md) | Modify | 7 | Live scikit-learn IDs (G1) and registries for the new NotebookLMs (has uncommitted local edits — coordinate) |
 | [`.gitignore`](../.gitignore) (root) | Modify (optional) | 0 | Only if repo-wide weight/checkpoint patterns are preferred over `learning/.gitignore` |
 | `docs/url-manifests/*.json` | Create (git-ignored) | Before 2, 3, 4 and 5 | URL manifests for the new NotebookLMs ([§8](#8-grounding-gaps-and-new-notebooklms-to-build)) |
-| `learning/00-math-for-ai/`, `learning/10-*/` … `learning/20-*/` | Create | 8+ | Suggested folders (79 notebooks) |
+| `learning/00-math-for-ai/`, `learning/10-*/` … `learning/20-*/` | Create | 8+ | Suggested folders (80 notebooks) |
 
 ---
 
@@ -1285,7 +1286,7 @@ Only the first row is part of this change. Everything else is proposed for the p
 | **Cost** | BigQuery scans and AI functions | Dry runs + `maximum_bytes_billed`, sampled tables, column pruning; `LIMIT` on AI functions (`AI.GENERATE` over N rows means roughly N model calls); cleanup cells drop datasets, models and vector indexes |
 | **Cost** | Gemini API tokens | `count_tokens` before sending, response caching in `learnkit.llm()`, context caching, the Batch API for bulk jobs (about 50% cheaper), the cheapest adequate model via `GEMINI_MODEL` |
 | **Cost** | Training, tuning and serving on GCP | Spot VMs, budgets + alerts, idle shutdown, immediate undeploy of endpoints (deployed endpoints keep billing while idle), labels for cost attribution |
-| **Scalability** | Maintaining ≈ 145 notebooks | Shared `learnkit`, one notebook template, the linter and one `uv` project; a quarterly API-drift refresh with a "last verified" date in each README |
+| **Scalability** | Maintaining ≈ 146 notebooks | Shared `learnkit`, one notebook template, the linter and one `uv` project; a quarterly API-drift refresh with a "last verified" date in each README |
 | **Scalability** | CI duration | Per-folder test groups, `pytest-xdist`, `FAST_MODE` and recorded LLM fixtures (no network in CI) |
 | **Scalability** | Repository size | Executed outputs ≤ 2 MB per notebook; weights and datasets never committed (GCS or the Hugging Face Hub for large artifacts) |
 | **Scalability** | From laptop to production | Every folder's ☁️ notebook shows the managed equivalent (BigQuery, Gemini API, Agent Platform), so the scaling path is explicit rather than implied |
@@ -1296,7 +1297,7 @@ Only the first row is part of this change. Everything else is proposed for the p
 
 **Known limitations**
 
-1. **Breadth vs maintenance.** 66 core + 79 suggested notebooks (≈ 145) is a large surface, and the APIs underneath (Gemini model names, TRL trainer arguments, scikit-learn deprecations, Agent Platform product names) drift. Mitigated by env-driven model IDs, a pinned `uv.lock`, the linter and quarterly refreshes.
+1. **Breadth vs maintenance.** 66 core + 80 suggested notebooks (≈ 146) is a large surface, and the APIs underneath (Gemini model names, TRL trainer arguments, scikit-learn deprecations, Agent Platform product names) drift. Mitigated by env-driven model IDs, a pinned `uv.lock`, the linter and quarterly refreshes.
 2. **CPU ceilings.** LLM RL (GRPO on real models), QLoRA (GPU + `bitsandbytes`), fused attention kernels and serving engines such as vLLM run only as CPU smoke tests or in ☁️ notebooks; toy-scale results illustrate mechanisms but do not transfer quantitatively.
 3. **Gated models and licenses.** Gemma requires license acceptance and an `HF_TOKEN`; Apache-2.0 fallbacks (e.g., SmolLM2) keep every notebook runnable without one.
 4. **Grounding gaps.** RL, PyTorch/JAX and Hugging Face material stays Tier 2 until the [§8](#8-grounding-gaps-and-new-notebooklms-to-build) NotebookLMs exist; SmolLM3-specific claims are Tier 2 only.

@@ -42,7 +42,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import CLOUD_MARKER, DOWNLOADS_DIR, FOLDER_RE, LEARNING_ROOT, find_notebooks  # noqa: E402
+from _common import (  # noqa: E402
+    AUTHOR_LINKEDIN,
+    AUTHOR_NAME,
+    CLOUD_MARKER,
+    DOWNLOADS_DIR,
+    FOLDER_RE,
+    LEARNING_ROOT,
+    REPO_GITHUB_SLUG,
+    REPO_ROOT,
+    find_notebooks,
+)
 
 MAX_BYTES = 2 * 1024 * 1024
 NAME_RE = re.compile(r"^\d{2}_[a-z0-9_]+\.ipynb$")
@@ -144,6 +154,11 @@ def _section_text(cells: list[dict], start_idx: int) -> str:
     return "\n".join(texts)
 
 
+def _is_comment_only_code(text: str) -> bool:
+    """Return True if a code cell contains only blank lines and '#' comments."""
+    return not any(ln.strip() and not ln.lstrip().startswith("#") for ln in text.splitlines())
+
+
 def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden: list[str]) -> dict:
     where = str(path.relative_to(LEARNING_ROOT)) if path.is_relative_to(LEARNING_ROOT) else str(path)
     is_template = "templates" in path.parts
@@ -171,15 +186,49 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
         if is_cloud and learning.get("express"):
             rep.err(where, "☁️ notebooks are never ⚡ express")
     cells = nb.get("cells", [])
-    if not cells or cells[0]["cell_type"] != "markdown":
-        rep.err(where, "first cell must be the Markdown header card")
+    if not cells:
+        rep.err(where, "notebook has no cells")
         return learning
-    header = _cell_text(cells[0])
+
+    # Cell 0: collapsed Apache-2.0 Copyright & License form cell with author + LinkedIn attribution.
+    first_meta = cells[0].get("metadata", {})
+    first_tags = set(first_meta.get("tags", []))
+    has_license_cell0 = cells[0].get("cell_type") == "code" and "license" in first_tags
+    if not has_license_cell0:
+        rep.err(where, "cell 0 must be the collapsed Copyright & License code cell (tags=['license'], cellView='form')")
+    else:
+        lic_text = _cell_text(cells[0])
+        if first_meta.get("cellView") != "form":
+            rep.err(where, "cell 0 (license) must set metadata.cellView = 'form'")
+        if not _is_comment_only_code(lic_text):
+            rep.err(where, "cell 0 (license) must contain only '#' comment lines (no executable code)")
+        for needle in (AUTHOR_NAME, AUTHOR_LINKEDIN, "Apache License, Version 2.0"):
+            if needle not in lic_text:
+                rep.err(where, f"cell 0 (license) must include {needle!r}")
+
+    # Cell 1 (or Cell 0 fallback on legacy malformed inputs): Markdown header card + badges + Author LinkedIn.
+    header_idx = 1 if has_license_cell0 else 0
+    if len(cells) <= header_idx or cells[header_idx]["cell_type"] != "markdown":
+        rep.err(where, f"cell {header_idx} must be the Markdown header card")
+        return learning
+    header = _cell_text(cells[header_idx])
     if not re.search(r"^# \S", header, re.MULTILINE):
         rep.err(where, "header card needs an H1 title")
     for needle in ("Prerequisites", "uv sync", "FAST_MODE"):
         if needle not in header:
             rep.err(where, f"header card must mention {needle!r}")
+    for badge_needle in ("Open in Colab", "View on GitHub", AUTHOR_NAME, AUTHOR_LINKEDIN):
+        if badge_needle not in header:
+            rep.err(where, f"header card must include {badge_needle!r}")
+    if is_cloud:
+        for cloud_badge in ("Open in Colab Enterprise", "Open in Vertex AI Workbench"):
+            if cloud_badge not in header:
+                rep.err(where, f"☁️ header card must include {cloud_badge!r}")
+    if not is_template and path.is_relative_to(REPO_ROOT):
+        rel_repo = path.relative_to(REPO_ROOT).as_posix()
+        expected_blob = f"{REPO_GITHUB_SLUG}/blob/main/{rel_repo}"
+        if expected_blob not in header:
+            rep.err(where, f"header card launch badges must target {expected_blob!r}")
     if learning.get("express") and "⚡" not in header:
         rep.err(where, "⚡ express notebooks must show ⚡ in the header card")
     if is_cloud and "☁️" not in header and "\u2601" not in header:
@@ -237,7 +286,8 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
             rep.err(where, f"cell {i}: binds 0.0.0.0 — use 127.0.0.1 (Q14)")
         if ("<script" in text or "Javascript(" in text) and JS_DIALOG.search(text):
             rep.err(where, f"cell {i}: native browser dialog (alert/confirm/prompt) (Q14)")
-        if is_cloud or is_template or allow_unexecuted or "skip-execution" in tags:
+        is_comment_license = "license" in tags and _is_comment_only_code(text)
+        if is_cloud or is_template or allow_unexecuted or "skip-execution" in tags or is_comment_license:
             continue
         if text.strip() and c.get("execution_count") is None:
             rep.err(where, f"cell {i}: not executed (run the notebook and save outputs, Q1)")
@@ -249,8 +299,11 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
     if not is_cloud and not any("💥" in _cell_text(c) for c in cells if c["cell_type"] == "markdown"):
         rep.err(where, "needs at least one 💥 Break-it lab (Q5)")
 
+    all_code = "\n".join(_cell_text(c) for c in cells if c["cell_type"] == "code")
+    if "learnkit.colab_setup(" not in all_code or '"google.colab" in sys.modules' not in all_code:
+        rep.err(where, "setup cell must include the guarded Google Colab bootstrap + learnkit.colab_setup(...)")
+
     if is_cloud:
-        all_code = "\n".join(_cell_text(c) for c in cells if c["cell_type"] == "code")
         tags_all = {t for c in cells for t in c.get("metadata", {}).get("tags", [])}
         for needed in ("preflight", "cleanup"):
             if needed not in tags_all:
@@ -259,6 +312,9 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
             rep.err(where, "☁️ BigQuery usage without maximum_bytes_billed (Q16)")
         if "learning-folder" not in all_code:
             rep.err(where, "☁️ notebook must label created resources with learning-folder (Q16)")
+        for cloud_hook in ("auth.authenticate_user()", "# @param", "learnkit.gcp.preflight("):
+            if cloud_hook not in all_code:
+                rep.err(where, f"☁️ notebook pre-flight must include {cloud_hook!r} (Q16)")
     return learning
 
 

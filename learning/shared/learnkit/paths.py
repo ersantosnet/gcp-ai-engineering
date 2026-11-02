@@ -13,6 +13,7 @@ temporary directory to prove a notebook never depends on another notebook's file
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 __all__ = [
@@ -27,6 +28,8 @@ __all__ = [
     "configure_environment",
     "fast_mode",
     "load_dotenv",
+    "reconfigure_root",
+    "sync_gcp_location_env",
 ]
 
 
@@ -120,6 +123,44 @@ def load_dotenv(path: Path | None = None, *, override: bool = False) -> dict[str
     return loaded
 
 
+def sync_gcp_location_env() -> None:
+    """Bi-directionally mirror ``GOOGLE_CLOUD_LOCATION`` and ``GOOGLE_CLOUD_REGION``.
+
+    ``learning/.env.example`` defines ``GOOGLE_CLOUD_LOCATION``, while several GCP SDKs and
+    notebooks read ``GOOGLE_CLOUD_REGION``. Mirroring whichever one is set guarantees both
+    resolve identically without overriding an explicit setting.
+    """
+    loc = os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip()
+    reg = os.environ.get("GOOGLE_CLOUD_REGION", "").strip()
+    if loc and not reg:
+        os.environ["GOOGLE_CLOUD_REGION"] = loc
+    elif reg and not loc:
+        os.environ["GOOGLE_CLOUD_LOCATION"] = reg
+
+
+def reconfigure_root(new_root: Path) -> Path:
+    """Re-bind ``LEARNING_ROOT`` and derived directories (used by Google Colab sparse checkout)."""
+    global ARTIFACTS_DIR, CACHE_DIR, DOWNLOADS_DIR, FIXTURES_DIR, LEARNING_ROOT
+
+    root = Path(new_root).expanduser().resolve()
+    LEARNING_ROOT = root
+    CACHE_DIR = Path(os.environ.get("LEARNKIT_CACHE_DIR", root / ".cache")).resolve()
+    DOWNLOADS_DIR = Path(os.environ.get("LEARNKIT_DOWNLOADS_DIR", CACHE_DIR / "downloads")).resolve()
+    ARTIFACTS_DIR = Path(os.environ.get("LEARNKIT_ARTIFACTS_DIR", CACHE_DIR / "artifacts")).resolve()
+    FIXTURES_DIR = root / "shared" / "fixtures"
+    os.environ["LEARNING_ROOT"] = str(root)
+    load_dotenv(root / ".env")
+    sync_gcp_location_env()
+
+    pkg = sys.modules.get("learnkit")
+    if pkg is not None:
+        pkg.LEARNING_ROOT = LEARNING_ROOT  # type: ignore[attr-defined]
+        pkg.CACHE_DIR = CACHE_DIR  # type: ignore[attr-defined]
+        pkg.DOWNLOADS_DIR = DOWNLOADS_DIR  # type: ignore[attr-defined]
+        pkg.ARTIFACTS_DIR = ARTIFACTS_DIR  # type: ignore[attr-defined]
+    return root
+
+
 def configure_environment() -> None:
     """Point every library cache at ``learning/.cache`` (defaults only — never overrides).
 
@@ -127,6 +168,7 @@ def configure_environment() -> None:
     these variables at import time, so import ``learnkit`` *before* them.
     """
     load_dotenv()
+    sync_gcp_location_env()
     defaults = {var: DOWNLOADS_DIR / sub for var, sub in LIBRARY_CACHE_SUBDIRS.items()}
     defaults.update({
         "MPLCONFIGDIR": CACHE_DIR / "matplotlib",
