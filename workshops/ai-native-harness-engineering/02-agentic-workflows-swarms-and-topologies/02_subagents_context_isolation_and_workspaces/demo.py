@@ -20,6 +20,7 @@ from shared_harness_lab import (
     compute_skill_disclosure_tokens,
     discover_and_budget_rules,
     parse_cli_flags,
+    recommend_antigravity_best_of_n_pattern,
     recommend_architecture,
     score_8_primitives,
     simulate_prefix_cache_turns,
@@ -34,11 +35,19 @@ def run_demo() -> dict:
     subagent_isolated_parent_tokens = 4500 + 3 * 450
     savings_pct = round((1.0 - subagent_isolated_parent_tokens / monolithic_tokens) * 100.0, 2)
     assert savings_pct > 80.0
+    tier_race = recommend_antigravity_best_of_n_pattern(["flash", "pro"], mutates_files=True)
+    cross_family = recommend_antigravity_best_of_n_pattern(
+        ["gemini-3.1-pro", "claude-sonnet-4.6"], mutates_files=True
+    )
+    assert tier_race["pattern"] == "subagent_branch_race" and tier_race["workspace_mode"] == "branch"
+    assert cross_family["pattern"] == "agent_manager_worktree_fork"
     result = {
         "monolithic_8_turn_tokens": monolithic_tokens,
         "parent_with_3_subagents_tokens": subagent_isolated_parent_tokens,
         "parent_context_savings_pct": savings_pct,
         "enterprise_quotas": {"max_nodes": 100, "subagent_depth": 1, "max_subagents_per_root": 50},
+        "best_of_n_tier_routing": tier_race["pattern"],
+        "best_of_n_cross_family_routing": cross_family["pattern"],
     }
     return result
 

@@ -30,7 +30,37 @@ flowchart LR
 
 ---
 
-## 3. Official Documentation & Specification Links
+## 3. Multi-Model "Best of N" Routing in Google Antigravity
+
+When comparing two or more distinct models on the same engineering task in Google Antigravity, choose the isolation pattern that matches your model target and mutation profile:
+
+1. **Pattern 1 — Parallel `invoke_subagent` Branch Race (`Model="flash"` vs. `Model="pro"`):**
+   - Use when comparing Antigravity subagent model tiers (`"flash_lite"`, `"flash"`, `"pro"`, `"inherit"`).
+   - Set `Workspace="branch"` when candidates edit files or run builds so each model operates in an isolated clone (`Workspace="inherit"` is safe for read-only reviews).
+2. **Pattern 2 — Agent Manager Conversation Forking (`/fork` + `New Worktree Mode` + `Split View`):**
+   - Use when comparing **two specific named or cross-provider frontier models** in the Model Selector (e.g., **Gemini 3.1 Pro** vs. **Claude Sonnet 4.6**), since `invoke_subagent`'s `Model` parameter only accepts tier aliases.
+   - Start or fork (`/fork` / `/branch`) each candidate in **`New Worktree Mode`** (`Shift+Cmd/Ctrl+Enter`) and open them side-by-side in **Split View** (each pane preserves its own Model Selector choice independently).
+
+### Copy-Ready `.agents/skills/best-of-models/SKILL.md` Template
+
+```markdown
+---
+name: best-of-models
+description: >-
+  Run a sensor-gated Best-of-N comparison across Antigravity model tiers (flash vs pro)
+  in isolated branch workspaces and score surviving candidates with position-flipped judging.
+---
+
+# Multi-Model Best-of-N Playbook
+
+1. Invoke Candidate A (`invoke_subagent`, `Model="flash"`, `Workspace="branch"`) and Candidate B (`invoke_subagent`, `Model="pro"`, `Workspace="branch"`) in parallel with the identical task prompt and test command.
+2. Disqualify any candidate whose branch fails `pytest` or AST linter sensors.
+3. Score surviving diffs in both `(A, B)` and `(B, A)` order (`flipEnabled` debiasing) and select the lower-cost tier on ties (`|Δ score| <= 0.015`).
+```
+
+---
+
+## 4. Official Documentation & Specification Links
 
 | Resource | Official Link |
 | :--- | :--- |

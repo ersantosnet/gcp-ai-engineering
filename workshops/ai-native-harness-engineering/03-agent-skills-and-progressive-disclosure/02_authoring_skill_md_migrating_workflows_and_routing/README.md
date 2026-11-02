@@ -6,7 +6,7 @@
 
 ## 1. Engineering Objective & Architectural Trade-Off
 
-- **Core Build:** Idempotent migration from deprecated `.agents/workflows/*.md` to `.gemini/skills/<name>/SKILL.md` and evaluating `description` trigger precision/recall (`F1`) across a confusion matrix (within the `20` skills/node quota).
+- **Core Build:** Idempotent migration from deprecated `.agents/workflows/*.md` to `<workspace>/.agents/skills/<name>/SKILL.md` (and global `~/.gemini/config/workflows/*.md` $\to$ `~/.gemini/config/skills/<name>/SKILL.md`) plus evaluating `description` trigger precision/recall (`F1`) across a confusion matrix (within the `20` skills/node quota).
 - **Primary Trade-Off:** Broad, vague skill descriptions (high false-positive context pollution) vs. overly narrow descriptions (false-negative misses).
 
 ```mermaid

@@ -9,7 +9,7 @@
 In toy scripts, a prompt is a single f-string. In a production AI-native harness (such as Google Antigravity or Gemini Enterprise Agent Platform), the prompt is a **compiled, KV-cache-aligned memory image** assembled from multiple independent subsystems:
 
 1. **Immutable System Identity & Security Envelope**
-2. **Active Workspace Rules (`AGENTS.md`, `.gemini/rules/*.md` within the `20,000`-token budget)**
+2. **Active Workspace Rules (`AGENTS.md`, `.agents/rules/*.md` within the `20,000`-token budget)**
 3. **Deterministically Sorted Tool Schemas & Lazy MCP Index**
 4. **Deterministically Sorted Level-1 Agent Skill Metadata (`~40` tokens/skill)**
 5. **Dynamic Conversation Trajectory, Compacted Summaries & Per-Turn Metadata**

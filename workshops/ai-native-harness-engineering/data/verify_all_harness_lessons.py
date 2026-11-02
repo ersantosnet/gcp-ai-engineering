@@ -32,9 +32,22 @@ if str(WORKSHOP_ROOT) not in sys.path:
 
 from google.adk.skills import load_skills_from_dir
 from google.adk.tools.skill_toolset import SkillToolset
-from shared_harness_lab import validate_skill_archive, validate_skill_directory
+from shared_harness_lab import (
+    CUSTOMIZATION_DOT_DIRS,
+    ModelCandidateRun,
+    SUBAGENT_MODEL_TIERS,
+    classify_customization_path,
+    evaluate_best_of_n_candidates,
+    recommend_antigravity_best_of_n_pattern,
+    validate_skill_archive,
+    validate_skill_directory,
+)
 
 NATIVE_ALERT_RE = re.compile(r"\b(?:window\.)?(?:alert|confirm|prompt)\s*\(")
+INTERNAL_LEAK_RE = re.compile(
+    r"(\bjetski\b|(?<![a-zA-Z0-9])_agents\b|(?<![a-zA-Z0-9])_agent\b|\bgoogle3\b|\bpiper\b|\bcitc\b|\bg3doc\b)",
+    re.I,
+)
 
 
 def get_free_port() -> int:
@@ -200,12 +213,74 @@ def verify_capstone_if_present() -> None:
         print("[PASS] 5. Verified SpecForge AI-Native Architecture Studio FastAPI Capstone.")
 
 
+def verify_discovery_scoping_and_public_hygiene() -> None:
+    assert CUSTOMIZATION_DOT_DIRS == (".agents", ".agent")
+    assert classify_customization_path(".agents/skills/my-skill/SKILL.md")["auto_discovered"] is True
+    assert classify_customization_path(".agent/rules/style.md")["auto_discovered"] is True
+    assert classify_customization_path(".gemini/config.json")["auto_discovered"] is True
+    assert classify_customization_path("~/.gemini/config/skills/my-skill/SKILL.md")["auto_discovered"] is True
+    assert classify_customization_path(".gemini/skills/my-skill/SKILL.md")["auto_discovered"] is False
+    assert classify_customization_path(".gemini/rules/style.md")["auto_discovered"] is False
+
+    this_file = Path(__file__).resolve()
+    for p in sorted(WORKSHOP_ROOT.rglob("*")):
+        if (
+            p.is_file()
+            and p.resolve() != this_file
+            and p.suffix in {".md", ".py", ".json", ".ipynb", ".html", ".js"}
+            and ".venv" not in p.parts
+        ):
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+            m = INTERNAL_LEAK_RE.search(txt)
+            assert not m, f"Internal term or directory '{m.group(0)}' leaked in {p.relative_to(WORKSHOP_ROOT)}"
+    print("[PASS] 6. Verified .agents/ vs. .gemini/ discovery classification + 100% public-safe workshop hygiene.")
+
+
+def verify_best_of_n_model_comparison() -> None:
+    assert SUBAGENT_MODEL_TIERS == ("flash_lite", "flash", "pro", "inherit")
+    r_tier = recommend_antigravity_best_of_n_pattern(["flash", "pro"], mutates_files=True)
+    assert r_tier["pattern"] == "subagent_branch_race" and r_tier["workspace_mode"] == "branch"
+    r_ro = recommend_antigravity_best_of_n_pattern(["flash", "pro"], mutates_files=False)
+    assert r_ro["pattern"] == "subagent_branch_race" and r_ro["workspace_mode"] == "inherit"
+    r_cross = recommend_antigravity_best_of_n_pattern(["gemini-3.1-pro", "claude-sonnet-4.6"], mutates_files=True)
+    assert r_cross["pattern"] == "agent_manager_worktree_fork" and r_cross["workspace_mode"] == "git_worktree"
+
+    res_tie = evaluate_best_of_n_candidates(
+        [
+            ModelCandidateRun("c1", "gemini-3.5-flash-lite", "subagent_branch_race", "branch", False, True, 420, 0.001, 0.99, 0.98),
+            ModelCandidateRun("c2", "gemini-3.8-flash", "subagent_branch_race", "branch", True, True, 890, 0.004, 0.93, 0.94),
+            ModelCandidateRun("c3", "gemini-4-argon", "subagent_branch_race", "branch", True, True, 2100, 0.022, 0.94, 0.94),
+        ],
+        tie_margin=0.015,
+        baseline_id="c2",
+    )
+    assert res_tie["winner"]["candidate_id"] == "c2"
+    assert res_tie["disqualified_count"] == 1
+    assert res_tie["tie_broken_by_finops"] is True
+    assert res_tie["pairwise_summary"]["pairwise_choice"] == "TIE"
+
+    res_strict = evaluate_best_of_n_candidates(
+        [
+            ModelCandidateRun("c_flash", "gemini-3.8-flash", "subagent_branch_race", "branch", True, True, 890, 0.004, 0.84, 0.86),
+            ModelCandidateRun("c_pro", "gemini-4-argon", "subagent_branch_race", "branch", True, True, 2100, 0.022, 0.96, 0.94),
+        ],
+        tie_margin=0.015,
+        baseline_id="c_flash",
+    )
+    assert res_strict["winner"]["candidate_id"] == "c_pro"
+    assert res_strict["tie_broken_by_finops"] is False
+    assert res_strict["pairwise_summary"]["pairwise_choice"] == "CANDIDATE"
+    print("[PASS] 7. Verified Google Antigravity Multi-Model Best-of-N routing, sensor gating, flipEnabled debiasing & FinOps tie-breaking.")
+
+
 def main() -> None:
     verify_skills()
     verify_six_event_hooks()
     verify_runnable_sidecar_and_ui_hygiene()
     verify_mcp_server()
     verify_capstone_if_present()
+    verify_discovery_scoping_and_public_hygiene()
+    verify_best_of_n_model_comparison()
     print("ALL HARNESS PACK & PROTOCOL CONTRACTS VERIFIED SUCCESSFULLY.")
 
 

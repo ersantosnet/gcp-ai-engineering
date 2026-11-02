@@ -15,7 +15,8 @@ Google Antigravity • Model Context Protocol (`2026-07-28`) • SpecForge Studi
 ## 1. Module 04: Cybernetic Harness — Guides & Sensors
 
 - **Feed-Forward Guides (Before Action):**
-  - 7-Level Rules Hierarchy (`AGENTS.md`, `rules/*.md`, `<= 24 KB`/file)
+  - **`.agents/` vs. `.gemini/` Scope:** Workspace rules/skills/hooks live in `<workspace>/.agents/` (or bridged via `.agents/{rules,skills}.json`); global configs live in `~/.gemini/config/`; `<workspace>/.gemini/config.json` is for repo discovery settings (`personal_customization_dir`)
+  - 7-Level Rules Hierarchy (`AGENTS.md`, `.agents/rules/*.md`, `<= 24 KB`/file)
   - **`20,000`-token `defaultRulesBudget`** with automatic pointer demotion (`~28` tok)
   - `SessionStart`, `PreInvocation` (`injectSteps`), and `PreToolUse` (`allow`/`deny`/`ask`/`force_ask`/`overwrite`)
 - **Feedback Sensors (After Action):**

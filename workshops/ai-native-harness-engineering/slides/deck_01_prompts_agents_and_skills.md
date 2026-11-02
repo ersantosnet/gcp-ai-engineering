@@ -39,6 +39,8 @@ $$\text{Reliable System} = \text{Model} + \text{Progressive Skills} + \text{Harn
 | **Subagent / `run_workflow` / `swarm`** | Delegated / Code DAG | **Isolated per worker** | Parallel fan-out, `best_of`, `verify` |
 | **Cross-Runtime `A2A` + `A2UI`** | Remote HTTPS + SPIFFE | Process & IAM isolated | Cross-team microservices & safe UIs |
 
+- **Multi-Model Best-of-N in Antigravity:** Use parallel `invoke_subagent(..., Model="flash"|"pro", Workspace="branch")` for tier races or Agent Manager `/fork` + `New Worktree Mode` + **Split View** for cross-family frontier models, gated by deterministic sensors + `flipEnabled` pairwise judging.
+
 ---
 
 ## 4. Module 03: Agent Skills (`SKILL.md`) Progressive Disclosure

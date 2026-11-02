@@ -24,10 +24,12 @@ import yaml
 WORKSHOP_ROOT = Path(__file__).resolve().parent.parent
 HARNESS_PACK_DIR = WORKSHOP_ROOT / "harness_pack"
 
-# Antigravity / Jetski customization limits grounded in built-in docs
+# Antigravity customization limits grounded in official documentation
 MAX_RULE_FILE_BYTES = 24_000
 DEFAULT_RULES_TOKEN_BUDGET = 20_000
 KV_BLOCK_TOKENS = 64
+CUSTOMIZATION_DOT_DIRS: tuple[str, str] = (".agents", ".agent")
+SUBAGENT_MODEL_TIERS: tuple[str, ...] = ("flash_lite", "flash", "pro", "inherit")
 
 # Skill Registry specification limits grounded in Agent Platform P1
 MAX_SKILL_NAME_LEN = 64
@@ -191,6 +193,165 @@ def simulate_workflow_vs_agent(steps: int = 8) -> dict[str, dict[str, float]]:
     }
 
 
+@dataclass(frozen=True)
+class ModelCandidateRun:
+    """Single candidate model run in a Google Antigravity Best-of-N comparison."""
+
+    candidate_id: str
+    model_label: str
+    pattern: str  # "subagent_branch_race" or "agent_manager_worktree_fork"
+    workspace_mode: str  # "branch", "share", "inherit", "git_worktree"
+    tests_passed: bool
+    linter_clean: bool
+    latency_ms: float
+    cost_usd: float
+    forward_rubric_score: float
+    flipped_rubric_score: float
+
+
+def recommend_antigravity_best_of_n_pattern(
+    models_to_compare: list[str],
+    mutates_files: bool = True,
+) -> dict[str, Any]:
+    """Recommend the Google Antigravity Multi-Model Best-of-N pattern for a target model set.
+
+    - Tier aliases (`flash_lite`, `flash`, `pro`, `inherit`): use parallel `invoke_subagent` calls
+      with `Workspace='branch'` (if `mutates_files=True`) or `Workspace='inherit'` (if read-only).
+    - Specific named or cross-provider frontier models (e.g., `gemini-3.1-pro` vs. `claude-sonnet-4.6`):
+      use Agent Manager `/fork` (`/branch`) + `New Worktree Mode` + Split View independent Model Selector.
+    """
+    normalized = [m.strip().lower() for m in models_to_compare if m.strip()]
+    uses_only_subagent_tiers = bool(normalized) and all(m in SUBAGENT_MODEL_TIERS for m in normalized)
+
+    if uses_only_subagent_tiers:
+        return {
+            "models_to_compare": models_to_compare,
+            "mutates_files": mutates_files,
+            "pattern": "subagent_branch_race",
+            "workspace_mode": "branch" if mutates_files else "inherit",
+            "mechanism": (
+                "Parallel invoke_subagent calls with Model tier overrides ('flash_lite' | 'flash' | 'pro') "
+                "and isolated Workspace='branch' clones"
+                if mutates_files
+                else "Parallel read-only invoke_subagent calls with Model tier overrides and Workspace='inherit'"
+            ),
+            "reusable_customization": ".agents/skills/best-of-models/SKILL.md + .agents/agents/*.md (model frontmatter)",
+        }
+
+    return {
+        "models_to_compare": models_to_compare,
+        "mutates_files": mutates_files,
+        "pattern": "agent_manager_worktree_fork",
+        "workspace_mode": "git_worktree" if mutates_files else "conversation_fork",
+        "mechanism": (
+            "Agent Manager /fork (/branch) + New Worktree Mode + Split View independent Model Selector"
+        ),
+        "reusable_customization": ".agents/skills/best-of-models/SKILL.md rubric + Split View side-by-side comparison",
+    }
+
+
+def evaluate_best_of_n_candidates(
+    candidates: list[ModelCandidateRun],
+    tie_margin: float = 0.015,
+    baseline_id: str | None = None,
+) -> dict[str, Any]:
+    """Evaluate Multi-Model Best-of-N candidates with deterministic sensor gating and flipEnabled debiasing.
+
+    1. Hard Sensor Gate: Candidates that fail unit tests (`tests_passed=False`) or AST/linter checks
+       (`linter_clean=False`) are disqualified before LLM-as-a-Judge scoring.
+    2. Position-Flipped Consensus (`flipEnabled` / `flip_enabled=True`): Averages forward `(A, B)` and
+       flipped `(B, A)` rubric scores (`0.5 * (forward + flipped)`) and flags positional bias (`> 0.15`).
+    3. Baseline-Anchored `PairwiseChoice`: Emits `'BASELINE'`, `'CANDIDATE'`, or `'TIE'` comparing
+       `baseline_id` (defaulting to `candidates[0].candidate_id`) against the top challenger.
+    4. FinOps Tie-Breaker: When top passing candidates finish within `tie_margin`, selects the lower-cost,
+       lower-latency candidate.
+    """
+    if not candidates:
+        raise ValueError("candidates must be non-empty")
+
+    scored_rows: list[dict[str, Any]] = []
+    for c in candidates:
+        sensor_ok = bool(c.tests_passed and c.linter_clean)
+        debiased = round((c.forward_rubric_score + c.flipped_rubric_score) / 2.0, 4)
+        bias_delta = round(abs(c.forward_rubric_score - c.flipped_rubric_score), 4)
+        scored_rows.append(
+            {
+                "candidate_id": c.candidate_id,
+                "model_label": c.model_label,
+                "pattern": c.pattern,
+                "workspace_mode": c.workspace_mode,
+                "tests_passed": c.tests_passed,
+                "linter_clean": c.linter_clean,
+                "sensor_gate_passed": sensor_ok,
+                "latency_ms": c.latency_ms,
+                "cost_usd": c.cost_usd,
+                "forward_rubric_score": c.forward_rubric_score,
+                "flipped_rubric_score": c.flipped_rubric_score,
+                "debiased_score": debiased,
+                "position_bias_delta": bias_delta,
+                "position_bias_alert": bias_delta > 0.15,
+                "confidence": round(max(0.0, 1.0 - bias_delta), 4),
+            }
+        )
+
+    eligible = [r for r in scored_rows if r["sensor_gate_passed"]]
+    disqualified = [r for r in scored_rows if not r["sensor_gate_passed"]]
+
+    winner: dict[str, Any] | None = None
+    tie_broken_by_finops = False
+    if eligible:
+        max_score = max(r["debiased_score"] for r in eligible)
+        top_tier = [r for r in eligible if (max_score - r["debiased_score"]) <= tie_margin]
+        if len(top_tier) > 1:
+            tie_broken_by_finops = True
+            top_tier.sort(key=lambda r: (r["cost_usd"], r["latency_ms"], -r["debiased_score"]))
+            winner = top_tier[0]
+        else:
+            winner = max(eligible, key=lambda r: (r["debiased_score"], -r["cost_usd"], -r["latency_ms"]))
+
+    effective_baseline_id = baseline_id or scored_rows[0]["candidate_id"]
+    baseline_row = next(
+        (r for r in scored_rows if r["candidate_id"] == effective_baseline_id),
+        scored_rows[0],
+    )
+    non_baseline_eligible = [r for r in eligible if r["candidate_id"] != baseline_row["candidate_id"]]
+    non_baseline_all = [r for r in scored_rows if r["candidate_id"] != baseline_row["candidate_id"]]
+    challenger_Pool = non_baseline_eligible if non_baseline_eligible else non_baseline_all
+    challenger_row = (
+        max(challenger_Pool, key=lambda r: (r["sensor_gate_passed"], r["debiased_score"], -r["cost_usd"]))
+        if challenger_Pool
+        else None
+    )
+
+    if challenger_row is None:
+        pairwise_choice = "BASELINE"
+    elif not baseline_row["sensor_gate_passed"] and challenger_row["sensor_gate_passed"]:
+        pairwise_choice = "CANDIDATE"
+    elif baseline_row["sensor_gate_passed"] and not challenger_row["sensor_gate_passed"]:
+        pairwise_choice = "BASELINE"
+    elif abs(challenger_row["debiased_score"] - baseline_row["debiased_score"]) <= tie_margin:
+        pairwise_choice = "TIE"
+    elif challenger_row["debiased_score"] > baseline_row["debiased_score"]:
+        pairwise_choice = "CANDIDATE"
+    else:
+        pairwise_choice = "BASELINE"
+
+    return {
+        "winner": winner,
+        "eligible_count": len(eligible),
+        "disqualified_count": len(disqualified),
+        "tie_broken_by_finops": tie_broken_by_finops,
+        "pairwise_summary": {
+            "baseline_id": baseline_row["candidate_id"],
+            "challenger_id": challenger_row["candidate_id"] if challenger_row else None,
+            "pairwise_choice": pairwise_choice,
+            "flip_enabled": True,
+            "tie_margin": tie_margin,
+        },
+        "candidates": scored_rows,
+    }
+
+
 @dataclass
 class RuleEntry:
     name: str
@@ -256,6 +417,90 @@ def discover_and_budget_rules(
         "remaining_budget_tokens": max(0, token_budget - used_tokens),
         "demoted_rules_count": demoted_count,
         "rules": processed,
+    }
+
+
+def classify_customization_path(path: str) -> dict[str, Any]:
+    """Classify a customization path against Google Antigravity's `.agents/` vs. `.gemini/` rules.
+
+    - Workspace customizations (`.agents/` or legacy `.agent/`): auto-discovered.
+    - Walk-up Markdown rules (`AGENTS.md` or `GEMINI.md`): auto-discovered.
+    - Workspace repository config (`<workspace>/.gemini/config.json`): auto-discovered (config only).
+    - Global user customizations (`~/.gemini/config/...` or `~/.gemini/GEMINI.md`): auto-discovered.
+    - Workspace `.gemini/{rules,skills,agents,plugins,hooks.json}`: NOT auto-discovered unless
+      bridged via `.agents/{rules,skills,agents,plugins}.json`.
+    """
+    norm = path.strip().replace("\\", "/")
+    if norm.startswith("./"):
+        norm = norm[2:]
+
+    if norm.startswith("~/.gemini/config/") or norm in {"~/.gemini/GEMINI.md", "~/.gemini/AGENTS.md"}:
+        return {
+            "path": path,
+            "auto_discovered": True,
+            "scope": "global_user",
+            "reason": "Global machine-wide customization under ~/.gemini/config/ (or ~/.gemini/GEMINI.md).",
+            "recommended_fix": None,
+        }
+
+    parts = [p for p in norm.split("/") if p]
+    if not parts:
+        return {
+            "path": path,
+            "auto_discovered": False,
+            "scope": "invalid",
+            "reason": "Empty path.",
+            "recommended_fix": "Use .agents/ for workspace customizations or ~/.gemini/config/ for global customizations.",
+        }
+
+    if parts[-1] in {"AGENTS.md", "GEMINI.md"} and ".gemini" not in parts:
+        return {
+            "path": path,
+            "auto_discovered": True,
+            "scope": "workspace_markdown_rule",
+            "reason": "Hierarchical walk-up Markdown rule (AGENTS.md / GEMINI.md).",
+            "recommended_fix": None,
+        }
+
+    if parts == [".gemini", "config.json"] or (len(parts) >= 2 and parts[-2] == ".gemini" and parts[-1] == "config.json"):
+        return {
+            "path": path,
+            "auto_discovered": True,
+            "scope": "workspace_config",
+            "reason": "Sole workspace-level .gemini file read by Antigravity (configures personal_customization_dir).",
+            "recommended_fix": None,
+        }
+
+    if any(seg in CUSTOMIZATION_DOT_DIRS for seg in parts):
+        return {
+            "path": path,
+            "auto_discovered": True,
+            "scope": "workspace_dot_dir",
+            "reason": "Standard Antigravity workspace customization inside .agents/ (or legacy alias .agent/).",
+            "recommended_fix": None,
+        }
+
+    if ".gemini" in parts:
+        return {
+            "path": path,
+            "auto_discovered": False,
+            "scope": "unscanned_workspace_gemini",
+            "reason": (
+                "Antigravity does NOT auto-discover workspace .gemini/{rules,skills,agents,plugins,hooks.json}; "
+                "only .gemini/config.json is read at the workspace level."
+            ),
+            "recommended_fix": (
+                "Move to .agents/ (e.g. .agents/rules/ or .agents/skills/) OR bridge via "
+                ".agents/rules.json / .agents/skills.json with {\"entries\": [{\"path\": \"../.gemini/...\"}]}."
+            ),
+        }
+
+    return {
+        "path": path,
+        "auto_discovered": False,
+        "scope": "unregistered_custom_path",
+        "reason": "Path is outside .agents/ and ~/.gemini/config/.",
+        "recommended_fix": "Place inside .agents/ or register the path in .agents/{rules,skills,agents,plugins}.json.",
     }
 
 

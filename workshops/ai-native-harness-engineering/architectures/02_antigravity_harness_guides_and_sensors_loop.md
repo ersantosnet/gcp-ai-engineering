@@ -46,7 +46,7 @@ sequenceDiagram
 
 | Control Direction | Computational & Inferential Mechanism | Antigravity Implementation Primitives | Reliability & Token Impact |
 | :--- | :--- | :--- | :--- |
-| **Feed-Forward Guide (Anticipatory)** | Constrains or steers the model *prior* to action generation | `AGENTS.md`, `.gemini/rules/*.md`, `SKILL.md` progressive instructions, `SessionStart` & `PreInvocation` (`injectSteps`), `PreToolUse` (`allow`/`deny`/`ask`/`force_ask`/`overwrite`) | Prevents invalid actions up front (`100%` block rate when enforced in `PreToolUse`). |
+| **Feed-Forward Guide (Anticipatory)** | Constrains or steers the model *prior* to action generation | `AGENTS.md`, `.agents/rules/*.md`, `SKILL.md` progressive instructions, `SessionStart` & `PreInvocation` (`injectSteps`), `PreToolUse` (`allow`/`deny`/`ask`/`force_ask`/`overwrite`) | Prevents invalid actions up front (`100%` block rate when enforced in `PreToolUse`). |
 | **Feedback Sensor (Closed-Loop)** | Observes actual environmental state *after* action execution and feeds structured remediation back into the loop | `PostToolUse` (`overwriteResult` with actionable linter hints), `PostInvocation` (`injectSteps`), `Stop` (`decision: "continue"` Definition-of-Done check) | Raises multi-step reliability from $p^k$ to $\left(1 - (1 - p)^{r+1}\right)^k > 99\%$. |
 
 ---
