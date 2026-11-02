@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import posixpath
@@ -37,13 +38,14 @@ URL_REGEX = re.compile(r"https?://[^\s\"'<>]+")
 HREF_REGEX = re.compile(r'href=["\']([^"\'#]+)["\']', re.IGNORECASE)
 
 
-def normalize_seed_url(raw_url: str) -> tuple[str, str, str]:
+def normalize_seed_url(raw_url: str, is_flat_hub: bool = False) -> tuple[str, str, str]:
     """Validate and normalize the seed URL, returning (seed_url, domain, path_prefix).
 
-    If the seed URL points to a document file (e.g., `/docs/latest/ml-guide.html`)
-    or a DevSite landing page (`/model-armor/overview`), `seed_url` preserves the
-    landing/file URL while `path_prefix` resolves to its parent directory
-    (`/docs/latest/` or `/model-armor/`) so sibling guide and API pages are retained.
+    If the seed URL points to a document file (e.g., `/docs/latest/ml-guide.html`),
+    a DevSite landing page (`/model-armor/overview`), or `is_flat_hub=True`
+    (e.g., `/bigquery/docs/data-governance`), `seed_url` preserves the landing/hub
+    URL while `path_prefix` resolves to its parent directory (`/docs/latest/`,
+    `/model-armor/`, or `/bigquery/docs/`) so sibling guide and API pages are retained.
     """
     parsed = urlparse(raw_url.strip())
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -51,7 +53,11 @@ def normalize_seed_url(raw_url: str) -> tuple[str, str, str]:
     path = parsed.path or "/"
     last_segment = path.rsplit("/", 1)[-1]
 
-    if last_segment.lower().endswith(FILE_PAGE_EXTENSIONS) or last_segment.lower() in LANDING_PAGE_SLUGS:
+    if (
+        last_segment.lower().endswith(FILE_PAGE_EXTENSIONS)
+        or last_segment.lower() in LANDING_PAGE_SLUGS
+        or (is_flat_hub and not path.endswith("/") and path.count("/") >= 2)
+    ):
         parent_dir = posixpath.dirname(path)
         path_prefix = parent_dir if parent_dir.endswith("/") else parent_dir + "/"
         normalized = urlunparse((parsed.scheme, parsed.netloc, path, "", "", ""))
@@ -61,6 +67,246 @@ def normalize_seed_url(raw_url: str) -> tuple[str, str, str]:
         path = path + "/"
     normalized = urlunparse((parsed.scheme, parsed.netloc, path, "", "", ""))
     return normalized, parsed.netloc, path
+
+
+class DevSiteHubHTMLParser(HTMLParser):
+    """Stdlib HTML parser for DevSite (`docs.cloud.google.com`) book-nav sections and article body links."""
+
+    def __init__(self, target_sections: list[str] | None = None) -> None:
+        super().__init__()
+        self.target_sections = {s.strip().lower() for s in (target_sections or []) if s.strip()}
+        self.in_book_nav_depth = 0
+        self.in_heading_li = False
+        self.heading_text_parts: list[str] = []
+        self.active_section_match = False
+        self.in_article_body_depth = 0
+        self.section_nav_hrefs: list[str] = []
+        self.all_book_nav_hrefs: list[str] = []
+        self.article_body_hrefs: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_dict = {k: (v or "") for k, v in attrs}
+        cls = set(attr_dict.get("class", "").split())
+
+        if tag == "nav" and "devsite-book-nav" in cls:
+            self.in_book_nav_depth = 1
+        elif self.in_book_nav_depth > 0 and tag == "nav":
+            self.in_book_nav_depth += 1
+
+        if self.in_book_nav_depth > 0 and tag == "li" and "devsite-nav-heading" in cls:
+            self.in_heading_li = True
+            self.heading_text_parts = []
+
+        if self.in_article_body_depth > 0:
+            if tag == "div":
+                self.in_article_body_depth += 1
+        elif tag == "div" and "devsite-article-body" in cls:
+            self.in_article_body_depth = 1
+
+        if tag == "a" and attr_dict.get("href"):
+            href = attr_dict["href"]
+            if self.in_book_nav_depth > 0 and not self.in_heading_li:
+                self.all_book_nav_hrefs.append(href)
+                if self.active_section_match:
+                    self.section_nav_hrefs.append(href)
+            if self.in_article_body_depth > 0:
+                self.article_body_hrefs.append(href)
+
+    def handle_data(self, data: str) -> None:
+        if self.in_heading_li:
+            self.heading_text_parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.in_heading_li and tag == "li":
+            self.in_heading_li = False
+            heading = " ".join("".join(self.heading_text_parts).split()).lower()
+            self.active_section_match = heading in self.target_sections
+        if self.in_book_nav_depth > 0 and tag == "nav":
+            self.in_book_nav_depth -= 1
+            if self.in_book_nav_depth == 0:
+                self.active_section_match = False
+        if self.in_article_body_depth > 0 and tag == "div":
+            self.in_article_body_depth -= 1
+
+
+def extract_devsite_hub_urls(
+    seed_url: str,
+    domain: str,
+    path_prefix: str,
+    target_sections: list[str],
+    include_body_links: bool = False,
+    include_external_body_links: bool = False,
+    include_all_nav: bool = False,
+    nav_slug_pattern: re.Pattern[str] | None = None,
+    keep_query: bool = False,
+    include_pattern: re.Pattern[str] | None = None,
+    exclude_pattern: re.Pattern[str] | None = None,
+    seed_html_file: str = "",
+    timeout: int = 20,
+) -> tuple[list[str], str]:
+    """Fetch a DevSite hub/tab page via `wget -qO-` (or read `seed_html_file`) and extract scoped section, full tab nav, & body URLs."""
+    wget_cmd_parts = [
+        "wget",
+        "-qO-",
+        "--user-agent=Mozilla/5.0 (compatible; GCP-AI-Engineering-WgetSpider/1.0)",
+        seed_url,
+    ]
+    cmd_str = " ".join(shlex.quote(p) for p in wget_cmd_parts)
+    if seed_html_file:
+        html = Path(seed_html_file).read_text(encoding="utf-8", errors="ignore")
+    else:
+        html = subprocess.check_output(
+            wget_cmd_parts,
+            text=True,
+            timeout=timeout,
+            stderr=subprocess.DEVNULL,
+        )
+
+    parser = DevSiteHubHTMLParser(target_sections=target_sections)
+    parser.feed(html)
+
+    discovered: set[str] = set()
+    seed_canon = canonicalize_url(
+        seed_url,
+        domain,
+        "/",
+        keep_query=keep_query,
+        include_pattern=include_pattern,
+        exclude_pattern=exclude_pattern,
+    )
+    if seed_canon:
+        discovered.add(seed_canon)
+
+    if include_all_nav:
+        for raw_href in parser.all_book_nav_hrefs + parser.article_body_hrefs:
+            resolved = urljoin(seed_url, raw_href)
+            canon = canonicalize_url(
+                resolved,
+                domain,
+                path_prefix,
+                keep_query=keep_query,
+                include_pattern=include_pattern,
+                exclude_pattern=exclude_pattern,
+            )
+            if canon:
+                discovered.add(canon)
+
+    for raw_href in parser.section_nav_hrefs:
+        resolved = urljoin(seed_url, raw_href)
+        canon = canonicalize_url(
+            resolved,
+            domain,
+            path_prefix,
+            keep_query=keep_query,
+            include_pattern=include_pattern,
+            exclude_pattern=exclude_pattern,
+        )
+        if canon:
+            discovered.add(canon)
+
+    if nav_slug_pattern is not None:
+        for raw_href in parser.all_book_nav_hrefs:
+            resolved = urljoin(seed_url, raw_href)
+            canon = canonicalize_url(
+                resolved,
+                domain,
+                path_prefix,
+                keep_query=keep_query,
+                include_pattern=include_pattern,
+                exclude_pattern=exclude_pattern,
+            )
+            if canon and nav_slug_pattern.search(canon):
+                discovered.add(canon)
+
+    if include_body_links:
+        for raw_href in parser.article_body_hrefs:
+            resolved = urljoin(seed_url, raw_href)
+            # Allow cross-product bridge links on the same documentation domain (e.g. /knowledge-catalog/docs/*)
+            canon = canonicalize_url(
+                resolved,
+                domain,
+                "/",
+                keep_query=keep_query,
+                include_pattern=include_pattern,
+                exclude_pattern=exclude_pattern,
+            )
+            if canon:
+                discovered.add(canon)
+            elif include_external_body_links:
+                ext_canon = canonicalize_external_body_url(
+                    resolved,
+                    keep_query=keep_query,
+                    include_pattern=include_pattern,
+                    exclude_pattern=exclude_pattern,
+                )
+                if ext_canon:
+                    discovered.add(ext_canon)
+
+    return sorted(strip_devsite_redirect_aliases(discovered)), cmd_str
+
+
+EXCLUDED_EXTERNAL_BODY_DOMAINS = (
+    "console.cloud.google.com",
+    "en.wikipedia.org",
+    "wikipedia.org",
+    "developers.google.com",
+)
+
+DEVSITE_REDIRECT_SUFFIXES = (
+    ("/reference/rest/index", "/reference/rest"),
+    ("/reference/rpc/index", "/reference/rpc"),
+    ("/release-notes/releasenotes", "/release-notes"),
+)
+
+
+def strip_devsite_redirect_aliases(urls: set[str]) -> set[str]:
+    """Normalize DevSite `/index` and `/releasenotes` alias URLs to their canonical parent slugs."""
+    normalized: set[str] = set()
+    for u in urls:
+        replaced = u
+        for alias_suffix, canonical_suffix in DEVSITE_REDIRECT_SUFFIXES:
+            if u.endswith(alias_suffix):
+                replaced = u[: -len(alias_suffix)] + canonical_suffix
+                break
+        normalized.add(replaced)
+    return normalized
+
+
+def canonicalize_external_body_url(
+    candidate: str,
+    keep_query: bool = False,
+    include_pattern: re.Pattern[str] | None = None,
+    exclude_pattern: re.Pattern[str] | None = None,
+) -> str | None:
+    """Clean and validate an external technical reference URL found inside a DevSite article body."""
+    cleaned = candidate.strip().rstrip(".,;:)]>'\"")
+    try:
+        parsed = urlparse(cleaned)
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+    netloc_lower = parsed.netloc.lower()
+    if any(netloc_lower == d or netloc_lower.endswith("." + d) for d in EXCLUDED_EXTERNAL_BODY_DOMAINS):
+        return None
+
+    path = posixpath.normpath(parsed.path or "/")
+    if path != "/" and path.endswith("/"):
+        path = path.rstrip("/")
+    lower_path = path.lower()
+    if any(ch in lower_path for ch in ("{", "}", "$", "\\", " ")) or "/snippets/" in lower_path:
+        return None
+    for ext in REJECTED_EXTENSIONS:
+        if lower_path.endswith(f".{ext}"):
+            return None
+
+    query = parsed.query if keep_query else ""
+    canonical = urlunparse((parsed.scheme, netloc_lower, path, "", query, ""))
+    if include_pattern is not None and not include_pattern.search(canonical):
+        return None
+    if exclude_pattern is not None and exclude_pattern.search(canonical):
+        return None
+    return canonical
 
 
 def canonicalize_url(
@@ -370,9 +616,16 @@ def run_wget_spider(
     return sorted_urls, cmd_str, elapsed_total, timed_out_or_capped
 
 
-def classify_url_category(url: str) -> tuple[int, str, str]:
+def classify_url_category(url: str, portal_prefix: str = "") -> tuple[int, str, str]:
     """Return (sort_order, category_key, category_label) for semantic NotebookLM grouping."""
     path = urlparse(url).path.lower()
+    portal_lower = portal_prefix.lower()
+
+    # Special handling for Managed Spark / Dataproc portals: separate Guides & MCP (P1) from REST/RPC Reference (P2)
+    if portal_lower.startswith(("/managed-spark/", "/dataproc/")) or path.startswith(("/managed-spark/", "/dataproc/")):
+        if "/reference/rest" in path or "/reference/rpc" in path:
+            return (2, "rest_and_rpc_reference", "REST API v1 & RPC Reference")
+        return (1, "guides_lightning_serverless_and_mcp", "Guides, Lightning Engine, Serverless, Clusters & MCP Reference")
 
     # 1. AI, ML (BQML / Spark ML), Vector Search, BigFrames & Notebooks
     ai_ml_tokens = (
@@ -417,7 +670,7 @@ def build_manifest(
     if semantic_partitions and urls:
         buckets: dict[tuple[int, str, str], list[str]] = {}
         for u in urls:
-            key = classify_url_category(u)
+            key = classify_url_category(u, portal_prefix=path_prefix)
             buckets.setdefault(key, []).append(u)
 
         part_idx = 1
@@ -428,17 +681,23 @@ def build_manifest(
                 sub_num = (i // partition_size) + 1
                 chunk = cat_urls_sorted[i : i + partition_size]
                 suffix = f" (Part {sub_num}/{sub_parts})" if sub_parts > 1 else ""
-                default_title = (
-                    f"BigQuery Docs — P{part_idx}: {cat_label}{suffix}"
-                    if "bigquery" in path_prefix.lower()
-                    else f"{domain} ({slug}) — P{part_idx}: {cat_label}{suffix}"
-                )
+                if "bigquery" in path_prefix.lower():
+                    default_title = f"BigQuery Docs — P{part_idx}: {cat_label}{suffix}"
+                elif path_prefix.lower().startswith("/managed-spark/"):
+                    default_title = f"Google Cloud Managed Service for Apache Spark — P{part_idx}: {cat_label}{suffix}"
+                else:
+                    default_title = f"{domain} ({slug}) — P{part_idx}: {cat_label}{suffix}"
                 partitions.append(
                     {
                         "partition_index": part_idx,
+                        "partition_id": f"P{part_idx}",
                         "category_key": cat_key,
                         "category_label": cat_label,
-                        "suggested_notebook_title": f"{custom_notebook_title}{suffix}" if custom_notebook_title else default_title,
+                        "suggested_notebook_title": (
+                            f"{custom_notebook_title} — P{part_idx}: {cat_label}{suffix}"
+                            if custom_notebook_title
+                            else default_title
+                        ),
                         "url_count": len(chunk),
                         "urls": chunk,
                     }
@@ -507,31 +766,169 @@ def main() -> None:
     parser.add_argument("--include-regex", default="", help="Optional regular expression that discovered URLs must match")
     parser.add_argument("--exclude-regex", default="", help="Optional regular expression to exclude matching URLs")
     parser.add_argument("--notebook-title", default="", help="Optional custom title prefix for the NotebookLM partition(s)")
+    parser.add_argument(
+        "--devsite-nav-section",
+        action="append",
+        default=[],
+        help="Extract links under specific DevSite book-nav heading(s) (e.g., --devsite-nav-section Govern) for flat Cloud Docs topic hubs",
+    )
+    parser.add_argument(
+        "--include-body-links",
+        action="store_true",
+        help="When extracting from a DevSite topic hub, also include same-domain documentation links inside div.devsite-article-body",
+    )
+    parser.add_argument(
+        "--nav-slug-regex",
+        default="",
+        help="Optional regex to select additional sibling links from the DevSite book-nav (e.g. discovery/labels/privacy guides)",
+    )
+    parser.add_argument(
+        "--hub-only",
+        action="store_true",
+        help="Skip full parent-directory recursive wget --spider when extracting a scoped DevSite topic hub",
+    )
+    parser.add_argument(
+        "--seed-html-file",
+        default="",
+        help="Optional local HTML snapshot path for offline testing or pre-fetched DevSite hub parsing",
+    )
+    parser.add_argument(
+        "--merge-manifest",
+        default="",
+        help="Optional path to an existing JSON URL manifest from which to merge additional matching URLs (e.g., SQL/REST API references)",
+    )
+    parser.add_argument(
+        "--merge-manifest-regex",
+        default="",
+        help="Regex filter applied to URLs loaded from --merge-manifest",
+    )
+    parser.add_argument(
+        "--extra-tab-url",
+        action="append",
+        default=[],
+        help="Repeatable additional DevSite tab URL (or URL::LOCAL_HTML_FILE) to harvest full devsite-book-nav and body links across multi-tab portals",
+    )
+    parser.add_argument(
+        "--include-external-body-links",
+        action="store_true",
+        help="When --include-body-links is set, also retain external technical reference URLs (e.g., Gluten, Velox, Terraform, Cloud Blog) while excluding console UI links",
+    )
+    parser.add_argument(
+        "--path-prefix",
+        default="",
+        help="Optional explicit path prefix override (e.g., /managed-spark/) when a product portal spans sibling directories like /managed-spark/docs and /managed-spark/pricing",
+    )
 
     args = parser.parse_args()
-    seed_url, domain, path_prefix = normalize_seed_url(args.url)
+    is_flat_hub = bool(args.devsite_nav_section or args.include_body_links or args.hub_only)
+    seed_url, domain, path_prefix = normalize_seed_url(args.url, is_flat_hub=is_flat_hub)
+    if args.path_prefix:
+        path_prefix = args.path_prefix if args.path_prefix.startswith("/") else "/" + args.path_prefix
+        if not path_prefix.endswith("/"):
+            path_prefix += "/"
     output_path = Path(args.output) if args.output else default_output_path(domain, path_prefix)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     include_pattern = re.compile(args.include_regex) if args.include_regex else None
     exclude_pattern = re.compile(args.exclude_regex) if args.exclude_regex else None
+    nav_slug_pattern = re.compile(args.nav_slug_regex) if args.nav_slug_regex else None
 
     print(f"[*] Starting GNU wget extraction on: {seed_url}")
     print(f"    Domain: {domain} | Path Prefix: {path_prefix} | Max Depth: {args.max_depth} | Max URLs: {args.max_urls} | Timeout: {args.timeout}s")
 
-    urls, wget_cmd, elapsed, capped = run_wget_spider(
-        seed_url=seed_url,
-        domain=domain,
-        path_prefix=path_prefix,
-        max_depth=args.max_depth,
-        max_urls=args.max_urls,
-        wait_seconds=args.wait,
-        timeout_seconds=args.timeout,
-        keep_query=args.keep_query,
-        respect_robots=not args.ignore_robots,
-        include_pattern=include_pattern,
-        exclude_pattern=exclude_pattern,
-    )
+    start_wall = time.monotonic()
+    discovered_set: set[str] = set()
+    wget_cmd = ""
+    capped = False
+
+    if args.devsite_nav_section or args.include_body_links:
+        hub_urls, hub_cmd = extract_devsite_hub_urls(
+            seed_url=seed_url,
+            domain=domain,
+            path_prefix=path_prefix,
+            target_sections=args.devsite_nav_section,
+            include_body_links=args.include_body_links,
+            include_external_body_links=args.include_external_body_links,
+            include_all_nav=False,
+            nav_slug_pattern=nav_slug_pattern,
+            keep_query=args.keep_query,
+            include_pattern=include_pattern,
+            exclude_pattern=exclude_pattern,
+            seed_html_file=args.seed_html_file,
+            timeout=max(15, args.timeout),
+        )
+        discovered_set.update(hub_urls)
+        wget_cmd = hub_cmd
+
+    for tab_spec in args.extra_tab_url:
+        if "::" in tab_spec:
+            tab_url, tab_html = tab_spec.split("::", 1)
+        else:
+            tab_url, tab_html = tab_spec, ""
+        # Harvest full tab book-nav + in-prefix body links (only apply cross-domain/external body harvesting on explicit topic guides)
+        tab_urls, tab_cmd = extract_devsite_hub_urls(
+            seed_url=tab_url.strip(),
+            domain=domain,
+            path_prefix=path_prefix,
+            target_sections=args.devsite_nav_section,
+            include_body_links=False,
+            include_external_body_links=False,
+            include_all_nav=not bool(args.devsite_nav_section),
+            nav_slug_pattern=nav_slug_pattern,
+            keep_query=args.keep_query,
+            include_pattern=include_pattern,
+            exclude_pattern=exclude_pattern,
+            seed_html_file=tab_html.strip(),
+            timeout=max(15, args.timeout),
+        )
+        discovered_set.update(tab_urls)
+        if not wget_cmd:
+            wget_cmd = tab_cmd
+
+    if not args.hub_only:
+        spider_urls, spider_cmd, _, capped = run_wget_spider(
+            seed_url=seed_url,
+            domain=domain,
+            path_prefix=path_prefix,
+            max_depth=args.max_depth,
+            max_urls=args.max_urls,
+            wait_seconds=args.wait,
+            timeout_seconds=args.timeout,
+            keep_query=args.keep_query,
+            respect_robots=not args.ignore_robots,
+            include_pattern=include_pattern,
+            exclude_pattern=exclude_pattern,
+        )
+        discovered_set.update(spider_urls)
+        wget_cmd = spider_cmd
+
+    if args.merge_manifest:
+        merge_data = json.loads(Path(args.merge_manifest).read_text(encoding="utf-8"))
+        merge_re = re.compile(args.merge_manifest_regex) if args.merge_manifest_regex else None
+        for cand in merge_data.get("urls", []):
+            canon = canonicalize_url(
+                cand,
+                domain,
+                path_prefix,
+                keep_query=args.keep_query,
+                include_pattern=include_pattern,
+                exclude_pattern=exclude_pattern,
+            )
+            if canon is None and args.include_external_body_links:
+                canon = canonicalize_external_body_url(
+                    cand,
+                    keep_query=args.keep_query,
+                    include_pattern=include_pattern,
+                    exclude_pattern=exclude_pattern,
+                )
+            if canon and (merge_re is None or merge_re.search(canon)):
+                discovered_set.add(canon)
+
+    urls = sorted(strip_devsite_redirect_aliases(discovered_set))
+    if args.max_urls > 0 and len(urls) > args.max_urls:
+        urls = urls[: args.max_urls]
+        capped = True
+    elapsed = round(time.monotonic() - start_wall, 2)
 
     manifest = build_manifest(
         seed_url=seed_url,
@@ -545,6 +942,8 @@ def main() -> None:
         semantic_partitions=not args.no_semantic_partitions,
         custom_notebook_title=args.notebook_title,
     )
+    if args.devsite_nav_section:
+        manifest["devsite_nav_sections"] = args.devsite_nav_section
 
     output_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"[+] Extracted {manifest['total_unique_urls']} unique URLs in {elapsed}s across {manifest['notebooklm_partitions_count']} NotebookLM partition(s):")

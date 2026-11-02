@@ -49,7 +49,7 @@ For all Machine Learning tasks in [`workshops/machine-learning/`](file:///usr/lo
 
 ## 4. Active BigQuery Documentation NotebookLM Registry
 
-For all BigQuery, BigQuery AI (`AI.GENERATE`, `VECTOR_SEARCH`), BQML, BigFrames, and GQL tasks, query these 6 partitioned NotebookLM notebooks (built from [`docs/url-manifests/bigquery-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/bigquery-docs-urls.json)):
+For all BigQuery, BigQuery AI (`AI.GENERATE`, `VECTOR_SEARCH`), BQML, BigFrames, GQL, and BigQuery Data Governance tasks, query these partitioned NotebookLM notebooks (built from [`docs/url-manifests/bigquery-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/bigquery-docs-urls.json) and [`docs/url-manifests/bigquery-data-governance-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/bigquery-data-governance-urls.json)):
 
 | Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
 | :--- | :--- | :--- | :---: | :--- |
@@ -59,6 +59,7 @@ For all BigQuery, BigQuery AI (`AI.GENERATE`, `VECTOR_SEARCH`), BQML, BigFrames,
 | **P4** | `BigQuery Docs — P4: REST/RPC APIs, bq CLI, INFORMATION_SCHEMA & Reference (Part 2/2)` | `911c47e6-cf0b-416b-bbf0-2770f6497909` | **268** | Remaining REST/RPC API endpoints, audit logs, quotas, error codes, release notes |
 | **P5** | `BigQuery Docs — P5: Core User Guides: Ingestion, Storage, Governance & Performance (Part 1/2)` | `8cba0931-7d32-44cc-860f-b097c9749084` | **300** | Architecture, batch/streaming ingestion, BigLake/Iceberg tables, partitioning & clustering |
 | **P6** | `BigQuery Docs — P6: Core User Guides: Ingestion, Storage, Governance & Performance (Part 2/2)` | `aceddf15-4039-4b1e-b998-be0ee09ab9fa` | **179** | IAM security, column/row-level security, query optimization, slots/autoscaling, disaster recovery |
+| **Gov** | `BigQuery Data Governance — Guides, Access Control, Sharing, Knowledge Catalog & API Reference` | `dc63e044-259f-4c57-8ed4-6d75f9fb9520` | **254** | Consolidated BigQuery `Govern` guides (`60`), discovery/profiling/labels & Conversational Analytics governance (`19`), Knowledge Catalog bridge guides (`8`; pair with `Knowledge Catalog (Formerly Dataplex)` `31534877-58f0-42f5-a70b-928ed3e6ec61` for deep catalog tasks), IAM/VPC-SC/SDP cross-links (`11`), GoogleSQL DCL/AEAD/DLP/DP & `INFORMATION_SCHEMA` governance views (`14`), and stable `DataPolicy` (`v1`/`v2`), `AnalyticsHub` (`v1`) & `AuditLogs` REST APIs (`142`) |
 
 ## 5. Active Apache Spark ML & PySpark ML Documentation NotebookLM Registry
 
@@ -109,3 +110,15 @@ For all AI-Native Application Architecture, Agent Skills (`SKILL.md`), Antigravi
 | :--- | :--- | :--- | :---: | :--- |
 | **P1** | `Gemini Enterprise Agent Platform — P1: Guides, Runtime, Governance & MCP Reference` | `52c2b8dc-d9f0-430a-8db2-00cf11c6a825` | **430** | `SKILL.md` & Skill Registry (`name <= 64`, `description <= 1024`, `.zip < 10 MB`, `/.agent/skills/`), ADK `SkillToolset` (`list_skills`, `load_skill`, `load_skill_resource`, `run_skill_script`), Policy Engine Natural Language Constraints (`ALLOW`/`DENY`/`DRY_RUN`), Stateless Streamable HTTP MCP (`2026-07-28`), `McpToolset`, Agent Gateway SPIFFE ABAC (`5,000` resources), `ContextCacheConfig`, `EventsCompactionConfig`, Agent Sandbox microVMs, and OWASP Agentic Top 10 (`ASI02`, `ASI03`, `ASI08`, `ASI10`) |
 | **P2** | `Gemini Enterprise Docs — P1: Core Guides, Agents, Workflow Builder, AlphaEvolve & RPC` | `ede6b742-349a-488a-9fe7-9f6cf25521ae` | **221** | Custom MCP Server Data Stores & **Federated Query Mode** (`BigQuery`, `Spanner`, `Cloud SQL`, `AlloyDB`), Workflow Builder quotas (`100` nodes/flow, `1`-level subagent depth, `50` subagents/chat root, `20` skills/actions per node, `100` MCP servers/agent), `Request Info` & `Approval` HITL nodes, **A2UI (`v0.8` & `v0.9`)** Basic & Material component catalogs, Model Armor (`INSPECT_AND_BLOCK`, `FAIL_CLOSED`), and OpenTelemetry spans |
+
+## 11. Active Google Cloud Data Agent Kit Documentation NotebookLM Registry
+
+For all Google Cloud Data Agent Kit (DAK plugin installation, settings/configuration, IAM permissions, Google Cloud MCP servers, asset discovery/exploration, data querying/transformation, pipeline building, AI/ML model training, and indirect prompt injection mitigation) tasks, query this consolidated NotebookLM notebook (built from [`docs/url-manifests/data-agent-kit-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/data-agent-kit-docs-urls.json)):
+
+| Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
+| :--- | :--- | :--- | :---: | :--- |
+| **P1** | `Google Cloud Data Agent Kit — Guides, Skills, MCP & Reference` | `9388eb3d-0ebb-4534-a5c3-dbd53ca33300` | **16** | All `16` Official Cloud Docs Pages (`overview`, `install`, `configure`, `permissions`, `use-mcp-servers`, `find-explore-data`, `query-data`, `transform-data`, `build-pipelines`, `train-models`, `prompt-injection-risk`, `billing-questions`, `troubleshooting`, `reference-resources`, `resources`) |
+
+## 12–14. Extended Domain Registries (`Security`, `Managed Spark & Lakehouse`, `GCP GitHub Repositories`)
+
+To keep every `.gemini/rules/*.md` file strictly below the `24,000`-byte per-file harness cap with zero line truncation, Sections **12** (`Google Cloud Security P1–P5`), **13** (`Managed Service for Apache Spark & Lakehouse`), and **14** (`Google Cloud GitHub Repositories & Applied AI Blueprints P1–P7`) are maintained in auto-loaded companion rule [`.gemini/rules/02b-cloud-security-spark-and-github-notebooklm.md`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/.gemini/rules/02b-cloud-security-spark-and-github-notebooklm.md).
