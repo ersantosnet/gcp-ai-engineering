@@ -2,6 +2,22 @@
 
 This document follows the open [`AGENTS.md`](https://agents.md/) vendor-neutral specification and provides workspace-level instructions, architectural rules, and skill pointers for all AI coding agents operating in `gcp-ai-engineering`.
 
+## Why (read this first)
+
+### Purpose
+- We are building: a public, hands-on Applied AI Engineering curriculum (`learning/`), workshops (`workshops/`), demos (`demos/`), and talks (`articles/`) so that learners can learn, teach, and demo Google Cloud AI with confidence.
+- Context: teaching & customer-demo material authored by Eri Santos, published on public GitHub.
+
+### Stakes & End State
+- Public repo: anything committed is world-readable, so zero secrets, credentials, or customer data, ever (see §4).
+- Accuracy: learners and customers copy this code, so APIs must be grounded (NotebookLM → official docs → memory) and runnable, never hallucinated.
+- Portability: learners use different environments, so notebooks must run on all 5 runtimes (Local `uv`, Colab, Colab Enterprise, Vertex AI Workbench, BigQuery Studio).
+- Trade-off priorities: correctness > teachability/clarity > portability > brevity > polish.
+- Non-goals: production hardening of demos (they are teaching artifacts; label shortcuts clearly instead).
+- When in doubt: plan first and ask (see `.gemini/rules/01-agentic-workflow-and-planning.md`); prefer the clearer explanation over the cleverer code.
+
+---
+
 ## 1. Modular Rule Files (`.gemini/rules/*.md`)
 
 All detailed workspace rules live in [`.gemini/rules/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/.gemini/rules/) and are auto-loaded via [`GEMINI.md`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/GEMINI.md) and [`_agents/rules.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/_agents/rules.json):
@@ -42,6 +58,8 @@ All detailed workspace rules live in [`.gemini/rules/`](file:///usr/local/google
   - [`workshops/google-adk-agentcli/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/google-adk-agentcli/) — Agent CLI (`agents-cli scaffold create`) deployment and production scaffolding.
   - [`workshops/model-armor/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/model-armor/) — 6-Module, 24-Lesson Google Cloud Model Armor Security & Governance curriculum (`00_setup/` + 24 hands-on lessons, `architectures/`, `cheatsheets/`, `lectures/`, `slides/`, 100-point Red-Team vs. Blue-Team Capstone CTF `grade.py`, and Interactive Web Arena on `127.0.0.1:8088`) grounded in NotebookLM `1eea1bff-0654-47ca-8944-b662f612326a` (all 64 official URLs).
   - [`workshops/ai-native-harness-engineering/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/workshops/ai-native-harness-engineering/) — 6-Module, 24-Lesson AI-Native Application Architecture, Agent Skills (`SKILL.md`), Prompt & Context Systems, Agentic Workflows (`Workflow`, `run_workflow`, `swarm`, `A2A`, `A2UI`), Google Antigravity Harness Engineering (`AGENTS.md`, `20k` Rule Budget, 6-event `hooks.json`, Custom Agents, Plugins, Runnable AuxPane UI Sidecars), and Dual-Transport `FastMCP` Servers (`stdio` + `Streamable HTTP`) curriculum, including the installable `harness_pack/` plugin bundle and **SpecForge AI-Native Architecture Studio** on `127.0.0.1:8088`.
+- **Articles & Talks ([`articles/README.md`](articles/README.md)):**
+  - [`articles/01-golden-circle-for-ai/`](articles/01-golden-circle-for-ai/README.md) — **The Golden Circle for AI, by Eri Santos**: WHY-first context engineering (Purpose + Stakes & End State, every constraint carries its *because*), layered WHY placement (root/nested `AGENTS.md`, specs, ADK `static_instruction`), `Summary + Link` pattern, 2026 AGENTS.md research, 30-min talk outline with speaker notes (`talk-outline.md`), `exercises.md`, and `templates/` (`AGENTS.why-template.md`, `WHY.template.md`).
 - **Demos ([`demos/README.md`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/README.md)):**
   - [`demos/personal-ai-coach-todo/`](demos/personal-ai-coach-todo/) — **[`#cost-optimization` `#serverless-free-tier` `#multi-agent-orchestration` `#human-in-the-loop` `#pwa` `#firestore` `#google-adk`]** Personal AI Life Coach, "Never Miss Twice" habit-discipline engine, seasonal home/vehicle maintenance radar, peer & capability-link collaborative task inbox, and Desktop/Mobile PWA (`:8085`) running at `~$0.08–$0.40/mo` on GCP Always Free Tier.
   - [`demos/adk-model-routing/`](demos/adk-model-routing/) — **[`#cost-optimization` `#adk-cost-reduction` `#token-savings` `#latency-optimization` `#model-routing` `#semantic-routing` `#google-adk`]** Multi-pattern Model Routing in Google ADK (**Rule-Based `<1ms`**, **LLM-Based `500ms+`**, and **Semantic Vector Routing `~5ms`** via `gemini-embedding-001` 3072-d cosine similarity) across `gemini-2.5-flash-lite`, `gemini-2.5-flash`, and `gemini-2.5-pro` (up to **94% token cost savings**).

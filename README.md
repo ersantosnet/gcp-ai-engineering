@@ -65,6 +65,8 @@ gcp-ai-engineering/
 │   ├── google-adk-intermediate/             # Sequential, Parallel, Loop workflows, callbacks & memory
 │   ├── google-adk-advanced/                 # Custom BaseAgent, MCP servers, context engineering & evals
 │   └── google-adk-agentcli/                 # Agent CLI production scaffolding & deployment
+├── articles/                                # Applied AI Engineering essays & talk companions (articles/README.md)
+│   └── 01-golden-circle-for-ai/             # "The Golden Circle for AI, by Eri Santos": WHY-first context engineering, AGENTS.md, 30-min talk
 └── demos/                                       # Production Demos Catalog & Tag Index (demos/README.md)
     ├── personal-ai-coach-todo/                  # [#cost-optimization #serverless-free-tier #pwa #google-adk] StrideAI Life Coach, Habit & Collab To-Do (~$0.08-$0.40/mo)
     ├── adk-model-routing/                       # [#cost-optimization #adk-cost-reduction #latency-optimization] 3 ADK routing patterns (up to 94% savings)
@@ -92,6 +94,14 @@ gcp-ai-engineering/
 | **Google ADK — Intermediate** | [`workshops/google-adk-intermediate/`](workshops/google-adk-intermediate/README.md) | Multi-agent orchestration patterns: `SequentialAgent`, `ParallelAgent`, `LoopAgent`, conditional branching, lifecycle callbacks (`before_agent`, `before_model`, `before_tool`), artifacts, and long-term memory services. |
 | **Google ADK — Advanced** | [`workshops/google-adk-advanced/`](workshops/google-adk-advanced/README.md) | Advanced agent engineering: custom deterministic orchestration (`BaseAgent`), Model Context Protocol (`MCPToolset` client & custom MCP servers), context caching/compaction, global plugins, task delegation (`AgentTool`), and automated evaluation (`adk eval`). |
 | **Google ADK — Agent CLI** | [`workshops/google-adk-agentcli/`](workshops/google-adk-agentcli/README.md) | Scaffolding, packaging, evaluating, and deploying production agents with `agents-cli`. |
+
+---
+
+## Articles & Talks ([`articles/README.md`](articles/README.md))
+
+Long-form essays with talk-ready companions (slide-per-section outline with speaker notes, exercises, and copy-paste templates):
+
+- **[01 — The Golden Circle for AI, by Eri Santos](articles/01-golden-circle-for-ai/README.md)**: why agents need the **WHY** (Purpose + Stakes & End State), why it is *context engineering delivered through the harness*, and why it belongs at the top of `AGENTS.md`. Includes a [30-minute talk outline](articles/01-golden-circle-for-ai/talk-outline.md), [exercises](articles/01-golden-circle-for-ai/exercises.md), and [`AGENTS.md` WHY template](articles/01-golden-circle-for-ai/templates/AGENTS.why-template.md).
 
 ---
 
