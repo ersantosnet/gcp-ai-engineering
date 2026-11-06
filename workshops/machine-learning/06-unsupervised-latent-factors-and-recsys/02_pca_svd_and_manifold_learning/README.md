@@ -64,7 +64,7 @@ flowchart TD
 ## 2. Non-Linear Manifold Learning (`KernelPCA`, `Isomap`, `TSNE`)
 
 When data lies on a curved surface (e.g., a 3D Swiss Roll or S-Curve), linear `PCA` projects opposite layers directly on top of one another:
-1. **`KernelPCA`**: Applies the kernel trick ($K_{ij} = \exp(-\gamma \|x_i - x_j\|_2^2)$) to extract principal components in an infinite-dimensional Reproducing Kernel Hilbert Space (RKHS). Supports `.transform(X_test)` and denoising via `fit_inverse_transform=True`.
+1. **`KernelPCA`**: Applies the kernel trick ($K_{ij} = \exp(-\gamma \Vert x_i - x_j\Vert_2^2)$) to extract principal components in an infinite-dimensional Reproducing Kernel Hilbert Space (RKHS). Supports `.transform(X_test)` and denoising via `fit_inverse_transform=True`.
 2. **`Isomap` (Isometric Mapping)**: Builds a $k$-Nearest Neighbor graph, computes shortest **geodesic paths** along the manifold surface via Dijkstra's algorithm, and applies Multidimensional Scaling (MDS). Supports `.transform(X_test)`.
 3. **`TSNE` (t-Distributed Stochastic Neighbor Embedding)**: Converts high-dimensional Euclidean distances into conditional Gaussian probabilities $p_{j|i}$ and minimizes the Kullback-Leibler (KL) divergence against a heavy-tailed **Student-$t$ distribution (1 degree of freedom)** in 2D ($q_{ij}$). The heavy Student-$t$ tail resolves the "crowding problem," producing crisp visual cluster separation.
    * **Critical Limitation**: `TSNE` is a transductive visualization optimization—it **does not have a `.transform(X_new)` method** and cannot be used inside an inference `Pipeline`!

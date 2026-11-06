@@ -29,23 +29,23 @@ By completing **Lesson 06.4: Gaussian Mixture Models (`GaussianMixture`) & Semi-
 ## 1. Theoretical Foundations: Generative EM Clustering & Semi-Supervised Induction
 
 ### A. Gaussian Mixture Models (`GaussianMixture`) via Expectation-Maximization (EM)
-`KMeans` is a special, restricted case of a Gaussian Mixture Model where every cluster has an **isotropic spherical covariance matrix** ($\Sigma_k = \sigma^2 I$), equal prior weights ($\pi_k = 1/K$), and hard binary assignments ($r_{ik} \in \{0, 1\}$).
+`KMeans` is a special, restricted case of a Gaussian Mixture Model where every cluster has an **isotropic spherical covariance matrix** ($\Sigma_k = \sigma^2 I$), equal prior weights ($\pi_k = 1/K$), and hard binary assignments ($r_{ik} \in \lbrace 0, 1\rbrace$).
 
 By contrast, **`GaussianMixture`** models the probability density of observation $x_i \in \mathbb{R}^p$ as a weighted mixture of $K$ multivariate Gaussian distributions with arbitrary ellipsoidal covariance matrices $\Sigma_k$:
 
-$$p(x_i \mid \Theta) = \sum_{k=1}^K \pi_k \, \mathcal{N}(x_i \mid \mu_k, \Sigma_k), \qquad \sum_{k=1}^K \pi_k = 1$$
+$$p(x_i \mid \Theta) = \sum_{k=1}^K \pi_k \mathcal{N}(x_i \mid \mu_k, \Sigma_k), \qquad \sum_{k=1}^K \pi_k = 1$$
 
 The **Expectation-Maximization (EM)** algorithm maximizes the marginal log-likelihood $\sum_{i=1}^N \ln p(x_i \mid \Theta)$:
 1. **E-Step (Soft Responsibilities $\gamma_{ik}$)**: Compute the posterior probability (`gmm.predict_proba(X)`) that component $k$ generated sample $x_i$:
 
-$$\gamma_{ik} = \frac{\pi_k \, \mathcal{N}(x_i \mid \mu_k, \Sigma_k)}{\sum_{j=1}^K \pi_j \, \mathcal{N}(x_i \mid \mu_j, \Sigma_j)}$$
+$$\gamma_{ik} = \frac{\pi_k \mathcal{N}(x_i \mid \mu_k, \Sigma_k)}{\sum_{j=1}^K \pi_j \mathcal{N}(x_i \mid \mu_j, \Sigma_j)}$$
 
 2. **M-Step (Parameter Update)**: Update $\pi_k$, $\mu_k$, and $\Sigma_k$ using responsibility-weighted sample averages.
 
 ### B. Selecting $K$ Rigorously: BIC & AIC Information Criteria
 Because adding more Gaussians always increases log-likelihood $\ln \mathcal{L}$, we select the optimal number of components $K^*$ and `covariance_type` (`"full"`, `"tied"`, `"diag"`, `"spherical"`) by minimizing the **Bayesian Information Criterion (BIC)** or **Akaike Information Criterion (AIC)** (`gmm.bic(X)`, `gmm.aic(X)`), which penalize parameter count $d_{\text{params}}$:
 
-$$\text{BIC} = -2 \ln \mathcal{L} + d_{\text{params}} \ln N, \qquad \text{AIC} = -2 \ln \mathcal{L} + 2 \, d_{\text{params}}$$
+$$\text{BIC} = -2 \ln \mathcal{L} + d_{\text{params}} \ln N, \qquad \text{AIC} = -2 \ln \mathcal{L} + 2 d_{\text{params}}$$
 
 Furthermore, `gmm.score_samples(X)` returns the exact per-sample log-density $\ln p(x_i)$, enabling principled probabilistic anomaly detection (flagging the lowest 1% log-density observations).
 
@@ -59,7 +59,7 @@ In production fraud, medical imaging, or cybersecurity pipelines, millions of un
    * Trains any probabilistic base classifier (e.g., `HistGradientBoostingClassifier` or `RandomForestClassifier`) on the 5% labeled subset ($y \neq -1$).
    * Predicts probabilities on the 95% unlabeled pool ($y = -1$). Any unlabeled sample whose confidence exceeds a high threshold (`threshold=0.85`) is assigned a **pseudo-label** and added to the training set for the next iteration until convergence.
 2. **Transductive Graph Diffusion (`LabelSpreading` / `LabelPropagation`)**:
-   * Constructs a similarity graph $W_{ij} = \exp(-\gamma \|x_i - x_j\|_2^2)$ connecting all labeled and unlabeled points.
+   * Constructs a similarity graph $W_{ij} = \exp(-\gamma \Vert x_i - x_j\Vert_2^2)$ connecting all labeled and unlabeled points.
    * Iteratively diffuses label distributions across high-density bridges (`LabelSpreading` uses normalized graph Laplacian regularization with clamping factor $\alpha=0.2$ to tolerate noisy human labels). Even when only 2–5% of a curved manifold is labeled, graph diffusion propagates labels along the entire manifold!
 
 ```mermaid

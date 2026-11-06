@@ -74,3 +74,24 @@ def test_artifact_and_download_dirs_can_be_overridden(tmp_path):
     out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
     assert out.stdout.split() == [str((tmp_path / "a").resolve()), str((tmp_path / "d").resolve())]
     assert (tmp_path / "d" / "huggingface").is_dir()  # caches follow the downloads override
+
+
+def test_adv_load_dotenv_inline_comments_and_explicit_env_precedence(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'LK_ADV_Q="val-1" # inline comment\n'
+        "LK_ADV_S='val#hash' # another comment\n"
+        "LK_ADV_EXP=from-dotenv\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("LK_ADV_Q", raising=False)
+    monkeypatch.delenv("LK_ADV_S", raising=False)
+    monkeypatch.setenv("LK_ADV_EXP", "explicit-user-val")
+    try:
+        loaded = learnkit.paths.load_dotenv(env_file)
+        assert loaded["LK_ADV_Q"] == "val-1"
+        assert loaded["LK_ADV_S"] == "val#hash"
+        assert os.environ["LK_ADV_EXP"] == "explicit-user-val"
+    finally:
+        for k in ("LK_ADV_Q", "LK_ADV_S"):
+            os.environ.pop(k, None)

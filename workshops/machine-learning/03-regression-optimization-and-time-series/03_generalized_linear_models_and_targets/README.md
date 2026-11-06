@@ -33,7 +33,7 @@ A **Generalized Linear Model (GLM)** generalizes linear regression through three
 1. **Linear Predictor**: $\eta_i = \mathbf{x}_i^T \boldsymbol{\beta} + \beta_0$
 2. **Invertible Link Function $g(\cdot)$**: Connects the conditional mean $\mu_i = \mathbb{E}[Y_i | \mathbf{x}_i]$ to the linear predictor via $g(\mu_i) = \eta_i \iff \mu_i = g^{-1}(\eta_i)$. Using the **log-link** $g(\mu) = \ln(\mu)$ guarantees $\hat{\mu}_i = \exp(\mathbf{x}_i^T\boldsymbol{\beta} + \beta_0) > 0$ for any input!
 3. **Variance Function $V(\mu)$**: In the **Tweedie family**, conditional variance scales as a power $p$ of the mean:
-   $$\text{Var}(Y_i | \mathbf{x}_i) = \phi \, \mu_i^p$$
+   $$\text{Var}(Y_i | \mathbf{x}_i) = \phi \mu_i^p$$
 
 ```mermaid
 flowchart TD
@@ -99,7 +99,7 @@ log_target_ridge = TransformedTargetRegressor(
 2. **Handling Exposure / Observation Window Length in `PoissonRegressor`**:
    - If customer $i$ was observed for $E_i$ days and generated $C_i$ events, model the **rate** $y_i = C_i / E_i$ and pass `sample_weight=E_i` to `poisson_pipe.fit(X, y_rate, poissonregressor__sample_weight=E)`. This is mathematically identical to adding a log-exposure offset $\ln(E_i)$!
 3. **Guard Against `y <= 0` in `GammaRegressor`**:
-   - `GammaRegressor` requires **strictly positive targets** ($y_i > 0$). If your target includes exact zeros ($y_i = 0$, such as customer spend where non-buyers spend $\$0.00$), use `TweedieRegressor(power=1.5, link="log")` which natively supports $y_i \ge 0$.
+   - `GammaRegressor` requires **strictly positive targets** ($y_i > 0$). If your target includes exact zeros ($y_i = 0$, such as customer spend where non-buyers spend \$0.00), use `TweedieRegressor(power=1.5, link="log")` which natively supports $y_i \ge 0$.
 
 ---
 

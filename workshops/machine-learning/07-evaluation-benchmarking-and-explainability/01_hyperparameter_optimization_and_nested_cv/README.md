@@ -44,7 +44,7 @@ Suppose a model has $d$ hyperparameters, where only $1$ hyperparameter (e.g., le
 * In a $k \times k$ grid of $2$ parameters ($k^2 = 25$ evaluations with $k=5$), `GridSearchCV` only explores **5 distinct values** of the critical parameter $\eta$.
 * `RandomizedSearchCV` drawing $n_{\text{iter}} = 25$ independent samples from continuous distributions (`scipy.stats.loguniform(1e-3, 1e0)`) explores **25 distinct values** of $\eta$ with probability $1$.
 
-For scale parameters spanning multiple orders of magnitude ($\eta \in [10^{-3}, 10^0]$, regularization $\lambda \in [10^{-4}, 10^2]$), uniform sampling over-samples the upper range ($90\%$ of `[0.001, 1.0]` lies in `[0.1, 1.0]`). Instead, always sample log-uniformly:
+For scale parameters spanning multiple orders of magnitude ($\eta \in [10^{-3}, 10^0]$, regularization $\lambda \in [10^{-4}, 10^2]$), uniform sampling over-samples the upper range (90% of `[0.001, 1.0]` lies in `[0.1, 1.0]`). Instead, always sample log-uniformly:
 
 $$\log_{10}(\eta) \sim \mathcal{U}(\log_{10} a, \log_{10} b) \implies f(\eta) = \frac{1}{\eta (\ln b - \ln a)}$$
 
@@ -52,7 +52,7 @@ $$\log_{10}(\eta) \sim \mathcal{U}(\log_{10} a, \log_{10} b) \implies f(\eta) = 
 
 ### 2.2 Multi-Fidelity Successive Halving (`HalvingRandomSearchCV`)
 
-Why train a terrible hyperparameter configuration (e.g., $\eta = 0.99$, `max_depth = 1`) on $100\%$ of the training set across 5 folds? **Successive Halving (SHA)** frames hyperparameter tuning as a tournament across $R$ rounds:
+Why train a terrible hyperparameter configuration (e.g., $\eta = 0.99$, `max_depth = 1`) on 100% of the training set across 5 folds? **Successive Halving (SHA)** frames hyperparameter tuning as a tournament across $R$ rounds:
 
 1. **Round $0$**: Sample $N_0$ candidate configurations and evaluate each on a small resource budget $r_0$ (either a subsample of rows `resource="n_samples"` or boosting trees `resource="max_iter"`).
 2. **Round $k$**: Rank all surviving candidates by validation score, promote only the top $1 / \text{factor}$ fraction ($N_k = \lfloor N_{k-1} / \text{factor} \rfloor$), and multiply their resource budget by $\text{factor}$ ($r_k = r_{k-1} \cdot \text{factor}$).
@@ -85,9 +85,9 @@ flowchart LR
 
 ### 2.3 Nested Cross-Validation & The Winner's Curse
 
-When you evaluate $M$ hyperparameter candidates $\{\theta_1, \dots, \theta_M\}$ via $K$-fold cross-validation, each candidate yields a noisy empirical score $\hat{S}(\theta_m) = S(\theta_m) + \epsilon_m$. Taking the maximum across $M$ candidates introduces positive selection bias:
+When you evaluate $M$ hyperparameter candidates $\lbrace\theta_1, \dots, \theta_M\rbrace$ via $K$-fold cross-validation, each candidate yields a noisy empirical score $\hat{S}(\theta_m) = S(\theta_m) + \epsilon_m$. Taking the maximum across $M$ candidates introduces positive selection bias:
 
-$$\mathbb{E}\left[\max_{m \in \{1,\dots,M\}} \hat{S}(\theta_m)\right] > \max_{m \in \{1,\dots,M\}} \mathbb{E}\left[\hat{S}(\theta_m)\right]$$
+$$\mathbb{E}\left[\max_{m \in \lbrace 1,\dots,M\rbrace} \hat{S}(\theta_m)\right] > \max_{m \in \lbrace 1,\dots,M\rbrace} \mathbb{E}\left[\hat{S}(\theta_m)\right]$$
 
 **Nested Cross-Validation** eliminates this bias using two decoupled loops:
 * **Inner Loop ($K_{\text{inner}}$-fold)**: Runs inside `GridSearchCV` / `HalvingRandomSearchCV` exclusively on the outer training fold $D_{\text{train}}^{(i)}$ to select the optimal hyperparameter $\hat{\theta}^{*(i)}$.

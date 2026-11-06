@@ -67,7 +67,7 @@ This directory contains practical coding challenges extending the core agent arc
 ## Notebook 06: Human-in-the-Loop and Least-Privilege Permissions
 
 - 🧩 **Challenge 1 (Multi-Party M-of-N Quorum Approval Gate):**
-  Build a cryptographic $M$-of-$N$ quorum confirmation gate requiring 2 distinct human approvers (e.g., Finance + Security) for refunds or transfers exceeding $\$1,000.00$.
+  Build a cryptographic $M$-of-$N$ quorum confirmation gate requiring 2 distinct human approvers (e.g., Finance + Security) for refunds or transfers exceeding \$1,000.00.
   *Solution:* [`solutions/06_solutions.py`](solutions/06_solutions.py)
 
 - 🧩 **Challenge 2 (TTL Checkpoint Expiration & Revocation):**

@@ -37,9 +37,9 @@ This lesson covers **Suffix-tree FP-tree frequent itemsets (`freqItemsets`), lif
 
 ```mermaid
 flowchart LR
-    A["Market Basket Transactions (Array<String>)"] --> B["FPGrowth(minSupport=0.2, minConfidence=0.6)"]
+    A["Market Basket Transactions (Array&lt;String&gt;)"] --> B["FPGrowth(minSupport=0.2, minConfidence=0.6)"]
     B --> C["freqItemsets & associationRules (antecedent -> consequent, lift)"]
-    D["Ordered Clickstream Sequences (Array<Array<Int>>)"] --> E["PrefixSpan(minSupport=0.3, maxPatternLength=4)"]
+    D["Ordered Clickstream Sequences (Array&lt;Array&lt;Int&gt;&gt;)"] --> E["PrefixSpan(minSupport=0.3, maxPatternLength=4)"]
 ```
 
 ### Key Engineering & Production Rules (`gcp-spark` & `ml-best-practices`)

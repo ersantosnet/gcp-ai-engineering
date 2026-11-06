@@ -6,7 +6,7 @@
 
 ## 1. Architectural Blueprint
 
-$$\text{Reliable AI-Native Application} = \text{Model} + \text{Progressive Skills} + \text{Cybernetic Harness (Guides + Sensors)} + \text{Bounded Orchestration \& Governed Tools}$$
+$$\text{Reliable AI-Native Application} = \text{Model} + \text{Progressive Skills} + \text{Cybernetic Harness (Guides + Sensors)} + \text{Bounded Orchestration and Governed Tools}$$
 
 ```mermaid
 flowchart TB

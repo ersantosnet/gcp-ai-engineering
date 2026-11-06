@@ -28,12 +28,12 @@ By completing **Lesson 06.3: Matrix Factorization & Recommendation Engines (`NMF
 
 ## 1. Theoretical Foundations: Latent Factor Collaborative Filtering
 
-Modern recommendation engines predict how user $u \in \{1, \dots, U\}$ will interact with item $i \in \{1, \dots, I\}$ given a sparse user-item interaction matrix $R \in \mathbb{R}_+^{U \times I}$ (where $95\%+$ of entries are unobserved zeros).
+Modern recommendation engines predict how user $u \in \lbrace 1, \dots, U\rbrace$ will interact with item $i \in \lbrace 1, \dots, I\rbrace$ given a sparse user-item interaction matrix $R \in \mathbb{R}_+^{U \times I}$ (where 95%+ of entries are unobserved zeros).
 
 ### A. Non-Negative Matrix Factorization (`NMF`) vs. `TruncatedSVD`
 While `TruncatedSVD` decomposes $R \approx U_k \Sigma_k V_k^T$ with **positive and negative** entries (meaning predicted ratings require cancellation of negative latent weights, which lack intuitive topic interpretability), **Non-Negative Matrix Factorization (`NMF`)** enforces a strict element-wise positivity constraint ($W \ge 0, H \ge 0$):
 
-$$\min_{W \ge 0, \, H \ge 0} \; \frac{1}{2} \| R - W H \|_F^2 + \alpha_W \rho \|W\|_1 + \frac{\alpha_W (1 - \rho)}{2} \|W\|_F^2$$
+$$\min_{W \ge 0, H \ge 0} \quad \frac{1}{2} \Vert R - W H \Vert_F^2 + \alpha_W \rho \Vert W\Vert_1 + \frac{\alpha_W (1 - \rho)}{2} \Vert W\Vert_F^2$$
 
 * **$W \in \mathbb{R}_+^{U \times k}$ (`nmf.transform(R)`)**: **User-Topic Affinity Matrix**. Row $W_{u, :}$ represents user $u$'s non-negative preference intensity across $k$ latent genres/topics (e.g., `[0.85 Sci-Fi, 0.00 Romance, 0.42 Action]`).
 * **$H \in \mathbb{R}_+^{k \times I}$ (`nmf.components_`)**: **Topic-Item Loading Matrix**. Column $H_{:, i}$ represents how strongly item $i$ belongs to each of the $k$ latent topics.
@@ -42,7 +42,7 @@ $$\min_{W \ge 0, \, H \ge 0} \; \frac{1}{2} \| R - W H \|_F^2 + \alpha_W \rho \|
 ### B. Item-to-Item Cosine Retrieval (`NearestNeighbors(metric="cosine")`)
 When a user is viewing a specific product page $i$ ("Because you watched *Inception*..."), or when we combine **latent collaborative embeddings** $H^T \in \mathbb{R}^{I \times k}$ with **item metadata/TF-IDF content features** $C \in \mathbb{R}^{I \times m}$ to mitigate cold-start items, we index the hybrid item vectors in `NearestNeighbors(metric="cosine", algorithm="brute")`:
 
-$$\text{Cosine Distance}(v_i, v_j) = 1 - \frac{v_i \cdot v_j}{\|v_i\|_2 \, \|v_j\|_2}$$
+$$\text{Cosine Distance}(v_i, v_j) = 1 - \frac{v_i \cdot v_j}{\Vert v_i\Vert_2 \Vert v_j\Vert_2}$$
 
 ```mermaid
 flowchart LR
@@ -97,7 +97,7 @@ distances, neighbor_item_ids = item_knn.kneighbors(item_embeddings[[target_item_
 2. **Pitfall: Recommending Already-Purchased / Seen Items**:
    * Since $\hat{R} = W H$ approximates $R$, the highest entries in $\hat{R}_{u, :}$ will naturally be items user $u$ *already rated highly*! Always set `R_pred[R_train > 0] = -np.inf` before calling `np.argsort` for Top-$K$ recommendation.
 3. **Pitfall: Euclidean Distance on Popularity-Skewed Item Vectors**:
-   * Blockbuster items have much larger $L_2$ vector norms $\|v_i\|_2$ than niche items. Always use `metric="cosine"` (or `normalize(..., norm="l2")` before Euclidean search) so recommendations reflect **taste orientation** rather than raw popularity volume.
+   * Blockbuster items have much larger $L_2$ vector norms $\Vert v_i\Vert_2$ than niche items. Always use `metric="cosine"` (or `normalize(..., norm="l2")` before Euclidean search) so recommendations reflect **taste orientation** rather than raw popularity volume.
 
 ---
 

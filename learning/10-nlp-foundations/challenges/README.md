@@ -105,7 +105,7 @@ done
 <details><summary>💡 Hints</summary>
 
 - $\text{BM25}(D, Q) = \sum_{q \in Q} \text{IDF}(q) \cdot \frac{f(q, D) \cdot (k_1 + 1)}{f(q, D) + k_1 \cdot (1 - b + b \cdot \frac{|D|}{\text{avgdl}})}$.
-- When $b=0$, length normalization is disabled ($\text{len\_norm} = 1.0$), allowing repetitive long documents to accumulate higher scores.
+- When $b=0$, length normalization is disabled (`len_norm` $= 1.0$), allowing repetitive long documents to accumulate higher scores.
 
 </details>
 
@@ -346,5 +346,5 @@ done
 | **1. Hybrid PII Detection & Checksum Validation** | 20 | Luhn algorithm accurately validates credit cards and rejects 16-digit order IDs; SSN validator enforces SSA area ranges; contextual triggers boost person name confidence. |
 | **2. Deterministic Reversible Pseudonymization** | 20 | Identical entity text maps consistently to the same placeholder token; model response de-anonymization restores original text. |
 | **3. Privacy & Telemetry Guardrails** | 20 | Intercepts prompts via `before_model_callback`; strictly proves zero raw PII strings appear in logged telemetry traces. |
-| **4. Confidence-Threshold Cascade Architecture** | 20 | Local MiniLM student encoder handles high-confidence queries in $<5$ ms; low-confidence queries escalate to LLM fallback; achieves $\ge 70\%$ cost savings. |
+| **4. Confidence-Threshold Cascade Architecture** | 20 | Local MiniLM student encoder handles high-confidence queries in $<5$ ms; low-confidence queries escalate to LLM fallback; achieves $\ge 70$% cost savings. |
 | **5. Verification, Artifacts & Code Quality** | 20 | Standalone execution exiting 0, `matplotlib.use("Agg")`, diagnostic plot artifact written to `.cache/artifacts/10/mini_project_pii_cascade.png`. |

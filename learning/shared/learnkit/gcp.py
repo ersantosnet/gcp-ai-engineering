@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 
-from learnkit import paths
+from learnkit import colab, paths
 
 __all__ = [
     "GCPConfig",
@@ -28,9 +29,11 @@ PLACEHOLDER_PROJECTS: frozenset[str] = frozenset({
     "[your-project-id]",
     "my-project",
     "my-project-id",
+    "my-gcp-project-id",
     "project-id",
     "your-project",
     "your-project-id",
+    "your-gcp-project-id",
     "example-project",
 })
 
@@ -93,6 +96,36 @@ def _colab_userdata_get(key: str) -> str:
         return ""
 
 
+def _adc_default_project() -> str:
+    """Best-effort project lookup via ``google.auth.default()`` on remote notebook runtimes."""
+    try:
+        import google.auth  # type: ignore[import-not-found]
+
+        _, proj = google.auth.default()
+        return str(proj).strip() if proj else ""
+    except Exception:
+        return ""
+
+
+def _iter_project_candidates(project_id: str | None) -> Iterator[str]:
+    yield (project_id or "").strip()
+    yield os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
+    yield os.environ.get("GCP_PROJECT_ID", "").strip()
+    if colab.is_remote_notebook_runtime():
+        yield os.environ.get("CLOUDSDK_CORE_PROJECT", "").strip()
+        yield _colab_userdata_get("GOOGLE_CLOUD_PROJECT")
+        yield _colab_userdata_get("GCP_PROJECT_ID")
+        yield _adc_default_project()
+
+
+def _iter_location_candidates(location: str | None) -> Iterator[str]:
+    yield (location or "").strip()
+    yield os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip()
+    yield os.environ.get("GOOGLE_CLOUD_REGION", "").strip()
+    yield _colab_userdata_get("GOOGLE_CLOUD_LOCATION")
+    yield _colab_userdata_get("GOOGLE_CLOUD_REGION")
+
+
 def preflight(
     *,
     folder: str,
@@ -101,44 +134,36 @@ def preflight(
     default_location: str = "us-central1",
     quiet: bool = False,
 ) -> GCPConfig:
-    """Resolve ``PROJECT_ID`` and ``LOCATION`` across ``# @param``, ``.env``, and Colab secrets.
+    """Resolve ``PROJECT_ID`` and ``LOCATION`` across ``# @param``, ``.env``, and remote runtimes.
 
     * Synchronizes ``GOOGLE_CLOUD_LOCATION`` and ``GOOGLE_CLOUD_REGION`` in ``os.environ``.
-    * Updates ``os.environ["GOOGLE_CLOUD_PROJECT"]`` when a real ``project_id`` is provided.
+    * Updates ``os.environ["GOOGLE_CLOUD_PROJECT"]`` and ``os.environ["GCP_PROJECT_ID"]`` when a
+      real ``project_id`` is resolved.
     * Prints a ``Q10``-safe summary using :func:`mask_project_id` unless ``quiet=True``.
     """
-    paths.load_dotenv()
+    paths.load_dotenv(paths.LEARNING_ROOT / ".env")
     paths.sync_gcp_location_env()
 
-    candidate_project = (project_id or "").strip()
-    if is_placeholder_project(candidate_project):
-        env_proj = os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
-        if not is_placeholder_project(env_proj):
-            candidate_project = env_proj
-        else:
-            colab_proj = _colab_userdata_get("GOOGLE_CLOUD_PROJECT")
-            if not is_placeholder_project(colab_proj):
-                candidate_project = colab_proj
-            else:
-                candidate_project = env_proj or "my-project-id"
-
-    candidate_location = (location or "").strip()
-    if is_placeholder_location(candidate_location):
-        env_loc = (
-            os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip()
-            or os.environ.get("GOOGLE_CLOUD_REGION", "").strip()
-        )
-        if not is_placeholder_location(env_loc):
-            candidate_location = env_loc
-        else:
-            colab_loc = _colab_userdata_get("GOOGLE_CLOUD_LOCATION") or _colab_userdata_get("GOOGLE_CLOUD_REGION")
-            candidate_location = colab_loc if not is_placeholder_location(colab_loc) else default_location
+    candidate_project = next(
+        (c for c in _iter_project_candidates(project_id) if not is_placeholder_project(c)),
+        "my-project-id",
+    )
+    resolved_location = next(
+        (c for c in _iter_location_candidates(location) if not is_placeholder_location(c)),
+        None,
+    )
+    used_default_location = resolved_location is None
+    candidate_location = resolved_location or default_location
 
     placeholder = is_placeholder_project(candidate_project)
     if not placeholder:
         os.environ["GOOGLE_CLOUD_PROJECT"] = candidate_project
+        os.environ["GCP_PROJECT_ID"] = candidate_project
     os.environ["GOOGLE_CLOUD_LOCATION"] = candidate_location
     os.environ["GOOGLE_CLOUD_REGION"] = candidate_location
+    if used_default_location:
+        paths._DOTENV_MANAGED_ENV["GOOGLE_CLOUD_LOCATION"] = candidate_location
+        paths._DOTENV_MANAGED_ENV["GOOGLE_CLOUD_REGION"] = candidate_location
 
     folder_num = str(folder).strip().split("-", 1)[0].zfill(2)
     labels = {

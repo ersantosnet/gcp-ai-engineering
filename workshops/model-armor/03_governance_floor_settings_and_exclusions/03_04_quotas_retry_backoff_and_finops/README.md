@@ -6,7 +6,7 @@
 
 ## 1. 🧠 Plain-English Mental Model & Analogy
 
-In production, security guardrails sit on the critical path of every user request. You need two numbers at your fingertips: **resilience under burst load** (exponential backoff with full jitter on `429 RESOURCE_EXHAUSTED` / `503 UNAVAILABLE`) and **monthly FinOps cost** (the first **2 million tokens/month are $0.00 free**, then **$0.10 per 1M tokens** across `sanitizeUserPrompt` and `sanitizeModelResponse`).
+In production, security guardrails sit on the critical path of every user request. You need two numbers at your fingertips: **resilience under burst load** (exponential backoff with full jitter on `429 RESOURCE_EXHAUSTED` / `503 UNAVAILABLE`) and **monthly FinOps cost** (the first **2 million tokens/month are \$0.00 free**, then **\$0.10 per 1M tokens** across `sanitizeUserPrompt` and `sanitizeModelResponse`).
 
 ---
 

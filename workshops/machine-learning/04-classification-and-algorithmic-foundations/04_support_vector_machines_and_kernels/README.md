@@ -20,9 +20,9 @@ In real-world machine learning, subtle mistakes like fitting preprocessors befor
 ---
 
 ## 🎯 Learning Objectives
-1. Derive the **Maximum-Margin Separating Hyperplane** ($\text{Margin} = \frac{2}{\|\mathbf{w}\|_2}$) and understand why decision boundaries depend exclusively on **Support Vectors** ($y_i(\mathbf{w}^T\mathbf{x}_i + b) \le 1$).
+1. Derive the **Maximum-Margin Separating Hyperplane** ($\text{Margin} = \frac{2}{\Vert\mathbf{w}\Vert_2}$) and understand why decision boundaries depend exclusively on **Support Vectors** ($y_i(\mathbf{w}^T\mathbf{x}_i + b) \le 1$).
 2. Formulate **Soft-Margin SVM** via **Hinge Loss** $\max(0, 1 - y_i f(\mathbf{x}_i))$ and tune the slack penalty hyperparameter **$C$**.
-3. Apply the **Kernel Trick** ($K(\mathbf{x}, \mathbf{x}') = \langle \phi(\mathbf{x}), \phi(\mathbf{x}') \rangle_{\mathcal{H}}$) using **Polynomial** and **Radial Basis Function (`RBF`, $\exp(-\gamma \|\mathbf{x}-\mathbf{x}'\|_2^2)$)** kernels in `SVC`.
+3. Apply the **Kernel Trick** ($K(\mathbf{x}, \mathbf{x}') = \langle \phi(\mathbf{x}), \phi(\mathbf{x}') \rangle_{\mathcal{H}}$) using **Polynomial** and **Radial Basis Function (`RBF`, $\exp(-\gamma \Vert\mathbf{x}-\mathbf{x}'\Vert_2^2)$)** kernels in `SVC`.
 4. Overcome the $\mathcal{O}(N^2 \text{ to } N^3)$ Gram matrix bottleneck on large datasets ($N > 20,000$) using **`Nystroem`** or **`RBFSampler`** kernel approximation with **`LinearSVC` / `SGDClassifier`**.
 
 ---
@@ -30,9 +30,9 @@ In real-world machine learning, subtle mistakes like fitting preprocessors befor
 ## 🧠 Mathematical Intuition: Margins, Slack & Reproducing Kernel Hilbert Spaces
 
 ### 1. Primal Soft-Margin SVM & Hinge Loss
-Given labels $y_i \in \{-1, +1\}$, the distance between the positive margin plane ($\mathbf{w}^T\mathbf{x} + b = +1$) and negative margin plane ($\mathbf{w}^T\mathbf{x} + b = -1$) is $\frac{2}{\|\mathbf{w}\|_2}$. Maximizing the geometric margin $\frac{2}{\|\mathbf{w}\|_2}$ while allowing misclassified/margin-violating points via slack variables $\xi_i = \max(0, 1 - y_i(\mathbf{w}^T\mathbf{x}_i + b))$ yields the **Primal SVM Objective**:
+Given labels $y_i \in \lbrace -1, +1\rbrace$, the distance between the positive margin plane ($\mathbf{w}^T\mathbf{x} + b = +1$) and negative margin plane ($\mathbf{w}^T\mathbf{x} + b = -1$) is $\frac{2}{\Vert\mathbf{w}\Vert_2}$. Maximizing the geometric margin $\frac{2}{\Vert\mathbf{w}\Vert_2}$ while allowing misclassified/margin-violating points via slack variables $\xi_i = \max(0, 1 - y_i(\mathbf{w}^T\mathbf{x}_i + b))$ yields the **Primal SVM Objective**:
 
-$$\min_{\mathbf{w}, b} \frac{1}{2} \|\mathbf{w}\|_2^2 + C \sum_{i=1}^{N} \underbrace{\max\left(0, 1 - y_i(\mathbf{w}^T\mathbf{x}_i + b)\right)}_{\text{Hinge Loss } \xi_i}$$
+$$\min_{\mathbf{w}, b} \frac{1}{2} \Vert\mathbf{w}\Vert_2^2 + C \sum_{i=1}^{N} \underbrace{\max\left(0, 1 - y_i(\mathbf{w}^T\mathbf{x}_i + b)\right)}_{\text{Hinge Loss } \xi_i}$$
 
 ```mermaid
 flowchart TD
@@ -43,10 +43,10 @@ flowchart TD
 ```
 
 ### 2. Dual Formulation & The Kernel Trick
-By Lagrangian duality, the optimal weight vector is a sparse linear combination of **Support Vectors** ($\mathcal{SV} = \{i : 0 < \alpha_i \le C\}$):
+By Lagrangian duality, the optimal weight vector is a sparse linear combination of **Support Vectors** ($\mathcal{SV} = \lbrace i : 0 < \alpha_i \le C\rbrace$):
 $$\mathbf{w} = \sum_{i \in \mathcal{SV}} \alpha_i y_i \phi(\mathbf{x}_i) \implies f(\mathbf{x}) = \sum_{i \in \mathcal{SV}} \alpha_i y_i K(\mathbf{x}_i, \mathbf{x}) + b$$
 Every point strictly outside the margin tube ($y_i f(\mathbf{x}_i) > 1$) has **exact dual multiplier $\alpha_i = 0$** and is discarded at inference time!
-- **RBF (Gaussian) Kernel**: $K(\mathbf{x}, \mathbf{x}') = \exp\left(-\gamma \|\mathbf{x} - \mathbf{x}'\|_2^2\right)$ corresponds to an **infinite-dimensional** Taylor expansion in Hilbert space $\mathcal{H}$.
+- **RBF (Gaussian) Kernel**: $K(\mathbf{x}, \mathbf{x}') = \exp\left(-\gamma \Vert\mathbf{x} - \mathbf{x}'\Vert_2^2\right)$ corresponds to an **infinite-dimensional** Taylor expansion in Hilbert space $\mathcal{H}$.
   - **Small $\gamma$ (Wide Gaussian bandwidth)**: Smooth, global, nearly linear boundary; high bias, low variance, many support vectors.
   - **Large $\gamma$ (Narrow spike bandwidth)**: Each support vector forms a tight local "tent" island around itself ($\exp(-\gamma d^2) \to 0$ quickly); zero bias, extreme variance (memorization).
 

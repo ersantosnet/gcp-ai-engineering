@@ -49,7 +49,7 @@ done
 
 > Scikit-Learn's default `CountVectorizer` uses `token_pattern=r"(?u)\b\w\w+\b"`, which silently drops all single-character words ("a", "I") and single digits ("0"–"9").
 > 1. Demonstrate how switching to an inclusive pattern `r"(?u)\b\w+\b"` restores single-character tokens.
-> 2. Measure MurmurHash3 collision rates in `HashingVectorizer` as `n_features` sweeps from $2^6=64$ up to $2^{20}=1,048,576$ across a 2,000-term vocabulary, proving that $n\_features = 2^{20}$ reduces collisions to $< 0.5\%$.
+> 2. Measure MurmurHash3 collision rates in `HashingVectorizer` as `n_features` sweeps from $2^6=64$ up to $2^{20}=1,048,576$ across a 2,000-term vocabulary, proving that `n_features` $= 2^{20}$ reduces collisions to $< 0.5$%.
 
 <details><summary>💡 Hints</summary>
 
@@ -61,7 +61,7 @@ done
 <details><summary>🔎 What the reference solution finds</summary>
 
 - The default token pattern drops `'1'`, `'7'`, `'a'`, `'i'`, `'x'`, and `'y'`, shrinking vocabulary from 28 down to 22.
-- In `HashingVectorizer`, collision rates collapse from $96.8\%$ at $n\_features=64$ down to $0.10\%$ at $n\_features=2^{20}$.
+- In `HashingVectorizer`, collision rates collapse from 96.8% at `n_features` $= 64$ down to 0.10% at `n_features` $= 2^{20}$.
 
 </details>
 
@@ -81,7 +81,7 @@ done
 
 - Raw unnormalized vocabulary yields 17 distinct terms.
 - NFC merges canonical accents, reducing vocabulary to 14 terms.
-- NFKC resolves compatibility ligatures and fullwidth characters, reducing vocabulary to 10 terms (a $41\%$ vocabulary deduplication).
+- NFKC resolves compatibility ligatures and fullwidth characters, reducing vocabulary to 10 terms (a 41% vocabulary deduplication).
 
 </details>
 
@@ -206,7 +206,7 @@ done
 ### 🧩 Challenge 2 — Under-Trained "Glitch" Token Discovery in SmolLM2
 
 > Inspect the embedding weight matrix of `SmolLM2-135M-Instruct` ($49{,}152 \times 576$).
-> Calculate the L2 norm distribution across all vocabulary tokens and identify statistically anomalous tokens exceeding the $3\sigma$ threshold ($\|e_i\|_2 > \mu + 3\sigma$).
+> Calculate the L2 norm distribution across all vocabulary tokens and identify statistically anomalous tokens exceeding the $3\sigma$ threshold ($\Vert e_i\Vert_2 > \mu + 3\sigma$).
 
 <details><summary>💡 Hints</summary>
 
@@ -249,7 +249,7 @@ done
 ### 🧩 Challenge 2 — Markdown Structure-Aware Chunker & Quadratic History Cost Model
 
 > 1. Build a structure-aware Markdown chunker on repository docs that preserves ATX headers and code fences (never splitting a code block in half).
-> 2. Model the cost of a 15-turn conversation: compare naive full history re-send ($O(T^2)$ quadratic growth) vs sliding-window trimming vs explicit prefix caching ($90\%$ discount on cached input tokens).
+> 2. Model the cost of a 15-turn conversation: compare naive full history re-send ($O(T^2)$ quadratic growth) vs sliding-window trimming vs explicit prefix caching (90% discount on cached input tokens).
 
 <details><summary>💡 Hints</summary>
 
@@ -261,7 +261,7 @@ done
 <details><summary>🔎 What the reference solution finds</summary>
 
 - Repository documentation splits into 9 chunks with 100% intact code fences.
-- In a 15-turn chat, naive quadratic re-send costs $\$0.2981$, sliding window costs $\$0.2321$ ($22.1\%$ savings), and prefix caching costs $\$0.1631$ ($45.3\%$ total bill savings, and $90\%$ savings on the cached prefix).
+- In a 15-turn chat, naive quadratic re-send costs \$0.2981, sliding window costs \$0.2321 (22.1% savings), and prefix caching costs \$0.1631 (45.3% total bill savings, and 90% savings on the cached prefix).
 
 </details>
 
@@ -344,7 +344,7 @@ Your script must run offline in under 30 seconds on CPU:
 
 | Grade | Criteria |
 | :--- | :--- |
-| **Exemplary (100%)** | Comprehensive multi-tokenizer audit across all 5 architectures; multilingual tax benchmarked across 8 languages showing modern 200k compression gains; all 4 enterprise levers modeled with exact mathematical formulations; combined savings $\ge 20\%$; multi-panel visualization saved with clean annotations; and professional executive audit report with actionable recommendations. |
+| **Exemplary (100%)** | Comprehensive multi-tokenizer audit across all 5 architectures; multilingual tax benchmarked across 8 languages showing modern 200k compression gains; all 4 enterprise levers modeled with exact mathematical formulations; combined savings $\ge 20$%; multi-panel visualization saved with clean annotations; and professional executive audit report with actionable recommendations. |
 | **Proficient (80%)** | Audits tokenizers and languages; models the 4 levers and demonstrates cost savings; diagnostic plot saved; executive report printed but lacks detailed per-language fertility analysis. |
 | **Developing (50%)** | Script runs but evaluates fewer than 5 tokenizers, omits the Batch API or prefix caching levers, or fails to save the diagnostic figure. |
 | **Incomplete (0%)** | Script crashes, attempts network downloads, or fails to implement the required auditing components. |

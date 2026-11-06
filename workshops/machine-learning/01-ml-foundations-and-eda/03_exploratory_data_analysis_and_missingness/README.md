@@ -28,7 +28,7 @@ By completing **Lesson 01.3: Structured EDA, Schema Auditing & Missingness Diagn
 
 ## 1. Theoretical Foundations: Rubin's Missingness Taxonomy
 
-When a feature column $X_j$ contains `NaN` entries, let $M_j \in \{0, 1\}$ denote the binary missingness indicator ($M_j = 1$ if $X_j$ is missing). Donald Rubin's statistical taxonomy classifies the data-generating process into three regimes:
+When a feature column $X_j$ contains `NaN` entries, let $M_j \in \lbrace 0, 1\rbrace$ denote the binary missingness indicator ($M_j = 1$ if $X_j$ is missing). Donald Rubin's statistical taxonomy classifies the data-generating process into three regimes:
 
 ```mermaid
 flowchart TD

@@ -5,10 +5,10 @@ description = "Google Cloud Model Armor Mastery Workshop: Prompt Injection, Sens
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "google-cloud-modelarmor>=0.7.2",
+    "google-cloud-modelarmor>=0.3.0",
     "google-cloud-dlp>=3.25.0",
     "google-genai>=1.75.0",
-    "google-adk>=2.9.2",
+    "google-adk>=2.0.0",
     "langchain-core>=1.0.0",
     "langchain-google-community>=2.0.0",
     "langchain-google-genai>=2.0.0",

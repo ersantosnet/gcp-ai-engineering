@@ -75,7 +75,7 @@ done
 
 - Compute unscaled logits $s = q K^\top$ vs scaled logits $s_{\text{scaled}} = s / \sqrt{d_k}$.
 - The Jacobian of softmax $p$ is $J = \operatorname{diag}(p) - p p^\top$.
-- Calculate the Frobenius norm $\|J\|_F = \sqrt{\sum_{i,j} J_{i,j}^2}$.
+- Calculate the Frobenius norm $\Vert J\Vert_F = \sqrt{\sum_{i,j} J_{i,j}^2}$.
 
 </details>
 
@@ -296,7 +296,7 @@ done
 <details><summary>🔎 What the reference solution finds</summary>
 
 - Reproduces exact parameter counts: `bert-base-uncased` ($109{,}482{,}240$), `gpt2` ($124{,}439{,}808$), `t5-small` ($60{,}506{,}624$), `SmolLM2-135M` ($134{,}515{,}008$), `Qwen2.5-0.5B` ($494{,}032{,}768$), `Qwen3-30B-A3B` ($30{,}532{,}122{,}624$), and `DeepSeek-V3` ($671{,}026{,}404{,}352$).
-- Qwen3-30B-A3B activates only $3.35\text{B}$ parameters ($11.0\%$), and DeepSeek-V3 activates only $37.55\text{B}$ parameters ($5.6\%$).
+- Qwen3-30B-A3B activates only $3.35\text{B}$ parameters ($11.0$%), and DeepSeek-V3 activates only $37.55\text{B}$ parameters ($5.6$%).
 
 </details>
 
@@ -315,7 +315,7 @@ done
 
 <details><summary>🔎 What the reference solution finds</summary>
 
-- Without auxiliary loss, router collapse occurs: expert 0 and 1 receive over $70\%$ of all tokens, resulting in a max-to-mean ratio of $2.82 > 2.0$.
+- Without auxiliary loss, router collapse occurs: expert 0 and 1 receive over $70$% of all tokens, resulting in a max-to-mean ratio of $2.82 > 2.0$.
 - With auxiliary loss, token dispatching is balanced across all 8 experts, keeping the max-to-mean ratio at $1.42 < 2.0$.
 
 </details>
@@ -331,7 +331,7 @@ done
 > Verify the core first-order scaling laws for LLM engineering:
 > 1. 7B model mixed-precision AdamW training memory = $112.0\text{ GB}$ ($16\text{ B/param}$).
 > 2. ZeRO sharding memory on 8 devices: ZeRO-1 ($38.5\text{ GB}$), ZeRO-2 ($26.25\text{ GB}$), ZeRO-3 ($14.0\text{ GB}$).
-> 3. Selective activation recomputation eliminates the quadratic attention term, reducing activation memory by $> 80\%$.
+> 3. Selective activation recomputation eliminates the quadratic attention term, reducing activation memory by $> 80$%.
 > 4. Chinchilla optimal compute budget for 7B = $140\text{B}$ tokens, contrasted with modern inference-optimized models (SmolLM2 $> 10{,}000$ tokens/param).
 > 5. Serving concurrency on A100-80GB: calculate maximum concurrent $4\text{k}$-context streams for Llama-3-8B ($\ge 100$).
 
@@ -345,7 +345,7 @@ done
 
 - 7B AdamW memory is exactly $112.0\text{ GB}$ ($16\text{ B/param}$).
 - ZeRO-1/2/3 on 8 GPUs reduces per-device memory to $38.5\text{ GB}$, $26.25\text{ GB}$, and $14.0\text{ GB}$.
-- Selective recomputation saves $82.5\%$ of activation memory at $4\text{k}$ sequence length.
+- Selective recomputation saves $82.5$% of activation memory at $4\text{k}$ sequence length.
 - An A100-80GB GPU can host up to $104$ concurrent $4\text{k}$-token Llama-3-8B generation streams.
 
 </details>

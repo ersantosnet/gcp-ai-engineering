@@ -53,8 +53,8 @@ done
 <details><summary>💡 Hints</summary>
 
 - $\text{PMI}(w, c) = \log \frac{C(w, c) \cdot N}{\sum_j C(w, j) \cdot \sum_i C(i, c)}$.
-- After fitting `TruncatedSVD`, normalize embeddings: $v_{\text{norm}} = v / \|v\|_2$.
-- For unit vectors, $\|u - v\|_2^2 = \|u\|^2 + \|v\|^2 - 2 u^\top v = 2 - 2 \cos(u, v)$.
+- After fitting `TruncatedSVD`, normalize embeddings: $v_{\text{norm}} = v / \Vert v\Vert_2$.
+- For unit vectors, $\Vert u - v\Vert_2^2 = \Vert u\Vert^2 + \Vert v\Vert^2 - 2 u^\top v = 2 - 2 \cos(u, v)$.
 - Use `learnkit.assert_close(euc_dist**2, 2.0 - 2.0 * cos_sim, atol=1e-10)`.
 
 </details>
@@ -68,7 +68,7 @@ done
 
 ### 🧩 Challenge 2 — Raw-Count Stop-Word Dominance Break-It
 
-> Demonstrate why raw co-occurrence counts fail in semantic retrieval: high-frequency stop words (like `"the"`, `"and"`, `"of"`, `"in"`) co-occur with nearly all terms, dominating the top raw nearest neighbors. Show how shifted PPMI's marginal frequency discounting ($\log P(w, c) - \log P(w) - \log P(c)$) eliminates stop-word dominance, suppressing stop words to $\le 5\%$ while surfacing true topical domain terms.
+> Demonstrate why raw co-occurrence counts fail in semantic retrieval: high-frequency stop words (like `"the"`, `"and"`, `"of"`, `"in"`) co-occur with nearly all terms, dominating the top raw nearest neighbors. Show how shifted PPMI's marginal frequency discounting ($\log P(w, c) - \log P(w) - \log P(c)$) eliminates stop-word dominance, suppressing stop words to $\le 5$% while surfacing true topical domain terms.
 
 <details><summary>💡 Hints</summary>
 
@@ -79,8 +79,8 @@ done
 
 <details><summary>🔎 What the reference solution finds</summary>
 
-- In raw counts for `"fiscal"`, uninformative stop words account for $30\%$ to $40\%$ of top neighbors (`"the"`, `"and"`, `"a"`).
-- In shifted PPMI, stop-word presence drops to $0.0\%$, surfacing relevant economic domain terms (`"economy"`, `"government"`, `"growth"`, `"treasury"`, `"legislation"`).
+- In raw counts for `"fiscal"`, uninformative stop words account for 30% to 40% of top neighbors (`"the"`, `"and"`, `"a"`).
+- In shifted PPMI, stop-word presence drops to 0.0%, surfacing relevant economic domain terms (`"economy"`, `"government"`, `"growth"`, `"treasury"`, `"legislation"`).
 
 </details>
 
@@ -140,7 +140,7 @@ done
 <details><summary>💡 Hints</summary>
 
 - Use `torch.logsumexp(sim_matrix, dim=-1)` and subtract `torch.diag(sim_matrix)`.
-- For MRL truncation: sub-vector norm $\|v_{[:d]}\|_2$ is strictly less than 1.0. Renormalize with $\tilde{v} = v_{[:d]} / \|v_{[:d]}\|_2$.
+- For MRL truncation: sub-vector norm $\Vert v_{[:d]}\Vert_2$ is strictly less than 1.0. Renormalize with $\tilde{v} = v_{[:d]} / \Vert v_{[:d]}\Vert_2$.
 
 </details>
 
@@ -228,7 +228,7 @@ done
 
 <details><summary>💡 Hints</summary>
 
-- Inverted lists map each centroid $c \in \{0, \dots, n_{\text{list}}-1\}$ to its assigned vector indices.
+- Inverted lists map each centroid $c \in \lbrace 0, \dots, n_{\text{list}}-1\rbrace$ to its assigned vector indices.
 - At query time, compute distances from query to centroids, select closest $n_{\text{probe}}$ clusters, and search all candidates within them.
 
 </details>
@@ -243,20 +243,20 @@ done
 ### 🧩 Challenge 2 — Product Quantization (PQ): ADC Parity & ADC $\ge$ SDC
 
 > Implement Product Quantization with $M$ orthogonal subspaces and $K=8$ centroids per subspace.
-> 1. Prove that Asymmetric Distance Computation (ADC) distance $d_{\text{ADC}}(q, x) = \sum_{m} \|q^m - C_m[c_m]\|^2$ strictly equals the exact Euclidean distance from unquantized query $q$ to the reconstructed vector $\hat{x}$ within $10^{-5}$.
+> 1. Prove that Asymmetric Distance Computation (ADC) distance $d_{\text{ADC}}(q, x) = \sum_{m} \Vert q^m - C_m[c_m]\Vert^2$ strictly equals the exact Euclidean distance from unquantized query $q$ to the reconstructed vector $\hat{x}$ within $10^{-5}$.
 > 2. Prove that ADC Recall@K $\ge$ Symmetric Distance Computation (SDC) Recall@K at identical code size, because ADC avoids query quantization noise.
 
 <details><summary>💡 Hints</summary>
 
 - Reconstructed vector: $\hat{x} = [C_0[c_0], \dots, C_{M-1}[c_{M-1}]]$.
-- SDC quantizes both query and database vectors: $d_{\text{SDC}}(q, x) = \sum_m \|C_m[q_m^{\text{code}}] - C_m[x_m^{\text{code}}]\|^2$.
+- SDC quantizes both query and database vectors: $d_{\text{SDC}}(q, x) = \sum_m \Vert C_m[q_m^{\text{code}}] - C_m[x_m^{\text{code}}]\Vert^2$.
 
 </details>
 
 <details><summary>🔎 What the reference solution finds</summary>
 
 - ADC distances match exact Euclidean distances to reconstructed vectors with maximum difference $< 4.44 \times 10^{-16}$.
-- On repository document embeddings, ADC achieves Recall@5 of $0.9750$ vs SDC Recall@5 of $0.8500$ ($+12.5\%$ recall advantage for ADC).
+- On repository document embeddings, ADC achieves Recall@5 of $0.9750$ vs SDC Recall@5 of $0.8500$ (+12.5% recall advantage for ADC).
 
 </details>
 
@@ -293,7 +293,7 @@ done
 <details><summary>💡 Hints</summary>
 
 - Compute MinHash Jaccard on token shingles vs cosine similarity on normalized dense vectors.
-- $R, \_ = \text{orthogonal\_procrustes}(X_{\text{old}}, Y_{\text{new}})$. Transform old queries with $Q_{\text{aligned}} = Q_{\text{old}} R$.
+- $R,$ `_` $=$ `orthogonal_procrustes`$(X_{\text{old}}, Y_{\text{new}})$. Transform old queries with $Q_{\text{aligned}} = Q_{\text{old}} R$.
 
 </details>
 
@@ -301,7 +301,7 @@ done
 
 - Near-duplicate: MinHash Jaccard $= 0.828$, Dense Cosine $= 0.948$.
 - Paraphrase: MinHash Jaccard $= 0.039$ (fails), Dense Cosine $= 0.589$ (succeeds).
-- Procrustes matrix $R$ is strictly orthogonal ($\|R^\top R - I\| < 1.33 \times 10^{-15}$) and aligns held-out queries with $0.9998$ cosine fidelity.
+- Procrustes matrix $R$ is strictly orthogonal ($\Vert R^\top R - I\Vert < 1.33 \times 10^{-15}$) and aligns held-out queries with $0.9998$ cosine fidelity.
 
 </details>
 
@@ -325,7 +325,7 @@ done
 <details><summary>🔎 What the reference solution finds</summary>
 
 - On held-out domain queries, pre-trained base model achieves Recall@5 of $0.2500$ and MRR@10 of $0.1812$.
-- After domain contrastive adaptation, Recall@5 doubles to $0.5000$ and MRR@10 increases to $0.3542$ ($+95\%$ relative improvement).
+- After domain contrastive adaptation, Recall@5 doubles to $0.5000$ and MRR@10 increases to $0.3542$ (+95% relative improvement).
 
 </details>
 

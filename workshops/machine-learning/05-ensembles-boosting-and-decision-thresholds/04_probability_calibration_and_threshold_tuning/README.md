@@ -31,7 +31,7 @@ By completing **Lesson 05.4: Probability Calibration & Profit-Optimal Threshold 
 A classifier can achieve an outstanding **ROC-AUC of 0.92** (meaning it ranks positive instances above negative instances 92% of the time) and yet produce **completely uncalibrated probabilities**!
 * **Well-Calibrated Probability Definition**: Among all samples where the model predicts $\hat{p}(y=1 \mid x) = 0.80$, the empirical fraction of true positives should be **80%**:
 
-$$\mathbb{P}\big(Y = 1 \;\big|\; \hat{p}(X) = q\big) = q \quad \forall q \in$$
+$$\mathbb{P}\big(Y = 1 \mid \hat{p}(X) = q\big) = q \quad \forall q \in [0, 1]$$
 
 ### Why Tree Ensembles & SVMs Are Systematically Miscalibrated
 1. **`RandomForestClassifier` (Under-confident S-Curve)**: Because predictions are averages across $B$ noisy bootstrap trees, getting $\hat{p}=0.0$ or $\hat{p}=1.0$ requires *every single tree* in the forest to agree. Consequently, probability histograms pile up away from 0 and 1 (e.g., between `0.15` and `0.85`), creating a classic **S-curve** on a Reliability Diagram (`CalibrationDisplay`).
@@ -55,7 +55,7 @@ The default `predict(X)` threshold of $t = 0.50$ assumes **equal misclassificati
 * Suppose catching a true churner (True Positive) yields **+\$180 net retention value**, while sending a retention discount to a loyal user who wasn't going to churn (False Positive) costs **-\$35**.
 * The theoretical Bayes-optimal probability threshold $t^*$ occurs where expected marginal profit equals zero:
 
-$$t^* \, (+180) + (1 - t^*) \, (-35) = 0 \implies t^* = \frac{35}{180 + 35} \approx 0.1628$$
+$$t^*(+180) + (1 - t^*)(-35) = 0 \implies t^* = \frac{35}{180 + 35} \approx 0.1628$$
 
 Scikit-Learn's **`TunedThresholdClassifierCV`** wraps any classifier and optimizes the exact decision threshold $t^* \in (0, 1)$ via out-of-fold cross-validation against any custom business metric (`make_scorer`), updating `.predict(X)` automatically without retraining the model!
 

@@ -106,13 +106,13 @@ done
 | **Cross-Encoder Reranker** | Full cross-attention transformer scoring query–document pairs jointly $(q, d) \to s$. Computes rich query-document token interactions that bi-encoders cannot capture, trading compute cost for superior top-rank precision. | 04, 08 |
 | **Inverted File (IVF)** | Approximate nearest neighbor index partitioning embedding space into $n_{\text{list}}$ Voronoi cells via $k$-means. At query time, only vectors inside the closest $n_{\text{probe}}$ centroids are searched. | 05, 08 |
 | **Product Quantization (PQ)** | Vector compression technique dividing $\mathbb{R}^d$ into $M$ orthogonal subspaces, quantizing each to $K=256$ centroids (1 byte/subspace). Asymmetric Distance Computation (ADC) computes query-to-centroid distances without decompressing database vectors. | 05 |
-| **HNSW** | Hierarchical Navigable Small World graph. Multi-layer proximity graph supporting logarithmic $O(\log N)$ nearest neighbor search with high empirical recall ($> 95\%$). | 05 |
-| **Procrustes Alignment** | Finding optimal orthogonal transformation matrix $R \in O(d)$ via SVD of $X^\top Y$ to minimize $\|X R - Y\|_F$, enabling zero-downtime embedding space translation. | 06 |
+| **HNSW** | Hierarchical Navigable Small World graph. Multi-layer proximity graph supporting logarithmic $O(\log N)$ nearest neighbor search with high empirical recall ($> 95$%). | 05 |
+| **Procrustes Alignment** | Finding optimal orthogonal transformation matrix $R \in O(d)$ via SVD of $X^\top Y$ to minimize $\Vert X R - Y\Vert_F$, enabling zero-downtime embedding space translation. | 06 |
 
 ## Common misconceptions
 
 - ❌ **Misconception:** Dot product and cosine similarity are always interchangeable.
-  - ✅ **Reality:** Dot product equals cosine similarity **only when vectors are L2-normalized** ($\|u\|_2 = \|v\|_2 = 1$). In unnormalized spaces (e.g. raw output logits or truncated sub-vectors without renormalization), dot product scales with vector length, corrupting distance rankings (proven in Notebooks 01, 03, and 05).
+  - ✅ **Reality:** Dot product equals cosine similarity **only when vectors are L2-normalized** ($\Vert u\Vert_2 = \Vert v\Vert_2 = 1$). In unnormalized spaces (e.g. raw output logits or truncated sub-vectors without renormalization), dot product scales with vector length, corrupting distance rankings (proven in Notebooks 01, 03, and 05).
 - ❌ **Misconception:** Dense embedding retrieval always outperforms lexical keyword search.
   - ✅ **Reality:** Dense encoders frequently fail on out-of-vocabulary exact tokens, version numbers, configuration flags, and alphanumeric identifiers (e.g. `PORT 8085`, `TruncatedSVD`). Lexical BM25 achieves 100% precision on exact matches, making Hybrid Search (RRF) essential (proven in Notebook 04).
 - ❌ **Misconception:** Two embedding models with the same dimensionality can share an index or query each other.

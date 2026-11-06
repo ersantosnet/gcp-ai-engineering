@@ -130,13 +130,27 @@ def test_scaffold_notebook_all_five_profiles(tmp_path, profile, rel_path, groups
     assert _common.AUTHOR_LINKEDIN in nb.cells[0].source
     assert "Apache License, Version 2.0" in nb.cells[0].source
 
-    # Cell 1: badges + visible clickable Author LinkedIn
+    # Cell 1: badges + single visible clickable Author LinkedIn
     assert nb.cells[1].cell_type == "markdown"
     header = nb.cells[1].source
     assert _common.AUTHOR_MARKDOWN in header
+    assert header.count(_common.AUTHOR_MARKDOWN) == 1
+    assert header.count("**Author:**") == 1
+    assert "<table align=" not in header
     assert rel_path in header
     for badge in expected_badges:
         assert badge in header
+
+    # Cell 2: 5-runtime setup cell tagged ['setup']
+    assert nb.cells[2].cell_type == "code"
+    assert "setup" in nb.cells[2].metadata.get("tags", [])
+    assert "/content/_gcp_ai_eng" not in nb.cells[2].source
+    if profile.startswith("learning-"):
+        assert 'importlib.util.find_spec("learnkit") is None' in nb.cells[2].source
+        assert "tempfile.gettempdir()" in nb.cells[2].source
+    if profile in ("learning-cloud", "workshop-gcp"):
+        all_code = "\n".join(c.source for c in nb.cells if c.cell_type == "code")
+        assert 'os.environ.get("VERTEX_PRODUCT") != "COLAB_ENTERPRISE"' in all_code
 
     # Link checker must pass with 0 broken links
     link_errors: list[str] = []
@@ -196,5 +210,48 @@ def test_upgrade_boilerplate_mode_is_idempotent(tmp_path):
     assert upgraded.cells[0].metadata.get("tags") == ["license"]
     assert _common.AUTHOR_LINKEDIN in upgraded.cells[0].source
     assert _common.AUTHOR_MARKDOWN in upgraded.cells[1].source
+    assert upgraded.cells[1].source.count("**Author:**") == 1
     assert "Open in Colab Enterprise" in upgraded.cells[1].source
     assert upgraded.cells[2].execution_count == 1
+
+
+def test_upgrade_boilerplate_workshop_dedupes_author_and_stamps_setup_cell(tmp_path):
+    nb_path = tmp_path / "workshops" / "bigquery-ai-ml-bigframes" / "01-intro" / "demo.ipynb"
+    nb_path.parent.mkdir(parents=True)
+    nb = nbformat.v4.new_notebook()
+    nb.cells = [
+        nbformat.v4.new_markdown_cell(
+            f"# BigQuery AI Lesson\n\n{_common.AUTHOR_MARKDOWN}\n\n{_common.AUTHOR_MARKDOWN}\n\nBody intro."
+        ),
+        nbformat.v4.new_code_cell("x = 42\nprint(x)"),
+    ]
+    nb.cells[1].execution_count = 7
+    nb.cells[1].outputs = [nbformat.v4.new_output("stream", name="stdout", text="42\n")]
+    nbformat.write(nb, nb_path)
+
+    for _ in range(2):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(SCAFFOLD_SCRIPT),
+                "--upgrade-boilerplate",
+                "--repo-root",
+                str(tmp_path),
+                "--path",
+                str(nb_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+
+    upgraded = nbformat.read(nb_path, as_version=4)
+    assert len(upgraded.cells) == 4
+    assert upgraded.cells[0].metadata.get("tags") == ["license"]
+    assert upgraded.cells[1].source.count("**Author:**") == 1
+    assert "Open in BigQuery Studio" in upgraded.cells[1].source
+    assert "setup" in upgraded.cells[2].metadata.get("tags", [])
+    assert "tempfile.gettempdir()" in upgraded.cells[2].source
+    assert upgraded.cells[3].execution_count is None
+    assert upgraded.cells[3].outputs == []

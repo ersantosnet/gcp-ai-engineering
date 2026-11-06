@@ -41,7 +41,7 @@ flowchart LR
 ```
 
 ### The Fallacy of Symmetric Accuracy
-In a dataset with a $5\%$ positive event rate (e.g., enterprise customer churn, credit card fraud, or hardware failure), a trivial model that predicts $0$ for every instance achieves **$95\%$ accuracy** while generating **$0\%$ business value**.
+In a dataset with a 5% positive event rate (e.g., enterprise customer churn, credit card fraud, or hardware failure), a trivial model that predicts $0$ for every instance achieves **95% accuracy** while generating **0% business value**.
 
 Instead, production systems define a **Cost-Benefit Matrix** $C$:
 

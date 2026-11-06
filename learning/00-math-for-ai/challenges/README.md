@@ -51,7 +51,7 @@ uv run --offline python 00-math-for-ai/challenges/solutions/mini_project_referen
 
 - **Challenge 1: Directional Derivative & Gradient Dot Product.** Implement $D_v f(x)$ and verify that $D_v f(x) = \nabla f(x) \cdot v$ for arbitrary unit direction vectors.
 - **Challenge 2: Numerical Jacobian Matrix.** Compute the $m \times n$ Jacobian matrix for vector-valued functions $F: \mathbb{R}^n \to \mathbb{R}^m$ and verify on linear maps.
-- **Challenge 3: Industrial Relative Error Gradient Check.** Implement the relative error metric $\|g_{\text{analytical}} - g_{\text{numerical}}\|_2 / \max(\|g_{\text{analytical}}\|_2 + \|g_{\text{numerical}}\|_2, 10^{-8})$ and verify $< 10^{-7}$ precision.
+- **Challenge 3: Industrial Relative Error Gradient Check.** Implement the relative error metric $\Vert g_{\text{analytical}} - g_{\text{numerical}}\Vert_2 / \max(\Vert g_{\text{analytical}}\Vert_2 + \Vert g_{\text{numerical}}\Vert_2, 10^{-8})$ and verify $< 10^{-7}$ precision.
 
 ---
 
@@ -59,7 +59,7 @@ uv run --offline python 00-math-for-ai/challenges/solutions/mini_project_referen
 
 - **Challenge 1: Jensen-Shannon Divergence (JSD).** Implement JSD in bits, prove symmetry and $[0, 1]$ boundedness, and verify parity with `scipy.spatial.distance.jensenshannon`.
 - **Challenge 2: Numerically Stable Log-Softmax.** Implement `log_softmax` with the LogSumExp trick handling extreme logits exceeding $10^4$ without underflow.
-- **Challenge 3: Reverse KL Policy Optimization (RLHF / DPO).** Compute the closed-form optimal policy $Q^*$ maximizing $\mathbb{E}_{Q}[r] - \beta D_{\text{KL}}(Q \| P_{\text{ref}})$ and observe selective mode-seeking behavior.
+- **Challenge 3: Reverse KL Policy Optimization (RLHF / DPO).** Compute the closed-form optimal policy $Q^*$ maximizing $\mathbb{E}_{Q}[r] - \beta D_{\text{KL}}(Q \Vert P_{\text{ref}})$ and observe selective mode-seeking behavior.
 
 ---
 
@@ -73,7 +73,7 @@ uv run --offline python 00-math-for-ai/challenges/solutions/mini_project_referen
 ## 05 · Linear Algebra for Embeddings
 
 - **Challenge 1: Halko–Martinsson–Tropp Randomized SVD.** Implement randomized SVD using random Gaussian projections and QR orthonormalization, verifying that the rank-$r$ approximation matches deterministic SVD within 2% relative Frobenius error in a fraction of the compute time.
-- **Challenge 2: Cosine Similarity vs Euclidean Distance on the Unit Hypersphere.** Prove and verify that for $L_2$-normalized vectors, $\|u - v\|_2^2 = 2 - 2 \cos(u, v)$ holds to machine precision, and prove that top-$k$ nearest-neighbor retrieval by cosine similarity yields an identical ranking to Euclidean distance.
+- **Challenge 2: Cosine Similarity vs Euclidean Distance on the Unit Hypersphere.** Prove and verify that for $L_2$-normalized vectors, $\Vert u - v\Vert_2^2 = 2 - 2 \cos(u, v)$ holds to machine precision, and prove that top-$k$ nearest-neighbor retrieval by cosine similarity yields an identical ranking to Euclidean distance.
 
 ---
 
@@ -95,7 +95,7 @@ uv run --offline python 00-math-for-ai/challenges/solutions/mini_project_referen
 
 **Brief:** Build an end-to-end, unified mathematical engine that connects all foundational concepts into a coherent, production-grade toolkit:
 1. **AutoDiff Scalar Engine:** Build a scalar value node with dynamic DAG construction, reverse-mode backpropagation, and gradient verification.
-2. **Information-Theoretic Analyzer:** Compute Shannon entropy and asymmetric KL divergence $D_{\text{KL}}(P \| Q)$.
+2. **Information-Theoretic Analyzer:** Compute Shannon entropy and asymmetric KL divergence $D_{\text{KL}}(P \Vert Q)$.
 3. **Statistical Evaluation & FDR Engine:** Evaluate candidate prompt variants using paired bootstrap 95% confidence intervals and multi-testing Benjamini–Hochberg False Discovery Rate control.
 4. **LoRA Low-Rank Decomposition:** Factorize linear weight matrices into rank-$r$ adapter matrices $B$ and $A$ using truncated SVD with Frobenius energy tracking.
 5. **Numerically Safe Softmax Layer:** Process extreme attention logits without overflow or NaN divergence.

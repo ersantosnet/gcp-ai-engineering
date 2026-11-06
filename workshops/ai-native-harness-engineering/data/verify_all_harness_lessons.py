@@ -2,7 +2,7 @@
 """Unified Contract, Protocol, Sidecar & Capstone Verifier (`data/verify_all_harness_lessons.py`).
 
 Verifies:
-1. All 3 `harness_pack/skills/*` bundles + workspace `.gemini/skills/wget-url-extractor`
+1. All 3 `harness_pack/skills/*` bundles + workspace `.gemini/skills/{repo-notebook-creator,wget-url-extractor}`
    against `agentskills.io` & Skill Registry specs, zip-bomb constraints, executable scripts,
    and installed Google ADK `load_skills_from_dir` / `SkillToolset`.
 2. All 6 Antigravity `hooks.json` lifecycle events (`SessionStart`, `PreInvocation`,
@@ -30,7 +30,19 @@ REPO_ROOT = WORKSHOP_ROOT.parent.parent
 if str(WORKSHOP_ROOT) not in sys.path:
     sys.path.insert(0, str(WORKSHOP_ROOT))
 
-from google.adk.skills import load_skills_from_dir
+try:
+    from google.adk.skills import load_skills_from_dir
+except ImportError:
+    from google.adk.skills import load_skill_from_dir
+
+    def load_skills_from_dir(skills_dir: Path) -> list:
+        return [
+            load_skill_from_dir(p)
+            for p in sorted(Path(skills_dir).iterdir())
+            if p.is_dir() and ((p / "SKILL.md").exists() or (p / "skill.md").exists())
+        ]
+
+
 from google.adk.tools.skill_toolset import SkillToolset
 from shared_harness_lab import (
     CUSTOMIZATION_DOT_DIRS,
@@ -61,7 +73,11 @@ def verify_skills() -> None:
     skill_dirs = sorted(p for p in skills_root.iterdir() if p.is_dir())
     assert len(skill_dirs) == 3, f"Expected 3 skills in harness_pack/skills, found {len(skill_dirs)}"
 
-    all_targets = [*skill_dirs, REPO_ROOT / ".gemini" / "skills" / "wget-url-extractor"]
+    workspace_skills = [
+        REPO_ROOT / ".gemini" / "skills" / "repo-notebook-creator",
+        REPO_ROOT / ".gemini" / "skills" / "wget-url-extractor",
+    ]
+    all_targets = [*skill_dirs, *workspace_skills]
     for sdir in all_targets:
         rep = validate_skill_directory(sdir)
         assert rep.valid, f"Skill validation failed for {sdir}: {rep.errors}"
@@ -78,10 +94,15 @@ def verify_skills() -> None:
         parsed = json.loads(out)
         assert "skill" in parsed, f"Expected JSON with 'skill' key from {script}"
 
-    # Verify ADK SkillToolset integration
+    # Verify ADK SkillToolset integration across harness_pack/skills and .gemini/skills
     loaded_skills = load_skills_from_dir(skills_root)
     assert len(loaded_skills) == 3, f"ADK load_skills_from_dir loaded {len(loaded_skills)} skills"
-    toolset = SkillToolset(skills=loaded_skills)
+    ws_loaded = load_skills_from_dir(REPO_ROOT / ".gemini" / "skills")
+    ws_names = {s.name for s in ws_loaded}
+    assert {"repo-notebook-creator", "wget-url-extractor"}.issubset(ws_names), (
+        f"Expected workspace skills in ADK loader, got {sorted(ws_names)}"
+    )
+    toolset = SkillToolset(skills=[*loaded_skills, *ws_loaded])
     assert toolset is not None
     print(f"[PASS] 1. Verified {len(all_targets)} SKILL.md bundles, zip-bomb rules, scripts & ADK SkillToolset.")
 

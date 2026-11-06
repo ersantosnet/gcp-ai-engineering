@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -32,6 +33,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import find_notebooks, kernel_env  # noqa: E402
 
 CLEANUP_TAG = "cleanup"
+
+
+def _is_comment_only_license_cell(cell: dict) -> bool:
+    """Return True if ``cell`` is a ``license``-tagged code cell with only ``#`` comment/blank lines."""
+    if cell.get("cell_type") != "code":
+        return False
+    tags = (cell.get("metadata") or {}).get("tags") or []
+    if "license" not in tags:
+        return False
+    raw = cell.get("source", "")
+    text = "".join(raw) if isinstance(raw, list) else str(raw)
+    return not any(ln.strip() and not ln.lstrip().startswith("#") for ln in text.splitlines())
 
 
 async def _execute_with_cleanup(client) -> None:
@@ -48,13 +61,17 @@ async def _execute_with_cleanup(client) -> None:
         failed_at = None
         try:
             for index, cell in enumerate(client.nb.cells):
+                if _is_comment_only_license_cell(cell):
+                    cell["outputs"] = []
+                    cell["execution_count"] = None
+                    continue
                 failed_at = index
                 await client.async_execute_cell(cell, index, execution_count=client.code_cells_executed + 1)
             failed_at = None
         finally:
             if failed_at is not None:
                 for index, cell in enumerate(client.nb.cells):
-                    if index > failed_at and CLEANUP_TAG in cell.get("metadata", {}).get("tags", []):
+                    if index > failed_at and CLEANUP_TAG in (cell.get("metadata") or {}).get("tags", []):
                         print(f"    ↪ running cleanup cell {index} after the failure in cell {failed_at}", flush=True)
                         try:
                             await client.async_execute_cell(cell, index,
@@ -73,28 +90,45 @@ def execute_one(nb_path: str, *, timeout: int, fast_mode: bool, threads: int, sa
     from nbclient import NotebookClient
     from nbclient.exceptions import CellExecutionError, CellTimeoutError
     from nbclient.util import run_sync
+    from traitlets.config import Config
 
     path = Path(nb_path)
-    env = kernel_env(fast_mode=fast_mode, threads=threads,
-                     artifacts_dir=Path(artifacts_dir) if artifacts_dir else None,
-                     downloads_dir=Path(downloads_dir) if downloads_dir else None,
-                     learning_root=Path(learning_root) if learning_root else None)
-    os.environ.clear()
-    os.environ.update(env)  # kernels inherit this process's environment
-    nb = nbformat.read(path, as_version=4)
-    client = NotebookClient(
-        nb, timeout=timeout, kernel_name="python3", allow_errors=False, coalesce_streams=True,
-        resources={"metadata": {"path": str(path.parent)}}, record_timing=False,
-    )
-    start = time.perf_counter()
-    status, error = "passed", None
-    try:
-        run_sync(_execute_with_cleanup)(client)
-    except (CellExecutionError, CellTimeoutError) as err:
-        status, error = "failed", str(err)[-4000:]
-    except Exception as err:  # noqa: BLE001 - report kernel/start-up failures as notebook failures
-        status, error = "failed", "".join(traceback.format_exception(err))[-4000:]
-    seconds = time.perf_counter() - start
+    prev_env = dict(os.environ)
+    startup_timeout = min(max(timeout, 120), 300)
+    with tempfile.TemporaryDirectory(prefix="learnkit-jupyter-") as tmp_rt:
+        runtime_dir = Path(tmp_rt) / "runtime"
+        ipython_dir = Path(tmp_rt) / "ipython"
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+        ipython_dir.mkdir(parents=True, exist_ok=True)
+        env = kernel_env(fast_mode=fast_mode, threads=threads,
+                         artifacts_dir=Path(artifacts_dir) if artifacts_dir else None,
+                         downloads_dir=Path(downloads_dir) if downloads_dir else None,
+                         learning_root=Path(learning_root) if learning_root else None)
+        env["JUPYTER_RUNTIME_DIR"] = str(runtime_dir)
+        env["IPYTHONDIR"] = str(ipython_dir)
+        km_config = Config({"ConnectionFileMixin": {"connection_file": str(runtime_dir / "kernel.json")}})
+        try:
+            os.environ.clear()
+            os.environ.update(env)  # kernels inherit this process's environment
+            nb = nbformat.read(path, as_version=4)
+            client = NotebookClient(
+                nb, timeout=timeout, startup_timeout=startup_timeout, kernel_name="python3",
+                allow_errors=False, coalesce_streams=True,
+                resources={"metadata": {"path": str(path.parent)}}, record_timing=False,
+                config=km_config,
+            )
+            start = time.perf_counter()
+            status, error = "passed", None
+            try:
+                run_sync(_execute_with_cleanup)(client)
+            except (CellExecutionError, CellTimeoutError) as err:
+                status, error = "failed", str(err)[-4000:]
+            except Exception as err:  # noqa: BLE001 - report kernel/start-up failures as notebook failures
+                status, error = "failed", "".join(traceback.format_exception(err))[-4000:]
+            seconds = time.perf_counter() - start
+        finally:
+            os.environ.clear()
+            os.environ.update(prev_env)
     nb.metadata.pop("widgets", None)
     if save and status == "passed":
         nbformat.write(nb, path)

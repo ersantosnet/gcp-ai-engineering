@@ -60,13 +60,13 @@ done
 
 - At $T=5{,}000$, Thompson Sampling achieves cumulative regret $16.9 \pm 1.4$, outperforming UCB1 ($79.8 \pm 3.1$) and $\varepsilon$-greedy ($109.6 \pm 3.3$).
 - Under $\varepsilon=0$, the greedy agent locks onto Arm 0 on seed 1, pulling it for 999 consecutive steps and accumulating $499.5$ regret.
-- After an abrupt payoff shift at $t=1{,}000$, the sliding-window UCB allocates $>90\%$ of subsequent pulls to the newly dominant arm.
+- After an abrupt payoff shift at $t=1{,}000$, the sliding-window UCB allocates $>90$% of subsequent pulls to the newly dominant arm.
 
 </details>
 
 ### 🧩 Challenge 2 — Contextual LinUCB Router with Hard Cost Budget
 
-> Build a contextual LinUCB agent that routes prompt embeddings $x_t \in \mathbb{R}^4$ to three LLM backends (`gemini-2.5-flash-lite`, `gemini-2.5-flash`, `gemini-2.5-pro`) with varying capabilities and costs ($\$0.10, \$0.40, \$1.50$). Enforce a hard cumulative budget constraint ($\le \$700.00$ over $2{,}000$ requests) by masking unaffordable models and routing to fallback engines.
+> Build a contextual LinUCB agent that routes prompt embeddings $x_t \in \mathbb{R}^4$ to three LLM backends (`gemini-2.5-flash-lite`, `gemini-2.5-flash`, `gemini-2.5-pro`) with varying capabilities and costs (\$0.10, \$0.40, \$1.50). Enforce a hard cumulative budget constraint ($\le$ \$700.00 over $2{,}000$ requests) by masking unaffordable models and routing to fallback engines.
 
 <details><summary>💡 Hints</summary>
 
@@ -78,7 +78,7 @@ done
 
 <details><summary>🔎 What the reference solution finds</summary>
 
-- Contextual LinUCB accumulates $1{,}655.0$ total reward with $\$699.70$ spend, strictly respecting the hard $\$700.00$ budget ceiling.
+- Contextual LinUCB accumulates $1{,}655.0$ total reward with \$699.70 spend, strictly respecting the hard \$700.00 budget ceiling.
 - LinUCB strictly outperforms context-free UCB1 ($1{,}627.0$ reward) by learning to allocate complex prompts to the premium model while routing simple queries to the lightweight model.
 
 </details>
@@ -105,7 +105,7 @@ done
 
 - On deterministic FrozenLake, $V^*(s)$ under Value Iteration and Policy Iteration matches with max absolute error $= 0.0$.
 - On slippery FrozenLake, $V^*(s)$ matches with max absolute error $< 1.5 \times 10^{-13}$.
-- The optimal deterministic policy reaches the goal with 100% reliability in deterministic mode and $\sim 73\%$ in slippery mode.
+- The optimal deterministic policy reaches the goal with 100% reliability in deterministic mode and $\sim 73$% in slippery mode.
 
 </details>
 
@@ -249,7 +249,7 @@ done
 
 <details><summary>💡 Hints</summary>
 
-- Define `r_true` as inverted pole angle stability and `r_proxy` as $r_{\text{true}} + 0.5 \cdot \text{action\_switch\_rate}$.
+- Define `r_true` as inverted pole angle stability and `r_proxy` as $r_{\text{true}} + 0.5 \cdot$ `action_switch_rate`.
 - Compare Policy A (stable balance) against Policy B (rapid jittering designed to harvest proxy bonus).
 
 </details>
@@ -289,7 +289,7 @@ done
 
 ### 🧩 Challenge 2 — Goodhart's Law Best-of-N Simulation & PEFT LoRA Verification
 
-> Simulate Best-of-$N$ preference tuning over an imperfect proxy reward: show that as sampling budget $N \in [1, \dots, 128]$ increases, proxy reward climbs monotonically ($0.07 \to 4.06$), but true quality exhibits diminishing returns and begins to plateau. Verify Hugging Face PEFT LoRA parameter efficiency on `SmolLM2-135M-Instruct`: prove that adapter matrices $B$ are strictly initialized to zero ($\Delta W = 0$ at step 0) and that LoRA trains $<0.5\%$ of total parameters.
+> Simulate Best-of-$N$ preference tuning over an imperfect proxy reward: show that as sampling budget $N \in [1, \dots, 128]$ increases, proxy reward climbs monotonically ($0.07 \to 4.06$), but true quality exhibits diminishing returns and begins to plateau. Verify Hugging Face PEFT LoRA parameter efficiency on `SmolLM2-135M-Instruct`: prove that adapter matrices $B$ are strictly initialized to zero ($\Delta W = 0$ at step 0) and that LoRA trains $<0.5$% of total parameters.
 
 <details><summary>💡 Hints</summary>
 
@@ -302,7 +302,7 @@ done
 <details><summary>🔎 What the reference solution finds</summary>
 
 - Under Best-of-N, proxy reward monotonically climbs from $0.07$ to $4.06$ as $N$ increases to 128, while true reward gains plateau.
-- In `SmolLM2-135M-Instruct`, LoRA with $r=8, \alpha=16$ introduces $460{,}800$ trainable parameters, modifying only $0.341\%$ of the base model's $134.9\text{M}$ weights.
+- In `SmolLM2-135M-Instruct`, LoRA with $r=8, \alpha=16$ introduces $460{,}800$ trainable parameters, modifying only 0.341% of the base model's $134.9\text{M}$ weights.
 - `lora_B` is verified strictly zero-initialized, ensuring zero initial perturbation to the pre-trained base model.
 
 </details>
@@ -333,7 +333,7 @@ done
 
 ### 🧩 Challenge 2 — From-Scratch TinyGPT GRPO with Verifiable Reward
 
-> Train a from-scratch TinyGPT (2 layers, 4 heads, $d=64$) on two-digit arithmetic. Train a Supervised Fine-Tuning (SFT) baseline and evaluate greedy accuracy on a held-out test set ($N=200$). Then run 100 steps of GRPO ($G=8$, $NP=16$, $\beta=0.02$) using a deterministic exact-match programmatic verifier. Prove that GRPO strictly boosts held-out test accuracy over the SFT baseline by $>+15\%$ without human annotations or reward models.
+> Train a from-scratch TinyGPT (2 layers, 4 heads, $d=64$) on two-digit arithmetic. Train a Supervised Fine-Tuning (SFT) baseline and evaluate greedy accuracy on a held-out test set ($N=200$). Then run 100 steps of GRPO ($G=8$, $NP=16$, $\beta=0.02$) using a deterministic exact-match programmatic verifier. Prove that GRPO strictly boosts held-out test accuracy over the SFT baseline by $>+15$% without human annotations or reward models.
 
 <details><summary>💡 Hints</summary>
 
@@ -345,8 +345,8 @@ done
 
 <details><summary>🔎 What the reference solution finds</summary>
 
-- The SFT baseline reaches $4.5\%$ held-out greedy accuracy after lightweight pre-training.
-- 100 steps of verifiable-reward GRPO boosts held-out test accuracy to $24.0\%$ (an absolute gain of $+19.5\%$), verifying that reasoning capabilities can be elicited through pure reinforcement learning with deterministic verifiers.
+- The SFT baseline reaches 4.5% held-out greedy accuracy after lightweight pre-training.
+- 100 steps of verifiable-reward GRPO boosts held-out test accuracy to 24.0% (an absolute gain of +19.5%), verifying that reasoning capabilities can be elicited through pure reinforcement learning with deterministic verifiers.
 
 </details>
 
@@ -365,7 +365,9 @@ In this mini-project, you will build an end-to-end RLVR training pipeline for mu
 1. **Dataset Synthesis:** Generate a balanced synthetic corpus of $10{,}000$ addition problems ($9{,}000$ training pairs, $1{,}000$ held-out test pairs) formatted as `"AA+BB=CCC\n"`.
 2. **Phase 1 — SFT Baseline:** Train a 2-layer TinyGPT on the training pairs for $150$ steps, masking out prompt tokens so the cross-entropy loss is computed exclusively on the target answer tokens.
 3. **Phase 2 — GRPO Reasoning Engine:** Implement Group Relative Policy Optimization (GRPO) for $100$ steps with group size $G=8$, sampling temperature $T=1.0$, and KL penalty $\beta=0.02$. Score completions using a deterministic exact-match verifier:
-   $$R(y, y^*) = \begin{cases} 1.0 & \text{if } \operatorname{int}(y) == \operatorname{int}(y^*) \\ 0.0 & \text{otherwise} \end{cases}$$
+   $$
+   R(y, y^*) = \begin{cases} 1.0 & \text{if } \operatorname{int}(y) == \operatorname{int}(y^*) \cr 0.0 & \text{otherwise} \end{cases}
+   $$
 4. **Phase 3 — Reward Hacking Analysis:** Compare the exact-match verifier against an unconstrained partial-credit reward that rewards matching individual digits. Show how partial-credit rewards incentivize models to cheat by outputting common digits (e.g. `"045\n"` for gold `"048\n"`) without learning addition logic.
 5. **Phase 4 — Visualization:** Plot a publication-grade 3-panel figure illustrating:
    - Panel 1: SFT training cross-entropy loss trajectory.
@@ -378,7 +380,7 @@ In this mini-project, you will build an end-to-end RLVR training pipeline for mu
 - [x] Total runtime does not exceed 45 seconds on standard CPU.
 - [x] SFT baseline trains exclusively on answer tokens with prompt masking (`y[:, :P_LEN-1] = -100`).
 - [x] GRPO computes critic-free group advantages $\hat{A}_i = \frac{r_i - \mu_G}{\sigma_G + 10^{-4}}$ across $G \ge 4$ candidate completions per prompt.
-- [x] GRPO improves held-out greedy evaluation accuracy over SFT by at least $+15.0\%$ absolute gain.
+- [x] GRPO improves held-out greedy evaluation accuracy over SFT by at least +15.0% absolute gain.
 - [x] Saves diagnostic figure to `learning/.cache/artifacts/09/mini_project_tiny_gpt_add.png`.
 
 ---
@@ -389,5 +391,5 @@ In this mini-project, you will build an end-to-end RLVR training pipeline for mu
 | :--- | :--- | :--- | :--- | :--- |
 | **SFT Baseline Formulation** | Implements clean character-level tokenization; properly masks prompt tokens (`-100`) so gradients flow only through completion tokens; records baseline accuracy on held-out test pairs. | SFT trains successfully but computes loss across the entire prompt sequence without masking, or lacks held-out evaluation. | SFT trains but suffers from severe overfitting or numerical instability. | SFT fails to train or generate valid addition outputs. |
 | **GRPO Implementation** | Correctly samples $G$ completions per prompt; implements exact group-relative advantage normalization; incorporates reference-model KL divergence penalty ($\beta$); policy weights update stably. | Implements group advantage normalization and updates policy, but omits reference model KL divergence regularization. | Attempts GRPO but advantage calculation contains indexing errors or fails to normalize within groups. | GRPO crashes or fails to execute policy updates. |
-| **Accuracy & RLVR Gain** | Demonstrates $> +15\%$ absolute improvement in held-out exact-match accuracy between SFT baseline and GRPO fine-tuning. | Achieves statistically significant accuracy improvement ($+5\%$ to $+15\%$). | Marginal accuracy improvement ($< +5\%$) or performance regresses due to excessive KL penalty. | No accuracy improvement observed or model collapses to repetitive tokens. |
+| **Accuracy & RLVR Gain** | Demonstrates $> +15$% absolute improvement in held-out exact-match accuracy between SFT baseline and GRPO fine-tuning. | Achieves statistically significant accuracy improvement (+5% to +15%). | Marginal accuracy improvement ($< +5$%) or performance regresses due to excessive KL penalty. | No accuracy improvement observed or model collapses to repetitive tokens. |
 | **Reward Hacking & Visuals** | Thoroughly analyzes partial-credit reward hacking; generates complete 3-panel publication visualization with title, axis labels, and saved PNG artifact. | Generates clear plots and mentions reward hacking, but lacks quantitative comparison of proxy vs verifiable reward. | Generates basic plots but lacks proper labels or fails to save artifact to `.cache/artifacts/09/`. | Missing visualizations or script fails during figure generation. |

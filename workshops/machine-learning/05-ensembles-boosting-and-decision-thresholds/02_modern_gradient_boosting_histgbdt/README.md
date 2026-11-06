@@ -36,7 +36,7 @@ $$g_{im} = -\left[ \frac{\partial \mathcal{L}(y_i, F(x_i))}{\partial F(x_i)} \ri
 
 A new regression tree $h_m(x)$ is fitted to predict these pseudo-residuals, and the model updates with shrinkage (`learning_rate` $\eta \in (0, 1]$):
 
-$$F_m(x) = F_{m-1}(x) + \eta \, h_m(x)$$
+$$F_m(x) = F_{m-1}(x) + \eta h_m(x)$$
 
 ### Why 256-Bin Histograms (`HistGradientBoosting`) Beat Exact Split Finding
 Traditional `GradientBoostingClassifier` sorts every continuous feature ($O(N \log N)$ per feature per depth) to evaluate every unique float value as a split point. Inspired by **LightGBM**, `HistGradientBoostingClassifier` and `HistGradientBoostingRegressor` quantize continuous features into **at most 255 integer quantile bins** (`max_bins=255`) once before training, reserving **1 dedicated bin for `NaN` missing values** (256 bins total, fitting into a single `uint8` byte per feature value!):

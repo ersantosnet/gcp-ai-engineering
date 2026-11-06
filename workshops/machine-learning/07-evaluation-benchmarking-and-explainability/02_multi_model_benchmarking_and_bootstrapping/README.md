@@ -39,15 +39,15 @@ In production machine learning, selecting a champion model solely because its po
 
 ### 2.1 Non-Parametric Bootstrap Confidence Intervals
 
-Let $D_{\text{test}} = \{(x_i, y_i)\}_{i=1}^N$ be the held-out evaluation dataset, and let $M(D_{\text{test}})$ be any evaluation functional (e.g., ROC-AUC, PR-AUC, F1, or Brier Score). Because the analytical sampling distribution of complex rank metrics on correlated model predictions is intractable, we draw $B$ independent **bootstrap resamples** $D^{*(1)}, \dots, D^{*(B)}$, each of size $N$ sampled **with replacement** from $D_{\text{test}}$:
+Let $D_{\text{test}} = \lbrace(x_i, y_i)\rbrace_{i=1}^N$ be the held-out evaluation dataset, and let $M(D_{\text{test}})$ be any evaluation functional (e.g., ROC-AUC, PR-AUC, F1, or Brier Score). Because the analytical sampling distribution of complex rank metrics on correlated model predictions is intractable, we draw $B$ independent **bootstrap resamples** $D^{*(1)}, \dots, D^{*(B)}$, each of size $N$ sampled **with replacement** from $D_{\text{test}}$:
 
-$$\text{CI}_{95\%}(M) = \left[ \text{Quantile}_{0.025}\left(\{M(D^{*(b)})\}_{b=1}^B\right), \; \text{Quantile}_{0.975}\left(\{M(D^{*(b)})\}_{b=1}^B\right) \right]$$
+$$\text{CI}_{0.95}(M) = \left[ \text{Quantile}_{0.025}\left(\lbrace M(D^{*(b)})\rbrace_{b=1}^B\right), \quad \text{Quantile}_{0.975}\left(\lbrace M(D^{*(b)})\rbrace_{b=1}^B\right) \right]$$
 
 To test whether Model $A$ significantly outperforms Model $B$ on the exact same test instances, we compute the **paired bootstrap difference** on every resample $b$:
 
 $$\Delta^{(b)} = M_A(D^{*(b)}) - M_B(D^{*(b)})$$
 
-If $0 \notin \text{CI}_{95\%}(\Delta)$, Model $A$'s advantage is statistically significant at $\alpha = 0.05$.
+If $0 \notin \text{CI}_{0.95}(\Delta)$, Model $A$'s advantage is statistically significant at $\alpha = 0.05$.
 
 ---
 
@@ -59,7 +59,7 @@ Each candidate model $m \in \mathcal{M}$ is characterized by a bi-objective vect
 
 Model $m$ lies on the **Pareto Frontier** if and only if no other model $m' \in \mathcal{M}$ dominates it:
 
-$$\nexists m' \in \mathcal{M} \quad \text{such that} \quad u_{m'} \ge u_m \;\land\; c_{m'} \le c_m \;\land\; (u_{m'} > u_m \lor c_{m'} < c_m)$$
+$$\nexists m' \in \mathcal{M} \quad \text{such that} \quad u_{m'} \ge u_m \land c_{m'} \le c_m \land (u_{m'} > u_m \lor c_{m'} < c_m)$$
 
 ```mermaid
 flowchart LR
@@ -87,7 +87,7 @@ flowchart LR
 
 ### 2.3 Subgroup Slice Disparity Metrics
 
-Given a partition of the population into mutually exclusive subgroups $G = \{g_1, g_2, \dots, g_K\}$ (e.g., customer tier, region, account tenure), we compute slice-specific **False Negative Rate (FNR)** and **Brier Calibration Loss**:
+Given a partition of the population into mutually exclusive subgroups $G = \lbrace g_1, g_2, \dots, g_K\rbrace$ (e.g., customer tier, region, account tenure), we compute slice-specific **False Negative Rate (FNR)** and **Brier Calibration Loss**:
 
 $$\text{FNR}(g_k) = \frac{\text{FN}_{g_k}}{\text{TP}_{g_k} + \text{FN}_{g_k}}, \qquad \text{Disparity}_{\text{FNR}} = \max_{k} \text{FNR}(g_k) - \min_{k} \text{FNR}(g_k)$$
 

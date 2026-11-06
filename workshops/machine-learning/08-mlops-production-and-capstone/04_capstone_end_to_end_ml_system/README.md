@@ -67,14 +67,14 @@ flowchart TD
 
 ## 3. Financial Cost Matrix & Optimal Decision Threshold
 
-Let a targeted retention intervention (automated `$400` renewal discount credit + CSM outreach) have a $70\%$ save rate on true churners (`ARR = $4,000`). The per-account net financial payoff matrix is:
+Let a targeted retention intervention (automated `$400` renewal discount credit + CSM outreach) have a 70% save rate on true churners (`ARR = $4,000`). The per-account net financial payoff matrix is:
 
 | Actual Outcome | Predicted Action: **Intervene ($\hat{y}=1$)** | Predicted Action: **No Action ($\hat{y}=0$)** |
 | :--- | :---: | :---: |
-| **True Churner ($y=1$)** | **True Positive (TP)**: Save $0.70 \times \$4,000 - \$400 = +\$2,400$ | **False Negative (FN)**: Lose full contract $-\$4,000$ |
-| **Retained Account ($y=0$)** | **False Positive (FP)**: Waste discount credit $-\$400$ | **True Negative (TN)**: $\$0$ baseline |
+| **True Churner ($y=1$)** | **True Positive (TP)**: Save $0.70 \times 4{,}000 - 400 = +2{,}400$ (+\$2,400) | **False Negative (FN)**: Lose full contract -\$4,000 |
+| **Retained Account ($y=0$)** | **False Positive (FP)**: Waste discount credit -\$400 | **True Negative (TN)**: \$0 baseline |
 
-Because missing a true churner costs $\$6,400$ in opportunity loss relative to intervening ($+\$2,400 - (-\$4,000)$), whereas a false alarm costs only $\$400$, the Bayes-optimal probability threshold is:
+Because missing a true churner costs \$6,400 in opportunity loss relative to intervening (+\$2,400 $-$ (-\$4,000)), whereas a false alarm costs only \$400, the Bayes-optimal probability threshold is:
 
 $$\tau^* = \frac{C_{\text{FP}} - C_{\text{TN}}}{(C_{\text{FP}} - C_{\text{TN}}) + (U_{\text{TP}} - C_{\text{FN}})} = \frac{400}{400 + (2400 - (-4000))} = \frac{400}{6800} \approx 0.0588$$
 

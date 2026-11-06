@@ -43,7 +43,7 @@ This directory contains practical coding challenges extending the defense-in-dep
 ## Notebook 04: Observability with OpenTelemetry
 
 - 🧩 **Challenge 1 (Latency-Budget SpanProcessor):**
-  Implement an OpenTelemetry `SpanProcessor` that monitors hierarchical span execution times and attaches a warning event (`latency_budget_exceeded`) whenever any tool execution span consumes $> 50\%$ of the parent agent's total duration.
+  Implement an OpenTelemetry `SpanProcessor` that monitors hierarchical span execution times and attaches a warning event (`latency_budget_exceeded`) whenever any tool execution span consumes $> 50$% of the parent agent's total duration.
   *Solution:* [`solutions/04_solutions.py`](solutions/04_solutions.py)
 
 - 🧩 **Challenge 2 (Asynchronous BatchSpanExporter with Backpressure Shedding):**

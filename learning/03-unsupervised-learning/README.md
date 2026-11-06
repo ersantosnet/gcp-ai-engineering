@@ -39,7 +39,7 @@ flowchart LR
 
 1. **Vector search at scale relies on $k$-means partitioning.**
    - In production vector databases (and BigQuery vector search with `INDEX_TYPE='IVF'`), brute-force nearest-neighbor scan over millions of 768-dimensional embeddings is too slow and expensive.
-   - An Inverted File index (IVF) clusters embedding vectors into $K$ centroids using $k$-means. At query time, only vectors belonging to the $n_{\text{probe}}$ nearest centroids are inspected, delivering a **$10\times$–$50\times$ speedup** at $> 95\%$ recall@10.
+   - An Inverted File index (IVF) clusters embedding vectors into $K$ centroids using $k$-means. At query time, only vectors belonging to the $n_{\text{probe}}$ nearest centroids are inspected, delivering a **$10\times$–$50\times$ speedup** at $> 95$% recall@10.
 2. **Semantic caching cuts LLM latency and API bills.**
    - Repeated queries in production customer-support systems waste money. Storing prompt embeddings in a semantic cache intercepts paraphrases before touching an LLM.
    - In notebook 06, calibrating the cosine similarity threshold $\tau^* = 0.65$ captures valid customer paraphrases while reliably rejecting adversarial near-miss queries, reducing LLM calls by over 30%.
@@ -81,7 +81,7 @@ uv run --group dev jupyter lab --ip 127.0.0.1 --port 8888 --no-browser   # open 
 | :--- | :--- |
 | **$k$-Means** | An iterative partitioning algorithm that minimizes inertia (within-cluster sum of squared Euclidean distances). |
 | **$k$-Means++** | A seeding algorithm that samples initial centroids with probability proportional to squared distance from existing centers ($D^2$ weighting), guaranteeing $O(\log k)$ competitive inertia. |
-| **Inertia** | The sum of squared Euclidean distances from each data point to its assigned centroid: $\sum_{i} \|x_i - \mu_{c(i)}\|^2$. |
+| **Inertia** | The sum of squared Euclidean distances from each data point to its assigned centroid: $\sum_{i} \Vert x_i - \mu_{c(i)}\Vert^2$. |
 | **Silhouette Score** | Metric measuring how well separated clusters are: $(b - a) / \max(a, b)$, where $a$ is intra-cluster distance and $b$ is nearest-neighbor-cluster distance. Bounded in $[-1, 1]$. |
 | **Core Point** | In DBSCAN, a point that contains at least `min_samples` within distance $\epsilon$ (including itself). |
 | **PCA** | Principal Component Analysis: an orthogonal linear transformation that projects data onto directions of maximal variance via SVD ($X_c = U S V^T$). |

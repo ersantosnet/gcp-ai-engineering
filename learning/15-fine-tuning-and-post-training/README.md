@@ -21,7 +21,7 @@ While prompt engineering and RAG handle dynamic knowledge retrieval, **Post-Trai
 
 1. **The 2x2 Decision Matrix:** AI engineers only fine-tune when external knowledge is static or internalized and high behavioral adaptation is required. When fresh knowledge is needed, RAG remains the default.
 2. **Supervised Fine-Tuning (SFT):** Demonstrations of input-output pairs train the model with loss computed *exclusively on completion tokens* (prompt tokens are masked with label `-100`).
-3. **Parameter-Efficient Fine-Tuning (PEFT / LoRA / QLoRA):** Instead of updating all billions of parameters, Low-Rank Adaptation (LoRA) freezes the base model and injects trainable low-rank decomposition matrices ($W_0 + B \cdot A$), reducing trainable parameters by $99\%$. QLoRA quantizes the base model to 4-bit NormalFloat (NF4), enabling fine-tuning on consumer-grade hardware.
+3. **Parameter-Efficient Fine-Tuning (PEFT / LoRA / QLoRA):** Instead of updating all billions of parameters, Low-Rank Adaptation (LoRA) freezes the base model and injects trainable low-rank decomposition matrices ($W_0 + B \cdot A$), reducing trainable parameters by 99%. QLoRA quantizes the base model to 4-bit NormalFloat (NF4), enabling fine-tuning on consumer-grade hardware.
 4. **Knowledge Distillation:** High-capacity teacher models soften output logits with temperature $T > 1$, transferring "dark knowledge" to compact student models via KL-divergence normalized by the essential $T^2$ factor.
 5. **Model Merging:** Multiple specialized task vectors ($\tau = W_{\text{task}} - W_0$) are merged algebraically into a single unified checkpoint without training using Linear Task Arithmetic, SLERP, and TIES-Merging (Trimming, Sign Election, and Disjoint Merging).
 6. **4-Dimensional Evaluation:** Rigorous release gates evaluate domain task uplift (paired bootstrap 95% CIs), catastrophic forgetting tax on general reasoning, safety refusal alignment, and confidence calibration drift (Expected Calibration Error).
@@ -46,9 +46,9 @@ flowchart TD
 ## Why an AI engineer cares
 
 1. **Inference Latency & Cost Compression:**
-   - Long prompt instructions and multi-shot exemplars consume thousands of input tokens on every request. SFT bakes instructions and formatting directly into model weights, cutting prompt tokens by up to $80\%$ and drastically reducing Time to First Token (TTFT).
+   - Long prompt instructions and multi-shot exemplars consume thousands of input tokens on every request. SFT bakes instructions and formatting directly into model weights, cutting prompt tokens by up to 80% and drastically reducing Time to First Token (TTFT).
 2. **Deterministic Output Formatting & JSON Adherence:**
-   - Prompted foundation models occasionally drop brackets or deviate from strict JSON schemas. SFT with loss masking enforces $100\%$ schema adherence on specialized domain entities.
+   - Prompted foundation models occasionally drop brackets or deviate from strict JSON schemas. SFT with loss masking enforces 100% schema adherence on specialized domain entities.
 3. **Multi-Task Modularity via Model Merging:**
    - Deploying separate LLMs for coding, math, and medical classification creates immense operational overhead. Model Merging (TIES, SLERP) unites multiple task adapters into a single inference deployment at zero training cost.
 4. **Preventing Catastrophic Forgetting & Safety Drift:**

@@ -54,7 +54,7 @@ done
 <summary>💡 Hints</summary>
 
 - Central finite difference for parameter $\theta_i$: $\frac{L(\theta_i + \epsilon) - L(\theta_i - \epsilon)}{2\epsilon}$ with $\epsilon = 10^{-6}$.
-- Use relative error $\frac{\|\nabla_{\text{num}} - \nabla_{\text{ana}}\|}{\|\nabla_{\text{num}}\| + \|\nabla_{\text{ana}}\| + 10^{-12}}$.
+- Use relative error $\frac{\Vert\nabla_{\text{num}} - \nabla_{\text{ana}}\Vert}{\Vert\nabla_{\text{num}}\Vert + \Vert\nabla_{\text{ana}}\Vert + 10^{-12}}$.
 - When mapping between PyTorch and NumPy, remember that PyTorch `nn.Linear(in_f, out_f)` weights have shape `(out_f, in_f)`, whereas our NumPy convention uses $x W$ with shape `(in_f, out_f)`. Transpose accordingly!
 </details>
 
@@ -82,7 +82,7 @@ done
 <details>
 <summary>🔎 What the reference solution finds</summary>
 
-- On Two-Moons, NumPy MLP achieves $96.25\%$ accuracy vs Scikit-Learn's $98.75\%$. On Spirals, both achieve $\ge 98.8\%$ accuracy.
+- On Two-Moons, NumPy MLP achieves 96.25% accuracy vs Scikit-Learn's 98.75%. On Spirals, both achieve $\ge 98.8$% accuracy.
 - Under saturated sigmoid inputs, layer 1 gradient norm drops to $4.17 \times 10^{-4}$ while the output layer norm is $7.69$ (vanishing ratio of $5.42 \times 10^{-5} < 10^{-4}$).
 - Under zero initialization, the standard deviation of gradients across all hidden neurons in each layer is exactly $0.0$.
 </details>
@@ -169,7 +169,7 @@ done
 > 1. Plain feedforward (no skip connections).
 > 2. Post-LayerNorm residual network ($x_{l+1} = \text{LN}(x_l + F(x_l))$).
 > 3. Pre-RMSNorm residual network ($x_{l+1} = x_l + F(\text{RMSNorm}(x_l))$).
-> Compute the gradient norm ratio $\frac{\|\nabla W_1\|}{\|\nabla W_{20}\|}$ and demonstrate that Pre-RMSNorm maintains healthy gradient flow.
+> Compute the gradient norm ratio $\frac{\Vert\nabla W_1\Vert}{\Vert\nabla W_{20}\Vert}$ and demonstrate that Pre-RMSNorm maintains healthy gradient flow.
 
 <details>
 <summary>💡 Hints</summary>
@@ -181,7 +181,7 @@ done
 <details>
 <summary>🔎 What the reference solution finds</summary>
 
-- Plain 20-layer network exhibits catastrophic gradient vanishing: $\frac{\|\nabla W_1\|}{\|\nabla W_{20}\|} = 1.34 \times 10^{-6}$.
+- Plain 20-layer network exhibits catastrophic gradient vanishing: $\frac{\Vert\nabla W_1\Vert}{\Vert\nabla W_{20}\Vert} = 1.34 \times 10^{-6}$.
 - Post-LN experiences gradient attenuation in early layers (ratio $= 0.088$).
 - Pre-RMSNorm maintains a healthy gradient norm ratio of $0.468$, preserving signal across all 20 layers.
 </details>
@@ -216,7 +216,7 @@ done
 ### 🧩 Challenge 2 — Transfer Learning: Frozen Linear Probe vs Fine-Tuning Sensitivity
 
 > Using a pretrained MobileNetV3-Small backbone on a two-class vision subset (Hymenoptera: Ants vs Bees):
-> 1. Train a frozen-feature linear probe and verify validation accuracy $\ge 80\%$.
+> 1. Train a frozen-feature linear probe and verify validation accuracy $\ge 80$%.
 > 2. Compare feature representation drift when fine-tuning with a calibrated learning rate ($\text{lr} = 10^{-4}$) versus a reckless learning rate ($\text{lr} = 2.0$).
 > Measure the cosine similarity of backbone feature representations before and after fine-tuning.
 
@@ -230,7 +230,7 @@ done
 <details>
 <summary>🔎 What the reference solution finds</summary>
 
-- Frozen linear probe achieves $100\%$ validation accuracy on the subset.
+- Frozen linear probe achieves 100% validation accuracy on the subset.
 - Calibrated fine-tuning preserves feature representations with cosine similarity of $0.660$.
 - Reckless fine-tuning causes catastrophic forgetting, collapsing feature cosine similarity down to $0.138$.
 </details>

@@ -102,7 +102,7 @@ done
 | **Bytes-Per-Token (BPT)** | Total UTF-8 bytes divided by total tokens ($\text{bytes} / \text{tokens}$). A higher value denotes greater text compression. |
 | **Bits-Per-Byte (BPB)** | Tokenizer-independent cross-entropy: $\frac{\mathcal{L}_{\text{nats/tok}} \cdot N_{\text{tokens}}}{N_{\text{bytes}} \cdot \ln(2)}$. The gold standard for comparing models across different tokenizers. |
 | **Prefix Caching** | Caching the Key-Value (KV) activations of static prompt prefixes (system prompts, few-shot examples, RAG documents) to eliminate prefill latency and capture up to a 90% input token discount. |
-| **Special-Token Injection** | An attack where an adversarial user enters special control strings (e.g. `<|im_start|>`) to hijack prompt structure, mitigated by setting `split_special_tokens=True`. |
+| **Special-Token Injection** | An attack where an adversarial user enters special control strings (e.g. `<\|im_start\|>`) to hijack prompt structure, mitigated by setting `split_special_tokens=True`. |
 | **Glitch / Under-Trained Token** | Tokens present in a model's vocabulary that appeared zero or very few times in the pretraining corpus, leaving their embedding vectors with anomalous L2 norms that trigger unpredictable generation loops. |
 
 ## Common misconceptions
@@ -152,7 +152,7 @@ done
 | :--- | :--- | :--- |
 | **Tier 1** | *Building LLMs* (`ac67d8d6-58c1-4a3c-b4f9-44d2281de43c`) | FineWeb token counts with the GPT-2 tokenizer (≈ 36T raw filtered to 15T tokens); vocabulary parameter formula $h \cdot V$ and Megatron LM-head FLOPs $6 \cdot B \cdot s \cdot h \cdot V$; Megatron padding to multiples of 1,024 (50,257 → 51,200) for GEMM efficiency; tokens-per-character filtering for extreme-tokenized documents |
 | **Tier 1** | *Google ADK + AI Engineering* (`d62a5c59-f34a-41f2-b678-0a98c6c50a5f`) | Gemini token counting heuristics (≈ 4 chars/token, 100 tokens ≈ 60–80 words; images ≤ 384 px = 258 tokens, larger tiled into 768×768 tiles × 258; video 263 tok/s; audio 32 tok/s; PDF 258 tok/page); `count_tokens` & `usage_metadata`; context caching thresholds and 90% discount; Batch API 50% discount |
-| **Tier 1** | *Scikit-Learn: Preprocessing, Pipelines & Metrics* (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`) | `CountVectorizer`, `TfidfVectorizer`, `HashingVectorizer`; default token pattern `(?u)\b\w\w+\b` silently dropping single characters; MurmurHash3 collision properties with $n\_features = 2^{20}$ |
+| **Tier 1** | *Scikit-Learn: Preprocessing, Pipelines & Metrics* (`cfcd4add-daa0-4799-a6bb-4d71b6f521bc`) | `CountVectorizer`, `TfidfVectorizer`, `HashingVectorizer`; default token pattern `(?u)\b\w\w+\b` silently dropping single characters; MurmurHash3 collision properties with `n_features` $= 2^{20}$ |
 | **Tier 1** | *Apache Spark ML & PySpark ML* (`5d109c20-3294-4e42-9e5d-4b566ef57f6f`) | Distributed text processing pipelines: `RegexTokenizer` (`pattern="\\s+"`, `gaps=True`), `StopWordsRemover`, `NGram`, `HashingTF` (`numFeatures=262144`), `IDF` |
 | **Tier 2** | Official Docs & Papers (linked above) | tiktoken (OpenAI), Hugging Face `tokenizers`, SentencePiece, Unicode TR15, Sennrich et al. (2016), Wu et al. (2016), Kudo (2018), Petrov et al. (2023), Land & Bartolo (2024), Gemma 3 Technical Report (arXiv:2503.19786) |
 | **Tier 3** | Pre-training memory | Pedagogical progression, synthetic prompt logs, test fixtures, and mathematical assertions |

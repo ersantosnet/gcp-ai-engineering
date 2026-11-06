@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+GIT_BIN = shutil.which("git") or "/usr/bin/git"
 
 VALID_START_KEYWORDS = {
     "SELECT",
@@ -227,16 +229,16 @@ def main() -> int:
     parser.add_argument("--project", type=str, default=None, help="Optional GCP project ID for live BigQuery API dry-run")
     args = parser.parse_args()
 
-    cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.sql"]
+    cmd = [GIT_BIN, "ls-files", "--cached", "--others", "--exclude-standard", "*.sql"]
     if args.workshop:
         wpath = args.workshop if args.workshop.startswith("workshops/") else f"workshops/{args.workshop}"
-        cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard", f"{wpath}/*.sql", f"{wpath}/**/*.sql"]
+        cmd = [GIT_BIN, "ls-files", "--cached", "--others", "--exclude-standard", f"{wpath}/*.sql", f"{wpath}/**/*.sql"]
 
-    files = subprocess.check_output(cmd, cwd=REPO_ROOT, text=True).splitlines()
+    files = subprocess.check_output(cmd, cwd=REPO_ROOT, text=True).splitlines()  # noqa: S603
     sql_files = [
         REPO_ROOT / f
         for f in files
-        if f.endswith(".sql") and not f.startswith("tests/fixtures/") and (REPO_ROOT / f).exists()
+        if f.endswith(".sql") and not f.startswith(("tests/fixtures/", ".agents/")) and (REPO_ROOT / f).exists()
     ]
 
     total_stmts = 0

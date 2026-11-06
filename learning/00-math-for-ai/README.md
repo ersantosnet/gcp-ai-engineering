@@ -46,11 +46,11 @@ flowchart TD
 2. **Gradient Checking Custom Layers:**
    - When authoring custom CUDA kernels, Triton kernels, or custom autograd functions, analytical gradient derivations frequently harbor subtle sign or transpose errors. Notebook 02 implements the industrial relative-error finite-difference gradient check.
 3. **Preventing Alignment Collapse in Post-Training:**
-   - In RLHF and DPO (Folder 09, 15), optimizing Reverse KL $D_{\text{KL}}(Q \| P_{\text{ref}})$ forces the policy to seek modes and avoid low-reward regions, whereas Supervised Fine-Tuning (SFT) minimizes Forward KL $D_{\text{KL}}(P_{\text{data}} \| Q)$, covering all data modes. Notebook 03 derives both behaviors mathematically.
+   - In RLHF and DPO (Folder 09, 15), optimizing Reverse KL $D_{\text{KL}}(Q \Vert P_{\text{ref}})$ forces the policy to seek modes and avoid low-reward regions, whereas Supervised Fine-Tuning (SFT) minimizes Forward KL $D_{\text{KL}}(P_{\text{data}} \Vert Q)$, covering all data modes. Notebook 03 derives both behaviors mathematically.
 4. **Stopping False Wins in Benchmark Evaluations:**
    - Comparing prompt variants or model checkpoints using sample means alone is noisy. Evaluating models on the *exact same benchmark prompts* using paired bootstrap (Notebook 04) eliminates prompt difficulty variance and cuts required sample sizes by $2\times$ to $5\times$. Bonferroni and Benjamini–Hochberg corrections prevent p-hacking across candidate prompt suites.
 5. **Understanding Parameter-Efficient Adaptation (LoRA):**
-   - The Eckart–Young–Mirsky theorem (Notebook 05) proves that low-rank truncated SVD minimizes reconstruction error, justifying why freezing base weights $W$ and fine-tuning low-rank adapters $\Delta W = B A$ preserves over 95% of model adaptation capacity with $< 1\%$ of parameters.
+   - The Eckart–Young–Mirsky theorem (Notebook 05) proves that low-rank truncated SVD minimizes reconstruction error, justifying why freezing base weights $W$ and fine-tuning low-rank adapters $\Delta W = B A$ preserves over 95% of model adaptation capacity with $< 1$% of parameters.
 6. **Eliminating NaN Training Crashes and Underflow:**
    - Unshifted softmax overflows to `inf/inf = NaN` when attention logits exceed 88 in FP32 or 11 in FP16. Subtracting the max logit (Log-Sum-Exp trick) and tracking FP32 master weights (Notebook 06) guarantees training stability.
 7. **Eliminating 1,000x Python Row-Loop Bottlenecks & Full-Table Cloud Scans:**

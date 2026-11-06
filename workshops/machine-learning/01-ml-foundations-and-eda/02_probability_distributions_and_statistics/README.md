@@ -48,7 +48,7 @@ For a random variable $X$ with mean $\mu$ and standard deviation $\sigma$:
   $$\sqrt{n}(\bar{X}_n - \mu) \xrightarrow{d} \mathcal{N}(0, \sigma^2)$$
 
 ### Covariance Estimation & Variance Inflation Factor (VIF)
-Standard sample covariance $\hat{\Sigma} = \frac{1}{n-1}(X - \bar{X})^\top(X - \bar{X})$ (`EmpiricalCovariance`) has a **breakdown point of $0\%$**: a single extreme multivariate outlier can arbitrarily rotate principal axes. Scikit-Learn's **`MinCovDet`** (*Minimum Covariance Determinant*) finds the subset of $h > n/2$ observations whose covariance matrix has the smallest determinant, yielding a breakdown point up to $50\%$.
+Standard sample covariance $\hat{\Sigma} = \frac{1}{n-1}(X - \bar{X})^\top(X - \bar{X})$ (`EmpiricalCovariance`) has a **breakdown point of 0%**: a single extreme multivariate outlier can arbitrarily rotate principal axes. Scikit-Learn's **`MinCovDet`** (*Minimum Covariance Determinant*) finds the subset of $h > n/2$ observations whose covariance matrix has the smallest determinant, yielding a breakdown point up to 50%.
 
 When features are linearly dependent (multicollinearity), ordinary least squares variance explodes according to the **Variance Inflation Factor**:
 

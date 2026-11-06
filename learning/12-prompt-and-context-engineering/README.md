@@ -21,7 +21,7 @@ In modern generative AI applications, prompting is no longer informal prompt cra
 2. **Deterministic Structured Outputs:** Language models can be constrained to valid JSON or Pydantic schemas via grammar-constrained decoding and function calling modes (`AUTO`, `ANY`, `NONE`, `VALIDATED`), eliminating fragile regex output parsing.
 3. **Evaluation-Driven Prompt Optimization:** Prompt changes must be treated as code commits. Iteration is driven by golden benchmark datasets, LLM-as-judge rubrics, and automated instruction optimizers.
 4. **Context Window Engineering:** Context windows are finite computational budgets. Context selection, compaction, tool-result clearing, and sub-agent isolation prevent "context rot" and attention degradation.
-5. **Prefix Caching & Layout FinOps:** LLM inference engines (vLLM, SGLang, Vertex AI) cache Key-Value (KV) attention blocks sequentially starting from token 0. **Static-prefix-first layouts** achieve $>85\%$ cache hit rates across multi-turn sessions, while dynamic per-request timestamps at line 1 cause catastrophic cache collapse.
+5. **Prefix Caching & Layout FinOps:** LLM inference engines (vLLM, SGLang, Vertex AI) cache Key-Value (KV) attention blocks sequentially starting from token 0. **Static-prefix-first layouts** achieve $>85$% cache hit rates across multi-turn sessions, while dynamic per-request timestamps at line 1 cause catastrophic cache collapse.
 6. **Prompt Injection Defense in Depth:** Because LLMs treat instructions and data as the same token modality, untrusted external documents can hijack agent execution. Layered defenses — randomized delimiter spotlighting, canary scanning, and capability-gated tool policies — are mandatory to prevent unauthorized data exfiltration.
 
 ## Concept map
@@ -43,7 +43,7 @@ flowchart LR
 
 1. **Prompt layout dictates KV cache hits and inference latency.**
    - Computing attention over long prompts has $O(L^2)$ computational complexity during prefill.
-   - Modern engines hash token blocks sequentially from token 0. Placing static instructions and tool declarations before dynamic history and queries enables $>85\%$ cache hit rates, reducing TTFT and cutting input token bills by up to 75%–90% (Tier 1).
+   - Modern engines hash token blocks sequentially from token 0. Placing static instructions and tool declarations before dynamic history and queries enables $>85$% cache hit rates, reducing TTFT and cutting input token bills by up to 75%–90% (Tier 1).
 2. **Function calling governance prevents tool hallucinations.**
    - Leaving tool calling on `AUTO` invites unnecessary tool invocations. Configuring explicit tool modes (`ANY` with allowed function subsets, or `NONE` during text summarization) enforces least-privilege operational safety.
 3. **Prompt injection is the OWASP #1 risk for LLM applications.**
@@ -71,7 +71,7 @@ flowchart LR
 | 6 | [`06_prompt_injection_basics.ipynb`](06_prompt_injection_basics.ipynb) | Direct vs indirect prompt injection attack taxonomy; randomized delimiter spotlighting (`<untrusted_data_NONCE>`) with tag escaping; pre-flight heuristic injection scanners; capability-gated tool sandboxes with HMAC authorization | 45 min | ≈ 4 s | Notebook 02, basic security |
 | 7 ☁️ | [`07_scale_on_gcp_prompt_optimization.ipynb`](07_scale_on_gcp_prompt_optimization.ipynb) | Vertex AI `google.genai` SDK; explicit `CachedContent` lifecycle management with TTL; governed `ToolConfig` function calling policies; `agents-cli eval` prompt refinement; Google Cloud Model Armor gateway sanitization | 45 min | not run in CI (cloud) | GCP billing-enabled project |
 
-**🎯 Mini-project — "Enterprise Prompt Gateway & Security Firewall":** Build a production prompt middleware that reorganizes application prompts into static-prefix-first layouts (achieving $\ge 85\%$ prefix cache hit rates), dynamically routes requests across Standard PayGo, Batch, Flex, and Priority tiers (achieving $\ge 20\%$ cost savings), applies randomized delimiter spotlighting, and enforces capability-gated tool sandboxing to block 100% of indirect injection attacks. Full brief and rubric in [`challenges/README.md`](challenges/README.md).
+**🎯 Mini-project — "Enterprise Prompt Gateway & Security Firewall":** Build a production prompt middleware that reorganizes application prompts into static-prefix-first layouts (achieving $\ge 85$% prefix cache hit rates), dynamically routes requests across Standard PayGo, Batch, Flex, and Priority tiers (achieving $\ge 20$% cost savings), applies randomized delimiter spotlighting, and enforces capability-gated tool sandboxing to block 100% of indirect injection attacks. Full brief and rubric in [`challenges/README.md`](challenges/README.md).
 
 ## How to run
 

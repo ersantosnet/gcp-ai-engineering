@@ -9,7 +9,7 @@
 - **Block Hashing Rule:** Inference engines cache KV states in contiguous **64-token blocks** (`block_i = hash(block_{i-1}, tokens_i)`).
 - **The Timestamp Anti-Pattern:** Placing `current_time: 2026-10-21T02:15:01Z` or a random `request_id` in Block `0` invalidates **100%** of downstream KV blocks on every turn.
 - **Canonical Prefix Order:**
-  $$\text{Block } 0\text{..}N:\ \text{System Identity} \longrightarrow \text{Always-On Rules} \longrightarrow \text{Sorted Tool Schemas} \longrightarrow \text{Sorted Skill Index} \longrightarrow \text{Dynamic History \& Timestamp}$$
+  $$\text{Block } 0\text{..}N:\ \text{System Identity} \longrightarrow \text{Always-On Rules} \longrightarrow \text{Sorted Tool Schemas} \longrightarrow \text{Sorted Skill Index} \longrightarrow \text{Dynamic History and Timestamp}$$
 
 | Caching Mode | Mechanism | Input Token Discount | When to Use |
 | :--- | :--- | :---: | :--- |

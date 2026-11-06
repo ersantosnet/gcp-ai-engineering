@@ -13,16 +13,19 @@ Features:
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+GIT_BIN = shutil.which("git") or "/usr/bin/git"
 
 DEPRECATION_RE = re.compile(r"([^\s:]+:\d+: DeprecationWarning: .+)")
 
@@ -40,8 +43,8 @@ def resolve_workshop_python(workshop_dir: Path) -> str:
 def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
     """Return list of `(script_path, extra_args, is_exercise_stub_allowed)` for `workshop_dir`."""
     wname = workshop_dir.name
-    out = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", f"workshops/{wname}"],
+    out = subprocess.check_output(  # noqa: S603
+        [GIT_BIN, "ls-files", "--cached", "--others", "--exclude-standard", f"workshops/{wname}"],
         cwd=REPO_ROOT,
         text=True,
     ).splitlines()
@@ -127,7 +130,7 @@ def run_one(
             "NUMEXPR_NUM_THREADS": "1",
             "LOKY_MAX_CPU_COUNT": "1",
             "MPLBACKEND": "Agg",
-            "MPLCONFIGDIR": "/tmp",
+            "MPLCONFIGDIR": tempfile.gettempdir(),
             "SPARK_LOCAL_IP": "127.0.0.1",
             "PYSPARK_PYTHON": py_bin,
             "PYSPARK_DRIVER_PYTHON": py_bin,
@@ -137,7 +140,7 @@ def run_one(
     cmd = [py_bin, "-W", "default::DeprecationWarning", str(script_path), *extra_args]
     t0 = time.monotonic()
     try:
-        res = subprocess.run(
+        res = subprocess.run(  # noqa: S603
             cmd,
             cwd=script_path.parent,
             env=env,

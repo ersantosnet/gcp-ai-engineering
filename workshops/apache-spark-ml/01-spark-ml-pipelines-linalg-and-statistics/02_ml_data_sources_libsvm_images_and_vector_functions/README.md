@@ -37,10 +37,10 @@ This lesson covers **Loading `libsvm` and `image` DataSources, `vector_to_array`
 
 ```mermaid
 flowchart LR
-    A["Spark DataFrame (Array<Double>)"] -->|"array_to_vector('arr_col')"| B["VectorUDT Column ('features')"]
+    A["Spark DataFrame (Array&lt;Double&gt;)"] -->|"array_to_vector('arr_col')"| B["VectorUDT Column ('features')"]
     B --> C["Fitted Spark ML Model"]
     C -->|"model.write().overwrite().save(path)"| D["MLReadable / PipelineModel.load(path)"]
-    D -->|"vector_to_array('probability')"| E["Native SQL Array<Double> for BI & BigQuery"]
+    D -->|"vector_to_array('probability')"| E["Native SQL Array&lt;Double&gt; for BI & BigQuery"]
 ```
 
 ### Key Engineering & Production Rules (`gcp-spark` & `ml-best-practices`)

@@ -41,7 +41,7 @@ flowchart LR
     Q["User Question"] --> E["1. AI.EMBED(question)"]
     E --> VS["2. VECTOR_SEARCH<br/>(Retrieve Top-K Grounding Chunks)"]
     VS --> AGG["3. STRING_AGG('[Source ' || doc_id || ']: ' || body)<br/>Build Grounded Context Block"]
-    AGG --> GEN["4. AI.GENERATE(output_schema => 'answer STRING, cited_doc_ids ARRAY<STRING>')"]
+    AGG --> GEN["4. AI.GENERATE(output_schema => 'answer STRING, cited_doc_ids ARRAY&lt;STRING&gt;')"]
 ```
 
 ---

@@ -41,9 +41,13 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import nbformat
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import py2nb  # noqa: E402
 from _common import (  # noqa: E402
     AUTHOR_LINKEDIN,
+    AUTHOR_MARKDOWN,
     AUTHOR_NAME,
     CLOUD_MARKER,
     DOWNLOADS_DIR,
@@ -53,6 +57,10 @@ from _common import (  # noqa: E402
     REPO_ROOT,
     find_notebooks,
 )
+
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+from tools import check_markdown  # noqa: E402
 
 MAX_BYTES = 2 * 1024 * 1024
 NAME_RE = re.compile(r"^\d{2}_[a-z0-9_]+\.ipynb$")
@@ -81,7 +89,17 @@ SECRET_PATTERNS = {
     "lab project/account": re.compile(r"qwiklabs", re.IGNORECASE),
 }
 SA_EMAIL = re.compile(r"[a-z0-9][a-z0-9\-]*@([a-z0-9\-]+)\.iam\.gserviceaccount\.com")
-SA_PLACEHOLDER_PROJECTS = {"my-project", "my-project-id", "project-id", "your-project", "your-project-id", "example-project"}
+SA_PLACEHOLDER_PROJECTS = {
+    "[your-project-id]",
+    "my-project",
+    "my-project-id",
+    "my-gcp-project-id",
+    "project-id",
+    "your-project",
+    "your-project-id",
+    "your-gcp-project-id",
+    "example-project",
+}
 MODEL_ID_LITERAL = re.compile(r"""["'](gemini-\d[\w.\-]*|gemini-embedding-[\w.\-]+|text-embedding-\d+[\w\-]*|textembedding-gecko[\w@\-]*|text-multilingual-embedding-[\w\-]+)["']""")
 JS_DIALOG = re.compile(r"(?<![\w.])(?:window\.)?(alert|confirm|prompt)\s*\(")
 WILDCARD_BIND = re.compile(r"0\.0\.0\.0")
@@ -99,15 +117,37 @@ class Report:
         self.warnings.append(f"⚠️  {where}: {msg}")
 
 
+def _parse_dotenv_val(raw_val: str) -> str:
+    val = raw_val.strip()
+    if len(val) >= 2 and val[0] in {"'", '"'}:
+        end_idx = val.find(val[0], 1)
+        if end_idx != -1:
+            rest = val[end_idx + 1 :].strip()
+            if not rest or rest.startswith("#"):
+                return val[1:end_idx]
+    if " #" in val:
+        return val.split(" #", 1)[0].rstrip()
+    return val
+
+
 def _forbidden_strings() -> list[str]:
     out = [s.strip() for s in os.environ.get("LEARNKIT_FORBIDDEN_STRINGS", "").split(",") if s.strip()]
     env_file = LEARNING_ROOT / ".env"
     if env_file.is_file():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            if line.startswith("GOOGLE_CLOUD_PROJECT="):
-                val = line.split("=", 1)[1].strip().strip("'\"")
-                if val and val not in SA_PLACEHOLDER_PROJECTS and val != "my-project-id":
-                    out.append(val)
+        for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            if line.startswith("export "):
+                line = line[len("export ") :].strip()
+            key, _, raw_val = line.partition("=")
+            if key.strip() not in {"GOOGLE_CLOUD_PROJECT", "GCP_PROJECT_ID"}:
+                continue
+            val = _parse_dotenv_val(raw_val).strip()
+            if not val or val in SA_PLACEHOLDER_PROJECTS or (val.startswith("[") and val.endswith("]")):
+                continue
+            if val not in out:
+                out.append(val)
     return out
 
 
@@ -202,6 +242,10 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
             rep.err(where, "cell 0 (license) must set metadata.cellView = 'form'")
         if not _is_comment_only_code(lic_text):
             rep.err(where, "cell 0 (license) must contain only '#' comment lines (no executable code)")
+        if cells[0].get("outputs"):
+            rep.err(where, "cell 0 (license) must have empty outputs")
+        if cells[0].get("execution_count") is not None:
+            rep.err(where, "cell 0 (license) must have execution_count=None")
         for needle in (AUTHOR_NAME, AUTHOR_LINKEDIN, "Apache License, Version 2.0"):
             if needle not in lic_text:
                 rep.err(where, f"cell 0 (license) must include {needle!r}")
@@ -220,6 +264,10 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
     for badge_needle in ("Open in Colab", "View on GitHub", AUTHOR_NAME, AUTHOR_LINKEDIN):
         if badge_needle not in header:
             rep.err(where, f"header card must include {badge_needle!r}")
+    if re.search(r"<table\b[^>]*\balign\s*=", header, re.IGNORECASE):
+        rep.err(where, "header card must use non-floating <table> (no <table align=...>)")
+    if header.count(AUTHOR_MARKDOWN) != 1 or header.count("**Author:**") != 1:
+        rep.err(where, f"header card must contain {AUTHOR_MARKDOWN!r} exactly once (no duplicate Author lines)")
     if is_cloud:
         for cloud_badge in ("Open in Colab Enterprise", "Open in Vertex AI Workbench"):
             if cloud_badge not in header:
@@ -277,6 +325,10 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
         for s in forbidden:
             if s in blob:
                 rep.err(where, f"cell {i}: contains a forbidden real identifier (Q10)")
+        if c["cell_type"] == "markdown":
+            for md_err in check_markdown.check_markdown_text(text, f"{where}#cell-{i}", is_ipynb=True):
+                rep.err(where, md_err)
+            continue
         if c["cell_type"] != "code":
             continue
         code_no_comments = "\n".join(ln.split("#", 1)[0] if not ln.lstrip().startswith(("'", '"')) else ln for ln in text.splitlines())
@@ -299,9 +351,29 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
     if not is_cloud and not any("💥" in _cell_text(c) for c in cells if c["cell_type"] == "markdown"):
         rep.err(where, "needs at least one 💥 Break-it lab (Q5)")
 
+    if (
+        len(cells) <= 2
+        or cells[2].get("cell_type") != "code"
+        or "setup" not in set(cells[2].get("metadata", {}).get("tags", []))
+    ):
+        rep.err(where, "cell 2 must be the setup code cell with metadata.tags containing 'setup'")
     all_code = "\n".join(_cell_text(c) for c in cells if c["cell_type"] == "code")
-    if "learnkit.colab_setup(" not in all_code or '"google.colab" in sys.modules' not in all_code:
-        rep.err(where, "setup cell must include the guarded Google Colab bootstrap + learnkit.colab_setup(...)")
+    for bootstrap_needle in (
+        'importlib.util.find_spec("learnkit") is None',
+        "tempfile.gettempdir()",
+        "learnkit.colab_setup(",
+    ):
+        if bootstrap_needle not in all_code:
+            rep.err(where, f"setup cell must include {bootstrap_needle!r} + learnkit.colab_setup(...)")
+    if "/content/_gcp_ai_eng" in all_code:
+        rep.err(where, "setup cell must not hardcode '/content/_gcp_ai_eng' (use tempfile.gettempdir())")
+    setup_src = _cell_text(cells[2]) if len(cells) > 2 else ""
+    if "sparse-checkout" in setup_src:
+        for bad_file_arg in ('"learning/pyproject.toml"', '"learning/.env.example"'):
+            if bad_file_arg in setup_src:
+                rep.err(where, f"setup cell sparse-checkout must pass directory paths only in cone mode, not {bad_file_arg}")
+        if '"sparse-checkout", "add"' not in setup_src:
+            rep.err(where, "setup cell sparse-checkout must use 'sparse-checkout add' on warm _gcp_ai_eng checkouts")
 
     if is_cloud:
         tags_all = {t for c in cells for t in c.get("metadata", {}).get("tags", [])}
@@ -312,9 +384,35 @@ def lint_notebook(path: Path, rep: Report, *, allow_unexecuted: bool, forbidden:
             rep.err(where, "☁️ BigQuery usage without maximum_bytes_billed (Q16)")
         if "learning-folder" not in all_code:
             rep.err(where, "☁️ notebook must label created resources with learning-folder (Q16)")
-        for cloud_hook in ("auth.authenticate_user()", "# @param", "learnkit.gcp.preflight("):
+        for cloud_hook in (
+            "auth.authenticate_user()",
+            'os.environ.get("VERTEX_PRODUCT") != "COLAB_ENTERPRISE"',
+            "# @param",
+            "learnkit.gcp.preflight(",
+        ):
             if cloud_hook not in all_code:
                 rep.err(where, f"☁️ notebook pre-flight must include {cloud_hook!r} (Q16)")
+
+    resolved_path = path.resolve()
+    learning_root_resolved = LEARNING_ROOT.resolve()
+    cand_learning = (
+        learning_root_resolved
+        if resolved_path.is_relative_to(learning_root_resolved)
+        else (
+            resolved_path.parents[1]
+            if len(resolved_path.parents) >= 2 and resolved_path.parents[1].name == "learning"
+            else None
+        )
+    )
+    if not is_template and cand_learning is not None and (cand_learning / ".authoring").is_dir():
+        authoring_py = cand_learning / ".authoring" / resolved_path.parent.name / f"{resolved_path.stem}.py"
+        if not authoring_py.is_file():
+            rep.err(where, f"missing percent-source counterpart {authoring_py.relative_to(cand_learning)}")
+        else:
+            expected_py = py2nb.notebook_to_py(nbformat.from_dict(nb))
+            actual_py = authoring_py.read_text(encoding="utf-8")
+            if actual_py != expected_py:
+                rep.err(where, f".authoring/{resolved_path.parent.name}/{resolved_path.stem}.py is out of sync with .ipynb")
     return learning
 
 

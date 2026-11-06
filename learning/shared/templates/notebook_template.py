@@ -1,4 +1,4 @@
-# learning-meta: {"folder": "NN", "number": 0, "title": "Notebook title", "express": false, "cloud": false, "minutes": 60, "groups": []}
+# learning-meta: {"cloud": false, "express": false, "folder": "NN", "groups": [], "minutes": 60, "number": 0, "title": "Notebook title"}
 # %% tags=["license"]
 # @title Copyright & License (click to expand)
 # Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
@@ -48,26 +48,37 @@
 #
 # **Map:** 🧠 Intuition → 🔮 Predict → 🛠️ Build → 🔬 Verify → 🎛️ Play → 💥 Break-it → 🏭 Production → ✅ Self-check → 📚 Go deeper
 
-# %%
-# Setup — Colab bootstrap (no-op locally) + import learnkit FIRST (points caches at learning/.cache)
+# %% tags=["setup"]
+# Setup — remote bootstrap (0.00 ms local no-op) + import learnkit FIRST (sets learning/.cache)
+import importlib.util
 import sys
 
-if "google.colab" in sys.modules and "/content/_gcp_ai_eng/learning/shared" not in sys.path:
-    import shutil
-    import subprocess
+if importlib.util.find_spec("learnkit") is None:
+    import shutil as _shutil
+    import subprocess as _sp
+    import tempfile as _tempfile
+    from pathlib import Path as _Path
 
-    _git = shutil.which("git") or "/usr/bin/git"
-    subprocess.run(  # noqa: S603
-        [_git, "clone", "--depth=1", "--filter=blob:none", "--sparse",
-         "https://github.com/ersantosnet/gcp-ai-engineering.git", "/content/_gcp_ai_eng"],
-        check=False,
-    )
-    subprocess.run(  # noqa: S603
-        [_git, "-C", "/content/_gcp_ai_eng", "sparse-checkout", "set",
-         "learning/pyproject.toml", "learning/.env.example", "learning/shared"],
-        check=False,
-    )
-    sys.path.insert(0, "/content/_gcp_ai_eng/learning/shared")
+    _repo_dir = _Path(_tempfile.gettempdir()) / "_gcp_ai_eng"
+    _git = _shutil.which("git") or "/usr/bin/git"
+    _sparse_dirs = ("learning/shared",)
+    if not (_repo_dir / ".git").is_dir():
+        _sp.run(  # noqa: S603
+            [_git, "clone", "--depth=1", "--filter=blob:none", "--sparse",
+             "https://github.com/ersantosnet/gcp-ai-engineering.git", str(_repo_dir)],
+            check=False,
+        )
+        _sp.run(  # noqa: S603
+            [_git, "-C", str(_repo_dir), "sparse-checkout", "set", *_sparse_dirs],
+            check=False,
+        )
+    elif any(not (_repo_dir / _d).is_dir() for _d in _sparse_dirs):
+        _sp.run(  # noqa: S603
+            [_git, "-C", str(_repo_dir), "sparse-checkout", "add", *_sparse_dirs],
+            check=False,
+        )
+    if str(_repo_dir / "learning" / "shared") not in sys.path:
+        sys.path.insert(0, str(_repo_dir / "learning" / "shared"))
 
 import learnkit  # noqa: I001
 

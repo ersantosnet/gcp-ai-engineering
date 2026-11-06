@@ -112,16 +112,17 @@ def notebook_to_py(nb: nbformat.NotebookNode) -> str:
     out: list[str] = []
     meta = nb.metadata.get("learning")
     if meta:
-        out.append(f"# learning-meta: {json.dumps(meta, ensure_ascii=False)}")
+        out.append(f"# learning-meta: {json.dumps(meta, sort_keys=True, ensure_ascii=False)}")
     for cell in nb.cells:
         tags = cell.metadata.get("tags", [])
         tag_str = f" tags={json.dumps(tags)}" if tags else ""
+        src_text = "".join(cell.source) if isinstance(cell.source, list) else cell.source
         if cell.cell_type == "markdown":
             out.append(f"# %% [markdown]{tag_str}")
-            out.extend(("# " + ln) if ln else "#" for ln in cell.source.splitlines())
+            out.extend(("# " + ln) if ln else "#" for ln in src_text.splitlines())
         elif cell.cell_type == "code":
             out.append(f"# %%{tag_str}")
-            out.extend(cell.source.splitlines())
+            out.extend(src_text.splitlines())
         out.append("")
     return "\n".join(out).rstrip() + "\n"
 

@@ -142,6 +142,21 @@ def test_the_notebook_template_passes_the_linter(tmp_path):
     assert rep.errors == []
 
 
+def test_notebook_template_py_and_ipynb_are_byte_identical_with_setup_tag():
+    template_py = (TEMPLATES / "notebook_template.py").read_text(encoding="utf-8")
+    template_ipynb_raw = json.loads((TEMPLATES / "notebook_template.ipynb").read_text(encoding="utf-8"))
+    template_nb = nbformat.read(TEMPLATES / "notebook_template.ipynb", as_version=4)
+
+    first_line = template_py.splitlines()[0]
+    assert first_line.startswith('# learning-meta: {"cloud": false, "express": false, "folder": "NN", ')
+    meta_dict = json.loads(first_line.removeprefix("# learning-meta: "))
+    assert list(meta_dict.keys()) == sorted(meta_dict.keys())
+    assert "setup" in template_nb.cells[2].metadata.get("tags", [])
+    assert py2nb.notebook_to_py(template_nb) == template_py
+    # Also verify raw dict (where cell['source'] is list[str]) round-trips identically:
+    assert py2nb.notebook_to_py(nbformat.from_dict(template_ipynb_raw)) == template_py
+
+
 def test_linter_flags_secrets_model_ids_missing_sections_and_story_breaks(tmp_path):
     fake_key = "AIza" + "x" * 35  # built at runtime so no key-shaped literal lives in the repo
     nb_path = _write_notebook(tmp_path / "01_bad_example.ipynb", [
@@ -182,7 +197,61 @@ def test_linter_checks_cloud_notebooks(tmp_path):
     assert "maximum_bytes_billed" in text
     assert "learning-folder" in text
     assert "auth.authenticate_user()" in text
+    assert 'os.environ.get("VERTEX_PRODUCT") != "COLAB_ENTERPRISE"' in text
     assert "Open in Colab Enterprise" in text
+
+
+def test_linter_rejects_duplicate_author_and_legacy_content_bootstrap(tmp_path):
+    nb = py2nb.py_to_notebook((TEMPLATES / "notebook_template.py").read_text(encoding="utf-8"))
+    nb.metadata["learning"] = {"folder": "01", "express": False, "cloud": False}
+    nb.cells[1].source = nb.cells[1].source + f"\n\n{_common.AUTHOR_MARKDOWN}\n"
+    nb.cells[2].metadata.pop("tags", None)
+    nb.cells[2].source = (
+        'import sys\nif "google.colab" in sys.modules:\n'
+        '    repo = "/content/_gcp_ai_eng"\n'
+        'import learnkit\nlearnkit.colab_setup(folder="01", groups=[])\n'
+    )
+    nb_path = tmp_path / "01_legacy_bootstrap.ipynb"
+    nbformat.write(nb, nb_path)
+
+    rep = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep, allow_unexecuted=True, forbidden=[])
+    text = "\n".join(rep.errors)
+    assert "no duplicate Author lines" in text
+    assert "metadata.tags containing 'setup'" in text
+    assert 'importlib.util.find_spec("learnkit") is None' in text
+    assert "tempfile.gettempdir()" in text
+    assert "'/content/_gcp_ai_eng'" in text
+
+
+def test_linter_enforces_authoring_percent_sync_under_learning_root(tmp_path, monkeypatch):
+    fake_learning = tmp_path / "learning"
+    (fake_learning / ".authoring" / "01-topic").mkdir(parents=True)
+    (fake_learning / "01-topic").mkdir(parents=True)
+    monkeypatch.setattr(lint_notebooks, "LEARNING_ROOT", fake_learning)
+
+    nb = py2nb.py_to_notebook((TEMPLATES / "notebook_template.py").read_text(encoding="utf-8"))
+    nb.metadata["learning"] = {"folder": "01", "express": False, "cloud": False}
+    nb_path = fake_learning / "01-topic" / "01_synced_sample.ipynb"
+    nbformat.write(nb, nb_path)
+
+    # 1. Missing .authoring counterpart is flagged
+    rep_missing = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep_missing, allow_unexecuted=True, forbidden=[])
+    assert any("missing percent-source counterpart" in e for e in rep_missing.errors)
+
+    # 2. Out-of-sync .authoring counterpart is flagged
+    authoring_py = fake_learning / ".authoring" / "01-topic" / "01_synced_sample.py"
+    authoring_py.write_text("# drifted\n", encoding="utf-8")
+    rep_drift = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep_drift, allow_unexecuted=True, forbidden=[])
+    assert any("is out of sync with .ipynb" in e for e in rep_drift.errors)
+
+    # 3. Byte-exact .authoring counterpart passes with 0 errors
+    authoring_py.write_text(py2nb.notebook_to_py(nb), encoding="utf-8")
+    rep_ok = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep_ok, allow_unexecuted=True, forbidden=[])
+    assert rep_ok.errors == []
 
 
 def test_linter_enforces_comment_only_license_and_linkedin_attribution(tmp_path):
@@ -343,3 +412,190 @@ def test_execute_notebooks_merges_consecutive_stream_outputs(tmp_path):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     outputs = nbformat.read(nb_path, as_version=4).cells[1].outputs
     assert len(outputs) == 1 and outputs[0]["text"] == "0\n1\n2\n"
+
+
+def test_linter_rejects_dirty_license_cell_outputs_and_execution_count(tmp_path):
+    nb_src = (TEMPLATES / "notebook_template.py").read_text(encoding="utf-8")
+    for idx_mode, allow_unexec in enumerate((True, False)):
+        nb = py2nb.py_to_notebook(nb_src)
+        nb.metadata["learning"] = {"folder": "01", "express": False, "cloud": False}
+        if not allow_unexec:
+            for idx, cell in enumerate(nb.cells):
+                if cell.cell_type == "code" and "license" not in cell.metadata.get("tags", []):
+                    cell.execution_count = idx
+                    if "raises-exception" in cell.metadata.get("tags", []):
+                        cell.outputs = [
+                            nbformat.v4.new_output("error", ename="ValueError", evalue="boom", traceback=[])
+                        ]
+
+        nb.cells[0].execution_count = 1
+        p_cnt = tmp_path / f"0{idx_mode + 1}_dirty_lic_count.ipynb"
+        nbformat.write(nb, p_cnt)
+        rep_cnt = lint_notebooks.Report()
+        lint_notebooks.lint_notebook(p_cnt, rep_cnt, allow_unexecuted=allow_unexec, forbidden=[])
+        assert any("cell 0 (license) must have execution_count=None" in e for e in rep_cnt.errors)
+
+        nb.cells[0].execution_count = None
+        nb.cells[0].outputs = [nbformat.v4.new_output("stream", name="stdout", text="stale\n")]
+        p_out = tmp_path / f"0{idx_mode + 3}_dirty_lic_outputs.ipynb"
+        nbformat.write(nb, p_out)
+        rep_out = lint_notebooks.Report()
+        lint_notebooks.lint_notebook(p_out, rep_out, allow_unexecuted=allow_unexec, forbidden=[])
+        assert any("cell 0 (license) must have empty outputs" in e for e in rep_out.errors)
+
+
+def test_linter_rejects_non_cone_mode_sparse_checkout_in_setup_cell(tmp_path):
+    nb = py2nb.py_to_notebook((TEMPLATES / "notebook_template.py").read_text(encoding="utf-8"))
+    nb.metadata["learning"] = {"folder": "01", "express": False, "cloud": False}
+    nb.cells[2].source = (
+        'import importlib.util\nimport sys\n'
+        'if importlib.util.find_spec("learnkit") is None:\n'
+        '    import subprocess as _sp, tempfile as _t\n'
+        '    _d = _t.gettempdir()\n'
+        '    _sp.run(["git", "sparse-checkout", "set", "learning/pyproject.toml", "learning/shared"])\n'
+        'import learnkit\nlearnkit.colab_setup(folder="01", groups=[])\n'
+    )
+    nb_path = tmp_path / "01_bad_cone_mode.ipynb"
+    nbformat.write(nb, nb_path)
+    rep = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep, allow_unexecuted=True, forbidden=[])
+    joined = "\n".join(rep.errors)
+    assert "directory paths only in cone mode" in joined
+    assert "sparse-checkout add" in joined
+
+
+def test_execute_notebooks_skips_comment_only_license_cell_and_isolates_runtime(tmp_path):
+    import os
+
+    import execute_notebooks
+
+    lic = code(_common.LICENSE_CELL_SOURCE)
+    lic.metadata["tags"] = ["license"]
+    lic.metadata["cellView"] = "form"
+    lic.execution_count = 99
+    lic.outputs = [nbformat.v4.new_output("stream", name="stdout", text="stale\n")]
+
+    nb_path = _write_notebook(
+        tmp_path / "01_lic_exec.ipynb",
+        [
+            lic,
+            md("# Title"),
+            code("x = 40 + 2\nx"),
+            code("import os\nos.environ['JUPYTER_RUNTIME_DIR']"),
+        ],
+    )
+    env_before = dict(os.environ)
+    res = execute_notebooks.execute_one(str(nb_path), timeout=30, fast_mode=True, threads=1, save=True)
+    assert res["status"] == "passed", res["error"]
+    assert dict(os.environ) == env_before
+
+    executed = nbformat.read(nb_path, as_version=4)
+    assert executed.cells[0].execution_count is None
+    assert executed.cells[0].outputs == []
+    assert executed.cells[2].execution_count == 1
+    assert executed.cells[2].outputs[0]["data"]["text/plain"] == "42"
+    assert "learnkit-jupyter-" in executed.cells[3].outputs[0]["data"]["text/plain"]
+
+    bad_lic = code(_common.LICENSE_CELL_SOURCE + "\n1 / 0")
+    bad_lic.metadata["tags"] = ["license"]
+    bad_lic.metadata["cellView"] = "form"
+    bad_path = _write_notebook(tmp_path / "02_illicit_lic.ipynb", [bad_lic, md("# Bad")])
+    bad_res = execute_notebooks.execute_one(str(bad_path), timeout=30, fast_mode=True, threads=1, save=True)
+    assert bad_res["status"] == "failed"
+    assert "ZeroDivisionError" in (bad_res["error"] or "")
+
+
+def test_adv_linter_forbidden_strings_ignores_bracket_placeholders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LEARNKIT_FORBIDDEN_STRINGS", raising=False)
+    fake_learning = tmp_path / "learning"
+    fake_learning.mkdir(parents=True)
+    (fake_learning / ".env").write_text("GOOGLE_CLOUD_PROJECT=[your-project-id]\n", encoding="utf-8")
+    monkeypatch.setattr(lint_notebooks, "LEARNING_ROOT", fake_learning)
+    assert lint_notebooks._forbidden_strings() == []
+
+
+@pytest.mark.parametrize(
+    "dotenv_line",
+    [
+        "GCP_PROJECT_ID=erisantos-secret-proj-99",
+        "export GOOGLE_CLOUD_PROJECT=erisantos-secret-proj-99",
+        "GOOGLE_CLOUD_PROJECT=erisantos-secret-proj-99 # prod project",
+        'GOOGLE_CLOUD_PROJECT="erisantos-secret-proj-99" # prod project',
+    ],
+)
+def test_adv_linter_forbidden_strings_catches_gcp_project_id_export_and_comments(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dotenv_line: str
+) -> None:
+    monkeypatch.delenv("LEARNKIT_FORBIDDEN_STRINGS", raising=False)
+    fake_learning = tmp_path / "learning"
+    fake_learning.mkdir(parents=True)
+    (fake_learning / ".env").write_text(dotenv_line + "\n", encoding="utf-8")
+    monkeypatch.setattr(lint_notebooks, "LEARNING_ROOT", fake_learning)
+    assert "erisantos-secret-proj-99" in lint_notebooks._forbidden_strings()
+
+
+def test_adv_linter_rejects_wrong_repo_relative_badge_target_and_floating_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_repo = tmp_path / "repo"
+    fake_learning = fake_repo / "learning"
+    (fake_learning / "01-topic").mkdir(parents=True)
+    monkeypatch.setattr(lint_notebooks, "REPO_ROOT", fake_repo)
+    monkeypatch.setattr(lint_notebooks, "LEARNING_ROOT", fake_learning)
+
+    nb = py2nb.py_to_notebook((TEMPLATES / "notebook_template.py").read_text(encoding="utf-8"))
+    nb.metadata["learning"] = {"folder": "01", "express": False, "cloud": False}
+    nb_path = fake_learning / "01-topic" / "01_wrong_badge.ipynb"
+    nbformat.write(nb, nb_path)
+
+    rep1 = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep1, allow_unexecuted=True, forbidden=[])
+    assert any("header card launch badges must target" in e for e in rep1.errors)
+
+    correct_badges = _common.build_badge_table("learning/01-topic/01_wrong_badge.ipynb", cloud=False).replace(
+        "<table>", '<table align="left">'
+    )
+    nb.cells[1].source = (
+        f"# 01 · Title\n\n{correct_badges}\n\n{_common.AUTHOR_MARKDOWN}\n\n"
+        "Prerequisites: none · `uv sync` · `FAST_MODE=1`"
+    )
+    nbformat.write(nb, nb_path)
+    rep2 = lint_notebooks.Report()
+    lint_notebooks.lint_notebook(nb_path, rep2, allow_unexecuted=True, forbidden=[])
+    assert any("table align" in e.lower() or "floating" in e.lower() for e in rep2.errors)
+
+
+def test_adv_execute_notebooks_continues_to_second_cleanup_cell_when_first_cleanup_fails(tmp_path: Path) -> None:
+    import execute_notebooks
+
+    marker = tmp_path / "second_cleanup_ran.txt"
+    c1 = code("raise RuntimeError('cleanup_1_exploded')")
+    c1.metadata["tags"] = ["cleanup"]
+    c2 = code(f"open({str(marker)!r}, 'w').write('ok')")
+    c2.metadata["tags"] = ["cleanup"]
+    nb_path = _write_notebook(
+        tmp_path / "01_multi_cleanup.ipynb",
+        [md("# Multi-cleanup"), code("raise RuntimeError('primary_boom')"), c1, c2],
+    )
+    res = execute_notebooks.execute_one(str(nb_path), timeout=30, fast_mode=True, threads=1, save=False)
+    assert res["status"] == "failed"
+    assert "primary_boom" in (res["error"] or "")
+    assert marker.read_text(encoding="utf-8") == "ok"
+
+
+def test_adv_py2nb_cli_main_forward_and_reverse(tmp_path: Path) -> None:
+    src_py = tmp_path / "01_cli_sample.py"
+    src_py.write_text(SAMPLE, encoding="utf-8")
+    out_ipynb = tmp_path / "out" / "01_cli_sample.ipynb"
+    assert py2nb.main([str(src_py), "-o", str(out_ipynb)]) == 0
+    assert out_ipynb.is_file()
+
+    rev_py = tmp_path / "reversed.py"
+    assert py2nb.main(["--reverse", str(out_ipynb), "-o", str(rev_py)]) == 0
+    assert rev_py.is_file()
+    assert "# learning-meta:" in rev_py.read_text(encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        py2nb.main([str(src_py), str(src_py), "-o", str(out_ipynb)])

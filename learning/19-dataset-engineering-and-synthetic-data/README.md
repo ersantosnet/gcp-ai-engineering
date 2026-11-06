@@ -22,7 +22,7 @@ In modern foundation model pre-training, fine-tuning, and alignment, **data qual
    - **Exact & MinHash Deduplication:** Cryptographic SHA-256 normalized hashing prunes exact duplicates; MinHash shingling with Union-Find connected-component clustering eliminates near-duplicates.
    - **Dual-Layer Benchmark Decontamination:** 13-gram exact matching catches verbatim test leaks; dense semantic embedding similarity ($> 0.92$) catches paraphrased benchmark questions.
    - **Group-Aware Splitting:** Enforcing `GroupShuffleSplit` on parent document/repository IDs guarantees that multi-chunk documents never straddle train and evaluation sets.
-5. **Preference Pair Curation & Debiasing:** Curating winning (`chosen`) and losing (`rejected`) candidate pairs with strict rubric margins ($\Delta r \ge 2.0$), auditing and eliminating spurious **Length Bias** ($|\bar{L}_c - \bar{L}_r| / \bar{L}_r \le 5\%$) and **Formatting Bias**, and generating standardized machine-readable Dataset Cards.
+5. **Preference Pair Curation & Debiasing:** Curating winning (`chosen`) and losing (`rejected`) candidate pairs with strict rubric margins ($\Delta r \ge 2.0$), auditing and eliminating spurious **Length Bias** ($|\bar{L}_c - \bar{L}_r| / \bar{L}_r \le 5$%) and **Formatting Bias**, and generating standardized machine-readable Dataset Cards.
 6. **Enterprise Cloud Scale:** Scaling to petabytes using BigQuery `AI.GENERATE` / `AI.GENERATE_TABLE` for in-warehouse batch scoring, Dataproc Serverless PySpark `MinHashLSH` for distributed deduplication, and Dataplex Auto Data Quality rules with FinOps cost controls (`maximum_bytes_billed`).
 
 ---

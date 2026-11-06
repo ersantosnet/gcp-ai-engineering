@@ -16,8 +16,8 @@ Google Antigravity • Google ADK 2.x • Gemini Enterprise Agent Platform
 
 $$\text{Reliable System} = \text{Model} + \text{Progressive Skills} + \text{Harness (Guides + Sensors)} + \text{Bounded Control Flow}$$
 
-- Unverified 10-step agent at $p = 0.91$: **$0.91^{10} = 38.9\%$ pass rate**
-- Harnessed 10-step agent with 2 deterministic sensor retries: **$99.27\%$ pass rate**
+- Unverified 10-step agent at $p = 0.91$: **$0.91^{10} = 38.9$% pass rate**
+- Harnessed 10-step agent with 2 deterministic sensor retries: **99.27% pass rate**
 
 ---
 

@@ -89,9 +89,9 @@ ovr_clf = make_pipeline(
 ## ⚠️ Production Pitfalls & Best Practices
 
 1. **Note on Scikit-Learn 1.8+ `penalty` & `l1_ratio` Deprecation**:
-   - In modern Scikit-Learn (`>=1.8`), `l1_ratio` controls $L_1$ vs $L_2$ regularization (`l1_ratio=0.0` for pure $L_2$, `l1_ratio=1.0` for pure $L_1$ with `solver="saga"` or `"liblinear"`, and $0 < \text{l1\_ratio} < 1$ for ElasticNet with `solver="saga"`), replacing the legacy `penalty="l1"/"l2"` string argument.
+   - In modern Scikit-Learn (`>=1.8`), `l1_ratio` controls $L_1$ vs $L_2$ regularization (`l1_ratio=0.0` for pure $L_2$, `l1_ratio=1.0` for pure $L_1$ with `solver="saga"` or `"liblinear"`, and $0 <$ `l1_ratio` $< 1$ for ElasticNet with `solver="saga"`), replacing the legacy `penalty="l1"/"l2"` string argument.
 2. **Complete Separation & Weight Explosion**:
-   - If a dataset is perfectly linearly separable, unregularized maximum likelihood drives $\|\mathbf{w}\| \to \infty$ so that $\sigma(\mathbf{w}^T\mathbf{x}) \to 0$ or $1$. Always retain finite $L_2$/$L_1$ regularization ($C \in [0.01, 10.0]$) to guarantee bounded weights and well-calibrated probabilities.
+   - If a dataset is perfectly linearly separable, unregularized maximum likelihood drives $\Vert\mathbf{w}\Vert \to \infty$ so that $\sigma(\mathbf{w}^T\mathbf{x}) \to 0$ or $1$. Always retain finite $L_2$/$L_1$ regularization ($C \in [0.01, 10.0]$) to guarantee bounded weights and well-calibrated probabilities.
 
 ---
 
@@ -99,7 +99,7 @@ ovr_clf = make_pipeline(
 
 > **Theme:** Scikit-Learn — P2: Supervised Learning
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
-- **Scikit-Learn 1.8+ Deprecation of `penalty` in `LogisticRegression`**: The legacy `penalty='l1' | 'l2' | 'elasticnet'` parameter is deprecated in Scikit-Learn 1.8+. Regularization is now unified via `l1_ratio` (`0.0` for $L_2$, `1.0` for $L_1$, $0 < \text{l1\_ratio} < 1$ for Elastic-Net) and `C` (`C=np.inf` for unpenalized MLE).
+- **Scikit-Learn 1.8+ Deprecation of `penalty` in `LogisticRegression`**: The legacy `penalty='l1' | 'l2' | 'elasticnet'` parameter is deprecated in Scikit-Learn 1.8+. Regularization is now unified via `l1_ratio` (`0.0` for $L_2$, `1.0` for $L_1$, $0 <$ `l1_ratio` $< 1$ for Elastic-Net) and `C` (`C=np.inf` for unpenalized MLE).
 - **Second-Order `newton-cholesky` Solver**: For datasets where $n_{\text{samples}} \gg n_{\text{features}}$ (especially with one-hot encoded categoricals), `solver='newton-cholesky'` computes exact Hessian Cholesky factorizations and converges significantly faster than `lbfgs` or `saga`.
 
 ### Official User Guide Links

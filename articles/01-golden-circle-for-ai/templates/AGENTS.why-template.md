@@ -9,16 +9,16 @@
 ## Why (read this first)
 
 ### Purpose
-- We are building: <what> for <audience> so that <outcome>.
-- Context: <startup launch | customer demo | PoC | workshop | internal tool | production migration>.
+- We are building: `<what>` for `<audience>` so that `<outcome>`.
+- Context: `<startup launch | customer demo | PoC | workshop | internal tool | production migration>`.
 
 ### Stakes & End State
-- Compliance/regulatory: <framework or law, e.g. PCI DSS / GDPR / HIPAA / none> because <reason>.
-- Scale/performance: <target, e.g. 2,000 concurrent users, p95 < 300 ms> because <reason>.
-- Lifespan & data: <2 weeks | 1 semester | multi-year>; <synthetic | real PII | regulated data>.
-- Trade-off priorities: <e.g. security > correctness > speed > polish>.
-- Non-goals: <what NOT to spend effort on> because <reason>.
-- When in doubt: <ask first | prefer X | optimize for Y>.
+- Compliance/regulatory: `<framework or law, e.g. PCI DSS / GDPR / HIPAA / none>` because `<reason>`.
+- Scale/performance: `<target, e.g. 2,000 concurrent users, p95 < 300 ms>` because `<reason>`.
+- Lifespan & data: `<2 weeks | 1 semester | multi-year>`; `<synthetic | real PII | regulated data>`.
+- Trade-off priorities: `<e.g. security > correctness > speed > polish>`.
+- Non-goals: `<what NOT to spend effort on>` because `<reason>`.
+- When in doubt: `<ask first | prefer X | optimize for Y>`.
 
 <!--
   ─────────────────────────────── FILLED EXAMPLE (delete before use) ───────────────────────────────

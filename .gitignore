@@ -119,3 +119,7 @@ htmlcov/
 .mlops_lab_state.json
 **/.mlops_lab_state.json
 workshops/agent-platform-mlops/**/outputs/*.png
+
+# Agent teamwork orchestration metadata (note: _agents/ remains tracked)
+.agents/
+

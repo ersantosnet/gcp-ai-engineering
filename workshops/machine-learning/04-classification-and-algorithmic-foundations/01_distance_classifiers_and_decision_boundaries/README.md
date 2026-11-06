@@ -31,7 +31,9 @@ In real-world machine learning, subtle mistakes like fitting preprocessors befor
 
 Unlike parametric models that compress the training set into a fixed weight vector $\mathbf{w} \in \mathbb{R}^d$, `KNeighborsClassifier` is an **instance-based (lazy) non-parametric estimator** that retains the training manifold and estimates local class density around a query point $\mathbf{x}_q$:
 
-$$\hat{P}(Y = c \mid \mathbf{x}_q) = \begin{cases} \frac{1}{k} \sum_{i \in \mathcal{N}_k(\mathbf{x}_q)} \mathbb{I}(y_i = c) & \text{if } \text{weights}=\text{'uniform'} \\ \frac{\sum_{i \in \mathcal{N}_k(\mathbf{x}_q)} d(\mathbf{x}_q, \mathbf{x}_i)^{-1} \mathbb{I}(y_i = c)}{\sum_{i \in \mathcal{N}_k(\mathbf{x}_q)} d(\mathbf{x}_q, \mathbf{x}_i)^{-1}} & \text{if } \text{weights}=\text{'distance'} \end{cases}$$
+$$
+\hat{P}(Y = c \mid \mathbf{x}_q) = \begin{cases} \frac{1}{k} \sum_{i \in \mathcal{N}_k(\mathbf{x}_q)} \mathbb{I}(y_i = c) & \text{if } \text{weights}=\text{'uniform'} \cr \frac{\sum_{i \in \mathcal{N}_k(\mathbf{x}_q)} d(\mathbf{x}_q, \mathbf{x}_i)^{-1} \mathbb{I}(y_i = c)}{\sum_{i \in \mathcal{N}_k(\mathbf{x}_q)} d(\mathbf{x}_q, \mathbf{x}_i)^{-1}} & \text{if } \text{weights}=\text{'distance'} \end{cases}
+$$
 
 ```mermaid
 flowchart TD

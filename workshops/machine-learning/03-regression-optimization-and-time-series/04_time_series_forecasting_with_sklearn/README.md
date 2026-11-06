@@ -31,7 +31,7 @@ In real-world machine learning, subtle mistakes like fitting preprocessors befor
 
 Scikit-Learn estimators (`Ridge`, `HistGradientBoostingRegressor`, `PoissonRegressor`) assume rows are conditionally independent given the feature vector $\mathbf{x}_t$. To forecast $Y_{t+h}$ accurately with tabular ML, we explicitly embed the temporal state into $\mathbf{x}_t$:
 
-$$Y_t = \underbrace{\beta_{\text{trend}} \cdot t}_{\text{Secular Trend } T_t} + \underbrace{\sum_{m=1}^{M} w_m B_m(t \bmod P)}_{\text{Periodic B-Splines } S_t} + \underbrace{\sum_{k \in \mathcal{L}} \phi_k Y_{t-k} + \gamma \bar{Y}_{t-1:t-W}}_{\text{Autoregressive & Rolling State}} + \epsilon_t$$
+$$Y_t = \underbrace{\beta_{\text{trend}} \cdot t}_{\text{Secular Trend } T_t} + \underbrace{\sum_{m=1}^{M} w_m B_m(t \bmod P)}_{\text{Periodic B-Splines } S_t} + \underbrace{\sum_{k \in \mathcal{L}} \phi_k Y_{t-k} + \gamma \bar{Y}_{t-1:t-W}}_{\text{Autoregressive and Rolling State}} + \epsilon_t$$
 
 ```mermaid
 flowchart LR
@@ -44,9 +44,9 @@ flowchart LR
 ```
 
 ### 1. Why Ordinal Cyclical Features Fail (`23:00` $\to$ `00:00` Cliff)
-If you pass `hour_of_day` $\in \{0, 1, \dots, 23\}$ as a raw number into `Ridge`, the model predicts a jump of $23 \times \beta_{\text{hour}}$ between `23:00` and `00:00`, even though they are only **1 hour apart**!
+If you pass `hour_of_day` $\in \lbrace 0, 1, \dots, 23\rbrace$ as a raw number into `Ridge`, the model predicts a jump of $23 \times \beta_{\text{hour}}$ between `23:00` and `00:00`, even though they are only **1 hour apart**!
 - **Fourier Harmonics**: $\sin\left(\frac{2\pi \cdot \text{hour}}{24}\right), \cos\left(\frac{2\pi \cdot \text{hour}}{24}\right)$ maps the cycle onto the unit circle, but a single harmonic only captures a pure symmetric sine wave.
-- **Periodic B-Splines (`SplineTransformer(extrapolation="periodic")`)**: Places localized piecewise cubic basis functions around the cycle $\{0, \dots, 24\}$ that smoothly wrap values and derivatives across the `24 == 0` boundary, capturing sharp morning/evening rush-hour peaks!
+- **Periodic B-Splines (`SplineTransformer(extrapolation="periodic")`)**: Places localized piecewise cubic basis functions around the cycle $\lbrace 0, \dots, 24\rbrace$ that smoothly wrap values and derivatives across the `24 == 0` boundary, capturing sharp morning/evening rush-hour peaks!
 
 ### 2. Preventing Look-Ahead Leakage in Rolling Windows
 - **LEAKAGE BUG**: `df["roll_mean_24"] = df["y"].rolling(24).mean()` includes **`df["y"].iloc[t]`** (the current target $Y_t$ being predicted!) inside the 24-hour average!

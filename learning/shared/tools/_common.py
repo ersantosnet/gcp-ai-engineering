@@ -108,41 +108,53 @@ def build_colab_bootstrap_snippet(
     *,
     repo_slug: str = REPO_GITHUB_SLUG,
 ) -> str:
-    """Build the ruff-clean guarded Google Colab sparse-checkout + ``colab_setup`` block."""
-    sparse_paths = [
-        '"learning/pyproject.toml"',
-        '"learning/.env.example"',
-        '"learning/shared"',
-    ]
+    """Build the ruff-clean guarded remote sparse-checkout + ``colab_setup`` block."""
+    sparse_dirs = ['"learning/shared"']
     if folder_name and not folder_name.startswith("NN"):
-        sparse_paths.append(f'"learning/{folder_name}"')
-    sparse_args = ", ".join(sparse_paths)
+        sparse_dirs.append(f'"learning/{folder_name}"')
+    sparse_expr = (
+        f"({sparse_dirs[0]},)" if len(sparse_dirs) == 1 else f"({', '.join(sparse_dirs)})"
+    )
     groups_repr = json.dumps(list(groups or []))
     return (
-        "# Setup — Colab bootstrap (no-op locally) + import learnkit FIRST (points caches at learning/.cache)\n"
+        "# Setup — remote bootstrap (0.00 ms local no-op) + import learnkit FIRST "
+        "(sets learning/.cache)\n"
+        "import importlib.util\n"
         "import sys\n"
         "\n"
-        'if "google.colab" in sys.modules and "/content/_gcp_ai_eng/learning/shared" not in sys.path:\n'
-        "    import shutil\n"
-        "    import subprocess\n"
+        'if importlib.util.find_spec("learnkit") is None:\n'
+        "    import shutil as _shutil\n"
+        "    import subprocess as _sp\n"
+        "    import tempfile as _tempfile\n"
+        "    from pathlib import Path as _Path\n"
         "\n"
-        '    _git = shutil.which("git") or "/usr/bin/git"\n'
-        "    subprocess.run(  # noqa: S603\n"
-        '        [_git, "clone", "--depth=1", "--filter=blob:none", "--sparse",\n'
-        f'         "https://github.com/{repo_slug}.git", "/content/_gcp_ai_eng"],\n'
-        "        check=False,\n"
-        "    )\n"
-        "    subprocess.run(  # noqa: S603\n"
-        '        [_git, "-C", "/content/_gcp_ai_eng", "sparse-checkout", "set",\n'
-        f"         {sparse_args}],\n"
-        "        check=False,\n"
-        "    )\n"
-        '    sys.path.insert(0, "/content/_gcp_ai_eng/learning/shared")\n'
+        '    _repo_dir = _Path(_tempfile.gettempdir()) / "_gcp_ai_eng"\n'
+        '    _git = _shutil.which("git") or "/usr/bin/git"\n'
+        f"    _sparse_dirs = {sparse_expr}\n"
+        '    if not (_repo_dir / ".git").is_dir():\n'
+        "        _sp.run(  # noqa: S603\n"
+        '            [_git, "clone", "--depth=1", "--filter=blob:none", "--sparse",\n'
+        f'             "https://github.com/{repo_slug}.git", str(_repo_dir)],\n'
+        "            check=False,\n"
+        "        )\n"
+        "        _sp.run(  # noqa: S603\n"
+        '            [_git, "-C", str(_repo_dir), "sparse-checkout", "set", *_sparse_dirs],\n'
+        "            check=False,\n"
+        "        )\n"
+        "    elif any(not (_repo_dir / _d).is_dir() for _d in _sparse_dirs):\n"
+        "        _sp.run(  # noqa: S603\n"
+        '            [_git, "-C", str(_repo_dir), "sparse-checkout", "add", *_sparse_dirs],\n'
+        "            check=False,\n"
+        "        )\n"
+        '    if str(_repo_dir / "learning" / "shared") not in sys.path:\n'
+        '        sys.path.insert(0, str(_repo_dir / "learning" / "shared"))\n'
         "\n"
         "import learnkit  # noqa: I001\n"
         "\n"
         f'learnkit.colab_setup(folder="{folder_name}", groups={groups_repr})'
     )
+
+
 # Library cache variables → sub-directory of the downloads dir (kept in sync with learnkit.paths;
 # a unit test checks that the two mappings agree).
 LIBRARY_CACHE_SUBDIRS = {

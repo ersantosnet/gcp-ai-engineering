@@ -90,7 +90,7 @@ done
 | **RMSNorm** | Root Mean Square Normalization: simplifies LayerNorm by enforcing scale invariance without centering by mean: $\bar{a}_i = \frac{a_i}{\sqrt{\frac{1}{d}\sum a_k^2 + \epsilon}} \gamma_i$. Delivers equivalent gradient stabilization with 7% lower compute overhead. | 03 |
 | **`im2col`** | Image-to-column memory transformation that unrolls sliding receptive field patches into columns of a 2D matrix, transforming 2D convolutions into highly optimized BLAS GEMM matrix multiplications. | 04 |
 | **Linear Probing** | Transfer learning methodology where pretrained feature extractors are kept strictly frozen, and only a lightweight linear classification head is trained on downstream task features. | 04 |
-| **ELBO (Evidence Lower Bound)** | Variational objective for training VAEs: $\mathcal{L}_{\mathrm{ELBO}} = \mathbb{E}_{q_\phi(z\|x)}[\log p_\theta(x\|z)] - D_{\mathrm{KL}}(q_\phi(z\|x) \| p(z))$. Maximizing ELBO maximizes the lower bound on data log-likelihood. | 05 |
+| **ELBO (Evidence Lower Bound)** | Variational objective for training VAEs: $\mathcal{L}_{\mathrm{ELBO}} = \mathbb{E}_{q_\phi(z \mid x)}[\log p_\theta(x \mid z)] - D_{\mathrm{KL}}(q_\phi(z \mid x) \Vert p(z))$. Maximizing ELBO maximizes the lower bound on data log-likelihood. | 05 |
 | **Posterior Collapse** | Failure mode in VAE training where the latent representation collapses to the uninformative prior ($D_{\mathrm{KL}} \to 0$), causing the decoder to ignore the latent code $z$ entirely. | 05 |
 | **ONNX Runtime** | High-performance cross-platform inference engine that executes Open Neural Network Exchange computation graphs with optimized operator kernels, graph simplifications, and constant folding. | 06 |
 

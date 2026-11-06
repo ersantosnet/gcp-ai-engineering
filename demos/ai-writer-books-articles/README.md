@@ -41,7 +41,7 @@ flowchart LR
         C -. "Score >= 8.8<br/>tool_context.actions.escalate = True<br/>(Early Exit Loop)" .-> S4
     end
 
-    OUT["Exported Manuscript<br/>output/<slug>.md +<br/>output/<slug>_audit.json"]
+    OUT["Exported Manuscript<br/>output/&lt;slug&gt;.md +<br/>output/&lt;slug&gt;_audit.json"]
     U --> S1
     S4 --> OUT
 ```
@@ -52,7 +52,7 @@ flowchart LR
 
 Each iteration of `editorial_critic_agent` evaluates `{current_draft}` via [`record_editorial_critique`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/ai_writer_agent/tools.py):
 
-$$\text{Overall Score} = 0.35 \times \text{Technical Depth} + 0.25 \times \text{Structural Coherence} + 0.20 \times \text{Code \& Diagrams} + 0.20 \times \text{Prose Clarity}$$
+$$\text{Overall Score} = 0.35 \times \text{Technical Depth} + 0.25 \times \text{Structural Coherence} + 0.20 \times \text{Code and Diagrams} + 0.20 \times \text{Prose Clarity}$$
 
 | Iteration | Manuscript Version | Technical Depth (`35%`) | Structural Coherence (`25%`) | Code & Diagrams (`20%`) | Prose Clarity (`20%`) | Weighted Overall Score | LoopAgent Gate Action |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- |

@@ -91,12 +91,54 @@ def fast_mode() -> bool:
     return os.environ.get("FAST_MODE", "1").strip() == "1"
 
 
+_DOTENV_MANAGED_ENV: dict[str, str] = {}
+_DOTENV_PLACEHOLDERS: frozenset[str] = frozenset({
+    "",
+    "[your-project-id]",
+    "[your-gcp-location]",
+    "[your-gcp-region]",
+    "my-project",
+    "my-project-id",
+    "my-gcp-project-id",
+    "project-id",
+    "your-project",
+    "your-project-id",
+    "your-gcp-project-id",
+    "your-location",
+    "your-region",
+    "example-project",
+})
+
+
+def _is_dotenv_placeholder(value: str | None) -> bool:
+    if value is None:
+        return True
+    cleaned = value.strip()
+    return cleaned in _DOTENV_PLACEHOLDERS or (cleaned.startswith("[") and cleaned.endswith("]"))
+
+
+def _parse_dotenv_value(raw_value: str) -> str:
+    value = raw_value.strip()
+    if len(value) >= 2 and value[0] in {"'", '"'}:
+        quote = value[0]
+        end_idx = value.find(quote, 1)
+        if end_idx != -1:
+            rest = value[end_idx + 1 :].strip()
+            if not rest or rest.startswith("#"):
+                return value[1:end_idx]
+    if " #" in value:
+        return value.split(" #", 1)[0].rstrip()
+    return value
+
+
 def load_dotenv(path: Path | None = None, *, override: bool = False) -> dict[str, str]:
     """Load ``KEY=VALUE`` pairs from ``learning/.env`` into ``os.environ``.
 
     A tiny, dependency-free parser: ``#`` comments, blank lines, optional ``export``
-    prefixes and single/double quotes are supported. Existing variables win unless
-    ``override=True``. Values are never printed.
+    prefixes and single/double quotes (with optional trailing ``#`` comments) are supported.
+    Explicitly set non-placeholder environment variables win unless ``override=True``, while
+    ambient placeholders and prior ``load_dotenv`` values refresh cleanly when ``.env`` is edited.
+    Values are never printed.
     """
     env_file = path or (LEARNING_ROOT / ".env")
     loaded: dict[str, str] = {}
@@ -108,17 +150,24 @@ def load_dotenv(path: Path | None = None, *, override: bool = False) -> dict[str
             continue
         if line.startswith("export "):
             line = line[len("export ") :]
-        key, _, value = line.partition("=")
+        key, _, raw_val = line.partition("=")
         key = key.strip()
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
-            value = value[1:-1]
-        elif " #" in value:
-            value = value.split(" #", 1)[0].rstrip()
         if not key:
             continue
-        if override or key not in os.environ:
+        value = _parse_dotenv_value(raw_val)
+        cur_env = os.environ.get(key)
+        is_managed_reload = (
+            cur_env is not None
+            and key in _DOTENV_MANAGED_ENV
+            and cur_env == _DOTENV_MANAGED_ENV[key]
+            and (override or not _is_dotenv_placeholder(value) or _is_dotenv_placeholder(cur_env))
+        )
+        is_placeholder_upgrade = (
+            cur_env is not None and _is_dotenv_placeholder(cur_env) and not _is_dotenv_placeholder(value)
+        )
+        if override or cur_env is None or is_placeholder_upgrade or is_managed_reload:
             os.environ[key] = value
+            _DOTENV_MANAGED_ENV[key] = value
             loaded[key] = value
     return loaded
 
@@ -132,10 +181,16 @@ def sync_gcp_location_env() -> None:
     """
     loc = os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip()
     reg = os.environ.get("GOOGLE_CLOUD_REGION", "").strip()
-    if loc and not reg:
+    loc_valid = bool(loc) and not _is_dotenv_placeholder(loc)
+    reg_valid = bool(reg) and not _is_dotenv_placeholder(reg)
+    if loc_valid and not reg:
         os.environ["GOOGLE_CLOUD_REGION"] = loc
-    elif reg and not loc:
+        if _DOTENV_MANAGED_ENV.get("GOOGLE_CLOUD_LOCATION") == loc:
+            _DOTENV_MANAGED_ENV["GOOGLE_CLOUD_REGION"] = loc
+    elif reg_valid and not loc:
         os.environ["GOOGLE_CLOUD_LOCATION"] = reg
+        if _DOTENV_MANAGED_ENV.get("GOOGLE_CLOUD_REGION") == reg:
+            _DOTENV_MANAGED_ENV["GOOGLE_CLOUD_LOCATION"] = reg
 
 
 def reconfigure_root(new_root: Path) -> Path:

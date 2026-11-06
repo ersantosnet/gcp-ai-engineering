@@ -38,14 +38,14 @@ flowchart LR
 ## Why an AI engineer cares
 
 1. **Eliminating the 3x Latency and Token Tax of Retry Loops:**
-   - In production microservices, querying an LLM for structured JSON with unconstrained prompting fails between 5% and 20% of the time due to markdown code fences (````json\n`), unclosed braces, or hallucinated enum values.
+   - In production microservices, querying an LLM for structured JSON with unconstrained prompting fails between 5% and 20% of the time due to markdown code fences (` ```json\n `), unclosed braces, or hallucinated enum values.
    - A client-side retry loop doubles or triples end-to-end latency (500 ms $\to$ 1500 ms) and burns 2–3× token costs on discarded responses.
    - In notebook 05, finite-state grammar masking zeroes out invalid token logits ($z \to -\infty$), guaranteeing **100% schema validation pass rates** (50/50 trials) with sub-millisecond overhead.
 2. **Diagnosing and Overcoming "Lost in the Middle":**
    - As demonstrated by Liu et al. (2023) and reproduced in notebook 06, placing critical retrieval facts in the middle of a long prompt (40%–60% depth) causes retrieval accuracy to degrade from 97% down to 36% due to primacy/recency attention bias.
    - Simply reordering retrieved document chunks to place high-relevance passages at the recency and primacy boundaries restores retrieval accuracy without altering model weights.
 3. **Preventing Context Extrapolation Collapse:**
-   - Naively evaluating a model trained on context length $L_{\text{train}}$ at $4\times$ context length without position scaling causes RoPE phase angles to oscillate out of distribution, causing attention entropy to explode and retrieval accuracy to collapse to $< 10\%$.
+   - Naively evaluating a model trained on context length $L_{\text{train}}$ at $4\times$ context length without position scaling causes RoPE phase angles to oscillate out of distribution, causing attention entropy to explode and retrieval accuracy to collapse to $< 10$%.
    - Implementing **Position Interpolation (PI)** or **NTK-Aware RoPE Scaling** stabilizes the attention kernel and restores high-accuracy retrieval across extended sequences.
 4. **Calibrating Production Cloud Runtimes:**
    - Modern reasoning models (Gemini 2.5 and Gemini 3) are trained via reinforcement learning (RLVR) under the assumption that sampling temperature is kept at `1.0`. Forcing `temperature=0.0` or truncating `max_output_tokens` below the internal reasoning budget causes chain-of-thought starvation and degraded problem-solving performance.

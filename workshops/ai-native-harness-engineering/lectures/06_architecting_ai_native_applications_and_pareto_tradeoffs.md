@@ -18,7 +18,7 @@ An application is **AI-Native** not when every button calls an LLM, but when pro
 
 Every architectural choice trades off four competing objectives:
 - **Latency ($L_{\text{p99}}$):** Inline synchronous UX requires `<2,000 ms`; background workflows tolerate `10–60 s`.
-- **Cost ($\$/\text{1k tasks}$):** Driven by model tier (`gemini-3.5-flash-lite` vs. `gemini-3.8-flash` vs. `gemini-4-argon`), KV prefix cache hit rate (`>85%`), and eager vs. progressive/lazy tool loading.
+- **Cost ($\text{USD}/\text{1k tasks}$):** Driven by model tier (`gemini-3.5-flash-lite` vs. `gemini-3.8-flash` vs. `gemini-4-argon`), KV prefix cache hit rate (`>85%`), and eager vs. progressive/lazy tool loading.
 - **Reliability ($P_{\text{pass}}$):** Governed by $p^k$ step count and whether deterministic harness sensors verify each step.
 - **Security Blast Radius ($R_{\text{blast}}$):** Minimized via sandboxed execution, capability taint tracking, and Agent Gateway ABAC.
 

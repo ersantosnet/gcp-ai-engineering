@@ -11,10 +11,12 @@ from __future__ import annotations
 import argparse
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+GIT_BIN = shutil.which("git") or "/usr/bin/git"
 DEFAULT_PATTERNS_FILE = REPO_ROOT / "tools" / "retired_models.txt"
 TEXT_EXTENSIONS = {
     ".py",
@@ -69,13 +71,15 @@ def list_candidate_files(targets: list[str]) -> list[pathlib.Path]:
             files.append(abs_p)
             continue
         rel = abs_p.relative_to(REPO_ROOT) if abs_p.is_relative_to(REPO_ROOT) else p
-        out = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "ls-files", "--cached", "--others", "--exclude-standard", "--", str(rel)],
+        out = subprocess.run(  # noqa: S603
+            [GIT_BIN, "-C", str(REPO_ROOT), "ls-files", "--cached", "--others", "--exclude-standard", "--", str(rel)],
             capture_output=True,
             text=True,
             check=True,
         ).stdout.splitlines()
         for item in out:
+            if item.startswith(".agents/"):
+                continue
             candidate = REPO_ROOT / item
             if candidate.suffix in TEXT_EXTENSIONS or candidate.name.endswith(".env.example"):
                 if candidate.is_file():

@@ -30,7 +30,18 @@ from shared_harness_lab import (
 
 
 def run_demo() -> dict:
-    from google.adk.skills import load_skills_from_dir
+    try:
+        from google.adk.skills import load_skills_from_dir
+    except ImportError:
+        from google.adk.skills import load_skill_from_dir
+
+        def load_skills_from_dir(skills_dir: Path) -> list:
+            return [
+                load_skill_from_dir(p)
+                for p in sorted(Path(skills_dir).iterdir())
+                if p.is_dir() and ((p / "SKILL.md").exists() or (p / "skill.md").exists())
+            ]
+
     from google.adk.tools.skill_toolset import SkillToolset
 
     skills = load_skills_from_dir(WORKSHOP_ROOT / "harness_pack" / "skills")

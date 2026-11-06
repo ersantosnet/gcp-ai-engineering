@@ -30,7 +30,7 @@ By completing **Text, Image & Multimodal Embedding Generation (AI.EMBED & AI.GEN
 > **Grounded Theme Partition**: `BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`
 
 ## 1. Executive Summary
-Generating high-dimensional dense vector representations (ARRAY<FLOAT64>) from text, images, and multimodal content using scalar AI.EMBED, table-valued AI.GENERATE_EMBEDDING, and local ONNX/TensorFlow models.
+Generating high-dimensional dense vector representations (`ARRAY<FLOAT64>`) from text, images, and multimodal content using scalar `AI.EMBED`, table-valued `AI.GENERATE_EMBEDDING`, and local ONNX/TensorFlow models.
 
 ---
 
@@ -40,7 +40,7 @@ Generating high-dimensional dense vector representations (ARRAY<FLOAT64>) from t
 flowchart LR
     TXT["Text / Multimodal Input<br/>(title, article_excerpt, GCS Image)"] --> E1["Scalar AI.EMBED(content, endpoint => 'text-embedding-005')"]
     TXT --> E2["TVF AI.GENERATE_EMBEDDING(MODEL, TABLE / QUERY)"]
-    E1 --> VEC["ARRAY<FLOAT64> (768-dim Dense Vector)"]
+    E1 --> VEC["ARRAY&lt;FLOAT64&gt; (768-dim Dense Vector)"]
     E2 --> VEC
 ```
 

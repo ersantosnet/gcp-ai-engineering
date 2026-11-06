@@ -41,6 +41,8 @@ jobs:
         run: uv run --project tools python tools/check_markdown.py
       - name: Validate relative links & ADK URL mappings
         run: uv run --project tools python tools/check_links.py --relative-only
+      - name: Validate learning, workshops & articles links and #anchors
+        run: uv run --project tools python learning/shared/tools/check_links.py learning workshops articles README.md
 
   notebooks:
     name: Notebook Structure & AST Syntax
@@ -55,6 +57,10 @@ jobs:
         run: uv sync --locked --project tools
       - name: Validate all workshop Jupyter notebooks
         run: uv run --project tools python tools/check_notebooks.py
+      - name: Validate learning Jupyter notebooks
+        run: uv run --project tools python tools/check_notebooks.py --allow-outputs learning
+      - name: Lint learning curriculum notebooks (Q1-Q16)
+        run: uv run --project tools python learning/shared/tools/lint_notebooks.py learning
 
   bigquery-and-graph:
     name: BigQuery AI, BQML, BigFrames & Graph Verification
@@ -137,3 +143,24 @@ jobs:
           uv run --project tools verify-workshop google-adk-intermediate
           uv run --project tools verify-workshop google-adk-advanced
           uv run --project tools verify-workshop google-adk-agentcli
+
+  security-and-harness:
+    name: Model Armor & AI-Native Harness Engineering Workshops
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync environments
+        run: |
+          uv sync --locked --project tools
+          uv sync --project workshops/model-armor
+          uv sync --project workshops/ai-native-harness-engineering
+      - name: Verify model-armor & ai-native-harness-engineering workshops
+        run: |
+          uv run --project tools verify-workshop model-armor --strict-docs
+          uv run --project tools verify-workshop ai-native-harness-engineering --strict-docs
+      - name: Verify all AI-Native Harness Engineering contracts and skills
+        run: workshops/ai-native-harness-engineering/.venv/bin/python workshops/ai-native-harness-engineering/data/verify_all_harness_lessons.py

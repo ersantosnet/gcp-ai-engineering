@@ -95,7 +95,7 @@ Open **`http://localhost:8000`**, select **`tools_showcase_agent`**, and try the
 1. **Simple `FunctionTool` + `ToolContext` Cart:** *"Search electronics for OLED products and add 1 `SKU-MONITOR-4K` and 2 `SKU-HEADPHONES-ANC` to my cart."*
 2. **Dynamic `BaseToolset`:** *"Check the status of order `ORD-9004` and apply promo code `VIP20`."*
 3. **Specialist `AgentTool` + `LongRunningFunctionTool`:** *"Ask the return policy specialist whether order `ORD-9003` (delivered 45 days ago with a dead pixel column) can get a cash refund or a warranty replacement, then dispatch the replacement."*
-4. **Conditional Confirmation `FunctionTool`:** *"Refund order `ORD-9001` ($249) vs. order `ORD-9002` ($1,299) to see the >$500 confirmation guardrail."*
+4. **Conditional Confirmation `FunctionTool`:** *"Refund order `ORD-9001` (\$249) vs. order `ORD-9002` (\$1,299) to see the >\$500 confirmation guardrail."*
 
 ---
 

@@ -29,7 +29,7 @@ In real-world machine learning, subtle mistakes like fitting preprocessors befor
 
 ## 🧠 Mathematical Intuition: Recursive Impurity Reduction & Pruning
 
-At internal node $m$ containing $N_m$ samples with empirical class proportions $p_{m,k} = \frac{1}{N_m} \sum_{i \in \mathcal{R}_m} \mathbb{I}(y_i = k)$, CART searches across every feature $j \in \{1,\dots,d\}$ and midpoint threshold $s$ to maximize **Impurity Reduction (Information Gain)**:
+At internal node $m$ containing $N_m$ samples with empirical class proportions $p_{m,k} = \frac{1}{N_m} \sum_{i \in \mathcal{R}_m} \mathbb{I}(y_i = k)$, CART searches across every feature $j \in \lbrace 1,\dots,d\rbrace$ and midpoint threshold $s$ to maximize **Impurity Reduction (Information Gain)**:
 
 $$\Delta \mathcal{I}(m, j, s) = \mathcal{I}(m) - \left(\frac{N_{\text{left}}}{N_m} \mathcal{I}(\text{left}) + \frac{N_{\text{right}}}{N_m} \mathcal{I}(\text{right})\right)$$
 
@@ -45,7 +45,7 @@ flowchart TD
 ### 1. Gini Impurity vs Shannon Entropy
 - **Gini Impurity**: $G(p) = \sum_{k=1}^K p_k (1 - p_k) = 1 - \sum_{k=1}^K p_k^2$. For binary classification ($p = P(Y=1)$), $G(p) = 2p(1-p)$, attaining a maximum of **`0.50`** at $p = 0.5$.
 - **Shannon Entropy**: $H(p) = -\sum_{k=1}^K p_k \log_2(p_k)$. For binary classification, $H(p) = -p\log_2(p) - (1-p)\log_2(1-p)$, attaining a maximum of **`1.00` bit** at $p = 0.5$.
-- **First-Order Taylor Equivalence**: Expanding $-\ln(p_k) \approx (1 - p_k)$ around $p_k = 1$ shows that **Gini Impurity is the first-order Taylor polynomial of Shannon Entropy**! In practice, their split choices agree $>97\%$ of the time, with Gini computing slightly faster by avoiding transcendental `log` evaluations.
+- **First-Order Taylor Equivalence**: Expanding $-\ln(p_k) \approx (1 - p_k)$ around $p_k = 1$ shows that **Gini Impurity is the first-order Taylor polynomial of Shannon Entropy**! In practice, their split choices agree >97% of the time, with Gini computing slightly faster by avoiding transcendental `log` evaluations.
 
 ### 2. Minimal Cost-Complexity Pruning (`ccp_alpha`)
 Pre-pruning (`max_depth`, `min_samples_split`) suffers from the **Horizon Effect**: a greedy split with small immediate gain $\Delta \mathcal{I}_1$ might unlock a massive second-level interaction split $\Delta \mathcal{I}_2 \gg 0$ (such as an XOR gate!). Stopping early misses both splits.

@@ -39,7 +39,7 @@ Eliminating manual embedding ETL pipelines by declaring GENERATED ALWAYS AS (AI.
 ```mermaid
 flowchart LR
     INS["INSERT / MERGE / Streaming Rows<br/>into knowledge_base_auto_embed"] --> AUTO["BigQuery Background Daemon<br/>GENERATED ALWAYS AS (AI.EMBED(...)) STORED"]
-    AUTO --> COL["content_embedding STRUCT<br/>(result ARRAY<FLOAT64>, status STRING)"]
+    AUTO --> COL["content_embedding STRUCT<br/>(result ARRAY&lt;FLOAT64&gt;, status STRING)"]
     COL --> SIM["AI.SIMILARITY(text1, text2)<br/>or AI.SEARCH(TABLE, 'source_col', query)"]
 ```
 

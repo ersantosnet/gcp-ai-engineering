@@ -58,8 +58,8 @@ answers from the committed synthetic fixture `learning/shared/fixtures/llm/03_in
 <details><summary>💡 Hints</summary>
 
 - Centroid update: $\mu_c = \frac{\sum_{i \in c} w_i x_i}{\sum_{i \in c} w_i}$. Use `np.bincount(labels, weights=w)` for the denominator and `np.add.at` on weighted points $X \cdot w[:, \text{None}]$ for the numerator.
-- Inertia: weighted sum of squared Euclidean distances $J = \sum_{i} w_i \|x_i - \mu_{\text{label}(i)}\|^2$.
-- Row duplication test: construct integer weights $w \in \{1, 2, 3\}$, duplicate rows via `np.repeat(X, w, axis=0)`, and assert that running standard Lloyd on duplicated rows yields the exact same centroids and inertia as running weighted Lloyd on the original rows.
+- Inertia: weighted sum of squared Euclidean distances $J = \sum_{i} w_i \Vert x_i - \mu_{\text{label}(i)}\Vert^2$.
+- Row duplication test: construct integer weights $w \in \lbrace 1, 2, 3\rbrace$, duplicate rows via `np.repeat(X, w, axis=0)`, and assert that running standard Lloyd on duplicated rows yields the exact same centroids and inertia as running weighted Lloyd on the original rows.
 
 </details>
 
@@ -105,7 +105,7 @@ answers from the committed synthetic fixture `learning/shared/fixtures/llm/03_in
 
 <details><summary>💡 Hints</summary>
 
-- Core points: points with $\ge \text{min\_samples}$ neighbors within Euclidean radius $\epsilon$ (including the point itself).
+- Core points: points with $\ge$ `min_samples` neighbors within Euclidean radius $\epsilon$ (including the point itself).
 - Cluster expansion: iterate over unvisited core points, assign a new cluster ID, and explore all reachable core points using a FIFO queue. Non-core points reached during expansion become border points.
 - Points never reached by any core expansion remain noise (label $-1$).
 
@@ -136,7 +136,7 @@ answers from the committed synthetic fixture `learning/shared/fixtures/llm/03_in
 <details><summary>🔎 What the reference solution finds</summary>
 
 - Mean log-likelihood matches scikit-learn's `GaussianMixture.score` within machine precision ($\Delta = 8.88 \times 10^{-16}$).
-- BIC profile sweeps $K \in \{1, \dots, 6\}$: $[5011.7, 3717.6, \mathbf{3313.5}, 3347.6, 3377.4, 3411.5]$. Minimum sharply identifies true $K=3$.
+- BIC profile sweeps $K \in \lbrace 1, \dots, 6\rbrace$: $[5011.7, 3717.6, \mathbf{3313.5}, 3347.6, 3377.4, 3411.5]$. Minimum sharply identifies true $K=3$.
 
 </details>
 
@@ -202,7 +202,7 @@ answers from the committed synthetic fixture `learning/shared/fixtures/llm/03_in
 
 - Recursively split features: at each node, pick a random feature $j$ and a random uniform split threshold between $\min(X_j)$ and $\max(X_j)$.
 - Base cases: node depth reaches $\lceil \log_2(n) \rceil$, sample size $n \le 1$, or all feature values identical.
-- Leaf adjustment: evaluation path length is depth plus $c(\text{node\_size})$.
+- Leaf adjustment: evaluation path length is depth plus $c($`node_size`$)$.
 
 </details>
 
@@ -228,7 +228,7 @@ answers from the committed synthetic fixture `learning/shared/fixtures/llm/03_in
 
 - Individual PR-AUC: Isolation Forest $0.999$, LOF $1.000$, PCA reconstruction $0.997$.
 - Ensemble score achieves perfect $1.000$ PR-AUC, combining orthogonal geometric, density, and isolation inductive biases.
-- Contamination-calibrated cutoff flags 49 candidates with $100\%$ precision and $98.0\%$ recall.
+- Contamination-calibrated cutoff flags 49 candidates with $100$% precision and $98.0$% recall.
 
 </details>
 
@@ -247,7 +247,7 @@ answers from the committed synthetic fixture `learning/shared/fixtures/llm/03_in
 
 - Start both implementations from identical random non-negative $W_0, H_0$.
 - Add a tiny $\epsilon = 10^{-12}$ to denominators to prevent division by zero.
-- Compute Frobenius loss $L = \frac{1}{2} \|X - WH\|_F^2$ at each step and assert $\Delta L \le 10^{-10}$.
+- Compute Frobenius loss $L = \frac{1}{2} \Vert X - WH\Vert_F^2$ at each step and assert $\Delta L \le 10^{-10}$.
 
 </details>
 
@@ -299,8 +299,8 @@ answers from the committed synthetic fixture `learning/shared/fixtures/llm/03_in
 
 <details><summary>🔎 What the reference solution finds</summary>
 
-- Operating curve: at low $\tau=0.50$, near-miss false hit rate is unacceptable ($93.3\%$). At high $\tau=0.85$, valid hit rate drops to $9.2\%$.
-- Calibrated threshold $\tau^* = 0.65$ achieves $62.5\%$ cache hit rate while safely rejecting adversarial out-of-scope near-misses.
+- Operating curve: at low $\tau=0.50$, near-miss false hit rate is unacceptable ($93.3$%). At high $\tau=0.85$, valid hit rate drops to $9.2$%.
+- Calibrated threshold $\tau^* = 0.65$ achieves $62.5$% cache hit rate while safely rejecting adversarial out-of-scope near-misses.
 
 </details>
 

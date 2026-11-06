@@ -31,12 +31,12 @@ By completing **Lesson 06.1: Clustering — K-Means, DBSCAN & HDBSCAN**, you wil
 Unsupervised clustering partitions observations $X \in \mathbb{R}^{N \times p}$ into homogeneous groups without ground-truth labels. Two fundamentally different geometric paradigms govern modern clustering:
 
 ### A. K-Means (Lloyd's Algorithm & Voronoi Tessellations)
-`KMeans` minimizes the **Within-Cluster Sum of Squares (WCSS / Inertia)** across $K$ centroids $\{\mu_1, \dots, \mu_K\}$:
+`KMeans` minimizes the **Within-Cluster Sum of Squares (WCSS / Inertia)** across $K$ centroids $\lbrace\mu_1, \dots, \mu_K\rbrace$:
 
-$$\mathcal{J}_{\text{WCSS}}(\{C_k, \mu_k\}) = \sum_{k=1}^K \sum_{x_i \in C_k} \| x_i - \mu_k \|_2^2$$
+$$\mathcal{J}_{\text{WCSS}}(\lbrace C_k, \mu_k\rbrace) = \sum_{k=1}^K \sum_{x_i \in C_k} \Vert x_i - \mu_k \Vert_2^2$$
 
 Lloyd's Coordinate Descent alternates between two steps until convergence:
-1. **Expectation (Assignment Step)**: Assign each point to its nearest Euclidean centroid: $c_i = \arg\min_k \|x_i - \mu_k\|_2^2$.
+1. **Expectation (Assignment Step)**: Assign each point to its nearest Euclidean centroid: $c_i = \arg\min_k \Vert x_i - \mu_k\Vert_2^2$.
 2. **Maximization (Update Step)**: Recompute each centroid as the sample mean of its assigned points: $\mu_k = \frac{1}{|C_k|}\sum_{x_i \in C_k} x_i$.
 
 * **K-Means++ Initialization (`init="k-means++"`)**: Selects initial centroids with probability proportional to $D(x)^2$ (squared distance to the nearest already-chosen centroid), guaranteeing an $O(\log K)$-competitive approximation to the global optimum.
@@ -96,7 +96,7 @@ print("Clean Cluster Silhouette:", silhouette_score(X_scaled[non_noise], hdb.lab
 ## 4. Production Pitfalls & Engineering Best Practices
 
 1. **Pitfall: Running Clustering on Unscaled Features**:
-   * If `annual_spend` is in `[0, 50000]` and `visit_frequency` is in ``, Euclidean distance $\|x_i - x_j\|_2$ is 99.99% dominated by `annual_spend`. Always standardize or apply `RobustScaler` prior to `KMeans`, `DBSCAN`, or `HDBSCAN`.
+   * If `annual_spend` is in `[0, 50000]` and `visit_frequency` is in `[0, 1]`, Euclidean distance $\Vert x_i - x_j\Vert_2$ is 99.99% dominated by `annual_spend`. Always standardize or apply `RobustScaler` prior to `KMeans`, `DBSCAN`, or `HDBSCAN`.
 2. **Pitfall: Evaluating `silhouette_score` on Non-Convex Manifolds or Including `-1` Noise**:
    * Standard Euclidean `silhouette_score` penalizes crescent/ring clusters because the Euclidean center of a ring lies in another cluster. Furthermore, always filter out noise (`labels != -1`) when computing cluster compactness for `DBSCAN`/`HDBSCAN`.
 
@@ -106,7 +106,7 @@ print("Clean Cluster Silhouette:", silhouette_score(X_scaled[non_noise], hdb.lab
 
 > **Theme:** Scikit-Learn — P3: Unsupervised & Decomposition
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
-- **`BisectingKMeans`, `OPTICS` & `HDBSCAN` Negative Label Semantics**: Top-down hierarchical `BisectingKMeans(bisecting_strategy='biggest_inertia')` splits clusters recursively and scales faster than standard $k$-Means for large $k$. In `HDBSCAN`, negative labels encode distinct conditions: **`-1` = Noise outlier**, **`-2` = Infinite value (`±inf`)**, and **`-3` = Missing data (`NaN`)**. Moreover, Scikit-Learn's `min_samples` in `DBSCAN`/`HDBSCAN` **includes the core point itself** ($k = \text{min\_samples} - 1$).
+- **`BisectingKMeans`, `OPTICS` & `HDBSCAN` Negative Label Semantics**: Top-down hierarchical `BisectingKMeans(bisecting_strategy='biggest_inertia')` splits clusters recursively and scales faster than standard $k$-Means for large $k$. In `HDBSCAN`, negative labels encode distinct conditions: **`-1` = Noise outlier**, **`-2` = Infinite value (`±inf`)**, and **`-3` = Missing data (`NaN`)**. Moreover, Scikit-Learn's `min_samples` in `DBSCAN`/`HDBSCAN` **includes the core point itself** ($k =$ `min_samples` $- 1$).
 
 ### Official User Guide Links
 - [Clustering (KMeans, BisectingKMeans, DBSCAN, OPTICS, HDBSCAN)](https://scikit-learn.org/stable/modules/clustering.html)

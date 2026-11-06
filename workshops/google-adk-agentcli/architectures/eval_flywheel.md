@@ -17,13 +17,13 @@ flowchart TD
 
     subgraph STAGE2["Stage 2: Run Inference"]
         DATASET --> INF["agents-cli eval generate<br/>(Executes agent turns against dataset cases)"]
-        INF --> TRACES["artifacts/traces/traces_<timestamp>.json<br/>(Full event logs, tool calls, and LLM outputs)"]
+        INF --> TRACES["artifacts/traces/traces_&lt;timestamp&gt;.json<br/>(Full event logs, tool calls, and LLM outputs)"]
     end
 
     subgraph STAGE3["Stage 3: Grade Traces"]
         TRACES --> GRADE["agents-cli eval grade<br/>(Runs LLM-as-Judge & Prebuilt Metrics)"]
         GRADE --> METRICS["Evaluate Metrics:<br/>- Trajectory Match<br/>- Semantic Similarity<br/>- Safety & Hallucination<br/>- Custom Rubric Scoring"]
-        METRICS --> RESULTS["artifacts/grade_results/results_<ts>.html & .json"]
+        METRICS --> RESULTS["artifacts/grade_results/results_&lt;ts&gt;.html & .json"]
     end
 
     subgraph SHORTCUT["Unified Fast-Track"]

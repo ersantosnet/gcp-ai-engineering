@@ -53,13 +53,17 @@ $$\mathcal{L}_{L_1}(r) = |r|, \quad \frac{\partial \mathcal{L}_{L_1}}{\partial \
 - **Cons**: Non-differentiable kink at $r = 0$; constant gradient step size causes oscillation around the minimum without learning rate decay or linear programming (`QuantileRegressor(quantile=0.5)`).
 
 ### 3. Huber Loss (Smooth Hybrid)
-$$\mathcal{L}_\epsilon(r) = \begin{cases} \frac{1}{2} r^2 & \text{if } |r| \le \epsilon \\ \epsilon \left(|r| - \frac{1}{2}\epsilon\right) & \text{if } |r| > \epsilon \end{cases}$$
+$$
+\mathcal{L}_\epsilon(r) = \begin{cases} \frac{1}{2} r^2 & \text{if } |r| \le \epsilon \cr \epsilon \left(|r| - \frac{1}{2}\epsilon\right) & \text{if } |r| > \epsilon \end{cases}
+$$
 - Combines **quadratic efficiency** near zero ($|r| \le \epsilon$, smooth gradient $-r$) with **linear outlier resistance** in the tails ($|r| > \epsilon$, clipped gradient $\pm \epsilon$).
 - In Scikit-Learn, `HuberRegressor(epsilon=1.35)` simultaneously estimates scale $\sigma$ to achieves **95% asymptotic efficiency** on normal data while resisting gross outliers.
 
 ### 4. Pinball Loss (Asymmetric Quantile Regression)
-$$\mathcal{L}_\tau(r) = \max(\tau r, (\tau - 1) r) = \begin{cases} \tau |r| & \text{if } r \ge 0 \text{ (under-prediction)} \\ (1 - \tau) |r| & \text{if } r < 0 \text{ (over-prediction)} \end{cases}$$
-- When $\tau = 0.90$, under-predicting ($y > \hat{y}$) is penalized **$9\times$ more heavily** than over-predicting ($0.90$ vs $0.10$). Fitting `QuantileRegressor` at $\tau \in \{0.10, 0.50, 0.90\}$ constructs non-parametric **80% prediction intervals** even under heteroscedastic noise.
+$$
+\mathcal{L}_\tau(r) = \max(\tau r, (\tau - 1) r) = \begin{cases} \tau |r| & \text{if } r \ge 0 \text{ (under-prediction)} \cr (1 - \tau) |r| & \text{if } r < 0 \text{ (over-prediction)} \end{cases}
+$$
+- When $\tau = 0.90$, under-predicting ($y > \hat{y}$) is penalized **$9\times$ more heavily** than over-predicting ($0.90$ vs $0.10$). Fitting `QuantileRegressor` at $\tau \in \lbrace 0.10, 0.50, 0.90\rbrace$ constructs non-parametric **80% prediction intervals** even under heteroscedastic noise.
 
 ---
 
@@ -95,7 +99,7 @@ q90_model = make_pipeline(
 ## ⚠️ Production Pitfalls & Best Practices
 
 1. **Unscaled Features Break `SGDRegressor`**:
-   - Gradient descent steps along $\nabla_{\mathbf{w}} \mathcal{L} = -\frac{1}{B}\mathbf{X}_B^T \mathbf{r}$. If feature $x_1 \in [0, 10^5]$ and $x_2 \in$, the loss surface becomes an elongated ravine with huge condition number $\kappa(\mathbf{X}^T\mathbf{X})$. Always wrap `SGDRegressor` inside a `Pipeline` with `StandardScaler` or `RobustScaler`.
+   - Gradient descent steps along $\nabla_{\mathbf{w}} \mathcal{L} = -\frac{1}{B}\mathbf{X}_B^T \mathbf{r}$. If feature $x_1 \in [0, 10^5]$ and $x_2 \in [0, 1]$, the loss surface becomes an elongated ravine with huge condition number $\kappa(\mathbf{X}^T\mathbf{X})$. Always wrap `SGDRegressor` inside a `Pipeline` with `StandardScaler` or `RobustScaler`.
 2. **Evaluating an $L_1$/Quantile Model with RMSE**:
    - Always align your evaluation metric with the training loss! A median model (`QuantileRegressor(quantile=0.5)`) will beat OLS on **MAE** (`mean_absolute_error`), whereas OLS is mathematically guaranteed to minimize in-sample **MSE** (`mean_squared_error`). Use `mean_pinball_loss(y_true, y_pred, alpha=tau)` when validating quantile models.
 3. **Target Outliers vs Leverage Points (Feature Outliers)**:

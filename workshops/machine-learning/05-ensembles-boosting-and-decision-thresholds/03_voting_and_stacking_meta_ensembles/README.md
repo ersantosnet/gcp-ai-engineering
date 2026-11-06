@@ -40,10 +40,10 @@ When we combine **structurally diverse model families**, their errors occur in d
 ## 2. Voting vs. Out-Of-Fold Stacking (`StackingClassifier` / `StackingRegressor`)
 
 ### A. `VotingClassifier` (`voting="hard"` vs. `voting="soft"`)
-* **Hard Voting**: Predicts the majority class label $\hat{y} = \text{mode}\{\hat{y}_1(x), \dots, \hat{y}_M(x)\}$. Ignores model confidence.
+* **Hard Voting**: Predicts the majority class label $\hat{y} = \text{mode}\lbrace\hat{y}_1(x), \dots, \hat{y}_M(x)\rbrace$. Ignores model confidence.
 * **Soft Voting**: Averages calibrated class probabilities across estimators with optional weights $w_m$:
 
-$$\hat{P}(y=1 \mid x) = \sum_{m=1}^M w_m \, P_m(y=1 \mid x), \qquad \sum_{m=1}^M w_m = 1$$
+$$\hat{P}(y=1 \mid x) = \sum_{m=1}^M w_m P_m(y=1 \mid x), \qquad \sum_{m=1}^M w_m = 1$$
 
 ### B. `StackingClassifier` & `StackingRegressor` (Wolpert's Stacked Generalization)
 Instead of fixing static weights $w_m$, **Stacking** trains a **Level-1 Final Estimator (Meta-Learner)** (typically `LogisticRegression` or `RidgeCV`) to learn optimal combinations of the Level-0 base models.
@@ -128,7 +128,7 @@ stacker = StackingClassifier(
 
 > **Theme:** Scikit-Learn — P2: Supervised Learning
 ### Key Grounded Engineering Notes (Scikit-Learn 1.8 / 1.9)
-- **Out-of-Fold Stacking Meta-Features (`StackingClassifier`)**: `StackingClassifier` MUST train its `final_estimator` (`LogisticRegression` / `RidgeCV`) on `cross_val_predict` out-of-fold predictions of the base estimators (`cv=5`). Training the meta-learner on in-sample base predictions assigns $100\%$ weight to whichever base estimator overfit the training data most severely.
+- **Out-of-Fold Stacking Meta-Features (`StackingClassifier`)**: `StackingClassifier` MUST train its `final_estimator` (`LogisticRegression` / `RidgeCV`) on `cross_val_predict` out-of-fold predictions of the base estimators (`cv=5`). Training the meta-learner on in-sample base predictions assigns 100% weight to whichever base estimator overfit the training data most severely.
 
 ### Official User Guide Links
 - [Voting Classifier and Stacked Generalization (StackingClassifier)](https://scikit-learn.org/stable/modules/ensemble.html#stacked-generalization)

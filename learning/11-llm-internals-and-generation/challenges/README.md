@@ -110,7 +110,7 @@ Add the attention temperature multiplier $\sqrt{t} = 0.1 \ln(s) + 1.0$.
 <details>
 <summary>🔎 What the reference solution finds</summary>
 
-- `06_solutions.py` measures $4\times$ context retrieval accuracy: YaRN maintains $\ge 90\%$ accuracy on extended sequences, while naive RoPE extrapolation drops to $\le 10\%$.
+- `06_solutions.py` measures $4\times$ context retrieval accuracy: YaRN maintains $\ge 90$% accuracy on extended sequences, while naive RoPE extrapolation drops to $\le 10$%.
 </details>
 
 ### 🧩 Challenge 2 — Boundary-First Prompt Layout Optimizer

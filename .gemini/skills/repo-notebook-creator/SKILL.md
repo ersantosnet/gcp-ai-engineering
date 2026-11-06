@@ -1,103 +1,87 @@
 ---
 name: repo-notebook-creator
-description: Scaffolds, upgrades, and validates Jupyter notebooks (.ipynb and learning/.authoring/*.py) across learning/, workshops/, and demos/ in the gcp-ai-engineering repository. Enforces Google Cloud GitHub beginning boilerplate: collapsed Apache-2.0 Copyright & License cell (Cell 0), Eri Santos + LinkedIn attribution, tiered one-click launch badges (Colab, Colab Enterprise, Vertex AI Workbench, BigQuery Studio, GitHub), guarded zero-overhead Colab bootstrap, hybrid # @param + .env GCP pre-flight, and Q1-Q17 quality gates. Use whenever creating a new notebook or standardizing notebook headers in this repository.
+description: "Scaffolds, upgrades, and validates Jupyter notebooks (.ipynb and learning/.authoring/*.py) across learning/, workshops/, and demos/ in gcp-ai-engineering. Enforces Cell 0 collapsed Apache-2.0 license, Eri Santos LinkedIn attribution, tiered 5-runtime launch badges (Colab, Colab Enterprise, Vertex AI Workbench, BigQuery Studio, GitHub), Cell 2 tags=['setup'] portability, guarded GCP pre-flight, and Q1-Q17 gates."
 ---
 
-# `repo-notebook-creator` — Repository Notebook Authoring & Boilerplate Skill
+# `repo-notebook-creator` — Repository Notebook Authoring & 5-Runtime Boilerplate Skill
 
-Use this workspace skill whenever creating a new `.ipynb` notebook or upgrading beginning-of-notebook boilerplate in **`gcp-ai-engineering`** across [`learning/`](../../../learning/README.md), [`workshops/`](../../../workshops), or [`demos/`](../../../demos/README.md).
+Use this workspace skill whenever creating a new `.ipynb` notebook or standardizing beginning-of-notebook boilerplate across all **334 curriculum & workshop notebooks** (`188` in [`workshops/`](../../../workshops/README.md) + `146` in [`learning/`](../../../learning/README.md)) and [`demos/`](../../../demos/README.md).
 
-For full cell templates, badge icon URLs, and quality-gate edge cases, read [`references/notebook-standards.md`](references/notebook-standards.md).
+For exact cell templates, badge icon URLs, workshop badge tiers, and quality-gate rules, read [`references/notebook-standards.md`](references/notebook-standards.md).
 
 ---
 
-## 1. Profile Selection Matrix
+## 1. Profile Selection & Badge Tier Matrix
 
-| Profile | Target Directory | Launch Badges (`Cell 1`) | Setup & Pre-Flight Contract |
+| Profile / Mode | Target Directory | Launch Badges (`Cell 1`) | `Cell 2` (`tags=["setup"]`) & Pre-Flight Contract |
 | :--- | :--- | :--- | :--- |
-| **`learning-cpu`** | `learning/<NN-topic>/<MM_slug>.ipynb` (+ `.authoring/`) | **2 badges:** `Open in Colab` + `View on GitHub` | Guarded Colab sparse-checkout + `learnkit.colab_setup(...)` + `learnkit.setup()` + full 9-part anatomy (`🧠` → `📚`) |
-| **`learning-express`** | `learning/<NN-topic>/<MM_slug>.ipynb` (+ `.authoring/`) | **2 badges:** `Open in Colab` + `View on GitHub` (+ `⚡` in H1) | Same as `learning-cpu`, plus `metadata.learning.express = true`; must pass `Q17` (`--run-express-isolated`) with zero cross-notebook file dependencies |
-| **`learning-cloud`** | `learning/<NN-topic>/<MM_scale_on_gcp_*>.ipynb` (+ `.authoring/`) | **4 GCP badges:** `Colab`, `Colab Enterprise`, `Vertex AI Workbench`, `GitHub` (+ optional `--bigquery-studio`; `☁️` in H1) | `Cell 2` Setup (`learnkit.colab_setup(..., groups=[..., "gcp"])`) + `tags=["preflight"]` (`auth.authenticate_user()`, `# @param` `PROJECT_ID`/`LOCATION`, `learnkit.gcp.preflight`) + `tags=["cleanup"]` |
-| **`workshop-local`** | `workshops/**/<name>.ipynb` or `demos/**/<name>.ipynb` | **2 badges:** `Open in Colab` + `View on GitHub` | Standalone `.ipynb` with `metadata.colab`, guarded `if "google.colab" in sys.modules:` `%pip install --quiet` cell, deterministic seed `42` |
-| **`workshop-gcp`** | `workshops/**/<name>.ipynb` or `demos/**/<name>.ipynb` | **4 GCP badges** (+ optional `--bigquery-studio`) | Standalone `.ipynb` with guarded `%pip install`, `auth.authenticate_user()`, `# @param` + `.env` fallback, `Q10`-masked project print, and cleanup section |
+| **`learning-cpu`** | `learning/<NN-topic>/<MM_slug>.ipynb` (+ `.authoring/`) | **2 badges:** `Colab`, `GitHub` | `find_spec("learnkit")` sparse-checkout into `tempfile.gettempdir()/_gcp_ai_eng` + `learnkit.colab_setup(...)` + `learnkit.setup()` + 9-part anatomy (`🧠` → `📚`) |
+| **`learning-express`** | `learning/<NN-topic>/<MM_slug>.ipynb` (+ `.authoring/`) | **2 badges:** `Colab`, `GitHub` (`⚡` in H1) | Same as `learning-cpu` with `metadata.learning.express = true`; verified via `Q17` (`--run-express-isolated`) |
+| **`learning-cloud`** | `learning/<NN-topic>/<MM_scale_on_gcp_*>.ipynb` (+ `.authoring/`) | **4 badges:** `Colab`, `Colab Enterprise`, `Vertex AI Workbench`, `GitHub` (+ optional `--bigquery-studio`; `☁️` in H1) | `Cell 2` `learnkit.colab_setup(..., groups=[..., "gcp"])` + `tags=["preflight"]` (`VERTEX_PRODUCT != "COLAB_ENTERPRISE"` auth guard, `# @param` + `learnkit.gcp.preflight`) + `tags=["cleanup"]` |
+| **`workshop-local`** | `workshops/machine-learning/**` or local `demos/**` | **2 badges:** `Colab`, `GitHub` | Zero-overhead local `uv` (`LESSON_DIR` + `WORKSHOP_DIR` on `sys.path`, `.env` loader) + remote `tempfile.gettempdir()/_gcp_ai_eng` sparse-checkout & missing-dist installer |
+| **`workshop-gcp`** | GCP `workshops/<ws>/**` or cloud `demos/**` | **5 badges** (`bigquery-ai-ml-bigframes`, `bigquery-graph`) or **4 badges** (`agent-platform-mlops`, `model-armor`, `apache-spark-ml`, `ai-native-harness-engineering`) | Same 5-runtime `Cell 2` (`tags=["setup"]`) + guarded Colab auth (`VERTEX_PRODUCT != "COLAB_ENTERPRISE"`), `# @param` `PROJECT_ID`/`LOCATION`, `.env`/ADC fallback, and masked project print |
+| **`--upgrade-boilerplate`** | Existing `.ipynb` in `workshops/`, `learning/`, or `demos/` | Auto-detects `5` / `4` / `2` badge tier from `workshops/<ws>/` | Idempotently stamps `Cell 0` (`license`), updates `Cell 1` (badges + single `Author` line), inserts/updates `Cell 2` (`tags=["setup"]`), and normalizes cell `id`s |
 
 ---
 
-## 2. Mandatory Author, License & Boilerplate Rules
+## 2. Mandatory Boilerplate & 5-Runtime Portability Rules
 
-Every notebook in this repository MUST include:
+Every standardized notebook in `gcp-ai-engineering` MUST provide:
 
-1. **`Cell 0` — Collapsed Apache-2.0 License & LinkedIn Attribution (`tags=["license"]`):**
-   - Code cell with `metadata.cellView = "form"` and **100% `#` comment lines** (never executable code).
-   - Starts with `# @title Copyright & License (click to expand)` and `# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)`.
-2. **`Cell 1` — Header Card, Non-Floating Launch Badge `<table>` & Clickable Author Line:**
-   - Render badges inside a standard `<table>` (**never** `<table align="left">`, which causes float-wrapping in GitHub and JupyterLab) pointing to `ersantosnet/gcp-ai-engineering/blob/main/<rel_repo_path>`.
-   - Immediately below `</table>`, include the visible clickable attribution line:
-     `**Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)`
-3. **Zero Local Overhead & Zero `kernel.do_shutdown(True)`:**
-   - Guard all Colab-only bootstrap/install/auth logic behind `if "google.colab" in sys.modules:` so local `uv` runs stay `0.00 ms` offline no-ops.
-   - Never call `IPython.Application.instance().kernel.do_shutdown(True)`.
-4. **Strict `Q10` Security & Model-ID Hygiene:**
-   - Never hardcode Gemini or embedding model literals (`"gemini-2.5-flash"`, `"gemini-embedding-001"`) in code — read `GEMINI_MODEL` / `EMBEDDING_MODEL` from `.env` / `os.environ`.
-   - Never print unmasked real `GOOGLE_CLOUD_PROJECT` IDs, service-account emails, or credentials into saved outputs (use `learnkit.gcp.mask_project_id()`).
+1. **`Cell 0` — Collapsed Apache-2.0 License (`code`, `tags=["license"]`, `cellView="form"`):**
+   - 100% `#` comment/blank lines starting with `# @title Copyright & License (click to expand)` and `# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)`.
+2. **`Cell 1` — `# H1`, Non-Floating Badge `<table>` & Single Author Attribution (`markdown`):**
+   - Standard `<table>` (**never** `<table align="left">`) targeting `ersantosnet/gcp-ai-engineering` (`main`) at the exact repo-relative path, followed by **exactly one** `**Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)` line.
+3. **`Cell 2` — 5-Runtime Setup (`code`, `tags=["setup"]`):**
+   - Works identically across **Local `uv`**, **Consumer Google Colab**, **Colab Enterprise**, **Vertex AI Workbench**, and **BigQuery Studio** with `0.00 ms` local network/subprocess overhead.
+   - Calls `auth.authenticate_user()` **only** when `"google.colab" in sys.modules and os.environ.get("VERTEX_PRODUCT") != "COLAB_ENTERPRISE"`.
+4. **Hygiene, Guarded `__file__` & Masked Project IDs:**
+   - Never use unguarded `Path(__file__)` in notebook code cells (guard with `if "__file__" in globals()`); never load `.env.example` as active config; print only masked project IDs (`eri***45`).
 
 ---
 
-## 3. Running the Scaffolder (`scripts/scaffold_notebook.py`)
+## 3. Running `scripts/scaffold_notebook.py`
 
-Always start from [`scaffold_notebook.py`](scripts/scaffold_notebook.py) rather than hand-crafting `.ipynb` JSON:
+Always use [`scaffold_notebook.py`](scripts/scaffold_notebook.py) to scaffold or upgrade notebooks:
 
 ```bash
-# 1. Scaffold an ⚡ Express notebook in learning/ (writes .authoring/*.py AND .ipynb + runs static checks)
+# 1. Scaffold an ⚡ Express notebook in learning/ (.authoring/*.py + .ipynb)
 learning/.venv/bin/python .gemini/skills/repo-notebook-creator/scripts/scaffold_notebook.py \
   --profile learning-express \
   --path learning/01-exploratory-data-analysis/08_new_concept.ipynb \
   --title "New concept from scratch" \
-  --groups eda \
-  --verify
+  --groups eda --verify
 
 # 2. Scaffold a ☁️ Scale-on-GCP notebook in learning/
 learning/.venv/bin/python .gemini/skills/repo-notebook-creator/scripts/scaffold_notebook.py \
   --profile learning-cloud \
   --path learning/01-exploratory-data-analysis/09_scale_on_gcp_feature_analysis.ipynb \
   --title "Scale feature analysis on BigQuery" \
-  --groups eda,gcp \
-  --bigquery-studio \
-  --verify
+  --groups eda,gcp --bigquery-studio --verify
 
-# 3. Scaffold a GCP workshop notebook in workshops/
+# 3. Scaffold a GCP workshop notebook
 learning/.venv/bin/python .gemini/skills/repo-notebook-creator/scripts/scaffold_notebook.py \
   --profile workshop-gcp \
   --path workshops/bigquery-ai-ml-bigframes/01-intro/demo.ipynb \
-  --title "BigQuery AI Quickstart" \
-  --packages google-cloud-bigquery,bigframes,google-genai \
-  --bigquery-studio
+  --title "BigQuery AI Quickstart" --bigquery-studio
 
-# 4. Upgrade Cell 0 (License) + Cell 1 (Badges + Author LinkedIn) on an existing workshop/demo notebook
+# 4. Idempotently upgrade Cell 0 + Cell 1 + Cell 2 on any existing workshop notebook
 learning/.venv/bin/python .gemini/skills/repo-notebook-creator/scripts/scaffold_notebook.py \
   --upgrade-boilerplate \
-  --path workshops/machine-learning/01-foundations/01-intro/demo.ipynb
+  --path workshops/model-armor/00_setup/00_setup_model_armor_environment.ipynb
 ```
 
 ---
 
-## 4. Authoring & Verification Workflow (`learning/`)
+## 4. Verification Suites
 
-1. **Edit `.authoring/<folder>/<stem>.py`**, then regenerate `.ipynb`:
-   ```bash
-   learning/.venv/bin/python learning/shared/tools/py2nb.py \
-     learning/.authoring/<folder>/<stem>.py --outdir learning/<folder>
-   ```
-2. **Execute headlessly & save outputs** (CPU notebooks only; `FAST_MODE=1`):
-   ```bash
-   learning/.venv/bin/python learning/shared/tools/execute_notebooks.py \
-     learning/<folder>/<stem>.ipynb --jobs 1
-   ```
-3. **Run all quality gates (`Q1`–`Q17`, links, and `ruff`):**
-   ```bash
-   learning/.venv/bin/python learning/shared/tools/lint_notebooks.py learning/<folder>
-   learning/.venv/bin/python learning/shared/tools/check_links.py learning/<folder>
-   uv --directory learning run --offline ruff check <folder>
-   # Required when touching any ⚡ express notebook:
-   learning/.venv/bin/python learning/shared/tools/lint_notebooks.py --run-express-isolated learning/<folder>
-   ```
+```bash
+# Workshop notebooks, links, SQL/GQL, retired models & strict Markdown
+uv run --project tools python tools/verify_workshop.py all --strict-docs
+uv run --project tools pytest tests -q
+
+# Learning curriculum Q1-Q17 linter, isolated express runner, links & Ruff
+learning/.venv/bin/python learning/shared/tools/lint_notebooks.py learning
+learning/.venv/bin/python learning/shared/tools/check_links.py learning .gemini/skills/repo-notebook-creator
+learning/.venv/bin/ruff check --config learning/pyproject.toml .gemini/skills/repo-notebook-creator tools
+```

@@ -312,7 +312,7 @@ The scripts also answer a few ✅ Self-check questions with numbers. Notebook 01
 - η² is the share of a numeric column's variance explained by the category means (between-group sum of squares /
   total sum of squares). It equals the R² of a one-way ANOVA, which makes a good parity check.
 - Reuse your Cramér's V from Step 4, and check it against `scipy.stats.contingency.association`.
-- All three measures live on [0, 1] if you take |r|, so a single colour scale works for the heatmap.
+- All three measures live on $[0, 1]$ if you take $|r|$, so a single colour scale works for the heatmap.
 
 </details>
 

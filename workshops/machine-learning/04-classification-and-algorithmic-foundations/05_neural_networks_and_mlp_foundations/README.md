@@ -34,7 +34,7 @@ $$h^{(1)} = g\big(W^{(1)} x + b^{(1)}\big), \qquad h^{(2)} = g\big(W^{(2)} h^{(1
 
 ### Why Non-Linear Activations (`activation="relu"`) Are Essential
 If $g(z)$ were linear ($g(z) = z$), then $W^{(2)}(W^{(1)} x + b^{(1)}) + b^{(2)} = (W^{(2)} W^{(1)}) x + \tilde{b}$—a 100-layer linear network mathematically collapses into a **single-layer linear model**!
-1. **Rectified Linear Unit (`activation="relu"`, Default)**: $g(z) = \max(0, z)$. Its derivative is simply $\mathbb{I}(z > 0) \in \{0, 1\}$, preventing the **vanishing gradient problem** that plagues deep `logistic` ($\sigma'(z) \le 0.25$) and `tanh` networks.
+1. **Rectified Linear Unit (`activation="relu"`, Default)**: $g(z) = \max(0, z)$. Its derivative is simply $\mathbb{I}(z > 0) \in \lbrace 0, 1\rbrace$, preventing the **vanishing gradient problem** that plagues deep `logistic` ($\sigma'(z) \le 0.25$) and `tanh` networks.
 2. **Output Layer Activations**:
    * Binary Classification: Logistic Sigmoid $\sigma(z) = \frac{1}{1 + e^{-z}}$.
    * Multiclass Classification: Softmax $\text{Softmax}(z)_k = \frac{e^{z_k}}{\sum_j e^{z_j}}$.
@@ -46,7 +46,7 @@ If $g(z)$ were linear ($g(z) = z$), then $W^{(2)}(W^{(1)} x + b^{(1)}) + b^{(2)}
 
 Scikit-Learn's `MLPClassifier` and `MLPRegressor` minimize Cross-Entropy or Squared Error plus an **$L_2$ Frobenius Weight Decay penalty** controlled by `alpha`:
 
-$$\mathcal{L}_{\text{MLP}}(\Theta) = \frac{1}{N} \sum_{i=1}^N \ell(y_i, \hat{y}_i) + \frac{\alpha}{2 N} \sum_{l=1}^L \|W^{(l)}\|_F^2$$
+$$\mathcal{L}_{\text{MLP}}(\Theta) = \frac{1}{N} \sum_{i=1}^N \ell(y_i, \hat{y}_i) + \frac{\alpha}{2 N} \sum_{l=1}^L \Vert W^{(l)}\Vert_F^2$$
 
 ### Choosing the Right Optimizer (`solver`)
 * **`solver="adam"` (Adaptive Moment Estimation, Default)**: Tracks exponentially decaying first moments (momentum $m_t$) and second moments (per-parameter variance $v_t$) over mini-batches (`batch_size=200`). Best for medium-to-large datasets ($N \ge 2,000$).

@@ -55,7 +55,7 @@ When `decompose_time_series = TRUE` is enabled on an `ARIMA_PLUS` model, `ML.EXP
 - `spikes_and_dips` & `residual`: Isolated historical outliers cleaned prior to ARIMA fitting.
 
 ### 2. Parametric Anomaly Detection (`ML.DETECT_ANOMALIES`)
-`ML.DETECT_ANOMALIES(MODEL ..., STRUCT(0.99 AS anomaly_prob_threshold))` evaluates either the historical training series or a new target table and flags timestamps whose observed values fall outside the $(1 - lpha)$ prediction interval.
+`ML.DETECT_ANOMALIES(MODEL ..., STRUCT(0.99 AS anomaly_prob_threshold))` evaluates either the historical training series or a new target table and flags timestamps whose observed values fall outside the $(1 - \alpha)$ prediction interval.
 
 ---
 

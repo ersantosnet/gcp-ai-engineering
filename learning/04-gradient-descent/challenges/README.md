@@ -46,7 +46,7 @@ done
 
 ### 🧩 Challenge 1 — Heavy-ball momentum (Polyak) vs plain gradient descent
 
-> On ill-conditioned quadratic bowls with condition number $\kappa \in \{10, 100, 1\,000\}$, implement Polyak's heavy-ball momentum
+> On ill-conditioned quadratic bowls with condition number $\kappa \in \lbrace 10, 100, 1{,}000\rbrace$, implement Polyak's heavy-ball momentum
 > $\theta_{t+1} = \theta_t - \eta \nabla L(\theta_t) + \mu (\theta_t - \theta_{t-1})$ with optimal hyperparameters
 > $\eta^* = 4/(\sqrt{\lambda_{\max}} + \sqrt{\lambda_{\min}})^2$ and $\mu^* = ((\sqrt{\kappa}-1)/(\sqrt{\kappa}+1))^2$.
 > Prove that the number of steps required to shrink error by $10^6$ grows as $O(\sqrt{\kappa})$ for momentum, compared to $O(\kappa)$ for plain gradient descent.
@@ -55,15 +55,15 @@ done
 
 - Rotate a diagonal Hessian $A = R \operatorname{diag}(1, \kappa) R^T$ with angle $30^\circ$ to create an anisotropic quadratic bowl.
 - For plain GD, the optimal learning rate is $\eta_{\text{GD}} = 2/(\lambda_{\min} + \lambda_{\max})$, with contraction factor $\rho = (\kappa-1)/(\kappa+1)$.
-- Measure exact iteration counts to reach $\|\theta - \theta^*\| < 10^{-6} \|\theta_0 - \theta^*\|$.
+- Measure exact iteration counts to reach $\Vert\theta - \theta^*\Vert < 10^{-6} \Vert\theta_0 - \theta^*\Vert$.
 
 </details>
 
 <details><summary>🔎 What the reference solution finds</summary>
 
-- For $\kappa = 10, 100, 1\,000$, plain GD requires 68, 687, and 6,904 steps (scaling linearly with $\kappa$).
+- For $\kappa = 10, 100, 1{,}000$, plain GD requires 68, 687, and 6,904 steps (scaling linearly with $\kappa$).
 - Heavy-ball momentum requires 22, 69, and 220 steps (scaling with $\sqrt{\kappa}$).
-- At $\kappa = 1\,000$, Polyak momentum converges **31.4× faster** than optimal fixed-step gradient descent.
+- At $\kappa = 1{,}000$, Polyak momentum converges **31.4× faster** than optimal fixed-step gradient descent.
 
 </details>
 
@@ -119,7 +119,7 @@ done
 
 ### 🧩 Challenge 2 — The batch-size sweep & critical batch size
 
-> For linear regression on California Housing, sweep batch sizes $B \in \{1, 4, 16, 64, 256, 1024, N\}$ with a tuned learning rate
+> For linear regression on California Housing, sweep batch sizes $B \in \lbrace 1, 4, 16, 64, 256, 1024, N\rbrace$ with a tuned learning rate
 > per batch size. Record steps, rows read, and wall-clock time to reach a loss gap of $10^{-3}$, and identify the critical batch size $B^*$.
 
 <details><summary>💡 Hints</summary>
@@ -149,7 +149,7 @@ done
 
 > Implement a custom `sigmoid` operation on both scalar `Value` and vectorized float64 `Tensor` with hand-derived backward closures
 > $\partial \sigma/\partial x = \sigma(1 - \sigma)$. Verify against PyTorch and JAX on 100 random straight-line computational graphs,
-> verify `Tensor.sigmoid` using finite differences, and train a 2-layer MLP on two-moons to $\ge 95\%$ accuracy.
+> verify `Tensor.sigmoid` using finite differences, and train a 2-layer MLP on two-moons to $\ge 95$% accuracy.
 
 <details><summary>💡 Hints</summary>
 
@@ -185,7 +185,7 @@ done
 
 - The Dual number Jacobian matches `jax.jacfwd` within $1.67 \times 10^{-16}$.
 - For neural network scalar losses ($n = 10^9, m = 1$), reverse mode requires **1 pass** vs forward mode's **$10^9$ passes**.
-- For parametric trajectories ($n = 1, m = 10^3$), forward mode requires **1 pass** vs reverse mode's **$1\,000$ passes**.
+- For parametric trajectories ($n = 1, m = 10^3$), forward mode requires **1 pass** vs reverse mode's **$1{,}000$ passes**.
 
 </details>
 
@@ -314,7 +314,7 @@ done
 - Catches Bug 1 (sum reduction scales loss to $73.30$ vs $2.29$ mean).
 - Catches Bug 3 (LR=5.0 triggers exploding loss and non-finite values).
 - Catches Bug 7 (exploding gradient norms $> 1.8 \times 10^4$ across 10 layers, resolved to $6.52$ with Kaiming initialization).
-- Catches Bug 8 (negative bias init causes $100\%$ dead ReLUs, resolved to $0\%$ with zero bias initialization).
+- Catches Bug 8 (negative bias init causes 100% dead ReLUs, resolved to 0% with zero bias initialization).
 
 </details>
 

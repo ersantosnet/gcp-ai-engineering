@@ -15,7 +15,7 @@ flowchart TD
     end
 
     subgraph P1["Phase 1: Scaffold"]
-        S3 --> SC1["agents-cli scaffold create <name>"]
+        S3 --> SC1["agents-cli scaffold create &lt;name&gt;"]
         SC1 --> SC2{"Mode Selection"}
         SC2 -->|"Prototype"| SC3["--prototype (Fast Local Dev)"]
         SC2 -->|"Full"| SC4["--deployment-target + --cicd-runner"]

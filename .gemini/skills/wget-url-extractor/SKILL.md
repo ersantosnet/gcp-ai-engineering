@@ -13,7 +13,7 @@ This workspace skill uses **GNU `wget` in non-downloading recursive spider mode 
 
 Activate this skill whenever:
 1. The user provides a base URL (such as `https://docs.cloud.google.com/bigquery/docs/`, `https://scikit-learn.org/stable/modules/`, or any technical documentation portal) and asks to extract its sub-URLs into a `.json` file.
-2. You are preparing a URL list to create one or more partitioned **NotebookLM** notebooks (in tandem with the `notebooklm` skill at [`/usr/local/google/home/erisantos/.gemini/config/skills/notebooklm/SKILL.md`](file:///usr/local/google/home/erisantos/.gemini/config/skills/notebooklm/SKILL.md)).
+2. You are preparing a URL list to create one or more partitioned **NotebookLM** notebooks (in tandem with the global `notebooklm` skill at `~/.gemini/config/skills/notebooklm/SKILL.md`).
 
 ---
 
@@ -29,7 +29,7 @@ Grounded in the **GNU Wget Recursive Spidering** methodology:
 
 ## 3. Running the Helper Script (`extract_urls_wget.py`)
 
-Always use the bundled Python CLI script [`.gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/.gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py) to run `wget` safely (`shell=False`) and generate the `.json` file:
+Always use the bundled Python CLI script [`scripts/extract_urls_wget.py`](scripts/extract_urls_wget.py) to run `wget` safely (`shell=False`) and generate the `.json` file:
 
 ```bash
 python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
@@ -54,7 +54,12 @@ python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
 | `--keep-query` | `False` | By default, query strings (`?foo=bar`) are stripped to canonicalize documentation pages. Pass `--keep-query` if the site uses query params for page routing. |
 | `--partition-size` | `300` | Number of URLs per NotebookLM partition (`notebooklm_partitions` array in the JSON output; supports up to `600` for consolidated notebooks). |
 | `--include-regex` | `""` | Optional regex filter that discovered URLs must match (e.g. filtering strictly to `ml-*.html`, `mllib-*.html`, and `pyspark.ml` Python API docs). |
-| `--exclude-regex` | `""` | Optional regex filter to exclude matching URLs (e.g. excluding Scala/Java/R API docs or `/v1beta1/` endpoints). |
+| `--exclude-regex` | `""` | Optional regex filter to exclude matching URLs (e.g. excluding `/v1beta1/` endpoints). |
+| `--exclude-directories` | `[]` | Repeatable or comma-separated path prefixes passed directly to `wget --exclude-directories` (e.g. `/docs/latest/api/scala,/javadoc`) to skip multi-thousand-page API leaf trees at the crawler level. |
+| `--extra-seed-url` | `[]` | Repeatable additional seed URL (same-domain sub-portal, sibling path, or companion subdomain like `https://py.iceberg.apache.org/` or `https://delta-io.github.io/delta-rs/latest/`; supports `URL::LOCAL_SITEMAP_XML` for offline tests). |
+| `--extra-url` | `[]` | Repeatable exact single-page reference URL (e.g. `https://github.com/delta-io/delta/blob/master/PROTOCOL.md`) included and optionally verified via `--verify-http` without recursive spidering. |
+| `--preserve-dir-slash` | `False` | Preserve trailing slashes on directory-indexed sub-pages (enabled automatically for `/docs/latest/api/sql/*`). |
+| `--partition-notebook-id` | `[]` | Repeatable `P<N>=<UUID>` mapping to stamp existing NotebookLM UUIDs onto partitions. |
 | `--notebook-title` | `""` | Custom title prefix for the generated NotebookLM partition(s). |
 | `--devsite-nav-section` | `[]` | Repeatable DevSite `devsite-book-nav` top-level heading name (e.g. `--devsite-nav-section Govern`) for flat Cloud Docs topic hubs where sibling pages share a parent prefix (`/bigquery/docs/<slug>`). |
 | `--include-body-links` | `False` | Also extract same-domain documentation links inside `div.devsite-article-body` (e.g. `/knowledge-catalog/docs/*` bridge links on a BigQuery hub page). |
@@ -65,6 +70,8 @@ python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
 | `--extra-tab-url` | `[]` | Repeatable DevSite tab entrypoint URL (e.g. `.../guides/lightning-engine`, `.../reference/rest`, `.../resources`, or `URL::LOCAL_HTML` for offline tests) to harvest full `devsite-book-nav` trees across multi-tab portals. |
 | `--include-external-body-links` | `False` | When `--include-body-links` is set, also keep technical external ecosystem references inside `div.devsite-article-body` (e.g. Apache Gluten, Meta Velox, Terraform Registry, Cloud Blog) while excluding `console.cloud.google.com` UI links. |
 | `--path-prefix` | `""` | Optional explicit path prefix override (e.g. `/managed-spark/`) when a portal spans sibling paths like `/managed-spark/docs` and `/managed-spark/pricing`. |
+| `--use-sitemap` | `False` | Augment `wget --spider` discovery by fetching `sitemap.xml` / `sitemap-index.xml` (including sub-path sitemaps such as `<prefix>/sitemap.xml`) via `wget -qO-` and canonicalizing matching `<loc>` entries. |
+| `--verify-http` | `False` | Concurrently verify all candidate URLs via HTTP `HEAD`/`GET` and drop any `404`/broken URLs before writing the manifest. |
 
 ---
 
@@ -109,4 +116,4 @@ The script generates a clean `.json` file with the following structure:
 
 Once the JSON file is generated:
 1. Present a concise summary of `total_unique_urls` and `notebooklm_partitions_count` to the user, along with a clickable link to the generated `.json` file.
-2. When the user is ready to create NotebookLM notebooks from the JSON file, read the [`notebooklm` skill](file:///usr/local/google/home/erisantos/.gemini/config/skills/notebooklm/SKILL.md) and iterate through `notebooklm_partitions` to create each notebook (`notebooklm create "<suggested_notebook_title>"`) and ingest the URLs (`notebooklm source add -n <id> <url>`).
+2. When the user is ready to create NotebookLM notebooks from the JSON file, read the global `notebooklm` skill (`~/.gemini/config/skills/notebooklm/SKILL.md`) and iterate through `notebooklm_partitions` to create each notebook (`notebooklm create "<suggested_notebook_title>"`) and ingest the URLs (`notebooklm source add -n <id> <url>`).

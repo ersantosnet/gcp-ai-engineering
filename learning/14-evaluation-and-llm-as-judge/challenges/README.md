@@ -113,7 +113,7 @@ done
 > - **Input:** Sequential stream of binary pass/fail outcomes from test runs.
 > - **Hypotheses:** $H_0: p \le 0.75$ (unacceptable quality) vs $H_1: p \ge 0.85$ (release-ready quality) with $\alpha = 0.05$ and $\beta = 0.10$.
 > - **Requirements:** Calculate cumulative log-likelihood ratio $\Lambda_m$. Terminate immediately when $\Lambda_m \ge \ln\frac{1-\beta}{\alpha}$ or $\Lambda_m \le \ln\frac{\beta}{1-\alpha}$.
-> - **Verification:** Prove that a candidate with true $p=0.92$ triggers early acceptance in fewer than 50 steps (saving $>75\%$ of compute), while a weak candidate ($p=0.55$) triggers early rejection in fewer than 25 steps.
+> - **Verification:** Prove that a candidate with true $p=0.92$ triggers early acceptance in fewer than 50 steps (saving $>75$% of compute), while a weak candidate ($p=0.55$) triggers early rejection in fewer than 25 steps.
 
 <details>
 <summary>💡 Hints</summary>
@@ -134,7 +134,7 @@ done
 > bandit that balances exploration across variants while penalizing candidates that violate tail latency SLAs or token budgets.
 >
 > - **Utility function:** $\text{Utility} = \text{Success} - (\lambda_{\text{cost}} \times \text{Cost}) - (\gamma_{\text{latency}} \times \max(0, \text{Latency} - \text{SLA}))$.
-> - **Verification:** Prove that under a 500ms latency SLA, the bandit routes $>90\%$ of traffic to lean, compliant candidates and starves bloated Chain-of-Thought variants.
+> - **Verification:** Prove that under a 500ms latency SLA, the bandit routes $>90$% of traffic to lean, compliant candidates and starves bloated Chain-of-Thought variants.
 
 ---
 
@@ -147,19 +147,19 @@ done
 > Implement density-based failure clustering using DBSCAN/HDBSCAN semantics over cosine embeddings.
 >
 > - **Requirements:** Cluster failure vectors with `DBSCAN(metric="cosine", eps=0.25, min_samples=4)`.
-> - **Verification:** Verify that core systematic failure clusters (share $>10\%$) are cleanly isolated while one-off anecdotal complaints are assigned label `-1` (noise).
+> - **Verification:** Verify that core systematic failure clusters (share $>10$%) are cleanly isolated while one-off anecdotal complaints are assigned label `-1` (noise).
 
 <details>
 <summary>💡 Hints</summary>
 
 - Use `SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2", local_files_only=True)`.
-- Normalize embeddings before running DBSCAN so that cosine distance corresponds directly to Euclidean distance on unit sphere: $d_{\text{cosine}} = 1 - u \cdot v = \frac{1}{2} \|u - v\|^2$.
+- Normalize embeddings before running DBSCAN so that cosine distance corresponds directly to Euclidean distance on unit sphere: $d_{\text{cosine}} = 1 - u \cdot v = \frac{1}{2} \Vert u - v\Vert^2$.
 </details>
 
 <details>
 <summary>🔎 What the reference solution finds</summary>
 
-- Discovers 2 primary systematic clusters (25 traces each) and correctly quarantines 10 isolated anecdotal traces into label `-1` ($16.7\%$ noise share).
+- Discovers 2 primary systematic clusters (25 traces each) and correctly quarantines 10 isolated anecdotal traces into label `-1` (16.7% noise share).
 </details>
 
 ### 🧩 Challenge 2 — Targeted Loss Fix Regression Verifier
@@ -167,7 +167,7 @@ done
 > loss cluster (e.g. `wrong_tool_choice`).
 >
 > - **Requirements:**
->   1. Assert that defects in the targeted cluster decrease by $\ge 80\%$.
+>   1. Assert that defects in the targeted cluster decrease by $\ge 80$%.
 >   2. Assert that non-targeted clusters experience zero statistically significant regression using McNemar's paired discordance test ($p \ge 0.05$).
 > - **Verification:** Approve clean patches and reject regressive patches that introduce collateral errors.
 

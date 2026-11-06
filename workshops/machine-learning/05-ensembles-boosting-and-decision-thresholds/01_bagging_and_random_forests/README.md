@@ -45,11 +45,11 @@ $$\text{Var}\left(\frac{1}{B} \sum_{b=1}^B T_b(x)\right) = \frac{1 - \rho}{B}\si
 
 ---
 
-## 2. Out-Of-Bag (OOB) Asymptotic Probability ($1 - e^{-1} \approx 63.2\%$)
+## 2. Out-Of-Bag (OOB) Asymptotic Probability ($1 - e^{-1} \approx 63.2$%)
 
 When drawing a bootstrap sample of size $N$ with replacement from $N$ rows, the probability that a specific row $i$ is **not** selected in a single draw is $1 - \frac{1}{N}$. Across $N$ independent draws:
 
-$$\lim_{N \to \infty} \left(1 - \frac{1}{N}\right)^N = e^{-1} \approx 0.36788 \quad (36.8\% \text{ Out-Of-Bag})$$
+$$\lim_{N \to \infty} \left(1 - \frac{1}{N}\right)^N = e^{-1} \approx 0.36788 \quad (0.368 \text{ Out-Of-Bag})$$
 
 Thus, each tree is trained on roughly **63.2%** of unique rows, leaving **36.8% of the dataset completely unseen (Out-Of-Bag)** for that tree. By setting `oob_score=True`, Scikit-Learn aggregates predictions for each row $i$ exclusively from the ~36.8% of trees that **never saw row $i$ during training**, providing a zero-leakage validation estimate nearly identical to 5-Fold Cross-Validation at zero extra training cost!
 

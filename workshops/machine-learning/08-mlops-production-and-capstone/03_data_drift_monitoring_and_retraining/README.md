@@ -40,7 +40,7 @@ Every machine learning model begins degrading the moment it is deployed into a d
 
 ### 2.1 Population Stability Index (PSI)
 
-Given a reference distribution $X_{\text{ref}}$ partitioned into $B=10$ decile bins $\{I_1, \dots, I_B\}$, let $p_b$ be the fraction of $X_{\text{ref}}$ falling into bin $I_b$ and $q_b$ be the fraction of production traffic $X_{\text{prod}}$ falling into the same fixed bin boundaries $I_b$ (smoothed by $\epsilon = 10^{-4}$ to prevent division by zero):
+Given a reference distribution $X_{\text{ref}}$ partitioned into $B=10$ decile bins $\lbrace I_1, \dots, I_B\rbrace$, let $p_b$ be the fraction of $X_{\text{ref}}$ falling into bin $I_b$ and $q_b$ be the fraction of production traffic $X_{\text{prod}}$ falling into the same fixed bin boundaries $I_b$ (smoothed by $\epsilon = 10^{-4}$ to prevent division by zero):
 
 $$\text{PSI}(P, Q) = \sum_{b=1}^{B} (q_b - p_b) \ln\left(\frac{q_b + \epsilon}{p_b + \epsilon}\right)$$
 

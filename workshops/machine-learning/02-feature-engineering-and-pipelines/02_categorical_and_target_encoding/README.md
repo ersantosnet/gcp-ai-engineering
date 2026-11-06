@@ -47,7 +47,7 @@ flowchart TD
 If a merchant appears only $n_c = 2$ times in training and both transactions are fraudulent ($\bar{y}_c = 1.0$), naive target encoding assigns $1.0$. Scikit-Learn's **`TargetEncoder(cv=5, smooth="auto")`** solves both **rare-category variance** and **self-target leakage**:
 1. **Empirical Bayes Shrinkage (`smooth="auto"`)**: Blends the category mean $\bar{y}_c$ with the global prior $\bar{y}_{\text{global}}$ using the within-category variance $\sigma_c^2$ and global variance $\tau^2$:
    $$\hat{S}_c = \lambda_c \bar{y}_c + (1 - \lambda_c) \bar{y}_{\text{global}}, \quad \lambda_c = \frac{n_c}{n_c + m}$$
-2. **Internal Cross-Fitting (`cv=5`)**: When calling `fit_transform(X_train, y_train)`, `TargetEncoder` splits `X_train` into 5 internal folds and encodes fold $k$ using statistics learned **only on the other 4 folds**, preventing downstream models from putting $100\%$ weight on the target-encoded feature!
+2. **Internal Cross-Fitting (`cv=5`)**: When calling `fit_transform(X_train, y_train)`, `TargetEncoder` splits `X_train` into 5 internal folds and encodes fold $k$ using statistics learned **only on the other 4 folds**, preventing downstream models from putting 100% weight on the target-encoded feature!
 
 ---
 

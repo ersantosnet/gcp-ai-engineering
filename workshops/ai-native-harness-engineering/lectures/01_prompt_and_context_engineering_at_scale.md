@@ -20,7 +20,7 @@ In toy scripts, a prompt is a single f-string. In a production AI-native harness
 
 Transformer prefill scales quadratically ($O(L^2)$) with prompt length $L$ unless the inference engine can reuse previously computed Key-Value (KV) tensors. Modern serving stacks hash tokens in contiguous **64-token blocks**:
 
-$$H_i = \text{SHA256}\left(H_{i-1} \;\|\; \text{tokens}[64i : 64(i+1)]\right)$$
+$$H_i = \text{SHA256}\left(H_{i-1} \mathbin{\Vert} \text{tokens}[64i : 64(i+1)]\right)$$
 
 ### Why Dynamic Headers Destroy Prefix Caching
 If an engineer places `Current Time: 2026-10-21T02:15:01Z` or a random `session_uuid` in **Block 0**, then $H_0$ changes on every turn. Because $H_i$ depends recursively on $H_{i-1}$, **every downstream block $H_1, H_2, \dots, H_N$ is invalidated**, dropping the KV-cache hit rate to `0.0%` and increasing TTFT by `5x–10x` and input token costs by up to `10x`.

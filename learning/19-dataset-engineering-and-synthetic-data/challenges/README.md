@@ -9,7 +9,7 @@ Reference solutions for all challenges and the mini-project are located in [`sol
 ## Notebook 01: Data Quality vs Quantity
 
 - 🧩 **Challenge 1 (Automated Curation Pipeline Auditor & Drift Detector):**
-  Implement an automated statistical auditor that inspects an arbitrary stream of crawled documents, computes stage-by-stage rejection rates across all FineWeb heuristics (terminal punctuation $\le 12\%$, duplicated line characters $\ge 10\%$, short line fraction $\ge 67\%$, abnormal token-to-character ratio), and flags distribution drift if any rejection category deviates by $> 25\%$ relative to an empirical baseline.
+  Implement an automated statistical auditor that inspects an arbitrary stream of crawled documents, computes stage-by-stage rejection rates across all FineWeb heuristics (terminal punctuation $\le 12$%, duplicated line characters $\ge 10$%, short line fraction $\ge 67$%, abnormal token-to-character ratio), and flags distribution drift if any rejection category deviates by $> 25$% relative to an empirical baseline.
   *Solution:* [`solutions/01_solutions.py`](solutions/01_solutions.py)
 
 - 🧩 **Challenge 2 (Incremental LSH Shingle Streamer):**

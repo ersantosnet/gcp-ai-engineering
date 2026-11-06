@@ -11,15 +11,24 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+GIT_BIN = shutil.which("git") or "/usr/bin/git"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tools import bq_dry_run, check_links, check_markdown, check_notebooks, check_retired_models, run_workshop_scripts
+from tools import (  # noqa: E402
+    bq_dry_run,
+    check_links,
+    check_markdown,
+    check_notebooks,
+    check_retired_models,
+    run_workshop_scripts,
+)
 
 WORKSHOP_NAMES = [
     "agent-platform-mlops",
@@ -52,8 +61,8 @@ def verify_single_workshop(
     print(f"VERIFYING WORKSHOP: {wname}")
     print("=" * 88)
 
-    tracked = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", f"workshops/{wname}"],
+    tracked = subprocess.check_output(  # noqa: S603
+        [GIT_BIN, "ls-files", "--cached", "--others", "--exclude-standard", f"workshops/{wname}"],
         cwd=REPO_ROOT,
         text=True,
     ).splitlines()
@@ -76,19 +85,7 @@ def verify_single_workshop(
     if nb_files:
         nb_errors: list[str] = []
         for nbp in nb_files:
-            # machine-learning notebooks currently have outputs until Phase 9 scrubbing
-            require_clean = (
-                wname
-                in {
-                    "agent-platform-mlops",
-                    "ai-native-harness-engineering",
-                    "bigquery-ai-ml-bigframes",
-                    "bigquery-graph",
-                    "model-armor",
-                }
-                or strict_docs
-            )
-            nb_errors.extend(check_notebooks.check_notebook_file(nbp, require_clean_outputs=require_clean))
+            nb_errors.extend(check_notebooks.check_notebook_file(nbp, require_clean_outputs=True))
         if nb_errors:
             for e in nb_errors[:20]:
                 print(f"  [FAIL] {e}", file=sys.stderr)
@@ -186,6 +183,7 @@ def verify_single_workshop(
                 md_errors.extend(check_markdown.check_markdown_file(p))
                 link_errors.extend(check_links.check_file(p, broken_map, online=False))
             elif p.suffix == ".ipynb":
+                md_errors.extend(check_markdown.check_markdown_file(p))
                 link_errors.extend(check_links.check_file(p, broken_map, online=False))
         if md_errors or link_errors:
             for e in (md_errors + link_errors)[:25]:

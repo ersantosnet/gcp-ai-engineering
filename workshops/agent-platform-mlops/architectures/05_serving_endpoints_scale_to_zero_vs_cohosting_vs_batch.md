@@ -36,7 +36,7 @@ flowchart TD
 
 | Dimension | Dedicated `Endpoint` (`min_replica >= 1`) | Dedicated `Endpoint` (`ScaleToZeroSpec`) | `DeploymentResourcePool` (Co-Hosting) | `BatchPredictionJob` |
 |---|---|---|---|---|
-| **Idle Compute Cost** | **$140–$900+/mo per model** | **$0 when idle** | **Shared across 10–50+ models (~$7–$15/model/mo)** | **$0 when idle** |
+| **Idle Compute Cost** | **\$140–\$900+/mo per model** | **\$0 when idle** | **Shared across 10–50+ models (~\$7–\$15/model/mo)** | **\$0 when idle** |
 | **Cold-Start Latency** | **0 ms** (Always warm) | **10 – 30 seconds** on first request after idle | **0 ms** (Shared pool stays warm!) | 2 – 5 mins job spin-up |
 | **Traffic Pattern Fit** | High, steady 24/7 online QPS | Spiky / dev / internal tool endpoints | **Multi-tenant SaaS, regional/per-store models** | Nightly / hourly bulk scoring |
 | **Pros** | Strict isolation, predictable p99 SLA | Eliminates idle waste for low-QPS models | **Cuts multi-model serving TCO by 70–90% with zero cold start** | Highest throughput per dollar for millions of rows |

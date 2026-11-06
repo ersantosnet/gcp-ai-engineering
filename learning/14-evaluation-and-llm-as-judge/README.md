@@ -43,11 +43,11 @@ flowchart LR
 1. **Eliminating Release Paralysis:**
    - Without automated regression evaluation gates, engineering teams rely on subjective "vibe checks," debating single-prompt observations and delaying production releases.
 2. **Protecting Operational Budgets (Preventing Token Blowout):**
-   - Candidate prompts often introduce verbose Chain-of-Thought reasoning that raises benchmark accuracy by an insignificant $+0.5\%$ while increasing token costs by $+160\%$ and doubling p95 latency.
+   - Candidate prompts often introduce verbose Chain-of-Thought reasoning that raises benchmark accuracy by an insignificant +0.5% while increasing token costs by +160% and doubling p95 latency.
    - Multi-objective gates enforce strict latency and cost budgets before pull requests can merge.
 3. **Escaping the Anecdotal Bug Trap:**
-   - Fixing the loudest bug reported by an executive often expends entire engineering sprints on a $1.7\%$ edge case.
-   - Unsupervised loss clustering identifies systematic failure patterns, proving that resolving the top-2 loss clusters eliminates over $65\%$ of all defect instances.
+   - Fixing the loudest bug reported by an executive often expends entire engineering sprints on a 1.7% edge case.
+   - Unsupervised loss clustering identifies systematic failure patterns, proving that resolving the top-2 loss clusters eliminates over 65% of all defect instances.
 4. **Statistical Rigor on Stochastic Outputs:**
    - Because LLM generation is non-deterministic (temperature $T > 0$), naive single-run boolean checks yield flaky test suites.
    - Wilson score intervals and $K$-trial rollouts bound stochastic uncertainty with mathematical confidence.
@@ -66,7 +66,7 @@ flowchart LR
 | 3 ⚡ | `03_llm_as_judge_from_scratch.ipynb` | Pointwise rubrics vs pairwise side-by-side judges; position, verbosity, and self-preference bias mitigation; judge-human agreement (Cohen's $\kappa$); bootstrap CIs | 60 min | ≈ 25 s | Notebooks 01 & 02 |
 | 4 | `04_agent_and_trajectory_evals.ipynb` | Exact, in-order, and any-order trajectory matching; tool parameter key-value accuracy; independent evaluation of trajectory and response; multi-turn user persona simulation | 60 min | ≈ 30 s | Notebooks 02 & 03 |
 | 5 ⚡ | [`05_regression_evals_in_ci.ipynb`](05_regression_evals_in_ci.ipynb) | Automated CI regression gate mirroring `agents-cli eval compare`; baseline vs candidate scorecard diffing across accuracy, groundedness, trajectory recall, p95 latency, and token cost; paired bootstrap and McNemar's discordant test; Wilson score interval stabilization; multi-objective budget break-it | 45 min | ≈ 6 s | Statistical testing basics |
-| 6 | [`06_error_analysis_and_loss_clusters.ipynb`](06_error_analysis_and_loss_clusters.ipynb) | Ingest 120 failed agent traces; dense vectorization via cached `sentence-transformers/all-MiniLM-L6-v2`; silhouette-optimized clustering into canonical Loss Taxonomy (`wrong_tool_choice`, `missed_constraint`, `unfaithful_hallucination`, `malformed_json_schema`, `false_abstention`); Expected Quality Lift prioritization proving top-2 clusters resolve $>65\%$ of defects; anecdotal fix trap break-it | 45 min | ≈ 22 s | Unsupervised clustering, embeddings |
+| 6 | [`06_error_analysis_and_loss_clusters.ipynb`](06_error_analysis_and_loss_clusters.ipynb) | Ingest 120 failed agent traces; dense vectorization via cached `sentence-transformers/all-MiniLM-L6-v2`; silhouette-optimized clustering into canonical Loss Taxonomy (`wrong_tool_choice`, `missed_constraint`, `unfaithful_hallucination`, `malformed_json_schema`, `false_abstention`); Expected Quality Lift prioritization proving top-2 clusters resolve $>65$% of defects; anecdotal fix trap break-it | 45 min | ≈ 22 s | Unsupervised clustering, embeddings |
 | 7 ☁️ | [`07_scale_on_gcp_gen_ai_evaluation.ipynb`](07_scale_on_gcp_gen_ai_evaluation.ipynb) | Vertex AI managed Gen AI Evaluation service (`EvalTask`); computation metrics (`exact_match`, `rouge_l_sum`, `tool_call_valid`, `tool_parameter_kv_match`); `PointwiseMetric`, `PairwiseMetric`, and adaptive rubrics; continuous trace evaluation with BigQuery `ML.EVALUATE` and `maximum_bytes_billed` safeguards | 45 min | not run in CI (cloud) | GCP billing-enabled project |
 
 **🎯 Mini-project — Automated CI/CD Quality Firewall & Root-Cause Loss Intelligence Engine:**
