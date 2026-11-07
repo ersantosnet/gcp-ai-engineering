@@ -67,7 +67,8 @@ gcp-ai-engineering/
 │   ├── google-adk-advanced/                 # Custom BaseAgent, MCP servers, context engineering & evals
 │   └── google-adk-agentcli/                 # Agent CLI production scaffolding & deployment
 ├── articles/                                # Applied AI Engineering essays & talk companions (articles/README.md)
-│   └── 01-golden-circle-for-ai/             # "The Golden Circle for AI, by Eri Santos": WHY-first context engineering, AGENTS.md, 30-min talk
+│   ├── 01-golden-circle-for-ai/             # "The Golden Circle for AI, by Eri Santos": WHY-first context engineering, AGENTS.md, 30-min talk
+│   └── 02-collaborative-adversarial-planning/ # "Collaborative Adversarial Planning for AI": multi-agent plan review (CAP), ledger, Antigravity recipe, DIY orchestrator
 └── demos/                                       # Production Demos Catalog & Tag Index (demos/README.md)
     ├── personal-ai-coach-todo/                  # [#cost-optimization #serverless-free-tier #pwa #google-adk] StrideAI Life Coach, Habit & Collab To-Do (~$0.08-$0.40/mo)
     ├── adk-model-routing/                       # [#cost-optimization #adk-cost-reduction #latency-optimization] 3 ADK routing patterns (up to 94% savings)
@@ -106,6 +107,7 @@ All **334 curriculum and workshop `.ipynb` notebooks** across [`workshops/`](wor
 Long-form essays with talk-ready companions (slide-per-section outline with speaker notes, exercises, and copy-paste templates):
 
 - **[01 — The Golden Circle for AI, by Eri Santos](articles/01-golden-circle-for-ai/README.md)**: why agents need the **WHY** (Purpose + Stakes & End State), why it is *context engineering delivered through the harness*, and why it belongs at the top of `AGENTS.md`. Includes a [30-minute talk outline](articles/01-golden-circle-for-ai/talk-outline.md), [exercises](articles/01-golden-circle-for-ai/exercises.md), and [`AGENTS.md` WHY template](articles/01-golden-circle-for-ai/templates/AGENTS.why-template.md).
+- **[02 — Collaborative Adversarial Planning for AI, by Eri Santos](articles/02-collaborative-adversarial-planning/README.md)**: always review a complete 12-section plan (with **regression risk analysis**); be the **chair**, not the rubber stamp; have multiple agents plan independently, cross-review anonymized plans (accept / reject / needs-info ledger), score, rank and iterate to convergence. Includes a [30-minute talk outline](articles/02-collaborative-adversarial-planning/talk-outline.md), [exercises](articles/02-collaborative-adversarial-planning/exercises.md), plan/ledger/prompt templates, and a [DIY orchestrator](articles/02-collaborative-adversarial-planning/scripts/cap_orchestrator.py) with a no-key `--dry-run`.
 
 ---
 

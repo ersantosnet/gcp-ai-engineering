@@ -1,0 +1,66 @@
+{
+  "_comment": "Canned CAP session for --dry-run (no API key). Illustrative; mirrors article Section 11.2. Plan references use author keys A/B/C; the dry-run backend translates them to anonymized labels.",
+  "brief": "WHY: order events feed billing and fulfillment, so duplicates cost money and missing events lose orders. Trade-offs: correctness > reliability > simplicity > speed of delivery. PROBLEM: add idempotent retries to the order-events publisher (orders/publisher.py).",
+  "planners": [
+    {"id": "A", "profile": "model-x:low"},
+    {"id": "B", "profile": "model-x:high"},
+    {"id": "C", "profile": "model-y:high"}
+  ],
+  "round0": {
+    "A": "# Plan: retry decorator\n## 1. Executive Summary\nWrap publish() in a retry decorator with exponential backoff (model-x).\n## 2. WHY\nReduce dropped events.\n## 3. What: Scope & Non-Goals\nIn: publisher retries. Out: consumers.\n## 4. How\n@retry(max=5, backoff=2x) on publish().\n## 5. Phased Steps\nPhase 1: decorator + unit test. Test plan: pytest tests/test_publisher.py\n## 6. Files Expected to Change\norders/publisher.py, tests/test_publisher.py\n## 7. Regression Risk Analysis\nLow risk.\n## 8. Open Questions\nNone.\n## 9. Alternatives Considered\nNone.\n## 10. Performance, Security & Cost\nNegligible.\n## 11. Verification & Done Criteria\nTests pass.\n## 12. Confidence & Assumptions\nHigh.",
+    "B": "# Plan: idempotency key + outbox\n## 1. Executive Summary\nAdd an idempotency key (event_id) and a transactional outbox; retry with exponential backoff from the outbox relay.\n## 2. WHY\nNo duplicates (billing) and no lost events (fulfillment).\n## 3. What: Scope & Non-Goals\nIn: publisher, outbox table, relay. Out: consumer rewrites.\n## 4. How\nWrite event + outbox row in one DB transaction; relay publishes with event_id header; backoff 1s..60s.\n## 5. Phased Steps\nPhase 1: outbox table + migration (test: migration up/down). Phase 2: relay + retries (test: fault-injection integration test).\n## 6. Files Expected to Change\norders/publisher.py, orders/outbox.py, migrations/0042_outbox.sql, tests/test_outbox_relay.py. Must not change: event schema.\n## 7. Regression Risk Analysis\nCallers: grep -rn \"publish(\" -> orders/service.py:88, orders/refunds.py:41. Consumers billing/consume.py:23 and fulfillment/worker.py:57 de-dupe by event_id (evidence). Invariant: exactly-once effect per event_id. Rollback: feature flag OUTBOX_ENABLED.\n## 8. Open Questions\nNone blocking.\n## 9. Alternatives Considered\nDecorator-only retries (rejected: duplicates).\n## 10. Performance, Security & Cost\nOne extra DB write per event.\n## 11. Verification & Done Criteria\nFault-injection test shows no duplicates and no loss.\n## 12. Confidence & Assumptions\nMedium: assumes DB transaction scope covers order write.",
+    "C": "# Plan: idempotency key + retry + DLQ\n## 1. Executive Summary\nIdempotency key, bounded retries, and a dead-letter queue (DLQ) with alerting (Claude-style reasoning).\n## 2. WHY\nCorrect, observable delivery.\n## 3. What: Scope & Non-Goals\nIn: publisher, DLQ, alert. Out: consumers.\n## 4. How\nAdd retry_count field to the event schema; after N failures route to order-events-dlq; alert on DLQ depth.\n## 5. Phased Steps\nPhase 1: schema change (test: contract test). Phase 2: retries + DLQ (test: poison-message test).\n## 6. Files Expected to Change\norders/publisher.py, schemas/order_event.avsc, infra/dlq.tf, tests/test_dlq.py\n## 7. Regression Risk Analysis\nPoison messages could block the partition without a DLQ. Rollback: disable DLQ routing.\n## 8. Open Questions\nWhat is the acceptable delay before an event goes to the DLQ?\n## 9. Alternatives Considered\nInfinite retries (rejected: blocks partition).\n## 10. Performance, Security & Cost\nDLQ storage minimal.\n## 11. Verification & Done Criteria\nPoison-message test routes to DLQ within the bound.\n## 12. Confidence & Assumptions\nMedium."
+  },
+  "rounds": [
+    {
+      "reviews": {
+        "A": {
+          "ledger": [
+            {"source": "B", "idea": "Idempotency key (event_id) so retries cannot duplicate events", "verdict": "accept", "rationale": "My plan would create duplicate billing events on retry", "evidence": "billing/consume.py:23 de-dupes by event_id"},
+            {"source": "C", "idea": "Dead-letter queue for poison messages", "verdict": "accept", "rationale": "Bounded retries need somewhere to go", "evidence": "partition-blocking risk noted in Plan C section 7"}
+          ],
+          "scores": {"A": 2.4, "B": 4.4, "C": 3.9},
+          "ranking": ["B", "C", "A"],
+          "dissent": [],
+          "converged": false,
+          "revised_plan": "B"
+        },
+        "B": {
+          "ledger": [
+            {"source": "C", "idea": "Dead-letter queue + alert on DLQ depth", "verdict": "accept", "rationale": "Retries without a DLQ can block the partition", "evidence": "Plan C section 7; relay loop in orders/outbox.py would spin"},
+            {"source": "C", "idea": "Add retry_count to the event schema", "verdict": "reject", "rationale": "Breaking change for two consumers; use a message header instead", "evidence": "billing/schema_validator.py:12 rejects unknown fields"},
+            {"source": "A", "idea": "Decorator-based retry wrapper for cleaner call sites", "verdict": "accept", "rationale": "Only together with the idempotency key", "evidence": "orders/service.py:88 call site"},
+            {"source": "C", "idea": "Maximum delay before routing to the DLQ", "verdict": "needs_info", "rationale": "Business tolerance, not a technical choice", "evidence": "", "question_for": "human", "question": "What end-to-end delay is acceptable before an event is sent to the DLQ?"}
+          ],
+          "scores": {"A": 2.2, "B": 4.5, "C": 4.0},
+          "ranking": ["B", "C", "A"],
+          "dissent": [{"topic": "Schema change", "my_position": "Use a header, not a schema field", "majority": "n/a", "evidence": "billing/schema_validator.py:12", "would_change_mind": "Consumers upgraded to tolerate unknown fields"}],
+          "converged": false,
+          "revised_plan": "B"
+        },
+        "C": {
+          "ledger": [
+            {"source": "B", "idea": "Transactional outbox so events are never lost on crash", "verdict": "accept", "rationale": "My plan loses events if the process dies between commit and publish", "evidence": "orders/service.py:88 publishes after commit"},
+            {"source": "B", "idea": "Keep the event schema unchanged; carry retry metadata in headers", "verdict": "accept", "rationale": "Plan B's evidence shows a breaking change", "evidence": "billing/schema_validator.py:12"},
+            {"source": "A", "idea": "Unbounded simple retries", "verdict": "reject", "rationale": "Duplicates and partition blocking", "evidence": "Plan A section 7 is empty"}
+          ],
+          "scores": {"A": 2.0, "B": 4.3, "C": 4.1},
+          "ranking": ["B", "C", "A"],
+          "dissent": [],
+          "converged": false,
+          "revised_plan": "C"
+        }
+      },
+      "human_answers": {"What end-to-end delay is acceptable before an event is sent to the DLQ?": "5 minutes, then DLQ + page the on-call."}
+    },
+    {
+      "reviews": {
+        "A": {"ledger": [], "scores": {"A": 4.3, "B": 4.6, "C": 4.4}, "ranking": ["B", "C", "A"], "dissent": [], "converged": true, "revised_plan": "B"},
+        "B": {"ledger": [], "scores": {"A": 4.2, "B": 4.7, "C": 4.5}, "ranking": ["B", "C", "A"], "dissent": [], "converged": true, "revised_plan": "B"},
+        "C": {"ledger": [], "scores": {"A": 4.1, "B": 4.6, "C": 4.5}, "ranking": ["B", "C", "A"], "dissent": [], "converged": true, "revised_plan": "C"}
+      },
+      "human_answers": {}
+    }
+  ],
+  "synthesis": "# Final Plan: idempotent, never-lost order events\n## 1. Executive Summary\nTransactional outbox + idempotency key (event_id) + bounded exponential backoff + DLQ after 5 minutes with on-call paging. Event schema unchanged; retry metadata in headers.\n## 2. WHY\nNo duplicate billing, no lost fulfillment (correctness > reliability > simplicity).\n## 3. What: Scope & Non-Goals\nIn: publisher, outbox, relay, DLQ, alert. Out: consumer changes, schema changes.\n## 4. How\nOutbox row in the order transaction; relay publishes with event_id + retry headers; backoff 1s..60s; after 5 min route to order-events-dlq and page on-call.\n## 5. Phased Steps\nPhase 1: outbox + migration (test: up/down). Phase 2: relay + retries (test: fault injection, no dupes/no loss). Phase 3: DLQ + alert (test: poison message reaches DLQ < 5 min).\n## 6. Files Expected to Change\norders/publisher.py, orders/outbox.py, migrations/0042_outbox.sql, infra/dlq.tf, tests/*. Must not change: schemas/order_event.avsc.\n## 7. Regression Risk Analysis\nCallers orders/service.py:88, orders/refunds.py:41; consumers billing/consume.py:23, fulfillment/worker.py:57 de-dupe by event_id; schema validator billing/schema_validator.py:12 (no schema change). Rollback: OUTBOX_ENABLED flag; DLQ routing toggle.\n## 8. Open Questions\nNone blocking.\n## 9. Alternatives Considered\nDecorator-only retries (duplicates); schema retry_count (breaking).\n## 10. Performance, Security & Cost\n+1 DB write per event; DLQ storage minimal.\n## 11. Verification & Done Criteria\nAll phase tests pass; no files outside section 6 changed.\n## 12. Confidence & Assumptions\nHigh after review; assumes order write and outbox share a transaction.\n\n## Dissent & Residual Risks\n- Schema retry_count rejected (breaking for billing validator); revisit if consumers tolerate unknown fields.\n\n## Provenance\n- Outbox, idempotency key, section 7 callers: Plan B. DLQ + alert: Plan C (L accepted by A, B). Header-based retry metadata: Plan B ledger. Decorator call-site wrapper: Plan A (accepted by B). 5-minute bound: human chair.\n\n## Chair Checklist\n- [ ] Approve section 7 Regression Risk Analysis\n- [ ] Confirm 5-minute DLQ bound and paging policy\n- [ ] Confirm the schema stays unchanged"
+}

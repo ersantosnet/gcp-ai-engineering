@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="t d" font-family="'Google Sans', Roboto, 'Helvetica Neue', Arial, sans-serif">
+  <title id="t">Collaborative Adversarial Planning (CAP), by Eri Santos</title>
+  <desc id="d">Shared brief, then Round 0 with three independent planners using different models and effort levels, then anonymize and shuffle, then cross-review rounds producing a ledger of accept, reject and needs-info items, scores and rankings, looping until convergence or the human chair stops, then synthesis, then the human chair gate before implementation.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5F6368"/>
+    </marker>
+  </defs>
+  <rect width="1600" height="900" fill="#FFFFFF"/>
+
+  <text x="70" y="85" font-size="50" font-weight="700" fill="#202124">Collaborative Adversarial Planning (CAP)</text>
+  <text x="72" y="128" font-size="25" fill="#5F6368">by Eri Santos · compete on the plan, collaborate on the fix</text>
+
+  <!-- Brief -->
+  <rect x="70" y="200" width="240" height="150" rx="16" fill="#F1F3F4" stroke="#5F6368" stroke-width="3"/>
+  <text x="190" y="245" text-anchor="middle" font-size="26" font-weight="700" fill="#202124">Shared brief</text>
+  <text x="190" y="282" text-anchor="middle" font-size="19" fill="#3C4043">WHY + problem</text>
+  <text x="190" y="310" text-anchor="middle" font-size="19" fill="#3C4043">12-section plan</text>
+  <text x="190" y="336" text-anchor="middle" font-size="19" fill="#3C4043">template</text>
+
+  <!-- Round 0 -->
+  <rect x="370" y="175" width="300" height="300" rx="16" fill="#E8F0FE" stroke="#4285F4" stroke-width="3"/>
+  <text x="520" y="212" text-anchor="middle" font-size="24" font-weight="700" fill="#1967D2">Round 0: independent</text>
+  <g font-size="19" fill="#202124">
+    <rect x="395" y="232" width="250" height="64" rx="10" fill="#FFFFFF" stroke="#4285F4" stroke-width="2"/>
+    <text x="520" y="260" text-anchor="middle" font-weight="700">Planner A</text>
+    <text x="520" y="284" text-anchor="middle" fill="#5F6368">model X · low effort</text>
+    <rect x="395" y="308" width="250" height="64" rx="10" fill="#FFFFFF" stroke="#4285F4" stroke-width="2"/>
+    <text x="520" y="336" text-anchor="middle" font-weight="700">Planner B</text>
+    <text x="520" y="360" text-anchor="middle" fill="#5F6368">model X · high effort</text>
+    <rect x="395" y="384" width="250" height="64" rx="10" fill="#FFFFFF" stroke="#4285F4" stroke-width="2"/>
+    <text x="520" y="412" text-anchor="middle" font-weight="700">Planner C</text>
+    <text x="520" y="436" text-anchor="middle" fill="#5F6368">model Y · high effort</text>
+  </g>
+
+  <!-- Anonymize -->
+  <rect x="730" y="245" width="210" height="160" rx="16" fill="#FCE8E6" stroke="#EA4335" stroke-width="3"/>
+  <text x="835" y="292" text-anchor="middle" font-size="24" font-weight="700" fill="#C5221F">Anonymize</text>
+  <text x="835" y="324" text-anchor="middle" font-size="24" font-weight="700" fill="#C5221F">+ shuffle</text>
+  <text x="835" y="360" text-anchor="middle" font-size="19" fill="#3C4043">Plan 1..N</text>
+  <text x="835" y="386" text-anchor="middle" font-size="19" fill="#3C4043">no model names</text>
+
+  <!-- Cross-review -->
+  <rect x="1000" y="175" width="530" height="300" rx="16" fill="#E6F4EA" stroke="#34A853" stroke-width="3"/>
+  <text x="1265" y="214" text-anchor="middle" font-size="25" font-weight="700" fill="#188038">Cross-review rounds (max 3)</text>
+  <g font-size="21" fill="#202124">
+    <text x="1030" y="258" fill="#188038" font-weight="700">ACCEPT</text><text x="1128" y="258" fill="#5F6368">·</text><text x="1146" y="258" fill="#C5221F" font-weight="700">REJECT</text><text x="1240" y="258" fill="#5F6368">·</text><text x="1258" y="258" fill="#B06000" font-weight="700">NEEDS INFO</text>
+    <text x="1030" y="292" font-size="19" fill="#5F6368">each with rationale + evidence (file:line, tests)</text>
+    <text x="1030" y="334">Score every plan on the rubric</text>
+    <text x="1030" y="370">Rank all plans (justify self-votes)</text>
+    <text x="1030" y="406">Revised plan + dissent log</text>
+    <text x="1030" y="446" font-size="19" fill="#5F6368">change position only for evidence</text>
+  </g>
+
+  <!-- Arrows top row -->
+  <line x1="310" y1="275" x2="362" y2="275" stroke="#5F6368" stroke-width="4"/><polygon points="368,275 354,266 354,284" fill="#5F6368"/>
+  <line x1="670" y1="325" x2="722" y2="325" stroke="#5F6368" stroke-width="4"/><polygon points="728,325 714,316 714,334" fill="#5F6368"/>
+  <line x1="940" y1="325" x2="992" y2="325" stroke="#5F6368" stroke-width="4"/><polygon points="998,325 984,316 984,334" fill="#5F6368"/>
+
+  <!-- Decision -->
+  <polygon points="1265,540 1435,640 1265,740 1095,640" fill="#FEF7E0" stroke="#FBBC04" stroke-width="4"/>
+  <text x="1265" y="628" text-anchor="middle" font-size="23" font-weight="700" fill="#B06000">Converged?</text>
+  <text x="1265" y="658" text-anchor="middle" font-size="17" fill="#3C4043">stable #1 · no new accepts</text>
+  <text x="1265" y="680" text-anchor="middle" font-size="17" fill="#3C4043">or chair says stop</text>
+  <line x1="1265" y1="475" x2="1265" y2="532" stroke="#5F6368" stroke-width="4"/><polygon points="1265,538 1256,524 1274,524" fill="#5F6368"/>
+
+  <!-- Loop back with human -->
+  <line x1="1435" y1="640" x2="1565" y2="640" stroke="#5F6368" stroke-width="4"/><line x1="1565" y1="640" x2="1565" y2="330" stroke="#5F6368" stroke-width="4"/><line x1="1565" y1="330" x2="1546" y2="330" stroke="#5F6368" stroke-width="4"/><polygon points="1532,330 1546,321 1546,339" fill="#5F6368"/>
+  <text x="1440" y="520" font-size="18" fill="#5F6368">no:</text>
+  <text x="1440" y="545" font-size="18" fill="#5F6368">chair answers</text>
+  <text x="1440" y="570" font-size="18" fill="#5F6368">questions, then</text><text x="1440" y="595" font-size="18" fill="#5F6368">next round</text>
+
+  <!-- Synthesis -->
+  <rect x="700" y="575" width="320" height="130" rx="16" fill="#F3E8FD" stroke="#9334E6" stroke-width="3"/>
+  <text x="860" y="618" text-anchor="middle" font-size="25" font-weight="700" fill="#7627BB">Synthesis</text>
+  <text x="860" y="652" text-anchor="middle" font-size="19" fill="#3C4043">best-ranked base plan</text>
+  <text x="860" y="680" text-anchor="middle" font-size="19" fill="#3C4043">+ accepted ideas + dissent</text>
+  <line x1="1095" y1="640" x2="1028" y2="640" stroke="#5F6368" stroke-width="4"/><polygon points="1022,640 1036,631 1036,649" fill="#5F6368"/>
+  <text x="1040" y="625" font-size="18" fill="#5F6368">yes</text>
+
+  <!-- Chair gate -->
+  <rect x="300" y="575" width="340" height="130" rx="16" fill="#FEF7E0" stroke="#FBBC04" stroke-width="4"/>
+  <text x="470" y="616" text-anchor="middle" font-size="25" font-weight="700" fill="#202124">Human chair gate</text>
+  <text x="470" y="650" text-anchor="middle" font-size="19" fill="#3C4043">approve §7 regression risk</text>
+  <text x="470" y="678" text-anchor="middle" font-size="19" fill="#3C4043">read dissent · then implement</text>
+  <line x1="700" y1="640" x2="648" y2="640" stroke="#5F6368" stroke-width="4"/><polygon points="642,640 656,631 656,649" fill="#5F6368"/>
+
+  <!-- Footer -->
+  <rect x="300" y="780" width="1000" height="70" rx="14" fill="#F1F3F4"/>
+  <text x="800" y="825" text-anchor="middle" font-size="28" font-weight="700" fill="#202124">Best-of-N picks. CAP merges. Don't be the rubber stamp; be the chair.</text>
+</svg>
