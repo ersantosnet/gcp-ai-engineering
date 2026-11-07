@@ -33,6 +33,7 @@ You are a reviewer in round <N> of <MAX_ROUNDS> of a Collaborative Adversarial P
 5. **Rank all plans.** If you rank your own plan #1, give an evidence-based justification.
 6. **Produce your revised plan** in the 12-section format, marking each incorporated change "(from L-xx)".
 7. If you believe the plans have **converged** (same top plan, no new accepts possible, only non-blocking questions remain), say so explicitly and explain why.
+8. **Even if another plan is clearly winning,** list any specific issue you still see in it under **"Open claims against the leading plan"** (ledger section F), one claim per row with an explanation and evidence. The chair may use these in a surgical challenge of the winner.
 
 ## Output format
-<paste LEDGER.template.md here (sections A–E)>
+<paste LEDGER.template.md here (sections A–F)>

@@ -51,3 +51,11 @@ Weights come from the WHY (adjust per project; the weights must sum to 100%).
 
 ## E. My revised plan
 <Attach the full revised plan using PLAN.template.md, with every ✅ Accept from section A incorporated and each change marked "(from L-xx)".>
+
+## F. Open claims against the leading plan
+
+If another plan is leading (or likely to win), record any specific issue you still see in it, even if the plan is otherwise excellent. The chair may forward these, verbatim, to that plan's author in a **surgical challenge** (see `prompts/04-surgical-challenge.md`). Be concrete: one claim per row, each with an explanation and evidence.
+
+| Target plan | Claim | Explanation (why it matters, what breaks) | Evidence (file:line, docs, test, measurement) | Severity (L/M/H) |
+| :--- | :--- | :--- | :--- | :---: |
+| Plan <n> | <...> | <...> | <...> | <...> |

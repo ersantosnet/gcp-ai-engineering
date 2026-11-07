@@ -15,6 +15,9 @@ articles/02-collaborative-adversarial-planning/README.md:
             and a revised plan.
   Stop      Convergence (same top plan in consecutive rounds, no new accepts, no open
             needs_info), or --max-rounds.
+  Surgical  (--surgical) If the winner still has open claims against it, the chair triages them
+            and only those claims go to the winner, who must concede and fix (verified), refute
+            with evidence, or ask, under a scope lock. Result: the enriched best plan.
   Synthesis The final plan is written by the synthesizer, plus a dissent log and the questions
             for the human chair.
 
@@ -52,6 +55,7 @@ PLAN_SECTIONS = [
 ]
 VENDOR_TERMS = ["gemini", "claude", "gpt", "openai", "anthropic", "google deepmind", "llama", "mistral"]
 VERDICTS = {"accept", "reject", "needs_info"}
+CHALLENGE_VERDICTS = {"concede", "refute", "needs_info"}
 
 
 # ----------------------------------------------------------------------------- data model
@@ -78,6 +82,7 @@ class Review:
     dissent: list[dict] = field(default_factory=list)
     converged: bool = False
     revised_plan: str = ""
+    challenges: list[dict] = field(default_factory=list)      # open claims against other plans
 
 
 # ----------------------------------------------------------------------------- guardrails
@@ -133,10 +138,59 @@ def validate_review(raw: dict, labels: list[str]) -> Review:
             row = {**row, "evidence_missing": True}
         ledger.append({**row, "verdict": verdict})
     ranking = [x for x in raw.get("ranking", []) if x in labels]
+    challenges = [c for c in raw.get("challenges", [])
+                  if c.get("target") in labels and c.get("claim") and c.get("explanation")]
     return Review(reviewer="", ledger=ledger,
                   scores={k: float(v) for k, v in raw.get("scores", {}).items() if k in labels},
                   ranking=ranking, dissent=raw.get("dissent", []),
-                  converged=bool(raw.get("converged")), revised_plan=raw.get("revised_plan", ""))
+                  converged=bool(raw.get("converged")), revised_plan=raw.get("revised_plan", ""),
+                  challenges=challenges)
+
+
+# ----------------------------------------------------------------------------- surgical challenge
+def collect_claims(reviews: list[Review], leader: str) -> list[dict]:
+    """Open claims against the leader from OTHER reviewers; evidence-backed first; IDs S-1..S-k."""
+    seen, claims = set(), []
+    for r in reviews:
+        if r.reviewer == leader:
+            continue
+        for c in r.challenges:
+            key = c["claim"].strip().lower()
+            if c["target"] == leader and key not in seen:
+                seen.add(key)
+                claims.append({**c, "raised_by": r.reviewer})
+    claims.sort(key=lambda c: 0 if c.get("evidence") else 1)  # stable: keeps reviewer order within groups
+    return [{**c, "id": f"S-{i}"} for i, c in enumerate(claims, 1)]
+
+
+def validate_challenge_response(raw: dict, forwarded_ids: list[str]) -> tuple[list[dict], list[str]]:
+    """Enforce the response contract and the scope lock. Returns (responses, problems)."""
+    responses, problems = [], []
+    by_id = raw.get("responses", {})
+    for cid in forwarded_ids:
+        r = by_id.get(cid)
+        if not r:
+            problems.append(f"{cid}: no response (every forwarded claim needs a verdict)")
+            continue
+        v = str(r.get("verdict", "")).lower()
+        if v not in CHALLENGE_VERDICTS:
+            problems.append(f"{cid}: invalid verdict {v!r}")
+        elif v == "concede" and not (r.get("verification") and r.get("delta")):
+            problems.append(f"{cid}: concession without verification and delta is invalid")
+        elif v == "refute" and not r.get("evidence"):
+            problems.append(f"{cid}: refutation without evidence is invalid")
+        elif v == "needs_info" and not r.get("question"):
+            problems.append(f"{cid}: needs_info without a question is invalid")
+        responses.append({"id": cid, **r, "verdict": v})
+    conceded = {r["id"] for r in responses if r["verdict"] == "concede"}
+    for r in responses:  # scope lock: deltas may only reference conceded claim IDs
+        refs = set(re.findall(r"\(S-\d+\)", r.get("delta", "")))
+        stray = {x.strip("()") for x in refs} - conceded
+        if stray:
+            problems.append(f"{r['id']}: scope lock violated, delta references {sorted(stray)}")
+        if r["verdict"] == "concede" and f"({r['id']})" not in r.get("delta", ""):
+            problems.append(f"{r['id']}: delta must be tagged with its claim ID, e.g. ({r['id']})")
+    return responses, problems
 
 
 # ----------------------------------------------------------------------------- prompts
@@ -165,6 +219,10 @@ REVIEW_SCHEMA = {
         "dissent": {"type": "array", "items": {"type": "object"}},
         "converged": {"type": "boolean"},
         "revised_plan": {"type": "string"},
+        "challenges": {"type": "array", "items": {"type": "object", "properties": {
+            "target": {"type": "string"}, "claim": {"type": "string"},
+            "explanation": {"type": "string"}, "evidence": {"type": "string"}},
+            "required": ["target", "claim", "explanation"]}},
     },
     "required": ["ledger", "scores", "ranking", "revised_plan"],
 }
@@ -179,7 +237,33 @@ def reviewer_prompt(brief: str, own: str, view: list[tuple[str, str]], answers: 
             f"## Human answers to previous open questions\n{json.dumps(answers) or 'none'}\n"
             f"## Plans (anonymized, shuffled)\n{plans}\n\n"
             "Return JSON only, matching the response schema. 'scores' maps each plan label to a "
-            "weighted 1-5 score; 'ranking' lists every plan label best-first; 'source' uses plan labels.")
+            "weighted 1-5 score; 'ranking' lists every plan label best-first; 'source' uses plan labels; "
+            "'challenges' lists open claims (target label, claim, explanation, evidence) against other plans, "
+            "especially the leading one.")
+
+
+def challenge_prompt(brief: str, leader_plan: str, claims: list[dict]) -> str:
+    packet = "\n".join(f"| {c['id']} | {c['claim']} | {c['explanation']} | {c.get('evidence') or '(none)'} |"
+                        for c in claims)
+    return (f"{_template('prompts/04-surgical-challenge.md')}\n\n## Brief\n{brief}\n"
+            f"## Your current plan (the leading plan)\n{leader_plan}\n"
+            f"## Claim packet (sources anonymized)\n| Claim ID | Claim | Explanation | Evidence |\n"
+            f"| :---: | :--- | :--- | :--- |\n{packet}\n\nReturn JSON only, matching the response schema. "
+            "Tag every delta line with its claim ID, e.g. '(S-1) ...'.")
+
+
+CHALLENGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "responses": {"type": "object", "additionalProperties": {"type": "object", "properties": {
+            "verdict": {"type": "string", "enum": sorted(CHALLENGE_VERDICTS)},
+            "verification": {"type": "string"}, "evidence": {"type": "string"},
+            "delta": {"type": "string"}, "question": {"type": "string"}},
+            "required": ["verdict"]}},
+        "enriched_plan": {"type": "string"},
+    },
+    "required": ["responses", "enriched_plan"],
+}
 
 
 def synth_prompt(brief: str, plans: dict[str, str], history: list[dict], answers: dict) -> str:
@@ -194,6 +278,7 @@ class Backend(Protocol):
     def plan(self, planner: Planner, brief: str) -> str: ...
     def review(self, planner: Planner, prompt: str, own: str, view: list[tuple[str, str]],
                rnd: int, labels_by_author: dict[str, str]) -> dict: ...
+    def challenge(self, planner: Planner, prompt: str, claims: list[dict]) -> dict: ...
     def synthesize(self, prompt: str) -> str: ...
 
 
@@ -213,9 +298,24 @@ class DryRunBackend:
             row["source"] = lab.get(row["source"], row["source"])
         raw["scores"] = {lab[k]: v for k, v in raw["scores"].items()}
         raw["ranking"] = [lab[k] for k in raw["ranking"]]
+        for c in raw.get("challenges", []):
+            c["target"] = lab.get(c["target"], c["target"])
         # Revised plan: adopt the referenced author's current text (simulates incorporating accepts)
         raw["revised_plan"] = dict(view)[lab[raw["revised_plan"]]]
         return raw
+
+    def challenge(self, planner, prompt, claims):
+        sx = self.fx["surgical"]
+        return {"responses": {c["id"]: sx["responses"][c["id"]] for c in claims if c["id"] in sx["responses"]},
+                "enriched_plan": self.fx["round0"][sx["enriched_plan_from"]] + "\n" +
+                "\n".join(r["delta"] for r in sx["responses"].values() if r.get("delta"))}
+
+    def triage(self, claims: list[dict]) -> dict[str, str]:
+        return self.fx["surgical"]["triage"]
+
+    def counter_and_ruling(self, cid: str) -> tuple[str, str]:
+        sx = self.fx["surgical"]
+        return sx.get("counter_replies", {}).get(cid, ""), sx.get("chair_rulings", {}).get(cid, "")
 
     def synthesize(self, prompt: str) -> str:
         return self.fx["synthesis"]
@@ -253,6 +353,11 @@ class GeminiBackend:
                                                 config=self._config(planner.effort, REVIEW_SCHEMA))
         return json.loads(r.text or "{}")
 
+    def challenge(self, planner, prompt, claims):
+        r = self.client.models.generate_content(model=planner.model, contents=prompt,
+                                                config=self._config("high", CHALLENGE_SCHEMA))
+        return json.loads(r.text or "{}")
+
     def synthesize(self, prompt: str) -> str:
         r = self.client.models.generate_content(model=self.synth_model, contents=prompt,
                                                 config=self._config("high"))
@@ -261,7 +366,7 @@ class GeminiBackend:
 
 # ----------------------------------------------------------------------------- orchestrator
 def run(backend: Backend, planners: list[Planner], brief: str, max_rounds: int, seed: int,
-        out: Path, scripted_answers: list[dict] | None, interactive: bool) -> int:
+        out: Path, scripted_answers: list[dict] | None, interactive: bool, surgical: bool = False) -> int:
     out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
     perm = list(range(1, len(planners) + 1))
@@ -326,6 +431,9 @@ def run(backend: Backend, planners: list[Planner], brief: str, max_rounds: int, 
     else:
         print(f"\n■ Round cap reached ({max_rounds}); the chair decides whether the plan is solid.")
 
+    if surgical:
+        surgical_challenge(backend, planners, label, brief, plans, reviews, top, out, interactive, answers)
+
     final = backend.synthesize(synth_prompt(brief, plans, history, answers))
     (out / "final_plan.md").write_text(final, encoding="utf-8")
     dissent = [d for h in history for r in h["reviews"] for d in r["dissent"]]
@@ -337,6 +445,65 @@ def run(backend: Backend, planners: list[Planner], brief: str, max_rounds: int, 
     print(f"Synthesis → final_plan.md (sections missing: {missing or 'none'}), dissent_log.md")
     print("Chair gate: answer blocking questions, read the dissent log, approve section 7, then implement.")
     return 0
+
+
+def surgical_challenge(backend, planners, label, brief, plans, reviews, leader, out, interactive, answers):
+    """Forward only the open claims against the winner; enforce the response contract + scope lock."""
+    claims = collect_claims(reviews, leader)
+    print(f"\nSurgical challenge: leader = {leader}; open claims against it: {len(claims)}")
+    if not claims:
+        print("  No open claims: the winner goes to synthesis as-is.")
+        return
+    if interactive:
+        decisions = {c["id"]: ("forward" if input(f"  Forward {c['id']}? {c['claim']} [y/N] ").strip().lower()
+                               .startswith("y") else "drop") for c in claims}
+    elif hasattr(backend, "triage"):
+        decisions = backend.triage(claims)
+    else:  # default policy: forward evidence-backed claims
+        decisions = {c["id"]: "forward" if c.get("evidence") else "drop" for c in claims}
+    for c in claims:
+        print(f"  Chair triage {c['id']} ({'evidence' if c.get('evidence') else 'no evidence'}): "
+              f"{decisions.get(c['id'], 'drop')} - {c['claim'][:70]}")
+    forwarded = [c for c in claims if decisions.get(c["id"]) == "forward"]
+    if not forwarded:
+        return
+    author = next(p for p in planners if label[p.id] == leader)
+    raw = backend.challenge(author, challenge_prompt(brief, plans[leader], forwarded), forwarded)
+    responses, problems = validate_challenge_response(raw, [c["id"] for c in forwarded])
+    rows = []
+    for r in responses:
+        counter, ruling = ("", "")
+        if r["verdict"] == "refute" and hasattr(backend, "counter_and_ruling"):
+            counter, ruling = backend.counter_and_ruling(r["id"])
+        elif r["verdict"] == "refute" and interactive:
+            ruling = input(f"  Chair ruling on refuted {r['id']}: ").strip()
+        if r["verdict"] == "needs_info" and r.get("question"):
+            answers[r["question"]] = input(f"  Chair, please answer: {r['question']}\n  > ").strip() if interactive \
+                else "(open)"
+        rows.append((r, counter, ruling))
+        print(f"  {r['id']}: {r['verdict'].upper()}" + (f" | counter: {counter}" if counter else "") +
+              (f" | chair: {ruling}" if ruling else ""))
+    for prob in problems:
+        print(f"  ✖ contract violation: {prob}")
+    if problems:
+        print("  The enriched plan is NOT adopted until the winner fixes the violations above.")
+    elif raw.get("enriched_plan"):
+        plans[leader] = anonymize(raw["enriched_plan"], planners)
+        print(f"  ✔ Enriched best plan adopted for {leader} (scope-locked deltas only).")
+    lines = ["# Claim resolution (surgical challenge)", "",
+             "| Claim | Raised by | Claim text | Verdict | Verification / evidence | Plan delta "
+             "| Counter-reply | Chair |",
+             "| :---: | :--- | :--- | :---: | :--- | :--- | :--- | :--- |"]
+    by_id = {c["id"]: c for c in claims}
+    for r, counter, ruling in rows:
+        c = by_id[r["id"]]
+        lines.append(f"| {r['id']} | {c['raised_by']} | {c['claim']} | {r['verdict']} | "
+                     f"{r.get('verification') or r.get('evidence') or r.get('question', '')} | "
+                     f"{r.get('delta') or 'none'} | {counter or '-'} | {ruling or '-'} |")
+    dropped = [c for c in claims if decisions.get(c["id"]) != "forward"]
+    lines += ["", "**Dropped in triage:** " + (", ".join(f"{c['id']} ({c['claim']})" for c in dropped) or "none")]
+    (out / "claim_resolution.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("  → claim_resolution.md")
 
 
 def self_test() -> int:
@@ -358,8 +525,22 @@ def self_test() -> int:
                            "ranking": ["Plan 9", "Plan 1"]}, ["Plan 1"])
     assert len(bad.ledger) == 1 and bad.ledger[0]["evidence_missing"] and bad.ranking == ["Plan 1"]
     assert missing_sections("## 1. Executive Summary") and not missing_sections(" ".join(PLAN_SECTIONS))
+    # surgical challenge: only claims against the leader, from other reviewers, evidence-backed first
+    ra = Review("Plan 1", challenges=[{"target": "Plan 2", "claim": "weak", "explanation": "x", "evidence": ""},
+                                     {"target": "Plan 3", "claim": "not the leader", "explanation": "x"}])
+    rb = Review("Plan 3", challenges=[{"target": "Plan 2", "claim": "strong", "explanation": "y", "evidence": "doc"}])
+    rc = Review("Plan 2", challenges=[{"target": "Plan 2", "claim": "self", "explanation": "z", "evidence": "e"}])
+    cl = collect_claims([ra, rb, rc], "Plan 2")
+    assert [c["claim"] for c in cl] == ["strong", "weak"] and [c["id"] for c in cl] == ["S-1", "S-2"], cl
+    ok_resp = {"responses": {"S-1": {"verdict": "concede", "verification": "read source", "delta": "(S-1) fix"},
+                             "S-2": {"verdict": "refute", "evidence": "metrics"}}}
+    assert validate_challenge_response(ok_resp, ["S-1", "S-2"])[1] == []
+    bad_resp = {"responses": {"S-1": {"verdict": "concede", "delta": "(S-1) fix"},            # no verification
+                              "S-2": {"verdict": "refute", "evidence": "m", "delta": "(S-2) also rename"}}}
+    probs = validate_challenge_response(bad_resp, ["S-1", "S-2"])[1]
+    assert any("without verification" in x for x in probs) and any("scope lock" in x for x in probs), probs
     print("self-test: OK (anonymize, per-reviewer shuffle, aggregate ranking, convergence, "
-          "ledger contract, plan contract)")
+          "ledger contract, plan contract, surgical claims, response contract + scope lock)")
     return 0
 
 
@@ -374,6 +555,8 @@ def main() -> int:
     ap.add_argument("--max-rounds", type=int, default=3)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--interactive", action="store_true", help="ask the human chair for needs_info answers")
+    ap.add_argument("--surgical", action="store_true",
+                    help="after the rounds, challenge the winner only on the open claims against it")
     ap.add_argument("--out", type=Path, default=Path(tempfile.gettempdir()) / f"cap-run-{int(time.time())}")
     args = ap.parse_args()
 
@@ -383,7 +566,7 @@ def main() -> int:
         fx = json.loads(FIXTURE.read_text(encoding="utf-8"))
         planners = [Planner(p["id"], p["profile"]) for p in fx["planners"]]
         return run(DryRunBackend(fx), planners, fx["brief"], args.max_rounds, args.seed, args.out,
-                   [r.get("human_answers", {}) for r in fx["rounds"]], interactive=False)
+                   [r.get("human_answers", {}) for r in fx["rounds"]], interactive=False, surgical=args.surgical)
 
     if not args.brief or len(args.planner) < 2:
         ap.error("--backend gemini needs --brief and at least two --planner model:effort entries")
@@ -391,7 +574,7 @@ def main() -> int:
         ap.error("set GEMINI_API_KEY, or GOOGLE_GENAI_USE_VERTEXAI=true with ADC (see .env.example)")
     planners = [Planner(chr(65 + i), spec) for i, spec in enumerate(args.planner)]
     return run(GeminiBackend(args.synth_model), planners, args.brief.read_text(encoding="utf-8"),
-               args.max_rounds, args.seed, args.out, None, args.interactive)
+               args.max_rounds, args.seed, args.out, None, args.interactive, surgical=args.surgical)
 
 
 if __name__ == "__main__":

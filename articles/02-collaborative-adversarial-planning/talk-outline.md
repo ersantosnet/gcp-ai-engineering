@@ -1,6 +1,6 @@
 # Collaborative Adversarial Planning for AI, by Eri Santos: Talk Outline (30 min)
 
-> **Run of show:** 25 min content + 5 min Q&A (16 slides). Optional +15 min extension at the end.
+> **Run of show:** 25 min content + 5 min Q&A (17 slides). Optional +15 min extension at the end.
 > **Companion article:** [README.md](README.md) · **Exercises:** [exercises.md](exercises.md)
 >
 > **Format convention (Google Slides-ready):** slides are separated by `---`. Each slide has a `#` title (slide title), at most 4 bullets (slide body), a `Visual:` line (what to place on the slide), and a `> **Speaker notes:**` block (paste into the speaker notes).
@@ -11,12 +11,12 @@
 | 2 | Why the review is the product + the plan anatomy | 4 | 3–4 | 2–3 |
 | 3 | The rubber-stamp problem: the human as chair | 3 | 5–6 | 4 |
 | 4 | Why one agent isn't enough | 2 | 7 | 5 |
-| 5 | The CAP protocol: rounds, ledger, rubric, convergence | 6 | 8–10 | 6–7 |
-| 6 | Guardrails + economics | 3 | 11–12 | 8–9 |
-| 7 | Tooling: best-of-N vs. CAP, CAP in Antigravity, DIY | 2 | 13 | 10 |
-| 8 | Worked example + call to action | 2 | 14–15 | 11–13 |
-| 9 | Q&A | 5 | 16 | — |
-| | **Total** | **30** | **16** | |
+| 5 | The CAP protocol: rounds, ledger, rubric, convergence, surgical challenge | 7 | 8–11 | 6–7 |
+| 6 | Guardrails + economics | 2 | 12–13 | 8–9 |
+| 7 | Tooling: best-of-N vs. CAP, CAP in Antigravity, DIY | 2 | 14 | 10 |
+| 8 | Worked example + call to action | 2 | 15–16 | 11–13 |
+| 9 | Q&A | 5 | 17 | — |
+| | **Total** | **30** | **17** | |
 
 ---
 
@@ -144,7 +144,20 @@ Visual: Ledger excerpt from article §11.2 (DLQ accepted, schema change rejected
 
 Visual: Variations table (article §7)
 
-> **Speaker notes:** (16:00–18:00) The Delphi method has done this with human experts since the RAND days: anonymous rounds, facilitator feedback, stop on consensus or stability, and value valid minority views. Variation B (author + red team) is the cheap default for regression fixes; A (tournament) for features and architecture.
+> **Speaker notes:** (16:00–17:00) The Delphi method has done this with human experts since the RAND days: anonymous rounds, facilitator feedback, stop on consensus or stability, and value valid minority views. Variation B (author + red team) is the cheap default for regression fixes; A (tournament) for features and architecture.
+
+---
+
+# Clear winner? Challenge it surgically
+
+- Consensus on the winner ≠ consensus on every detail of the winner
+- Forward **only** the open claims against it (verbatim + explanation + evidence)
+- Winner: concede and fix (verified) · refute with evidence · ask; scope lock
+- Best plan of N → **enriched best plan**
+
+Visual: The surgical-challenge flow (article §6, Step 6) + claim resolution table from §11.3
+
+> **Speaker notes:** (17:00–19:00) Tell the real story (anonymized): one plan was clearly winning, but another agent said a library in it would introduce a bug, and explained why. Instead of crowning the winner or running another full round, I sent only that claim and its explanation to the winner. It verified the claim, conceded, and changed approach. In the article's example, `retrykit`'s default retries every exception, which would stall partitions on the first malformed event. Rules: the chair triages, the winner must verify before conceding, refutations need evidence, the claimant gets one counter-reply, and the scope lock means nothing else changes. "When a winner emerges, don't stop listening to the losers; their best objections are the cheapest bug reports you'll ever get."
 
 ---
 
@@ -157,7 +170,7 @@ Visual: Variations table (article §7)
 
 Visual: Guardrail table (failure mode → evidence → guardrail), article §8
 
-> **Speaker notes:** (18:00–19:30) Be candid: a 2025 study found debate can decrease accuracy over time as models favor agreement over challenging flawed reasoning. Self-preference (Panickssery) and position bias (Zheng/MT-Bench) are real. Every guardrail maps to one of these. Planners are read-only.
+> **Speaker notes:** (19:00–20:00) Be candid: a 2025 study found debate can decrease accuracy over time as models favor agreement over challenging flawed reasoning. Self-preference (Panickssery) and position bias (Zheng/MT-Bench) are real. Every guardrail maps to one of these. Planners are read-only.
 
 ---
 
@@ -170,7 +183,7 @@ Visual: Guardrail table (failure mode → evidence → guardrail), article §8
 
 Visual: Two-column "use CAP / skip CAP" table
 
-> **Speaker notes:** (19:30–21:00) Cheaper CAP: author + 2 reviewers, an effort ladder on one model, or 1 round. "The goal is not more agents; it's fewer wrong turns."
+> **Speaker notes:** (20:00–21:00) Cheaper CAP: when a leader emerges early, stop the full rounds and run a surgical challenge instead (K claims to one agent). author + 2 reviewers, an effort ladder on one model, or 1 round. "The goal is not more agents; it's fewer wrong turns."
 
 ---
 
@@ -192,11 +205,11 @@ Visual: "CAP in Antigravity" mapping table (article §10.2) + terminal screensho
 - Low-effort plan: retry decorator, no idempotency → duplicate events
 - High-effort plans: outbox + idempotency key; DLQ; caught a breaking schema change
 - One ❓: "max delay before DLQ?" → chair: 5 minutes
-- Converged in round 2; the human wrote zero plans
+- Converged in round 2; a surgical challenge then fixed a library bug in the winner
 
 Visual: Round 0 table + round 1 ledger + aggregate ranking (article §11.2)
 
-> **Speaker notes:** (23:00–24:00) Illustrative. What the effort ladder taught us: the cheap plan would have shipped duplicate billing events. The chair's contribution: the WHY, two answers, reading the dissent, signing off on §7. Judgment, not approval.
+> **Speaker notes:** (23:00–24:00) Illustrative. The human wrote zero plans. What the effort ladder taught us: the cheap plan would have shipped duplicate billing events. The chair's contribution: the WHY, two answers, reading the dissent, signing off on §7. Judgment, not approval.
 
 ---
 
@@ -225,6 +238,7 @@ Visual: assets/cap-protocol.png + repo link / QR code
 > - *"Won't the agents just agree with each other?"* They can (that's documented), hence independence, anonymization, evidence-only changes, the dissent log, and the round cap.
 > - *"How many agents and rounds?"* 3–5 planners, 1–3 rounds; stop on stability.
 > - *"Does convergence mean it's right?"* No. Agents can share a blind spot, which is why the chair reads the dissent and approves §7.
+> - *"What if one plan clearly wins but others still object?"* Run a surgical challenge: forward only those claims to the winner, and require verified concessions or evidence-backed refutations.
 
 ---
 

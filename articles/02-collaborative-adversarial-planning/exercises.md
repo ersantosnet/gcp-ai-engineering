@@ -1,6 +1,6 @@
 # Collaborative Adversarial Planning for AI, by Eri Santos: Exercises
 
-> Companion exercises for the [article](README.md) and [talk](talk-outline.md). Exercises 1–2 cover the core skills (plan anatomy, ledger), 3–4 cover judgment (scoring, the human chair), and 5–6 cover running CAP (guardrails, stopping and variations).
+> Companion exercises for the [article](README.md) and [talk](talk-outline.md). Exercises 1–2 cover the core skills (plan anatomy, ledger), 3–4 cover judgment (scoring, the human chair), 5–6 cover running CAP (guardrails, stopping and variations), and 7 covers the surgical challenge (enriching the winner).
 > **Suggested use:** Exercise 2 works as the live in-talk activity (about 8 min). The rest are take-home or workshop material.
 > All scenarios are fictional. Reference answers are at the end of each exercise. Try first, then compare.
 
@@ -184,8 +184,44 @@ For each situation, choose a **variation** (A tournament, B author + red team, C
 
 ---
 
+## Exercise 7: Run a surgical challenge
+
+After two rounds of a session on *"Migrate user avatars from local disk to object storage"*, **Plan 2 is the clear winner** (ranked first by all four reviewers). Its approach: a background job copies files to object storage using the (fictional) `fastsync` library, then flips a feature flag to serve from storage. The other reviewers still list these open claims against Plan 2:
+
+| ID | Claim (with explanation) | Evidence offered |
+| :---: | :--- | :--- |
+| C1 | "`fastsync` skips files whose names contain non-ASCII characters (it logs a warning and continues), so users with names like `José` will silently lose their avatar after the flag flips." | `fastsync` changelog v3.2: "non-ASCII keys are skipped" |
+| C2 | "The copy job should run in a different programming language for speed." | None |
+| C3 | "The plan has no rollback if the storage bucket's permissions are wrong at flip time." | Plan 2 §7 lists no rollback step for the flag flip |
+| C4 | "Object storage will be slower than local disk for avatars." | None. The plan already puts a CDN in front of storage (§4) |
+
+**a)** **Triage:** which claims do you forward to the winner, and which do you drop? Why?
+**b)** Write the **claim packet** entry for C1 exactly as you'd send it.
+**c)** The winner returns three responses. Mark each one **valid** or **invalid** under the response contract, and explain why:
+   1. C1: *"Concede. Verified: reproduced with a file named `josé.png`; `fastsync` skipped it with a warning. Delta: (C1) pre-normalize keys to URL-encoded UTF-8 and add a post-copy count check (source count == destination count) that blocks the flag flip."*
+   2. C3: *"Concede. You're right, rollback matters. Delta: (C3) add a rollback plan, and also switch the copy job to a queue-based architecture and rename the flag."*
+   3. C4: *"Refute: the CDN in §4 serves avatars from the edge; measured p95 for the existing CDN-backed images is 38 ms, versus 55 ms from local disk today."*
+**d)** What is the outcome called, and why is it better than simply crowning Plan 2?
+
+<details>
+<summary><strong>Reference answer</strong></summary>
+
+**a)** **Forward C1** (evidence-backed, touches §7 with silent data loss) and **C3** (evidence-backed: a missing rollback is a §7 gap). **C4**: forward it optionally, because it touches performance; even though it looks weak, a quick evidence-based refutation settles it on the record. **Drop C2** (no evidence, out of scope for the WHY).
+
+**b)** *"S-1: Another reviewer claims: '`fastsync` skips files whose names contain non-ASCII characters (it logs a warning and continues), so users with names like `José` will silently lose their avatar after the flag flips.' Evidence offered: `fastsync` changelog v3.2, 'non-ASCII keys are skipped'. Respond with: concede and fix (with verification and an exact delta), refute with evidence, or needs info. Change nothing else."*
+
+**c)**
+1. **Valid.** It was verified (reproduced), the delta is tied to C1, and it adds a guard (the count check blocks the flip).
+2. **Invalid: it breaks the scope lock.** Adding a rollback plan is right, but switching to a queue-based architecture and renaming the flag aren't required by C3. Ask for a scope-locked delta.
+3. **Valid.** A refutation with concrete evidence (the CDN in §4, measured p95 numbers). The claimant may get one counter-reply, then the chair decides.
+
+**d)** The **enriched best plan**. It keeps the winner's coherent design while fixing a silent data-loss bug (C1) and a missing rollback (C3), each checked by the agent that knows the design best, and it settles a concern (C4) with evidence. Crowning Plan 2 as-is would have shipped both defects. A full extra round would have cost N agents' worth of tokens and re-opened settled decisions.
+</details>
+
+---
+
 ## Stretch Challenge (optional): Run CAP for real
 
-1. Run the dry run: `uv run articles/02-collaborative-adversarial-planning/scripts/cap_orchestrator.py --dry-run`, and inspect `round_1_ledgers.json` and `final_plan.md`.
+1. Run the dry run: `uv run articles/02-collaborative-adversarial-planning/scripts/cap_orchestrator.py --dry-run --surgical`, and inspect `round_1_ledgers.json`, `claim_resolution.md`, and `final_plan.md`.
 2. Pick a real, non-trivial change in a sandbox repo. Run three planners (different models or effort levels), either in your harness (e.g. Antigravity Planning mode in parallel conversations) or with `--backend gemini --interactive`.
 3. Compare the final synthesized plan with the best round 0 plan. What did cross-review add? What did the low-effort planner miss? Which ❓ questions could only you answer?

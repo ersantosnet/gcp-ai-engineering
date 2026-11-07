@@ -4,7 +4,7 @@
 
 ![Collaborative Adversarial Planning (CAP): independent plans, anonymized cross-review with an accept / reject / needs-info ledger, scoring and ranking, iteration to convergence, synthesis, and a human chair gate](assets/cap-protocol.png)
 
-> **TL;DR.** AI coding agents are fast, but speed in the wrong direction is expensive. In large, complex codebases they often fix one thing while quietly breaking another. The cheapest place to catch that is **the plan, before any code exists**. But a plan only creates value if someone actually challenges it. A human who rubber-stamps whatever the agent proposes adds nothing. **Collaborative Adversarial Planning (CAP)** gets several AI agents (different models, different reasoning effort) to plan the same work **independently**. Then each agent critiques the others' **anonymized** plans: it classifies everything it learns as ✅ accept, ❌ reject, or ❓ needs info (each with a rationale and evidence), and it scores and ranks every plan. This repeats until they converge or the human calls it. The human's role moves from *approver* to **chair of the review board**. The result: outcomes that are **faster** (fewer wrong turns), **cheaper** (fewer fix-and-retry tokens), and **safer** (regressions caught on paper).
+> **TL;DR.** AI coding agents are fast, but speed in the wrong direction is expensive. In large, complex codebases they often fix one thing while quietly breaking another. The cheapest place to catch that is **the plan, before any code exists**. But a plan only creates value if someone actually challenges it. A human who rubber-stamps whatever the agent proposes adds nothing. **Collaborative Adversarial Planning (CAP)** gets several AI agents (different models, different reasoning effort) to plan the same work **independently**. Then each agent critiques the others' **anonymized** plans: it classifies everything it learns as ✅ accept, ❌ reject, or ❓ needs info (each with a rationale and evidence), and it scores and ranks every plan. This repeats until they converge or the human calls it. And when one plan clearly wins but its peers are still flagging specific issues, the chair runs a **surgical challenge**: only those claims go back to the winner, turning *the best plan of N* into an **enriched best plan**. The human's role moves from *approver* to **chair of the review board**. The result: outcomes that are **faster** (fewer wrong turns), **cheaper** (fewer fix-and-retry tokens), and **safer** (regressions caught on paper).
 
 **Reading time:** ~30 minutes.
 **Companion materials:** [30-minute talk outline](talk-outline.md) · [Exercises](exercises.md) · [Plan template](templates/PLAN.template.md) · [Ledger + rubric template](templates/LEDGER.template.md) · [Prompts](templates/prompts/) · [DIY orchestrator](scripts/cap_orchestrator.py)
@@ -40,8 +40,9 @@ By the end of this article you will be able to:
 2. **Write and demand** a complete 12-section plan, including a real **regression risk analysis**.
 3. **Explain** why a rubber-stamping human adds no value, and what the human's job should be instead.
 4. **Run** a Collaborative Adversarial Planning session: independent plans, an anonymized cross-review ledger, rubric scoring, ranking, convergence, and synthesis.
-5. **Apply guardrails** against known multi-agent failure modes: self-preference, position bias, sycophancy and conformity, and endless rounds.
-6. **Choose** between harness features (best-of-N, plan modes, parallel subagents) and a DIY setup.
+5. **Run a surgical challenge**: when a clear winner emerges, challenge it only on the outstanding claims from the other agents, to get an enriched best plan.
+6. **Apply guardrails** against known multi-agent failure modes: self-preference, position bias, sycophancy and conformity, and endless rounds.
+7. **Choose** between harness features (best-of-N, plan modes, parallel subagents) and a DIY setup.
 
 ---
 
@@ -175,7 +176,10 @@ flowchart TD
     R1 --> CHK{"Converged? Same top plan, no new accepts, no blocking questions. Or the chair says stop, or the round cap is hit"}
     CHK -- "Needs-info items" --> H["Human chair answers"] --> R1
     CHK -- "Not yet" --> R1
-    CHK -- "Yes" --> S["Synthesis: best-ranked plan + accepted deltas + preserved dissent"]
+    CHK -- "Yes" --> L{"Clear winner, but open claims against it?"}
+    L -- "Yes" --> SC["Surgical challenge: forward only those claims; the winner must concede and fix, refute with evidence, or ask"]
+    L -- "No" --> S["Synthesis: best-ranked plan + accepted deltas + preserved dissent"]
+    SC --> S
     S --> G["Chair gate: sign off on the regression risk section, then implement"]
 ```
 
@@ -208,6 +212,7 @@ Each agent receives all current plans (with its own labeled "YOUR PLAN") and the
 3. **A full ranking**, with an evidence-based justification if it ranks itself first.
 4. **A dissent log**: positions it still holds against the majority, and what evidence would change its mind.
 5. **A revised plan**, with each adopted change marked "(from L-xx)".
+6. **Open claims against the leading plan**: specific issues it still sees in whichever plan is winning, each with an explanation and evidence. These feed the [surgical challenge](#step-6-the-surgical-challenge-enrich-the-winner).
 
 ### Step 4: The human answers the ❓ items
 The ❓ column is a built-in, prioritized list of **exactly the questions only the human can answer**. Answer them and feed the answers into the next round. This is the chair's most valuable contribution.
@@ -220,10 +225,54 @@ Stop when **any** of these holds:
 
 This mirrors the decades-old **Delphi method**: anonymous experts answering in rounds, revising in light of a facilitator's summary, and stopping on a *"predefined stopping criterion (e.g., number of rounds, achievement of consensus, stability of results)"*. Modern practice values *"identifying valid minority views rather than forcing an artificial consensus."* [[11]](#ref11)
 
-### Step 6: Synthesize
-One agent (ideally not the author of the top plan, or a fresh session) runs the [synthesizer prompt](templates/prompts/03-synthesizer.md): it takes the **best-ranked plan as the base**, merges only **evidence-backed accepted** ideas that don't conflict with it, resolves the ❓ items using the chair's answers, keeps the **Dissent & Residual Risks**, and produces a **provenance table** plus a short **chair checklist**.
+### Step 6: The surgical challenge (enrich the winner)
 
-### Step 7: The chair gate
+Often one plan **clearly emerges as the winner**. It's ranked first by most reviewers, sometimes by all of them, and the rankings are stable. But the other agents are **still raising specific issues with it**: a rejected ledger row that came with real evidence, an item in someone's dissent log, a concern nobody resolved. You have three bad options and one good one:
+
+| Option | What happens to the open claims | Cost | Risk |
+| :--- | :--- | :--- | :--- |
+| Crown the winner as-is | **Lost**, or buried in a dissent log nobody acts on | Lowest | Ships known issues |
+| Run another full round | Mixed back into a full re-review by every agent | High (N agents × full plans) | Re-opens settled decisions; conformity drift |
+| Let the synthesizer merge them | Maybe merged, but never verified by the winner's author | Medium | Frankenplan; unverified changes |
+| **Surgical challenge** | **Each claim resolved explicitly by the author of the winning design** | **Low (K claims, one agent)** | Low, with the rules below |
+
+> **Consensus on the winner is not consensus on every detail of the winner.**
+
+The surgical challenge takes only the outstanding claims against the winner and puts the winner on the spot for exactly those items, using the [surgical challenge prompt](templates/prompts/04-surgical-challenge.md):
+
+```mermaid
+flowchart TD
+    L{"Clear leader? Top-ranked by most reviewers, stable"} -- "Yes" --> O{"Open claims against the leader? Rejected or unaddressed rows, dissent-log items, new findings"}
+    O -- "None" --> S["Synthesis"]
+    O -- "Yes" --> C["Chair triage: keep evidence-backed, in-scope claims; drop noise"]
+    C --> P["Claim packet: each claim verbatim + explanation + evidence (source anonymized)"]
+    P --> W["Winner responds per claim: concede and fix / refute with evidence / needs info. Scope lock: no other changes"]
+    W --> X{"Any refutations?"}
+    X -- "Yes: claimant gets one counter-reply, then the chair decides" --> E["Enriched best plan + claim resolution table"]
+    X -- "No" --> E
+    E --> S
+```
+
+**The rules:**
+
+1. **Trigger:** a clear leader **and** open claims against it. Claims come from rejected or unaddressed ledger rows, dissent logs, and the *"Open claims against the leading plan"* section of each reviewer's [ledger](templates/LEDGER.template.md).
+2. **Chair triage:** the human chooses which claims are worth forwarding. By default, forward any claim that has evidence and touches §7 (regression risk). Drop noise and anything outside the WHY. This is a small but high-value chair decision.
+3. **Claim packet:** forward each claim **verbatim, with its explanation and evidence**, anonymized as *"another reviewer claims…"*, so the winner engages with the substance, not the source.
+4. **Per-claim response contract:**
+   - ✅ **Concede and fix**: state the exact plan delta **and how you verified the claim** (read the library source or docs, reproduced the behavior, wrote a failing test sketch).
+   - ❌ **Refute with evidence**: explain why the claim doesn't apply, with file:line, docs, measurements, or tests.
+   - ❓ **Needs info**: ask the human a precise question.
+5. **Verify before conceding:** a concession without verification is as invalid as a refutation without evidence. This guards against the winner simply caving to peer pressure, a documented debate failure mode [[7]](#ref7).
+6. **Scope lock:** the winner may change **only** what the conceded claims require, and must list every change as a delta tied to a claim ID. Everything else in the winning plan stays as it is.
+7. **Bounded exchange:** if the winner refutes a claim, the claimant may get **one** counter-reply. Then the chair decides. No open-ended debate.
+8. **Output:** the **enriched best plan** plus a **claim resolution table** (claim → response → evidence → plan delta), which flows into the synthesis provenance.
+
+Why this works so well in practice: the winner keeps its **coherent design**, so there's no Frankenplan, while absorbing the **sharpest catches from the rest of the panel**. Each catch is checked by the agent that knows the winning design best. It's like an author responding point-by-point to a reviewer's comments: precise, bounded, and on the record. It's also cheap. A focused packet of a few claims costs far less than another full round, and it doesn't re-open decisions the panel already settled. [Section 11.3](#113-from-best-of-n-to-enriched-best-the-surgical-challenge) walks through a real-world-style example.
+
+### Step 7: Synthesize
+One agent (ideally not the author of the top plan, or a fresh session) runs the [synthesizer prompt](templates/prompts/03-synthesizer.md): it takes the **best-ranked plan as the base**, merges only **evidence-backed accepted** ideas that don't conflict with it, resolves the ❓ items using the chair's answers, incorporates the **claim resolution table** from the surgical challenge (if one ran), keeps the **Dissent & Residual Risks**, and produces a **provenance table** plus a short **chair checklist**.
+
+### Step 8: The chair gate
 The human reviews the final plan, focusing on the chair checklist, the dissent log, and **§7 Regression Risk Analysis**, then approves implementation.
 
 ---
@@ -237,8 +286,9 @@ The human reviews the final plan, focusing on the chair checklist, the dissent l
 | **C. Hybrid** | A tournament for round 0, then the winner's author is red-teamed | Large, risky, or cross-team changes |
 | **D. Effort ladder** | Same model at low / medium / high / max effort | Cheap diversity; learning when extra reasoning actually pays off |
 | **E. Cross-family panel** | Different model families as planners and reviewers | Reducing shared blind spots and self-preference |
+| **F. Winner + surgical challenge** | Any variation until a clear leader emerges → forward only the open claims against it → the winner resolves them | When one plan leads early but peers still flag specific issues; the cheapest way to enrich the best plan |
 
-Variations A and B share the same core: **adversarial critique in service of a collaborative outcome.** B is cheaper (one plan to write), and A explores more of the solution space.
+Variations A and B share the same core: **adversarial critique in service of a collaborative outcome.** B is cheaper (one plan to write), and A explores more of the solution space. F isn't really a separate shape: it's a finishing move you can add to any of them.
 
 ---
 
@@ -257,6 +307,10 @@ Multi-agent debate isn't magic. Done naively, it fails in predictable ways. A 20
 | **Endless debate / degradation** | Accuracy can decrease over rounds [[7]](#ref7); MAD works best with an *"adaptive break"* [[2]](#ref2) | **Convergence rule + round cap (3)**; the chair can stop early |
 | **Hallucinated codebase facts** | Plausible but wrong claims about the code | **Evidence column**: file:line, command output, or test names, or the claim doesn't count |
 | **Frankenplan** | Merging every idea produces an incoherent plan | The synthesizer merges only accepted, evidence-backed, **non-conflicting** ideas into one base plan |
+| **Crowning a winner with open claims** | A consensus winner still has evidence-backed issues raised by peers | **Surgical challenge**: forward only those claims to the winner |
+| **Winner capitulation** | Agents flip to agree under peer pressure [[7]](#ref7) | In the surgical challenge, **verify before conceding**; an unverified concession is invalid |
+| **Defensive winner** | Authors favor their own output [[5]](#ref5) | Refutations need evidence; the claimant gets one counter-reply; **the chair decides** |
+| **Scope creep during the challenge** | The winner "improves" unrelated parts | **Scope lock**: every change must map to a conceded claim ID |
 | **The rubber-stamp chair** | Automation bias isn't fixed by instructions [[9]](#ref9) | **Structural** checkpoints: the chair must answer ❓ items, read the dissent log, and sign off on §7 |
 
 > [!TIP]
@@ -278,13 +332,13 @@ CAP isn't free. Planning tokens scale roughly with **N planners × rounds**. A 3
 
 **Skip CAP when:** it's a typo, a rename inside one file, a dependency bump with good test coverage, or a throwaway prototype. A single planning-mode plan with a quick human read is enough.
 
-**Cheaper CAP:** use Variation B (one author + 2 reviewers), an effort ladder on a single model, or cap at 1 round. **The goal is not more agents; it's fewer wrong turns.**
+**Cheaper CAP:** use Variation B (one author + 2 reviewers), an effort ladder on a single model, or cap at 1 round. And when a clear leader emerges early, **stop the full rounds and run a surgical challenge instead**: K claims to one agent instead of N agents re-reviewing everything. **The goal is not more agents; it's fewer wrong turns.**
 
 ---
 
 ## 10. Tooling: Harness Features vs. DIY
 
-### 10.1 Best-of-N picks; CAP merges
+### 10.1 Best-of-N picks; CAP merges; the surgical challenge enriches
 
 Many harnesses ship a **best-of-N** feature. For example, Cursor's `/best-of-n` *"runs the same task across multiple models at once. Each run gets its own worktree"* [[18]](#ref18). That's an excellent **round 0**. But best-of-N on its own is *majority voting*: it **selects** one candidate. CAP adds the parts that made debate beat voting in Du et al. (81.8% vs. 69.0%) [[1]](#ref1): **reading each other's reasoning, adopting good ideas, and iterating.**
 
@@ -297,6 +351,7 @@ Many harnesses ship a **best-of-N** feature. For example, Cursor's `/best-of-n` 
 | Human-targeted open questions | ❌ | ✅ |
 | Iteration to convergence | ❌ | ✅ |
 | Synthesis + preserved dissent | ❌ | ✅ |
+| Winner challenged on the remaining claims (surgical challenge) | ❌ | ✅ |
 
 ### 10.2 CAP in Google Antigravity
 
@@ -309,6 +364,7 @@ Antigravity's planning features map naturally onto CAP:
 | Plan anatomy | Put the 12-section [`PLAN.template.md`](templates/PLAN.template.md) in the brief or a workspace rule, so every **Implementation Plan** artifact follows it [[13]](#ref13) |
 | Cross-review | Paste the anonymized, shuffled plans into each conversation with the [cross-reviewer prompt](templates/prompts/02-cross-reviewer.md) |
 | Human chair | Answer ❓ items with **inline comments** on the Implementation Plan artifact; the comments attach to your next message [[13]](#ref13) |
+| Surgical challenge | In the **winner's** conversation, paste only the triaged claim packet with the [surgical challenge prompt](templates/prompts/04-surgical-challenge.md); review its scope-locked delta on the revised Implementation Plan before clicking **Proceed** |
 | Gate | Keep the **artifact review policy** at *Request review*, so nothing executes until you click **Proceed** [[14]](#ref14) |
 
 For very large efforts, Antigravity's **`/teamwork`** runs a multi-agent team that includes *"running independent verification checks at every milestone"* [[17]](#ref17). That's the same adversarial-verification principle, applied to execution.
@@ -326,7 +382,10 @@ For very large efforts, Antigravity's **`/teamwork`** runs a multi-agent team th
 # No API key needed: runs the full protocol on canned fixtures
 uv run articles/02-collaborative-adversarial-planning/scripts/cap_orchestrator.py --dry-run
 
-# Self-test: checks anonymization, per-reviewer shuffling, and the convergence rule
+# Same, plus the surgical challenge of the winner (claim triage, verified concessions, scope lock)
+uv run articles/02-collaborative-adversarial-planning/scripts/cap_orchestrator.py --dry-run --surgical
+
+# Self-test: anonymization, per-reviewer shuffling, convergence, and the surgical-challenge contract
 uv run articles/02-collaborative-adversarial-planning/scripts/cap_orchestrator.py --self-test
 
 # Live (Gemini): three planners on an effort ladder, max 3 rounds; google-genai is pulled in on demand
@@ -334,12 +393,12 @@ export GEMINI_API_KEY=...   # or GOOGLE_GENAI_USE_VERTEXAI=true with Application
 uv run --with google-genai articles/02-collaborative-adversarial-planning/scripts/cap_orchestrator.py \
   --backend gemini --brief brief.md \
   --planner gemini-3.8-flash:low --planner gemini-3.8-flash:high --planner gemini-3.1-pro-preview:high \
-  --max-rounds 3 --interactive --out ./cap-run
+  --max-rounds 3 --interactive --surgical --out ./cap-run
 ```
 
-It implements independent round 0, anonymization, per-reviewer shuffling, JSON ledgers with verdicts, rationale, and evidence, rubric scoring, aggregate ranking, the convergence rule, a dissent log, `questions_for_human.md` (answered live with `--interactive`), and a final synthesis. Gemini's `thinking_level` is used as the effort dial (`max` maps to `high`) [[20]](#ref20). The dry run needs no dependencies, no key, and no network. The script is read-only: it never edits your repository and writes only to `--out`.
+It implements independent round 0, anonymization, per-reviewer shuffling, JSON ledgers with verdicts, rationale, and evidence, rubric scoring, aggregate ranking, the convergence rule, a dissent log, `questions_for_human.md` (answered live with `--interactive`), an optional **surgical challenge** of the winner (`--surgical`: chair triage, per-claim concede/refute/needs-info, verification and scope-lock checks, `claim_resolution.md`), and a final synthesis. Gemini's `thinking_level` is used as the effort dial (`max` maps to `high`) [[20]](#ref20). The dry run needs no dependencies, no key, and no network. The script is read-only: it never edits your repository and writes only to `--out`.
 
-A dry run of the [Section 11.2](#112-new-feature-with-variation-a-tournament-effort-ladder-plus-cross-family) scenario looks like this (abridged):
+A dry run of the [Sections 11.2–11.3](#112-new-feature-with-variation-a-tournament-effort-ladder-plus-cross-family) scenario with `--surgical` looks like this (abridged):
 
 ```text
 Round 0: independent planning (no peeking)
@@ -351,6 +410,14 @@ Round 1: cross-review (anonymized, shuffled per reviewer)
 Round 2: cross-review ...
   Convergence check: stable top plan (Plan 1), 0 new accepts, 0 open questions
 ✔ Converged after round 2.
+
+Surgical challenge: leader = Plan 1; open claims against it: 3
+  Chair triage S-1 (evidence): forward - retrykit's default policy retries every exception, ...
+  Chair triage S-2 (no evidence): forward - The outbox table will become a write hotspot at peak.
+  Chair triage S-3 (no evidence): drop - Rewrite the publisher in a faster language.
+  S-1: CONCEDE
+  S-2: REFUTE | counter: Accepts the numbers; requests an alert on outbox lag. | chair: Refutation upheld; ...
+  ✔ Enriched best plan adopted for Plan 1 (scope-locked deltas only).
 Synthesis → final_plan.md (sections missing: none), dissent_log.md
 ```
 
@@ -404,13 +471,42 @@ Synthesis → final_plan.md (sections missing: none), dissent_log.md
 **Round 2:** the chair answered L-04 (5 minutes). Plans 1 and 3 converge (outbox + idempotency key + DLQ + header-based retry metadata). The rankings are stable and there are no new accepts, so the session **converges after round 2**.
 **What the effort ladder taught us:** the low-effort plan was fast and cheap but missed idempotency entirely, which would have caused **duplicate events** in production. The high-effort, cross-family plans caught it, and also each other's gaps (poison messages, the breaking schema change).
 
-### 11.3 What the human chair actually did
+### 11.3 From best of N to enriched best: the surgical challenge
 
-Across both examples, the human never wrote a plan. They:
+> [!NOTE]
+> **Based on the author's experience; details fictionalized.** The library name (`retrykit`) and the code are invented. The pattern (one agent catching a library-induced bug in the winning plan) is real.
+
+**Situation:** continuing [Section 11.2](#112-new-feature-with-variation-a-tournament-effort-ladder-plus-cross-family). After round 2, **Plan 1 is the clear winner**: ranked first by every reviewer in both rounds. Its relay uses a (fictional) retry library, `retrykit`, for the exponential backoff. But the other reviewers' notes still contain open claims against Plan 1:
+
+| Claim | Raised by | Claim + explanation | Evidence offered | Chair triage |
+| :---: | :--- | :--- | :--- | :---: |
+| S-1 | Plan 3's reviewer | *"`retrykit`'s default policy retries **every** exception, including non-retryable ones like `SchemaValidationError` and auth failures. A single malformed event will be retried for the full 5-minute window, stalling the partition behind it, and every bad deploy will flood the DLQ late instead of failing fast."* | `retrykit` docs: default `retry_on=(Exception,)` | **Forward** |
+| S-2 | Plan 2's reviewer | *"The outbox table will become a write hotspot at peak."* | None, only intuition | **Forward** (touches §7, so the winner should answer it) |
+| S-3 | Plan 2's reviewer | *"Rewrite the publisher in a faster language."* | None | **Drop** (out of the WHY's scope) |
+
+**The claim packet** (S-1 and S-2, verbatim with explanations, sources anonymized) goes to Plan 1's author with the [surgical challenge prompt](templates/prompts/04-surgical-challenge.md). Nothing else is reopened.
+
+**The winner's responses:**
+
+| Claim | Response | Verification / evidence | Plan delta (scope-locked) |
+| :---: | :---: | :--- | :--- |
+| S-1 | ✅ **Concede and fix** | Read `retrykit/policy.py`: `DEFAULT_RETRY_ON = (Exception,)` confirmed; sketched a failing test where a `SchemaValidationError` event is retried for 5 minutes | Configure `retry_on=(TimeoutError, ConnectionError, TransientBrokerError)`; non-retryable errors go **straight to the DLQ**; add `test_non_retryable_goes_to_dlq_immediately`; §7 gains invariant *"non-retryable errors never block the partition"* |
+| S-2 | ❌ **Refute with evidence** | Peak is ~120 events/s (last 90 days of metrics); the same database sustains ~900 writes/s on the orders table today; the outbox insert happens in the same transaction, indexed on `(status, created_at)` | None |
+
+**The bounded exchange:** S-2's claimant got one counter-reply. It accepted the numbers but asked for an alert on outbox lag. The chair agreed and added it as a one-line monitoring item.
+
+**The result:** the winner's design is unchanged where it was already right. One real bug, which would have stalled production partitions on the first malformed event, was fixed before any code existed. One unfounded concern was put to rest with numbers instead of being silently ignored or blindly merged. The panel's work produced not just **the best plan of three** but an **enriched best plan**.
+
+> **The lesson:** when a winner emerges, don't stop listening to the losers. Their best objections are the cheapest bug reports you'll ever get.
+
+### 11.4 What the human chair actually did
+
+Across these examples, the human never wrote a plan. They:
 1. Wrote the WHY and set the rubric weights.
 2. Answered **two ❓ questions** that no agent could answer (a regulatory rounding rule; an acceptable delay).
 3. Read the dissent log (the rejected schema change) and agreed with the rejection.
-4. Signed off on §7 Regression Risk Analysis.
+4. **Triaged the open claims against the winner**: forwarded two, dropped one, and adjudicated the one refutation.
+5. Signed off on §7 Regression Risk Analysis.
 
 That's **judgment, not approval**, and it's where the human's value lives.
 
@@ -430,6 +526,8 @@ That's **judgment, not approval**, and it's where the human's value lives.
 | **Frankenplan** | Merging every accepted idea into an incoherent plan | One base plan; merge only non-conflicting, evidence-backed ideas |
 | **CAP for everything** | Running five agents on a typo | Use the "when to use" criteria in [Section 9](#9-economics-when-cap-pays-off) |
 | **Plans without §7** | No callers, no invariants, no tests, no rollback | Reject the plan, and require the 12-section contract |
+| **Crowning the winner with open claims** | "Everyone agrees Plan 1 is best, ship it", while a peer's evidence-backed bug report sits unanswered | Run a **surgical challenge** on the open claims before synthesis |
+| **Re-running everything for one issue** | A full N-agent round to resolve a single claim | Forward just that claim to the winner; scope-lock the response |
 
 ---
 
@@ -449,6 +547,7 @@ That's **judgment, not approval**, and it's where the human's value lives.
 
 **Stopping & synthesis**
 - [ ] Convergence (stable top plan, no new accepts, no blocking ❓), a chair stop, or the round cap
+- [ ] **Surgical challenge** run if the winner still has open claims: chair triage → claim packet → concede (verified) / refute (with evidence) / needs info → scope-locked delta → resolution table
 - [ ] Synthesized from the best-ranked base plan + accepted, non-conflicting ideas
 - [ ] Provenance table + Dissent & Residual Risks + chair checklist included
 
@@ -460,7 +559,7 @@ That's **judgment, not approval**, and it's where the human's value lives.
 
 ### Closing
 
-AI agents have made *writing* code cheap. They haven't made *being wrong* cheap. The cheapest place to be wrong is a plan, and the most effective way to find out you're wrong is to have someone who thinks differently try to prove it. **Collaborative Adversarial Planning** gives you several of those someones, makes them work in the open, and hands you, the human, the decisions that actually matter.
+AI agents have made *writing* code cheap. They haven't made *being wrong* cheap. The cheapest place to be wrong is a plan, and the most effective way to find out you're wrong is to have someone who thinks differently try to prove it. **Collaborative Adversarial Planning** gives you several of those someones, makes them work in the open, and hands you, the human, the decisions that actually matter. And when a winner emerges, the **surgical challenge** makes sure you ship not just the best plan of N, but the enriched best plan.
 
 **Don't be the rubber stamp. Be the chair.**
 

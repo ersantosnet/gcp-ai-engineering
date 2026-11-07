@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="t d" font-family="'Google Sans', Roboto, 'Helvetica Neue', Arial, sans-serif">
   <title id="t">Collaborative Adversarial Planning (CAP), by Eri Santos</title>
-  <desc id="d">Shared brief, then Round 0 with three independent planners using different models and effort levels, then anonymize and shuffle, then cross-review rounds producing a ledger of accept, reject and needs-info items, scores and rankings, looping until convergence or the human chair stops, then synthesis, then the human chair gate before implementation.</desc>
+  <desc id="d">Shared brief, then Round 0 with three independent planners using different models and effort levels, then anonymize and shuffle, then cross-review rounds producing a ledger of accept, reject and needs-info items, scores and rankings, looping until convergence or the human chair stops, then, if the winner still has open claims, a surgical challenge where only those claims are forwarded to the winner, then synthesis of the enriched best plan, then the human chair gate before implementation.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#5F6368"/>
@@ -66,26 +66,34 @@
 
   <!-- Loop back with human -->
   <line x1="1435" y1="640" x2="1565" y2="640" stroke="#5F6368" stroke-width="4"/><line x1="1565" y1="640" x2="1565" y2="330" stroke="#5F6368" stroke-width="4"/><line x1="1565" y1="330" x2="1546" y2="330" stroke="#5F6368" stroke-width="4"/><polygon points="1532,330 1546,321 1546,339" fill="#5F6368"/>
-  <text x="1440" y="520" font-size="18" fill="#5F6368">no:</text>
-  <text x="1440" y="545" font-size="18" fill="#5F6368">chair answers</text>
-  <text x="1440" y="570" font-size="18" fill="#5F6368">questions, then</text><text x="1440" y="595" font-size="18" fill="#5F6368">next round</text>
+  <text x="1428" y="520" font-size="18" fill="#5F6368">no:</text>
+  <text x="1428" y="545" font-size="18" fill="#5F6368">chair answers</text>
+  <text x="1428" y="570" font-size="18" fill="#5F6368">questions, then</text><text x="1428" y="595" font-size="18" fill="#5F6368">next round</text>
+
+  <!-- Surgical challenge -->
+  <rect x="740" y="565" width="310" height="150" rx="16" fill="#FCE8E6" stroke="#EA4335" stroke-width="4"/>
+  <text x="895" y="603" text-anchor="middle" font-size="24" font-weight="700" fill="#C5221F">Surgical challenge</text>
+  <text x="895" y="634" text-anchor="middle" font-size="18" fill="#3C4043">winner has open claims?</text>
+  <text x="895" y="660" text-anchor="middle" font-size="18" fill="#3C4043">forward only those claims</text>
+  <text x="895" y="686" text-anchor="middle" font-size="18" fill="#3C4043">concede · refute · ask</text>
+  <line x1="1095" y1="640" x2="1064" y2="640" stroke="#5F6368" stroke-width="4"/><polygon points="1050,640 1064,631 1064,649" fill="#5F6368"/>
+  <text x="1058" y="620" font-size="18" fill="#5F6368">yes</text>
 
   <!-- Synthesis -->
-  <rect x="700" y="575" width="320" height="130" rx="16" fill="#F3E8FD" stroke="#9334E6" stroke-width="3"/>
-  <text x="860" y="618" text-anchor="middle" font-size="25" font-weight="700" fill="#7627BB">Synthesis</text>
-  <text x="860" y="652" text-anchor="middle" font-size="19" fill="#3C4043">best-ranked base plan</text>
-  <text x="860" y="680" text-anchor="middle" font-size="19" fill="#3C4043">+ accepted ideas + dissent</text>
-  <line x1="1095" y1="640" x2="1028" y2="640" stroke="#5F6368" stroke-width="4"/><polygon points="1022,640 1036,631 1036,649" fill="#5F6368"/>
-  <text x="1040" y="625" font-size="18" fill="#5F6368">yes</text>
+  <rect x="420" y="575" width="270" height="130" rx="16" fill="#F3E8FD" stroke="#9334E6" stroke-width="3"/>
+  <text x="555" y="616" text-anchor="middle" font-size="24" font-weight="700" fill="#7627BB">Synthesis</text>
+  <text x="555" y="648" text-anchor="middle" font-size="18" fill="#3C4043">enriched best plan</text>
+  <text x="555" y="674" text-anchor="middle" font-size="18" fill="#3C4043">+ accepted ideas + dissent</text>
+  <line x1="740" y1="640" x2="704" y2="640" stroke="#5F6368" stroke-width="4"/><polygon points="690,640 704,631 704,649" fill="#5F6368"/>
 
   <!-- Chair gate -->
-  <rect x="300" y="575" width="340" height="130" rx="16" fill="#FEF7E0" stroke="#FBBC04" stroke-width="4"/>
-  <text x="470" y="616" text-anchor="middle" font-size="25" font-weight="700" fill="#202124">Human chair gate</text>
-  <text x="470" y="650" text-anchor="middle" font-size="19" fill="#3C4043">approve §7 regression risk</text>
-  <text x="470" y="678" text-anchor="middle" font-size="19" fill="#3C4043">read dissent · then implement</text>
-  <line x1="700" y1="640" x2="648" y2="640" stroke="#5F6368" stroke-width="4"/><polygon points="642,640 656,631 656,649" fill="#5F6368"/>
+  <rect x="70" y="575" width="300" height="130" rx="16" fill="#FEF7E0" stroke="#FBBC04" stroke-width="4"/>
+  <text x="220" y="614" text-anchor="middle" font-size="24" font-weight="700" fill="#202124">Human chair gate</text>
+  <text x="220" y="647" text-anchor="middle" font-size="18" fill="#3C4043">approve §7 regression risk</text>
+  <text x="220" y="673" text-anchor="middle" font-size="18" fill="#3C4043">read dissent · then implement</text>
+  <line x1="420" y1="640" x2="384" y2="640" stroke="#5F6368" stroke-width="4"/><polygon points="370,640 384,631 384,649" fill="#5F6368"/>
 
   <!-- Footer -->
   <rect x="300" y="780" width="1000" height="70" rx="14" fill="#F1F3F4"/>
-  <text x="800" y="825" text-anchor="middle" font-size="28" font-weight="700" fill="#202124">Best-of-N picks. CAP merges. Don't be the rubber stamp; be the chair.</text>
+  <text x="800" y="825" text-anchor="middle" font-size="28" font-weight="700" fill="#202124">Best-of-N picks. CAP merges. The surgical challenge enriches.</text>
 </svg>
