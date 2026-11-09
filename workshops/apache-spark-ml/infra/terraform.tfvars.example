@@ -1,0 +1,20 @@
+# Sanitized Terraform Variable Template for workshops/apache-spark-ml/infra
+# Copy to `terraform.tfvars` (gitignored) and fill in your values before running `terraform apply`.
+
+project_id              = "my-project-id"
+project_name            = "GCP AI Eng Spark ML"
+create_project          = false
+folder_id               = ""
+org_id                  = ""
+billing_account         = ""
+region                  = "us-central1"
+gpu_region              = "us-central1"
+bq_location             = "US"
+vpc_name                = "spark-ml-vpc"
+subnet_name             = "spark-ml-us-central1"
+subnet_cidr             = "10.24.0.0/20"
+bq_dataset_id           = "spark_ml_workshop"
+bq_spark_connection_id  = "spark-lakehouse-conn"
+create_workload_sa      = false
+active_principal_member = ""
+force_destroy_storage   = true

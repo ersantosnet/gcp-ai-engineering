@@ -1,13 +1,87 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
 [project]
 name = "apache-spark-ml-workshop"
-version = "0.1.0"
-description = "Apache Spark ML & PySpark ML Mastery Workshop (Dual-Mode Local + GCP Dataproc Serverless / BigQuery Studio Spark)"
+version = "0.2.0"
+description = "Cloud-Native Google Cloud + Open Source Apache Spark 4.x AI Engineering Curriculum: Textbook, Visual Architecture Atlas & Live GCP Lakehouse Labs"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
 dependencies = [
-    "matplotlib>=3.9.0",
-    "numpy>=2.0.0",
-    "pandas>=2.2.0,<3.0.0",
+    "pyspark[connect,ml]>=4.1.2",
+    "google-cloud-spark-connect>=0.1.0",
+    "google-cloud-dataproc>=5.15.0",
+    "google-cloud-bigquery>=3.25.0",
+    "google-cloud-bigquery-storage>=2.26.0",
+    "google-cloud-storage>=2.18.0",
+    "google-cloud-aiplatform>=1.70.0",
+    "google-cloud-dlp>=3.25.0",
+    "google-cloud-modelarmor>=0.3.0",
+    "google-genai>=1.75.0",
+    "google-adk>=2.0.0",
+    "mcp>=1.6.0,<2.0.0",
+    "pyiceberg[gcs]>=0.8.0",
+    "deltalake>=0.22.0",
+    "xgboost>=2.1.0",
+    "torch>=2.4.0",
+    "onnxruntime>=1.19.0",
+    "venv-pack>=0.2.0",
+    "mlflow>=2.17.0",
+    "kfp>=2.9.0",
+    "google-cloud-pipeline-components>=2.17.0",
+    "pydantic>=2.9.0",
     "pyarrow>=18.0.0",
-    "pyspark>=4.0.0",
+    "pandas>=2.2.0,<3.0.0",
+    "numpy>=2.0.0",
+    "matplotlib>=3.9.0",
+    "nbformat>=5.10.0",
+    "nbclient>=0.10.0",
+    "ipykernel>=6.29.0",
+    "python-dotenv>=1.0.0",
 ]
+
+[project.optional-dependencies]
+ray = [
+    "ray[data,train]>=2.38.0",
+    "raydp>=1.6.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["spark_ml_lab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:nbmake -p no:typeguard"
+markers = [
+    "live: marks tests that connect to live Google Cloud Managed Spark, BigLake, BigQuery, or Vertex AI resources",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".cache", ".pytest_cache"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = [
+    "S101",  # assert is used across notebook parity checks and tests
+    "E501",  # long lines are permitted in docstrings, SQL/URIs, and diagnostic messages
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"*.ipynb" = ["E402", "B018"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["infra", "spark_ml_lab"]

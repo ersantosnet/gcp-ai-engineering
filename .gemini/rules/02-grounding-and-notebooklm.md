@@ -25,14 +25,14 @@ Whenever researching APIs, designing plans, or generating code, consult sources 
 - **Every Plan Must Disclose Grounding Tiers:**
   - Include a `## Source Attribution & Grounding Status` callout at the top of every plan explicitly stating which sections are grounded in **Tier 1 (NotebookLM)**, **Tier 2 (Official Docs / Web Search)**, and **Tier 3 (Pre-Training Memory)**.
 - **Prominent Warning When NotebookLM Is Unavailable:**
-  - If `notebooklm` CLI calls fail due to an expired token, first attempt to refresh from Chrome `Profile 1`:
+  - If `notebooklm` CLI calls fail due to an expired token, first attempt to refresh from Chrome `Profile 1` (including sibling Google domains):
     ```bash
-    notebooklm login --browser-cookies 'chrome::Profile 1' --account erisantos@google.com
+    notebooklm login --browser-cookies 'chrome::Profile 1' --include-domains=all --account erisantos@google.com
     ```
   - If authentication still fails, you **MUST** display a prominent warning banner at the top of your response and plan:
     ```markdown
     > [!WARNING]
-    > **NotebookLM Grounding Unavailable:** Could not authenticate with NotebookLM (`notebooklm auth` / Chrome session expired). Falling back to Tier 2 (Official Documentation / Web Search) and Tier 3 (Pre-Training Memory). Run `notebooklm login --browser-cookies 'chrome::Profile 1' --account erisantos@google.com` to restore Tier 1 grounding.
+    > **NotebookLM Grounding Unavailable:** Could not authenticate with NotebookLM (`notebooklm auth` / Chrome session expired). Falling back to Tier 2 (Official Documentation / Web Search) and Tier 3 (Pre-Training Memory). Run `notebooklm login --browser-cookies 'chrome::Profile 1' --include-domains=all --account erisantos@google.com` to restore Tier 1 grounding.
     ```
 
 ## 3. Active Scikit-Learn 1.9 NotebookLM Registry
@@ -73,12 +73,14 @@ For all open-source Apache Spark `4.2` Core Engine, Spark Connect, Structured St
 
 ## 6. Active Gemini Enterprise Agent Platform Documentation NotebookLM Registry
 
-For all Gemini Enterprise Agent Platform, ADK, Agent Studio, Agent Runtime, Sandbox, Memory Bank, Sessions, Governance/Gateways, Evaluation/Observability, and MCP Server tasks, query these 2 partitioned NotebookLM notebooks (built from [`docs/url-manifests/gemini-enterprise-agent-platform-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/gemini-enterprise-agent-platform-urls.json)):
+For all Gemini Enterprise Agent Platform, ADK, Agent Studio, Agent Runtime, Sandbox, Memory Bank, Sessions, Governance/Gateways, Evaluation/Observability, MCP Server, Gemini / Partner Models / Model Garden / Tuning / Multimodal Live API / Vertex AI Workbench, and Traditional Vertex AI MLOps (Custom Training, Ray, Pipelines, Feature Store, Model Registry, Monitoring, Experiments & TensorBoard) tasks, query these 4 partitioned NotebookLM notebooks (built from [`docs/url-manifests/gemini-enterprise-agent-platform-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/gemini-enterprise-agent-platform-urls.json)):
 
 | Partition | Notebook Title | Notebook ID | URL Count | Primary Coverage |
 | :--- | :--- | :--- | :---: | :--- |
 | **P1** | `Gemini Enterprise Agent Platform — P1: Guides, Runtime, Governance & MCP Reference` | `52c2b8dc-d9f0-430a-8db2-00cf11c6a825` | **430** | All Core User Guides (`agents/*`, `agents/codemender/*`, `build/adk`, `build/agent-garden`, `build/managed-agents`, `build/rag-engine`, `build/vector-search`, `scale/runtime`, `scale/sandbox`, `scale/memory-bank`, `scale/sessions`, `govern/policies`, `govern/gateways`, `govern/topology`, `optimize/evaluation`, `optimize/observability`, `agent-studio`) + `reference/mcp` (`57`), `reference/rpc` (`23`), and `reference/models` (`18`) |
 | **P2** | `Gemini Enterprise Agent Platform — P2: Agent, Session, Memory, Sandbox & RAG REST API Reference` | `4c2513f7-3c12-47ec-8328-447594171368` | **332** | Agent-specific REST API Reference endpoints (`reasoningEngines`, `sessions`, `memories`, `sandbox`, `ragCorpora`, `evaluation`, `exampleStore`, `vector-search-2`) |
+| **P3** | `Gemini Enterprise Agent Platform — P3: Gemini, Partner Models, Tuning, Live API & Notebooks` | `0bece45c-d86a-4e9d-a4e7-8bb147a23f7d` | **490** | All `357` `/models/*` Guides (Gemini 2.5/3.x, Partner/Open MaaS in Model Garden, Supervised/Preference/RL Fine-Tuning, Context Caching, Batch Prediction, Multimodal Live API, Imagen/Veo/Chirp/Lyria, Embeddings, Grounding) + all `133` `/notebooks/*` Vertex AI Workbench Managed Instances & Colab Enterprise Runtime Guides |
+| **P4** | `Gemini Enterprise Agent Platform — P4: Machine Learning, MLOps, Pipelines & Feature Store` | `0dbe592f-049e-433a-bbc2-3192d2c8dd2c` | **384** | All `384` `/machine-learning/*` Guides (Custom Training, Distributed PyTorch/JAX, Ray on Vertex AI, Hyperparameter Tuning & NAS, Vertex AI Pipelines/KFP, Online & Batch Predictions, Feature Store, Model Registry, Model Monitoring, Explainable AI, Vertex AI Experiments & TensorBoard) |
 
 ## 7. Active Google Cloud Model Armor Documentation NotebookLM Registry
 
@@ -98,11 +100,11 @@ For all Gemini Enterprise (`docs.cloud.google.com/gemini/enterprise/docs`), Agen
 | **P2** | `Gemini Enterprise Docs — P2: Data Store & Action Connectors` | `daff8b84-d2c8-4dea-8b91-0c8e2314da7b` | **343** | All `343` Data Store & Action Connector guides (`connectors/*`: Google Drive, Gmail, Google Chat, Calendar, Jira, Confluence, GitHub, GitLab, SharePoint, OneDrive, Outlook, Dynamics 365, ServiceNow, Salesforce, Slack, Linear, Monday, Custom MCP Server, etc.) |
 | **P3** | `Gemini Enterprise Docs — P3: REST API v1 & Shared Types Reference` | `924c42b5-bfb0-4930-914b-80c75b781bdc` | **458** | All `437` stable `v1` REST API endpoints (`reference/rest/v1/projects.locations.collections.engines.*`, `dataStores.*`, `agents.*`, `assistants.*`, `conversations.*`, `sessions.*`, `NotebooklmConfig`, etc.) + `20` `Shared.Types` + `1` REST root |
 
-## 9. Google ADK (`google-adk 2.12.*` & `adk.dev`) Grounding Registry
+## 9. Active Google ADK 2.x (`adk.dev` & `google/adk-python`) Grounding Registry
 
-For all Google Agent Development Kit (`workshops/google-adk-*`) tasks:
-- **Primary API Authority:** Inspect the installed `google.adk` `2.12.*` package inside the `workshops/` `uv` workspace + `Gemini Enterprise Agent Platform — P1` (`52c2b8dc-d9f0-430a-8db2-00cf11c6a825`) + [`docs/url-manifests/adk-docs-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/adk-docs-urls.json) and [`tools/adk_link_map.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/tools/adk_link_map.json).
-- **Legacy / Stale Warning (`d62a5c59-f34a-41f2-b678-0a98c6c50a5f`):** The older `Google ADK + AI Engineering` notebook (`d62a5c59-f34a-41f2-b678-0a98c6c50a5f`, created 2026-05-13) contains pre-ADK-2.0 sources and is **legacy/stale regarding workflow-agent deprecation** (`SequentialAgent`, `ParallelAgent`, and `LoopAgent` ARE `@deprecated` in ADK `2.0.0–2.12.0` in favor of graph-based `Workflow`, with the caveat that `Workflow` cannot yet be nested directly inside `LlmAgent.sub_agents`). Always verify ADK 2.x symbols and deprecations against the installed `google.adk` source first.
+For all Google Agent Development Kit (`workshops/google-adk-*`, `demos/adk-*`) tasks (full 4-partition table in **Section 19** of [`.gemini/rules/02c-cloud-ai-ml-and-data-notebooklm.md`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/.gemini/rules/02c-cloud-ai-ml-and-data-notebooklm.md), built from [`docs/url-manifests/google-adk-2x-urls.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/docs/url-manifests/google-adk-2x-urls.json), `1,731` `READY` URLs):
+- **Tier 1 NotebookLM Suite (`P1`–`P4`):** **`P1`** `cfcd4f01-160a-4ce1-a823-67726c97f470` (`428`: `adk.dev` Docs, `.agents/skills` & `docs/guides`), **`P2`** `461b15bb-21c2-4648-8ed9-c52e55d2c12f` (`473`: Reference Samples, Notebooks & Integration Skills), **`P3`** `2813ebd5-4741-476a-8406-f3b564b72971` (`382`: Core Orchestration, `Workflow`, `Sessions`, `Live`, `A2A` & Runtime SDK), and **`P4`** `226ff7f0-45eb-46a9-8c7b-abc0cd3ed46a` (`448`: `Tools`, `Integrations`, `Evaluation`, `CLI` & `Telemetry` SDK) + installed `google.adk` `.venv` source & [`tools/adk_link_map.json`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/tools/adk_link_map.json) (pair with Section 6 `52c2b8dc-d9f0-430a-8db2-00cf11c6a825` for Cloud Runtime/Governance).
+- **Legacy Warning (`d62a5c59-f34a-41f2-b678-0a98c6c50a5f`):** Older `Google ADK + AI Engineering` (`495` pre-ADK-2.0 sources) is **stale** (`SequentialAgent`, `ParallelAgent`, and `LoopAgent` ARE `@deprecated` in ADK `2.x` in favor of graph-based `Workflow`; note `Workflow` cannot yet nest directly inside `LlmAgent.sub_agents`).
 
 ## 10. Active AI-Native Harness Engineering (`Antigravity`, `Agent Skills` & `MCP`) Grounding Registry
 
@@ -121,6 +123,8 @@ For all Google Cloud Data Agent Kit (DAK plugin installation, settings/configura
 | :--- | :--- | :--- | :---: | :--- |
 | **P1** | `Google Cloud Data Agent Kit — Guides, Skills, MCP & Reference` | `9388eb3d-0ebb-4534-a5c3-dbd53ca33300` | **16** | All `16` Official Cloud Docs Pages (`overview`, `install`, `configure`, `permissions`, `use-mcp-servers`, `find-explore-data`, `query-data`, `transform-data`, `build-pipelines`, `train-models`, `prompt-injection-risk`, `billing-questions`, `troubleshooting`, `reference-resources`, `resources`) |
 
-## 12–15. Extended Domain Registries (`Security`, `Managed Spark & Lakehouse`, `GCP GitHub Repositories`, `Multi-Cloud Databricks`)
+## 12–19. Extended Domain Registries (`02b` & `02c`)
 
-To keep every `.gemini/rules/*.md` file strictly below the `24,000`-byte per-file harness cap with zero line truncation, Sections **12** (`Google Cloud Security P1–P5`), **13** (`Managed Service for Apache Spark & Lakehouse`), **14** (`Google Cloud GitHub Repositories & Applied AI Blueprints P1–P7`), and **15** (`Multi-Cloud Databricks: AWS, GCP, SAP, Azure`) are maintained in auto-loaded companion rule [`.gemini/rules/02b-cloud-security-spark-and-github-notebooklm.md`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/.gemini/rules/02b-cloud-security-spark-and-github-notebooklm.md).
+To keep every `.gemini/rules/*.md` file strictly below the `24,000`-byte per-file harness cap with zero line truncation:
+- Sections **12** (`Google Cloud Security P1–P5`), **13** (`Managed Service for Apache Spark & Lakehouse`), **14** (`Google Cloud GitHub Repositories & Applied AI Blueprints P1–P7`), and **15** (`Multi-Cloud Databricks: AWS, GCP, SAP, Azure`) live in [`.gemini/rules/02b-cloud-security-spark-and-github-notebooklm.md`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/.gemini/rules/02b-cloud-security-spark-and-github-notebooklm.md).
+- Sections **16** (`Google Cloud AI & ML P1–P4`), **17** (`Google Cloud Data Analytics P1–P5`), **18** (`Google Cloud Knowledge Catalog`), and **19** (`Google ADK 2.x: adk.dev & google/adk-python P1–P4`) live in [`.gemini/rules/02c-cloud-ai-ml-and-data-notebooklm.md`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/.gemini/rules/02c-cloud-ai-ml-and-data-notebooklm.md).

@@ -78,6 +78,24 @@ LANDING_PAGE_SLUGS = ("overview", "introduction", "index")
 URL_REGEX = re.compile(r"https?://[^\s\"'<>]+")
 HREF_REGEX = re.compile(r'href=["\']([^"\'#]+)["\']', re.IGNORECASE)
 BROKEN_SUMMARY_HEADER_RE = re.compile(r"^Found\s+\d+\s+broken\s+links?\.", re.IGNORECASE)
+PRE_GA_API_SEGMENT_RE = re.compile(
+    r"/(?:v\d+(?:p\d+)?(?:alpha|beta)\w*|alpha|beta)(?:/|$)",
+    re.IGNORECASE,
+)
+
+
+def is_pre_ga_api_reference_url(url_or_path: str) -> bool:
+    """Return True if `url_or_path` is a pre-GA (`/reference/` alpha/beta) API endpoint.
+
+    Preserves stable GA versions (`v1`, `v2`, `v3`) as well as Dataflow's canonical
+    production REST surface (`/reference/rest/v1b3/*`) and non-reference user guides.
+    """
+    raw = url_or_path.strip()
+    path = urlparse(raw).path if "://" in raw else raw
+    lower_path = path.lower()
+    if "/reference/" not in lower_path:
+        return False
+    return bool(PRE_GA_API_SEGMENT_RE.search(lower_path))
 
 
 def normalize_exclude_dirs(raw_dirs: list[str] | None) -> list[str]:
@@ -390,14 +408,21 @@ def strip_devsite_redirect_aliases(urls: set[str]) -> set[str]:
 
     deduped: set[str] = set()
     for u in normalized:
+        parsed_u = urlparse(u)
+        is_github_blob = parsed_u.netloc.lower() == "github.com" and "/blob/" in parsed_u.path
         # 1. Drop `<dir>/index.html` when `<dir>/` is already present (e.g. `/docs/latest/index.html` vs `/docs/latest/`)
-        if u.endswith("/index.html") and u[: -len("index.html")] in normalized:
+        if not is_github_blob and u.endswith("/index.html") and u[: -len("index.html")] in normalized:
             continue
+        # 1b. Drop MkDocs/Material `llmstxt` `<dir>/index.md` raw mirror when `<dir>/` or `<dir>` is already present
+        if not is_github_blob and u.endswith("/index.md"):
+            base_slash = u[: -len("index.md")]
+            if base_slash in normalized or base_slash.rstrip("/") in normalized:
+                continue
         # 2. Drop slashless `<dir>` when `<dir>/` or `<dir>/index.html` is already present
         if not u.endswith("/") and ((u + "/") in normalized or (u + "/index.html") in normalized):
             continue
         # 3. Drop extensionless `<page>` when `<page>.html` is already present (e.g. `ml-guide` vs `ml-guide.html`)
-        last_seg = urlparse(u).path.rsplit("/", 1)[-1]
+        last_seg = parsed_u.path.rsplit("/", 1)[-1]
         if not u.endswith("/") and "." not in last_seg and (u + ".html") in normalized:
             continue
         deduped.add(u)
@@ -1011,12 +1036,188 @@ def run_wget_spider(
     return sorted_urls, cmd_str, elapsed_total, timed_out_or_capped
 
 
+GITHUB_EXCLUDED_TOP_DIRS = {
+    "tests",
+    "test",
+    ".github",
+    ".git",
+    "assets",
+    "scripts",
+    "node_modules",
+    "__pycache__",
+}
+
+GITHUB_SAMPLE_ENTRYPOINT_NAMES = {
+    "agent.py",
+    "main.py",
+    "app.py",
+    "server.py",
+    "workflow.py",
+    "root_agent.py",
+}
+
+ADK_P4_SDK_SUBPACKAGES = {
+    "tools",
+    "integrations",
+    "cli",
+    "evaluation",
+    "telemetry",
+    "optimization",
+}
+
+
+def parse_github_repo_spec(spec: str) -> tuple[str, str, str]:
+    """Parse `OWNER/REPO` or `https://github.com/OWNER/REPO[/tree/REF]` into `(owner, repo, ref_or_empty)`."""
+    raw = spec.strip().rstrip("/")
+    if raw.startswith(("http://", "https://")):
+        parsed = urlparse(raw)
+        parts = [p for p in parsed.path.strip("/").split("/") if p]
+    else:
+        parts = [p for p in raw.strip("/").split("/") if p]
+    if len(parts) < 2:
+        raise ValueError(f"Invalid GitHub repository spec: {spec!r} (expected OWNER/REPO or https://github.com/OWNER/REPO)")
+    owner, repo = parts[0], parts[1]
+    if repo.endswith(".git"):
+        repo = repo[:-4]
+    ref = ""
+    if len(parts) >= 4 and parts[2] in ("tree", "blob"):
+        ref = parts[3]
+    return owner, repo, ref
+
+
+def harvest_github_repo_urls(
+    repo_spec: str,
+    tree_file: str = "",
+    timeout: int = 25,
+) -> tuple[list[str], dict[str, object]]:
+    """Query GitHub Git Trees API (or offline `tree_file` fixture) and curate NotebookLM-ready `blob/<ref>/<path>` URLs."""
+    owner, repo, explicit_ref = parse_github_repo_spec(repo_spec)
+    full_name = f"{owner}/{repo}"
+    canonical_repo_url = f"https://github.com/{full_name}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "Mozilla/5.0 (compatible; GCP-AI-Engineering-WgetSpider/1.0)",
+    }
+
+    if tree_file:
+        tree_payload = json.loads(Path(tree_file).read_text(encoding="utf-8"))
+        branch = explicit_ref or str(tree_payload.get("default_branch") or "main")
+    else:
+        branch = explicit_ref
+        if not branch:
+            repo_req = urllib.request.Request(  # noqa: S310
+                f"https://api.github.com/repos/{full_name}",
+                headers=headers,
+            )
+            with urllib.request.urlopen(repo_req, timeout=timeout) as resp:  # noqa: S310
+                repo_meta = json.loads(resp.read().decode("utf-8"))
+            branch = str(repo_meta.get("default_branch") or "main")
+
+        tree_req = urllib.request.Request(  # noqa: S310
+            f"https://api.github.com/repos/{full_name}/git/trees/{branch}?recursive=1",
+            headers=headers,
+        )
+        with urllib.request.urlopen(tree_req, timeout=timeout) as resp:  # noqa: S310
+            tree_payload = json.loads(resp.read().decode("utf-8"))
+
+    blobs = [item for item in tree_payload.get("tree", []) if item.get("type") == "blob"]
+    has_src_dir = any(str(b.get("path", "")).startswith("src/") for b in blobs)
+
+    curated: set[str] = {canonical_repo_url}
+    for b in blobs:
+        rel_path = str(b.get("path") or "").strip("/")
+        if not rel_path:
+            continue
+        parts = rel_path.split("/")
+        top_dir = parts[0] if len(parts) > 1 else "(root)"
+        if top_dir in GITHUB_EXCLUDED_TOP_DIRS or "/tests/" in f"/{rel_path}/" or "/__pycache__/" in f"/{rel_path}/":
+            continue
+        filename = parts[-1]
+        if filename in ("llms-full.txt", "llms.txt"):
+            continue
+        suffix = Path(filename).suffix.lower()
+
+        is_sample_tree = rel_path.startswith(("contributing/samples/", "samples/"))
+        keep = False
+        if suffix in (".md", ".rst", ".ipynb"):
+            keep = True
+        elif suffix == ".py":
+            if filename.startswith("test_") or filename.endswith("_test.py"):
+                keep = False
+            elif is_sample_tree:
+                keep = filename in GITHUB_SAMPLE_ENTRYPOINT_NAMES
+            elif rel_path.startswith("src/"):
+                keep = True
+            elif not has_src_dir:
+                keep = True
+
+        if keep:
+            curated.add(f"https://github.com/{full_name}/blob/{branch}/{rel_path}")
+
+    sorted_urls = sorted(curated)
+    summary: dict[str, object] = {
+        "full_name": full_name,
+        "canonical_repo_url": canonical_repo_url,
+        "branch": branch,
+        "raw_blob_count": len(blobs),
+        "curated_url_count": len(sorted_urls),
+        "tree_truncated": bool(tree_payload.get("truncated", False)),
+    }
+    return sorted_urls, summary
+
+
 def classify_url_category(url: str, portal_prefix: str = "") -> tuple[int, str, str]:
     """Return (sort_order, category_key, category_label) for semantic NotebookLM grouping."""
     parsed = urlparse(url)
     domain_lower = parsed.netloc.lower()
     path = parsed.path.lower()
     portal_lower = portal_prefix.lower()
+
+    # Special handling for Google ADK 2.x (`adk.dev` + `github.com/google/adk-python`):
+    # P1: Official Docs (adk.dev), Architecture Skills & In-Repo Guides
+    # P2: Official Reference Samples, Notebooks & Embedded Integration Skills
+    # P3: Core SDK Source — Agents, Workflow, Sessions, Memory, Live, A2A & Runtime
+    # P4: Core SDK Source — Tools, Integrations, Evaluation, Optimization, CLI & Telemetry
+    if domain_lower == "adk.dev":
+        return (
+            1,
+            "adk_docs_skills_and_guides",
+            "Official Docs (adk.dev), Architecture Skills & In-Repo Guides",
+        )
+    if domain_lower == "github.com" and (path == "/google/adk-python" or path.startswith("/google/adk-python/")):
+        if "/blob/" not in parsed.path:
+            return (
+                1,
+                "adk_docs_skills_and_guides",
+                "Official Docs (adk.dev), Architecture Skills & In-Repo Guides",
+            )
+        rel_after_blob = parsed.path.split("/blob/", 1)[1]
+        rel = rel_after_blob.split("/", 1)[1] if "/" in rel_after_blob else ""
+        if rel.startswith("src/google/adk/") and rel.endswith(".py"):
+            sub_rest = rel[len("src/google/adk/") :]
+            subpkg = sub_rest.split("/", 1)[0] if "/" in sub_rest else "(adk_root)"
+            if subpkg in ADK_P4_SDK_SUBPACKAGES:
+                return (
+                    4,
+                    "adk_sdk_tools_integrations_eval_and_cli",
+                    "Core SDK Source — Tools, Integrations, Evaluation, Optimization, CLI & Telemetry",
+                )
+            return (
+                3,
+                "adk_sdk_core_orchestration_and_runtime",
+                "Core SDK Source — Agents, Workflow, Sessions, Memory, Live, A2A & Runtime",
+            )
+        if rel.startswith(("contributing/samples/", "samples/")) or (rel.startswith("src/") and not rel.endswith(".py")):
+            return (
+                2,
+                "adk_samples_notebooks_and_integration_skills",
+                "Official Reference Samples, Notebooks & Embedded Integration Skills",
+            )
+        return (
+            1,
+            "adk_docs_skills_and_guides",
+            "Official Docs (adk.dev), Architecture Skills & In-Repo Guides",
+        )
 
     # Special handling for Open-Source Apache Spark (`spark.apache.org/docs/latest/`):
     # P1: Core Engine, Spark Connect, Structured Streaming, Declarative Pipelines & PySpark Guides/Hubs
@@ -1117,6 +1318,8 @@ def build_manifest(
                         default_title = f"BigQuery Docs — {part_id}: {cat_label}{suffix}"
                     elif path_prefix.lower().startswith("/managed-spark/"):
                         default_title = f"Google Cloud Managed Service for Apache Spark — {part_id}: {cat_label}{suffix}"
+                    elif domain.lower() == "adk.dev":
+                        default_title = f"Google ADK 2.x — {part_id}: {cat_label}{suffix}"
                     else:
                         default_title = f"{domain} ({slug}) — {part_id}: {cat_label}{suffix}"
                     suggested_title = (
@@ -1298,6 +1501,23 @@ def main() -> None:
         "--path-prefix",
         default="",
         help="Optional explicit path prefix override (e.g., /managed-spark/) when a product portal spans sibling directories like /managed-spark/docs and /managed-spark/pricing",
+    )
+    parser.add_argument(
+        "--exclude-pre-ga-api",
+        action="store_true",
+        help="Exclude pre-GA (/reference/ v1alpha*, v1beta*, v2beta*, alpha, beta) API reference endpoints while preserving stable GA and Dataflow v1b3 endpoints",
+    )
+    parser.add_argument(
+        "--github-repo",
+        action="append",
+        default=[],
+        help="Repeatable GitHub repository (OWNER/REPO or https://github.com/OWNER/REPO[/tree/REF]) to extract curated .md, .ipynb, and SDK/sample .py blob URLs via GitHub Git Trees API",
+    )
+    parser.add_argument(
+        "--github-tree-file",
+        action="append",
+        default=[],
+        help="Repeatable offline GitHub Git Trees JSON fixture path (OWNER/REPO=PATH or PATH) for deterministic offline testing of --github-repo",
     )
 
     args = parser.parse_args()
@@ -1509,10 +1729,51 @@ def main() -> None:
         if canon_single and canon_single not in broken_set:
             discovered_set.add(canon_single)
 
+    github_tree_map: dict[str, str] = {}
+    default_github_tree_file = ""
+    for raw_tf in args.github_tree_file:
+        tf_clean = raw_tf.strip()
+        if not tf_clean:
+            continue
+        if "=" in tf_clean:
+            tf_k, tf_v = tf_clean.split("=", 1)
+            tf_owner, tf_repo, _ = parse_github_repo_spec(tf_k)
+            github_tree_map[f"{tf_owner}/{tf_repo}".lower()] = tf_v.strip()
+        else:
+            default_github_tree_file = tf_clean
+
+    github_repo_summaries: list[dict[str, object]] = []
+    github_verified_set: set[str] = set()
+    for gh_spec in args.github_repo:
+        gh_clean = gh_spec.strip()
+        if not gh_clean:
+            continue
+        gh_owner, gh_repo, _ = parse_github_repo_spec(gh_clean)
+        gh_key = f"{gh_owner}/{gh_repo}".lower()
+        tf_path = github_tree_map.get(gh_key, default_github_tree_file)
+        gh_urls, gh_summary = harvest_github_repo_urls(
+            gh_clean,
+            tree_file=tf_path,
+            timeout=max(20, args.timeout),
+        )
+        github_repo_summaries.append(gh_summary)
+        github_verified_set.update(gh_urls)
+        discovered_set.update(gh_urls)
+        print(
+            f"[*] Harvested {gh_summary['curated_url_count']} curated GitHub URLs from {gh_summary['full_name']} "
+            f"(branch={gh_summary['branch']}, raw_blobs={gh_summary['raw_blob_count']})"
+        )
+
+    if args.exclude_pre_ga_api:
+        discovered_set = {u for u in discovered_set if not is_pre_ga_api_reference_url(u)}
+
     urls = sorted(strip_devsite_redirect_aliases(discovered_set))
     http_dropped: list[dict[str, object]] = []
     if args.verify_http and urls:
-        urls, http_dropped = verify_urls_http(urls)
+        urls_to_check = [u for u in urls if u not in github_verified_set]
+        preverified_gh = [u for u in urls if u in github_verified_set]
+        checked_valid, http_dropped = verify_urls_http(urls_to_check)
+        urls = sorted(set(checked_valid) | set(preverified_gh))
         if http_dropped:
             print(f"[*] --verify-http dropped {len(http_dropped)} non-2xx/3xx URL(s).")
     if args.max_urls > 0 and len(urls) > args.max_urls:
@@ -1533,6 +1794,9 @@ def main() -> None:
         custom_notebook_title=args.notebook_title,
         partition_notebook_ids=nb_id_map,
     )
+    if github_repo_summaries:
+        manifest["method"] = "wget_spider_and_github_git_trees_api"
+        manifest["github_repositories"] = github_repo_summaries
     if args.extra_seed_url:
         manifest["extra_seed_urls"] = args.extra_seed_url
     if args.extra_url:
@@ -1548,6 +1812,8 @@ def main() -> None:
         manifest["excluded_directories"] = exclude_dirs
     if args.devsite_nav_section:
         manifest["devsite_nav_sections"] = args.devsite_nav_section
+    if args.exclude_pre_ga_api:
+        manifest["excluded_pre_ga_api"] = True
 
     output_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"[+] Extracted {manifest['total_unique_urls']} unique URLs in {elapsed}s across {manifest['notebooklm_partitions_count']} NotebookLM partition(s):")

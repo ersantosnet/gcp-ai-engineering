@@ -120,6 +120,28 @@ htmlcov/
 **/.mlops_lab_state.json
 workshops/agent-platform-mlops/**/outputs/*.png
 
+# Apache Spark ML local state ledger, venv-pack archives & Terraform state
+.spark_ml_lab_state.json
+.spark_ml_lab_state*
+**/.spark_ml_lab_state.json
+**/.spark_ml_lab_state*
+workshops/apache-spark-ml/**/*.tar.gz
+.terraform
+.terraform/
+.terraform/**
+**/.terraform
+**/.terraform/
+**/.terraform/**
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+!**/terraform.tfvars.example
+.terraform.lock.hcl
+**/.terraform.lock.hcl
+
 # Agent teamwork orchestration metadata (note: _agents/ remains tracked)
 .agents/
+
 

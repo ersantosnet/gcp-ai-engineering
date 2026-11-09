@@ -1,0 +1,46 @@
+# Local environment & credentials (never commit active .env or keys)
+.env
+.env.*
+!.env.example
+*service_account*.json
+*sa*.json
+*credentials*.json
+*.key
+*.pem
+
+# Virtual environments, Python caches & venv-pack archives
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+*.tar.gz
+
+# Apache Spark ML Lab resource ledger & ADK state
+.spark_ml_lab_state.json
+.spark_ml_lab_state*
+**/.spark_ml_lab_state.json
+**/.spark_ml_lab_state*
+.adk/
+**/.adk/
+*.sqlite3
+
+# Terraform local provider cache, lockfiles, state & active tfvars
+.terraform
+.terraform/
+.terraform/**
+**/.terraform
+**/.terraform/
+**/.terraform/**
+.terraform.lock.hcl
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+!**/terraform.tfvars.example

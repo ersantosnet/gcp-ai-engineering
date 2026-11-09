@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Deterministic notebook scaffolder and 5-runtime boilerplate upgrader for gcp-ai-engineering.
 
 Supports 5 profiles:
@@ -20,6 +19,7 @@ import atexit
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -29,8 +29,20 @@ import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
-import nbformat
-from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
+sys.dont_write_bytecode = True
+
+try:
+    import nbformat
+    from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
+except ModuleNotFoundError:
+    if __name__ == "__main__":
+        _repo_cand = Path(__file__).resolve().parents[4]
+        for _venv_rel in ("tools/.venv/bin/python", "learning/.venv/bin/python"):
+            _venv_py = _repo_cand / _venv_rel
+            if _venv_py.is_file() and _venv_py.resolve() != Path(sys.executable).resolve():
+                os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+                os.execv(str(_venv_py), [str(_venv_py), __file__, *sys.argv[1:]])  # noqa: S606, RUF100
+    raise
 
 _PYCACHE_DIR = Path(__file__).resolve().parent / "__pycache__"
 shutil.rmtree(_PYCACHE_DIR, ignore_errors=True)
@@ -60,16 +72,26 @@ GITHUB_ICON_URL = (
     "https://raw.githubusercontent.com/googleapis/python-bigquery-dataframes/refs/heads/main/third_party/logo/github-logo.png"
 )
 
-FIVE_BADGE_WORKSHOPS = frozenset({"bigquery-ai-ml-bigframes", "bigquery-graph"})
+FIVE_BADGE_WORKSHOPS = frozenset({"apache-spark-ml", "bigquery-ai-ml-bigframes", "bigquery-graph"})
 FOUR_BADGE_WORKSHOPS = frozenset({
     "agent-platform-mlops",
     "model-armor",
-    "apache-spark-ml",
     "ai-native-harness-engineering",
 })
 TWO_BADGE_WORKSHOPS = frozenset({"machine-learning"})
+PRESERVE_EXECUTED_OUTPUTS_WORKSHOPS = frozenset({"apache-spark-ml"})
 
 WORKSHOP_CLOUD_EXTRAS: dict[str, list[str]] = {
+    "apache-spark-ml": [
+        "google-cloud-spark-connect",
+        "google-cloud-dataproc",
+        "google-cloud-bigquery",
+        "google-cloud-bigquery-storage",
+        "google-cloud-aiplatform",
+        "google-genai",
+        "pyiceberg",
+        "xgboost",
+    ],
     "bigquery-ai-ml-bigframes": [
         "google-cloud-bigquery",
         "google-cloud-bigquery-storage",
@@ -156,7 +178,8 @@ def _workshop_tier_settings(
     explicit_bq: bool,
 ) -> tuple[bool, bool, bool, str, list[str]]:
     if ws_name in FIVE_BADGE_WORKSHOPS:
-        return True, True, True, "US", list(WORKSHOP_CLOUD_EXTRAS.get(ws_name, []))
+        loc = "us-central1" if ws_name == "apache-spark-ml" else "US"
+        return True, True, True, loc, list(WORKSHOP_CLOUD_EXTRAS.get(ws_name, []))
     if ws_name in FOUR_BADGE_WORKSHOPS:
         loc = "global" if ws_name == "ai-native-harness-engineering" else "us-central1"
         return True, False, True, loc, list(WORKSHOP_CLOUD_EXTRAS.get(ws_name, []))
@@ -524,10 +547,17 @@ def _build_workshop_setup_source(
     if ws_name in FIVE_BADGE_WORKSHOPS:
         chunks.append(_WS_SETUP_BQ_TMPL)
     if include_gcp_preflight:
-        ma_env = '\nos.environ["MODEL_ARMOR_LOCATION"] = LOCATION' if ws_name == "model-armor" else ""
+        extra_env = ""
+        if ws_name == "model-armor":
+            extra_env = '\nos.environ["MODEL_ARMOR_LOCATION"] = LOCATION'
+        elif ws_name == "apache-spark-ml":
+            extra_env = (
+                '\nBQ_LOCATION = (_dotenv_values.get("BQ_LOCATION") or os.environ.get("BQ_LOCATION") or "US").strip()'
+                '\nos.environ["BQ_LOCATION"] = BQ_LOCATION'
+            )
         chunks.append(
             _WS_SETUP_GCP_TMPL.replace("__DEFAULT_LOC__", json.dumps(default_location)).replace(
-                "__MODEL_ARMOR_ENV__", ma_env
+                "__MODEL_ARMOR_ENV__", extra_env
             )
         )
     else:
@@ -912,6 +942,7 @@ def upgrade_existing_notebook(
     repo_root: Path,
     cloud: bool | None = None,
     bigquery_studio: bool = False,
+    preserve_outputs: bool = False,
     repo_slug: str = DEFAULT_REPO_SLUG,
 ) -> None:
     with warnings.catch_warnings():
@@ -954,6 +985,7 @@ def upgrade_existing_notebook(
     nb.cells[1].source = _clean_header_markdown(nb.cells[1].source, badges, default_title=default_title)
 
     if is_ws:
+        keep_outputs = preserve_outputs or (ws_name in PRESERVE_EXECUTED_OUTPUTS_WORKSHOPS)
         setup_src = _build_workshop_setup_source(
             ws_name=ws_name,
             rel_lesson_dir=rel_lesson,
@@ -966,16 +998,23 @@ def upgrade_existing_notebook(
         if len(nb.cells) > 2 and nb.cells[2].cell_type == "code" and "setup" in nb.cells[2].metadata.get("tags", []):
             if nb.cells[2].get("id"):
                 setup_cell["id"] = nb.cells[2]["id"]
+            if keep_outputs:
+                setup_cell.outputs = list(nb.cells[2].get("outputs", []))
+                setup_cell.execution_count = nb.cells[2].get("execution_count")
             nb.cells[2] = setup_cell
         else:
             nb.cells.insert(2, setup_cell)
         if len(nb.cells) < 4:
             nb.cells.append(new_code_cell('# Implementation cell\nprint("Ready")'))
 
-        for cell in nb.cells:
-            if cell.cell_type == "code":
-                cell.outputs = []
-                cell.execution_count = None
+        if not keep_outputs:
+            for cell in nb.cells:
+                if cell.cell_type == "code":
+                    cell.outputs = []
+                    cell.execution_count = None
+        else:
+            nb.cells[0].outputs = []
+            nb.cells[0].execution_count = None
     elif rel_repo_path.startswith("learning/"):
         if len(nb.cells) > 2 and nb.cells[2].cell_type == "code":
             tags = list(nb.cells[2].metadata.get("tags", []))
@@ -994,7 +1033,7 @@ def upgrade_existing_notebook(
                     parsed_folder = m_colab.group(1)
                     try:
                         parsed_groups = json.loads(m_colab.group(2).replace("'", '"'))
-                    except Exception:
+                    except ValueError:
                         parsed_groups = fallback_groups
                     suffix = c2_src[m_colab.end() :]
                 else:
@@ -1005,6 +1044,8 @@ def upgrade_existing_notebook(
                     _build_learning_colab_bootstrap(parsed_folder, parsed_groups, repo_slug, repo_root=repo_root)
                     + suffix
                 )
+        nb.cells[0].outputs = []
+        nb.cells[0].execution_count = None
     elif rel_repo_path.startswith("demos/"):
         setup_src = _build_workshop_setup_source(
             ws_name="",
@@ -1018,11 +1059,16 @@ def upgrade_existing_notebook(
         if len(nb.cells) > 2 and nb.cells[2].cell_type == "code" and "setup" in nb.cells[2].metadata.get("tags", []):
             if nb.cells[2].get("id"):
                 setup_cell["id"] = nb.cells[2]["id"]
+            if preserve_outputs:
+                setup_cell.outputs = list(nb.cells[2].get("outputs", []))
+                setup_cell.execution_count = nb.cells[2].get("execution_count")
             nb.cells[2] = setup_cell
         else:
             nb.cells.insert(2, setup_cell)
         if len(nb.cells) < 4:
             nb.cells.append(new_code_cell('# Demo cell\nprint("Ready")'))
+        nb.cells[0].outputs = []
+        nb.cells[0].execution_count = None
     else:
         if len(nb.cells) > 2 and nb.cells[2].cell_type == "code":
             tags = list(nb.cells[2].metadata.get("tags", []))
@@ -1038,6 +1084,8 @@ def upgrade_existing_notebook(
                 repo_slug=repo_slug,
             )
             nb.cells.insert(2, new_code_cell(setup_src, metadata={"tags": ["setup"]}))
+        nb.cells[0].outputs = []
+        nb.cells[0].execution_count = None
 
     _normalize_cell_ids(nb, rel_repo_path)
     nbformat.validate(nb)
@@ -1052,7 +1100,13 @@ def upgrade_existing_notebook(
                 authoring_path.write_text(py2nb_mod.notebook_to_py(nb), encoding="utf-8")
 
 
-def _run_verification(nb_path: Path, repo_root: Path, *, repo_slug: str = DEFAULT_REPO_SLUG) -> None:
+def _run_verification(
+    nb_path: Path,
+    repo_root: Path,
+    *,
+    repo_slug: str = DEFAULT_REPO_SLUG,
+    preserve_outputs: bool = False,
+) -> None:
     learning_root = repo_root / "learning"
     fallback_learning = _detect_repo_root() / "learning"
     tools_dir = learning_root / "shared" / "tools"
@@ -1060,7 +1114,7 @@ def _run_verification(nb_path: Path, repo_root: Path, *, repo_slug: str = DEFAUL
         tools_dir = fallback_learning / "shared" / "tools"
     if nb_path.resolve().is_relative_to(learning_root.resolve()):
         if (tools_dir / "lint_notebooks.py").is_file():
-            subprocess.run(  # noqa: S603
+            subprocess.run(  # noqa: S603, RUF100
                 [sys.executable, str(tools_dir / "lint_notebooks.py"), "--allow-unexecuted", str(nb_path)],
                 check=True,
             )
@@ -1070,14 +1124,15 @@ def _run_verification(nb_path: Path, repo_root: Path, *, repo_slug: str = DEFAUL
             check_nb_script = _detect_repo_root() / "tools" / "check_notebooks.py"
         if check_nb_script.is_file():
             rel_repo_path = _resolve_rel_repo_path(nb_path, repo_root)
-            is_ws, _, _ = _classify_workshop_path(rel_repo_path)
-            extra_flags = [] if is_ws else ["--allow-outputs"]
-            subprocess.run(  # noqa: S603
+            is_ws, ws_name, _ = _classify_workshop_path(rel_repo_path)
+            allow_out = (not is_ws) or (preserve_outputs and ws_name not in PRESERVE_EXECUTED_OUTPUTS_WORKSHOPS)
+            extra_flags = ["--allow-outputs"] if allow_out else []
+            subprocess.run(  # noqa: S603, RUF100
                 [sys.executable, str(check_nb_script), *extra_flags, str(nb_path)],
                 check=True,
             )
     if (tools_dir / "check_links.py").is_file():
-        subprocess.run(  # noqa: S603
+        subprocess.run(  # noqa: S603, RUF100
             [sys.executable, str(tools_dir / "check_links.py"), str(nb_path)],
             check=True,
         )
@@ -1089,7 +1144,7 @@ def _run_verification(nb_path: Path, repo_root: Path, *, repo_slug: str = DEFAUL
         pyproject_cfg = fallback_learning / "pyproject.toml"
     if ruff_bin.is_file():
         cfg_args = ["--config", str(pyproject_cfg)] if pyproject_cfg.is_file() else []
-        subprocess.run(  # noqa: S603
+        subprocess.run(  # noqa: S603, RUF100
             [str(ruff_bin), "check", *cfg_args, str(nb_path)],
             check=True,
         )
@@ -1099,35 +1154,61 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--profile", choices=PROFILES, help="notebook template profile")
     ap.add_argument("--upgrade-boilerplate", action="store_true", help="upgrade Cell 0 + Cell 1 (+ Cell 2 on workshops)")
-    ap.add_argument("--path", required=True, type=Path, help="target .ipynb path")
+    ap.add_argument("--path", type=Path, default=None, help="target .ipynb file or directory path")
+    ap.add_argument("positional_path", nargs="?", type=Path, default=None, help=argparse.SUPPRESS)
     ap.add_argument("--title", default="Untitled Notebook", help="H1 notebook title (without NN prefix)")
     ap.add_argument("--groups", default="", help="comma-separated uv dependency groups (learning-* profiles)")
     ap.add_argument("--packages", default="", help="comma-separated pip packages for remote setup (workshop-* profiles)")
     ap.add_argument("--minutes", type=int, default=45, help="estimated reading + lab minutes")
     ap.add_argument("--bigquery-studio", action="store_true", help="include Open in BigQuery Studio badge")
     ap.add_argument("--cloud-badges", action="store_true", help="with --upgrade-boilerplate: emit 4 GCP badges")
+    ap.add_argument(
+        "--preserve-outputs",
+        action="store_true",
+        help="preserve existing Cell 1+ outputs during --upgrade-boilerplate",
+    )
     ap.add_argument("--repo-root", type=Path, default=None, help="override repository root path")
     ap.add_argument("--repo-slug", default=DEFAULT_REPO_SLUG, help="GitHub owner/repo slug for launch badges")
     ap.add_argument("--overwrite", action="store_true", help="overwrite existing target when scaffolding")
     ap.add_argument("--verify", action="store_true", help="run lint_notebooks, check_links, and ruff on output")
     args = ap.parse_args(argv)
 
+    target_arg = args.path or args.positional_path
+    if target_arg is None:
+        ap.error("the following arguments are required: --path")
+
     repo_root = (args.repo_root or _detect_repo_root()).resolve()
-    nb_path = (args.path if args.path.is_absolute() else (repo_root / args.path)).resolve()
+    nb_path = (target_arg if target_arg.is_absolute() else (repo_root / target_arg)).resolve()
 
     if args.upgrade_boilerplate:
-        if not nb_path.is_file():
+        if nb_path.is_dir():
+            skip_parts = {".git", ".venv", "__pycache__", ".ipynb_checkpoints", ".agents", ".terraform"}
+            targets = [
+                p
+                for p in sorted(nb_path.rglob("*.ipynb"))
+                if not any(part in skip_parts for part in p.parts)
+            ]
+        elif nb_path.is_file():
+            targets = [nb_path]
+        else:
             ap.error(f"--upgrade-boilerplate target does not exist: {nb_path}")
-        upgrade_existing_notebook(
-            nb_path,
-            repo_root=repo_root,
-            cloud=True if args.cloud_badges else None,
-            bigquery_studio=args.bigquery_studio,
-            repo_slug=args.repo_slug,
-        )
-        print(f"Upgraded boilerplate in {nb_path}")
-        if args.verify:
-            _run_verification(nb_path, repo_root, repo_slug=args.repo_slug)
+        for target in targets:
+            upgrade_existing_notebook(
+                target,
+                repo_root=repo_root,
+                cloud=True if args.cloud_badges else None,
+                bigquery_studio=args.bigquery_studio,
+                preserve_outputs=args.preserve_outputs,
+                repo_slug=args.repo_slug,
+            )
+            print(f"Upgraded boilerplate in {target}")
+            if args.verify:
+                _run_verification(
+                    target,
+                    repo_root,
+                    repo_slug=args.repo_slug,
+                    preserve_outputs=args.preserve_outputs,
+                )
         return 0
 
     if not args.profile:

@@ -23,7 +23,8 @@ Grounded in the **GNU Wget Recursive Spidering** methodology:
 - **Zero Disk Payload (`--spider`):** Instructs `wget` to act as a web spider that checks URL existence and parses HTML `<a href="...">` links without saving any `.html` or binary files to disk.
 - **Strict Scope Containment (`--no-parent` & `--domains=<domain>`):** Confines recursive link traversal strictly to the target domain and the sub-directory hierarchy below the seed URL (e.g., if the seed is `https://docs.cloud.google.com/bigquery/docs/`, `wget` will never ascend to `https://docs.cloud.google.com/compute/` or external domains).
 - **Asset Exclusion (`--reject`):** Automatically rejects static media, archives, fonts, and stylesheets (`zip,tar,gz,pdf,png,jpg,jpeg,gif,svg,ico,css,js,woff,woff2,mp4`) so only documentation pages are collected.
-- **Canonical Deduplication:** Strips `#fragment` anchors and optional tracking query strings (`?hl=`, `?utm_*`), filters strictly to the seed URL path prefix, and partitions the sorted unique URLs into **300-URL NotebookLM partitions** (and **50-URL ingestion batches**).
+- **Canonical & Mirror Deduplication:** Strips `#fragment` anchors and optional tracking query strings (`?hl=`, `?utm_*`), deduplicates MkDocs/Material `llmstxt` `<dir>/index.md` mirrors when `<dir>/` is already present, filters strictly to the seed URL path prefix, and partitions the sorted unique URLs into **300–500 URL NotebookLM partitions** (and **20–50 URL ingestion batches**).
+- **Companion GitHub Repository Extraction (`--github-repo`):** Optionally queries the GitHub Git Trees API (`repos/<owner>/<repo>/git/trees/<branch>?recursive=1`) to curate NotebookLM-indexable `https://github.com/<owner>/<repo>/blob/<branch>/<path>` URLs (`.md`, `.rst`, `.ipynb`, `src/**/*.py`, and primary sample `agent.py`/`main.py`/`workflow.py` entrypoints) alongside the crawled documentation site.
 
 ---
 
@@ -72,6 +73,9 @@ python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
 | `--path-prefix` | `""` | Optional explicit path prefix override (e.g. `/managed-spark/`) when a portal spans sibling paths like `/managed-spark/docs` and `/managed-spark/pricing`. |
 | `--use-sitemap` | `False` | Augment `wget --spider` discovery by fetching `sitemap.xml` / `sitemap-index.xml` (including sub-path sitemaps such as `<prefix>/sitemap.xml`) via `wget -qO-` and canonicalizing matching `<loc>` entries. |
 | `--verify-http` | `False` | Concurrently verify all candidate URLs via HTTP `HEAD`/`GET` and drop any `404`/broken URLs before writing the manifest. |
+| `--exclude-pre-ga-api` | `False` | Exclude pre-GA (`/reference/` `v1alpha*`, `v1beta*`, `v2beta*`, `alpha`, `beta`) duplicate API endpoints while preserving stable GA (`v1`, `v2`) and Dataflow `v1b3` endpoints. |
+| `--github-repo` | `[]` | Repeatable GitHub repository (`OWNER/REPO` or `https://github.com/OWNER/REPO[/tree/REF]`) whose curated `.md`, `.ipynb`, and SDK/sample `.py` `blob/<branch>/<path>` URLs are extracted via the GitHub Git Trees API and semantically partitioned alongside the documentation crawl (e.g. `adk.dev` + `google/adk-python` `P1`–`P4`). |
+| `--github-tree-file` | `[]` | Repeatable offline GitHub Git Trees JSON fixture (`OWNER/REPO=PATH` or `PATH`) for deterministic offline testing of `--github-repo`. |
 
 ---
 

@@ -10,8 +10,8 @@ Every `.ipynb` notebook in `workshops/` (`188`) and [`../learning/`](../learning
 
 - **`Cell 0` (`tags=["license"]`, `cellView="form"`):** Collapsed comment-only Apache-2.0 Copyright & License header with **Eri Santos** LinkedIn attribution.
 - **`Cell 1` (`markdown`):** Lesson `# H1` heading, non-floating HTML `<table>` one-click launch badge bar targeting the exact `main`-branch notebook path, and a single clickable `**Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)` line:
-  - **5 Badges** (`Open in Colab`, `Open in Colab Enterprise`, `Open in Vertex AI Workbench`, `Open in BigQuery Studio`, `View on GitHub`): `bigquery-ai-ml-bigframes` (`32`), `bigquery-graph` (`21`).
-  - **4 Badges** (`Open in Colab`, `Open in Colab Enterprise`, `Open in Vertex AI Workbench`, `View on GitHub`): `agent-platform-mlops` (`25`), `model-armor` (`25`), `apache-spark-ml` (`26`), `ai-native-harness-engineering` (`25`) — plus `20` `☁️ scale_on_gcp` notebooks in `learning/`.
+  - **5 Badges** (`Open in Colab`, `Open in Colab Enterprise`, `Open in Vertex AI Workbench`, `Open in BigQuery Studio`, `View on GitHub`): `bigquery-ai-ml-bigframes` (`32`), `apache-spark-ml` (`26`), `bigquery-graph` (`21`).
+  - **4 Badges** (`Open in Colab`, `Open in Colab Enterprise`, `Open in Vertex AI Workbench`, `View on GitHub`): `agent-platform-mlops` (`25`), `model-armor` (`25`), `ai-native-harness-engineering` (`25`) — plus `20` `☁️ scale_on_gcp` notebooks in `learning/`.
   - **2 Badges** (`Open in Colab`, `View on GitHub`): `machine-learning` (`34`) — plus `126` CPU & `⚡` notebooks in `learning/`.
 - **`Cell 2` (`tags=["setup"]`):** Zero-overhead local `uv` setup (`sys.path` + `.env` loader) that automatically sparse-checkouts the workshop directory when opened as a standalone file in remote cloud notebook runtimes, guards `auth.authenticate_user()` on `COLAB_ENTERPRISE`, and prints only masked project IDs (`eri***45`).
 
@@ -23,7 +23,7 @@ Every `.ipynb` notebook in `workshops/` (`188`) and [`../learning/`](../learning
 flowchart TD
     subgraph T1["Track 1: Data & Classical ML Foundations"]
         ML["1. machine-learning<br/>(Scikit-Learn 1.9 • 8 Modules / 34 Notebooks)"]
-        SPARK["2. apache-spark-ml<br/>(PySpark 4.0 ML & Connect • 6 Modules / 26 Notebooks)"]
+        SPARK["2. apache-spark-ml<br/>(Cloud-Native Spark 4.x AI • 7 Modules / 25 Lessons / 26 Notebooks)"]
         ML --> SPARK
     end
 
@@ -63,7 +63,7 @@ Every workshop is 100% verifiable offline via the unified repository verificatio
 | # | Workshop Directory | Focus Area | Lessons / Sub-Modules | Notebooks (Badge Tier) | Reference Cheatsheet | Unified Verification Command |
 | :---: | :--- | :--- | :---: | :---: | :--- | :--- |
 | **1** | **[`machine-learning/`](./machine-learning/README.md)** | Applied Tabular ML, Leakage-Free Pipelines, Calibration, Explainability & `.skops` (`scikit-learn 1.9`) | **34** | **34** (`2` badges) | [`cheatsheets/README.md`](./machine-learning/cheatsheets/README.md) | `python3 tools/verify_workshop.py machine-learning --strict-docs` |
-| **2** | **[`apache-spark-ml/`](./apache-spark-ml/README.md)** | Distributed Feature Engineering, `pyspark.ml.Pipeline`, Spark Connect ML & Dataproc Serverless (`PySpark 4.0+`) | **25** | **26** (`4` badges) | [`cheatsheets/README.md`](./apache-spark-ml/cheatsheets/README.md) | `python3 tools/verify_workshop.py apache-spark-ml --strict-docs` |
+| **2** | **[`apache-spark-ml/`](./apache-spark-ml/README.md)** | Cloud-Native Apache Spark 4.x & Open Lakehouse AI Engineering (Spark Connect, BigLake Iceberg v3, Delta UniForm, Lightning Engine Gluten/Velox, L4 GPU XGBoost/DDP/DeepSpeed/Ray, `VARIANT` RAG, Cloud DLP + Model Armor, Managed Spark MCP & ADK 2.x; 7 Lectures, 8 Architectures, 6 Cheatsheets, 3 Slide Decks; `308/308` Spark ML URLs) | **25** (`7` modules) | **26** (`5` badges) | [`cheatsheets/README.md`](./apache-spark-ml/cheatsheets/README.md) | `python3 tools/verify_workshop.py apache-spark-ml --strict-docs` |
 | **3** | **[`bigquery-ai-ml-bigframes/`](./bigquery-ai-ml-bigframes/README.md)** | `AI.GENERATE`, `AI.IF`/`CLASSIFY`/`SCORE`, `VECTOR_SEARCH`, `TabFM`, `TimesFM 3.0`, `BigFrames` & MLOps | **31** | **32** (`5` badges) | [`cheatsheets/README.md`](./bigquery-ai-ml-bigframes/cheatsheets/README.md) | `python3 tools/verify_workshop.py bigquery-ai-ml-bigframes --strict-docs` |
 | **4** | **[`bigquery-graph/`](./bigquery-graph/README.md)** | Zero-Copy `CREATE PROPERTY GRAPH`, ISO GQL, `GRAPH_TABLE`, `GRAPH_EXPAND` & GraphRAG | **20** | **21** (`5` badges) | [`cheatsheets/README.md`](./bigquery-graph/cheatsheets/README.md) | `python3 tools/verify_workshop.py bigquery-graph --strict-docs` |
 | **5** | **[`google-adk-basics/`](./google-adk-basics/README.md)** | `google-adk 2.x` Foundations, `FunctionTool`, `AgentTool`, Structured Schemas & Scoped State (`user:`, `app:`, `temp:`) | **18** | **0** (`.py` pkg) | [`cheatsheets/README.md`](./google-adk-basics/cheatsheets/README.md) | `python3 tools/verify_workshop.py google-adk-basics --strict-docs` |

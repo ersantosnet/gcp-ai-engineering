@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Unified Workshop Script Runner (`tools/run_workshop_scripts.py`).
 
 Features:
@@ -37,13 +36,16 @@ def resolve_workshop_python(workshop_dir: Path) -> str:
     shared_venv_py = workshop_dir.parent / ".venv" / "bin" / "python"
     if shared_venv_py.exists():
         return str(shared_venv_py)
+    tools_venv_py = Path(__file__).resolve().parent / ".venv" / "bin" / "python"
+    if tools_venv_py.exists():
+        return str(tools_venv_py)
     return sys.executable
 
 
 def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
     """Return list of `(script_path, extra_args, is_exercise_stub_allowed)` for `workshop_dir`."""
     wname = workshop_dir.name
-    out = subprocess.check_output(  # noqa: S603
+    out = subprocess.check_output(  # noqa: S603, RUF100
         [GIT_BIN, "ls-files", "--cached", "--others", "--exclude-standard", f"workshops/{wname}"],
         cwd=REPO_ROOT,
         text=True,
@@ -57,6 +59,8 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
         and not f.endswith("/main.py")
         and "/mlops_lab/" not in f
         and "/ma_lab/" not in f
+        and "/spark_ml_lab/" not in f
+        and "/infra/" not in f
         and "/shared_harness_lab/" not in f
         and "/harness_pack/" not in f
         and "/app/" not in f
@@ -81,16 +85,19 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
                 items.append((p, [], False))
             elif name == "exercise.py":
                 items.append((p, [], True))
-        elif wname in {"machine-learning", "apache-spark-ml"}:
-            if name == "demo.py":
+        elif wname == "apache-spark-ml":
+            if name in {"demo.py", "solution.py", "grade.py"}:
                 items.append((p, [], False))
-            elif name == "solution.py":
+            elif name == "exercise.py":
+                items.append((p, [], True))
+        elif wname == "machine-learning":
+            if name in {"demo.py", "solution.py"}:
                 items.append((p, [], False))
             elif name == "exercise.py":
                 items.append((p, [], True))
             elif name == "exercise_and_solution.py":
                 # In machine-learning prior to Phase 6 split, 7 files are exercise stubs
-                items.append((p, [], wname == "machine-learning"))
+                items.append((p, [], True))
         elif wname.startswith("google-adk-"):
             if name in {"agent_noweb.py", "demo.py", "solution.py"}:
                 items.append((p, [], False))
@@ -131,16 +138,29 @@ def run_one(
             "LOKY_MAX_CPU_COUNT": "1",
             "MPLBACKEND": "Agg",
             "MPLCONFIGDIR": tempfile.gettempdir(),
-            "SPARK_LOCAL_IP": "127.0.0.1",
             "PYSPARK_PYTHON": py_bin,
             "PYSPARK_DRIVER_PYTHON": py_bin,
             "ADK_OFFLINE": env.get("ADK_OFFLINE", "1"),
         }
     )
+    is_spark_cloud_ws = "apache-spark-ml" in script_path.parts
+    tmp_ledger_path: Path | None = None
+    if is_spark_cloud_ws:
+        env.pop("SPARK_LOCAL_IP", None)
+        if "SPARK_ML_LAB_LEDGER_PATH" not in os.environ:
+            with tempfile.NamedTemporaryFile(
+                prefix="spark_ml_script_ledger_",
+                suffix=".json",
+                delete=False,
+            ) as tmp_f:
+                tmp_ledger_path = Path(tmp_f.name)
+            env["SPARK_ML_LAB_LEDGER_PATH"] = str(tmp_ledger_path)
+    else:
+        env["SPARK_LOCAL_IP"] = "127.0.0.1"
     cmd = [py_bin, "-W", "default::DeprecationWarning", str(script_path), *extra_args]
     t0 = time.monotonic()
     try:
-        res = subprocess.run(  # noqa: S603
+        res = subprocess.run(  # noqa: S603, RUF100
             cmd,
             cwd=script_path.parent,
             env=env,
@@ -188,6 +208,13 @@ def run_one(
             "deprecation_warnings": [],
             "output_tail": f"Timed out after {timeout_sec}s",
         }
+    finally:
+        if tmp_ledger_path is not None:
+            for candidate in (tmp_ledger_path, Path(f"{tmp_ledger_path}.lock")):
+                try:
+                    candidate.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
 
 def run_workshop(workshop_name: str, workers: int = 4, timeout_sec: int = 180) -> dict:

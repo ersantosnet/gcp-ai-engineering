@@ -1,8 +1,10 @@
-"""Unit tests for tools/verify_workshop.py (G5 / adv_09)."""
+"""Unit tests for tools/verify_workshop.py, tools/run_workshop_scripts.py, and scaffold_notebook.py."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import subprocess
 import sys
 import urllib.parse
 from pathlib import Path
@@ -11,7 +13,7 @@ import nbformat
 import pytest
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 
-from tools import verify_workshop
+from tools import check_notebooks, run_workshop_scripts, verify_workshop
 
 AUTHOR_LINE = "**Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)"
 LICENSE_SOURCE = (
@@ -21,6 +23,7 @@ LICENSE_SOURCE = (
     '# Licensed under the Apache License, Version 2.0 (the "License");\n'
     "#     https://www.apache.org/licenses/LICENSE-2.0"
 )
+REAL_REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _make_clean_ml_notebook(nb_path: Path, rel_repo_path: str, *, extra_md: str = "") -> Path:
@@ -41,6 +44,44 @@ def _make_clean_ml_notebook(nb_path: Path, rel_repo_path: str, *, extra_md: str 
     for idx, c in enumerate(nb.cells):
         c["id"] = f"cell-{idx:02d}"
     nbformat.write(nb, nb_path)
+    return nb_path
+
+
+def _make_spark_5badge_notebook(
+    nb_path: Path,
+    rel_repo_path: str,
+    *,
+    executed: bool = True,
+    extra_md: str = "",
+) -> Path:
+    nb_path.parent.mkdir(parents=True, exist_ok=True)
+    slug = "ersantosnet/gcp-ai-engineering"
+    raw_u = f"https://raw.githubusercontent.com/{slug}/main/{rel_repo_path}"
+    enc_u = urllib.parse.quote(raw_u, safe=":")
+    links = [
+        f"https://colab.research.google.com/github/{slug}/blob/main/{rel_repo_path}",
+        f"https://console.cloud.google.com/vertex-ai/colab/import/{enc_u}",
+        f"https://console.cloud.google.com/vertex-ai/workbench/deploy-notebook?download_url={raw_u}",
+        f"https://console.cloud.google.com/bigquery/import?url={raw_u}",
+        f"https://github.com/{slug}/blob/main/{rel_repo_path}",
+    ]
+    tds = "\n".join(f'    <td><a href="{u}">badge</a></td>' for u in links)
+    badges = f"<table>\n  <tr>\n{tds}\n  </tr>\n</table>"
+    nb = new_notebook()
+    c0 = new_code_cell(LICENSE_SOURCE, metadata={"tags": ["license"], "cellView": "form"})
+    c1 = new_markdown_cell(f"# Spark Cloud Lab\n\n{badges}\n\n{AUTHOR_LINE}\n\nOverview.{extra_md}")
+    c2 = new_code_cell("import sys\n", metadata={"tags": ["setup"]})
+    c3 = new_code_cell("auc = 0.95\n")
+    nb.cells = [c0, c1, c2, c3]
+    for idx, c in enumerate(nb.cells):
+        c["id"] = f"cell-{idx:02d}"
+    raw_dict = json.loads(nbformat.writes(nb))
+    if executed:
+        raw_dict["cells"][3]["execution_count"] = 1
+        raw_dict["cells"][3]["outputs"] = [
+            {"output_type": "stream", "name": "stdout", "text": ["Project: my-project-id · AUC=0.95\n"]}
+        ]
+    nb_path.write_text(json.dumps(raw_dict, indent=1) + "\n", encoding="utf-8")
     return nb_path
 
 
@@ -122,3 +163,669 @@ def test_adv_verify_workshop_unknown_prefix_clean_outputs_strict_docs_and_cli_ma
     md_file.write_text(f"# Workshop\n\nModel: `{retired_token}`\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["verify_workshop.py", "machine-learning", "--skip-scripts"])
     assert verify_workshop.main() == 1
+
+
+def test_scaffold_apache_spark_ml_5_badges_us_central1_and_preserve_outputs(tmp_path: Path) -> None:
+    scaffold_script = (
+        REAL_REPO_ROOT / ".gemini" / "skills" / "repo-notebook-creator" / "scripts" / "scaffold_notebook.py"
+    )
+    spec = importlib.util.spec_from_file_location("scaffold_nb_test", scaffold_script)
+    assert spec and spec.loader
+    scaf = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scaf)
+
+    rel_nb = "workshops/apache-spark-ml/00_setup_and_cloud_lakehouse_compass.ipynb"
+    nb_file = tmp_path / rel_nb
+    rc = scaf.main(
+        [
+            "--path",
+            str(nb_file),
+            "--profile",
+            "workshop-gcp",
+            "--title",
+            "00 — Setup & Cloud Lakehouse Compass",
+            "--repo-root",
+            str(tmp_path),
+        ]
+    )
+    assert rc == 0
+
+    raw = json.loads(nb_file.read_text(encoding="utf-8"))
+    c1_src = "".join(raw["cells"][1]["source"])
+    c2_src = "".join(raw["cells"][2]["source"])
+    assert "console.cloud.google.com/bigquery/import?url=" in c1_src
+    assert c1_src.count("<td") == 5
+    assert '"us-central1"' in c2_src
+    assert 'BQ_LOCATION = (_dotenv_values.get("BQ_LOCATION") or os.environ.get("BQ_LOCATION") or "US").strip()' in c2_src
+    assert 'os.environ["BQ_LOCATION"] = BQ_LOCATION' in c2_src
+    assert "google-cloud-spark-connect" in c2_src
+    assert "pyiceberg" in c2_src
+    assert "xgboost" in c2_src
+
+    # Inject sanitized outputs into Cell 2 & Cell 4 (body code cell), plus a dirty output into Cell 0
+    assert raw["cells"][4]["cell_type"] == "code"
+    raw["cells"][0]["execution_count"] = 99
+    raw["cells"][0]["outputs"] = [{"output_type": "stream", "name": "stdout", "text": ["accidental\n"]}]
+    raw["cells"][2]["execution_count"] = 1
+    raw["cells"][2]["outputs"] = [{"output_type": "stream", "name": "stdout", "text": ["Environment ready: gcp***ml\n"]}]
+    raw["cells"][4]["execution_count"] = 2
+    raw["cells"][4]["outputs"] = [{"output_type": "stream", "name": "stdout", "text": ["Spark 4.2 session ok\n"]}]
+    nb_file.write_text(json.dumps(raw, indent=1) + "\n", encoding="utf-8")
+
+    # Upgrade directory twice (idempotency + auto output preservation for apache-spark-ml)
+    for _ in range(2):
+        assert scaf.main(["--upgrade-boilerplate", str(nb_file.parent), "--repo-root", str(tmp_path)]) == 0
+
+    after = json.loads(nb_file.read_text(encoding="utf-8"))
+    assert after["cells"][0]["outputs"] == []
+    assert after["cells"][0]["execution_count"] is None
+    assert after["cells"][2]["execution_count"] == 1
+    assert after["cells"][2]["outputs"][0]["text"] == ["Environment ready: gcp***ml\n"]
+    assert after["cells"][4]["execution_count"] == 2
+    assert after["cells"][4]["outputs"][0]["text"] == ["Spark 4.2 session ok\n"]
+
+    # Verify /usr/bin/python3 CLI invocation re-execs into venv cleanly with 0 __pycache__ in skill dir
+    res = subprocess.run(  # noqa: S603, RUF100
+        [
+            "/usr/bin/python3",
+            str(scaffold_script),
+            "--upgrade-boilerplate",
+            str(nb_file),
+            "--repo-root",
+            str(tmp_path),
+            "--verify",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert res.returncode == 0, f"{res.stdout}\n{res.stderr}"
+    skill_dir = REAL_REPO_ROOT / ".gemini" / "skills" / "repo-notebook-creator"
+    assert list(skill_dir.rglob("__pycache__")) == []
+
+
+@pytest.mark.parametrize(
+    ("snippet", "expect_violation"),
+    [
+        ('SparkSession.builder.master("local[2]").getOrCreate()\n', True),
+        ('SparkSession.builder.setMaster("local[*]").getOrCreate()\n', True),
+        ('SparkSession.builder.config("spark.master", "local[*]").getOrCreate()\n', True),
+        ('conf = {"spark.master": "local[4]"}\n', True),
+        ('import os\nos.environ["SPARK_LOCAL_IP"] = "127.0.0.1"\n', True),
+        ("TorchDistributor(num_processes=2)\n", True),
+        ("TorchDistributor(2, True)\n", True),
+        ("TorchDistributor(2, local_mode=True)\n", True),
+        ("DeepspeedTorchDistributor(numGpus=2, nnodes=1)\n", True),
+        ("DeepspeedTorchDistributor(numGpus=2, nnodes=1, localMode=True)\n", True),
+        (
+            (
+                "from google.cloud.spark_connect import GoogleSparkSession\n"
+                "spark = GoogleSparkSession.builder.getOrCreate()\n"
+            ),
+            False,
+        ),
+        ("TorchDistributor(num_processes=2, local_mode=False, use_gpu=True)\n", False),
+        ("TorchDistributor(2, False, True)\n", False),
+        ("DeepspeedTorchDistributor(numGpus=2, nnodes=1, localMode=False, useGpu=True)\n", False),
+        ("DeepspeedTorchDistributor(2, 1, False, True)\n", False),
+    ],
+)
+def test_check_spark_cloud_native_ast_matrix(snippet: str, expect_violation: bool) -> None:
+    errs = verify_workshop.check_spark_cloud_native_ast(snippet, "sample.py")
+    assert bool(errs) is expect_violation, f"snippet={snippet!r} -> errs={errs}"
+
+
+def test_verify_workshop_apache_spark_ml_static_offline_and_live_gcp_gates(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    fake_repo = tmp_path / "repo"
+    ws_dir = fake_repo / "workshops" / "apache-spark-ml"
+    ws_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["/usr/bin/git", "init", "-q"], cwd=fake_repo, check=True)  # noqa: S603, RUF100
+
+    monkeypatch.setattr(verify_workshop, "REPO_ROOT", fake_repo)
+    monkeypatch.setattr(run_workshop_scripts, "REPO_ROOT", fake_repo)
+    monkeypatch.setattr(check_notebooks, "REPO_ROOT", fake_repo)
+
+    # Copy retired_models.json so Step 1 works against fake_repo if needed
+    for hub, count in [("lectures", 7), ("architectures", 8), ("cheatsheets", 6), ("slides", 3)]:
+        hdir = ws_dir / hub
+        hdir.mkdir(parents=True, exist_ok=True)
+        (hdir / "README.md").write_text(f"# {hub.title()} Index\n", encoding="utf-8")
+        for i in range(1, count + 1):
+            (hdir / f"{i:02d}_{hub[:-1]}.md").write_text(f"# {hub.title()} {i}\n\nContent.\n", encoding="utf-8")
+
+    (ws_dir / "INSTRUCTOR_GUIDE.md").write_text("# Instructor Guide\n\nPacing & rubric.\n", encoding="utf-8")
+
+    urls = [
+        "https://spark.apache.org/docs/latest/ml-guide.html",
+        "https://spark.apache.org/docs/latest/ml-pipeline.html",
+        "https://spark.apache.org/docs/latest/ml-classification-regression.html",
+        "https://spark.apache.org/docs/latest/api/python/reference/pyspark.ml.html",
+    ]
+    (ws_dir / "data").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "data" / "spark_ml_docs_urls.json").write_text(
+        json.dumps({"total_unique_urls": len(urls), "urls": urls}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (ws_dir / "README.md").write_text(
+        f"# Apache Spark ML Workshop\n\nLinks:\n- [Guide]({urls[0]})\n- [Pipeline]({urls[1]})\n",
+        encoding="utf-8",
+    )
+
+    # Create 25 deep lesson directories (>= 150 lines each) across 6 modules
+    lesson_idx = 0
+    first_lesson_dir: Path | None = None
+    last_lesson_dir: Path | None = None
+    for mod in range(1, 7):
+        sub_count = 5 if mod == 6 else 4
+        for sub in range(1, sub_count + 1):
+            lesson_idx += 1
+            ldir = ws_dir / f"0{mod}_module_{mod}" / f"0{mod}.{sub}_lesson_{lesson_idx:02d}"
+            ldir.mkdir(parents=True, exist_ok=True)
+            if first_lesson_dir is None:
+                first_lesson_dir = ldir
+            last_lesson_dir = ldir
+            body_lines = [f"# Lesson 0{mod}.{sub} — Distributed Spark ML\n", "\n"] + [
+                f"Concept detail line {ln}: Managed Spark Connect & BigLake Iceberg.\n" for ln in range(1, 155)
+            ]
+            (ldir / "README.md").write_text("".join(body_lines), encoding="utf-8")
+
+    assert first_lesson_dir is not None and last_lesson_dir is not None
+    nb_rel = first_lesson_dir.relative_to(fake_repo).as_posix() + "/lab.ipynb"
+    nb_path = _make_spark_5badge_notebook(
+        first_lesson_dir / "lab.ipynb",
+        nb_rel,
+        executed=True,
+        extra_md=f"\n\nRefs: [Classification]({urls[2]}) and [API]({urls[3]}).\n",
+    )
+
+    # Create cloud scripts + excluded helper/infra dirs + offline pytest suite
+    (first_lesson_dir / "demo.py").write_text(
+        'import os\nassert "_".join(("SPARK", "LOCAL", "IP")) not in os.environ\nprint("demo ok")\n',
+        encoding="utf-8",
+    )
+    (first_lesson_dir / "solution.py").write_text('print("solution ok")\n', encoding="utf-8")
+    (first_lesson_dir / "exercise.py").write_text('raise NotImplementedError("TODO student")\n', encoding="utf-8")
+    (last_lesson_dir / "grade.py").write_text('print("SCORE: 100/100")\n', encoding="utf-8")
+
+    (ws_dir / "spark_ml_lab").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "spark_ml_lab" / "helper.py").write_text("raise SystemExit(99)\n", encoding="utf-8")
+    (ws_dir / "infra").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "infra" / "bootstrap.py").write_text("raise SystemExit(99)\n", encoding="utf-8")
+
+    (ws_dir / "tests").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "tests" / "test_offline.py").write_text(
+        'def test_offline_helpers() -> None:\n    # Note: "local[*]" string inside tests/ is allowed\n    assert len("local[*]") == 8\n',
+        encoding="utf-8",
+    )
+
+    # 1. Verify script discovery excludes spark_ml_lab/ and infra/ and includes grade.py
+    discovered = run_workshop_scripts.discover_scripts(ws_dir)
+    discovered_names = sorted(p.name for p, _, _ in discovered)
+    assert discovered_names == ["demo.py", "exercise.py", "grade.py", "solution.py"]
+
+    # 2. Offline default mode passes (runs AST/bytecode compile + offline pytest without launching scripts)
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", strict_docs=True, live_gcp=False) is True
+
+    # 3. Live GCP mode passes (requires executed outputs + executes demo/solution/grade/exercise without SPARK_LOCAL_IP)
+    monkeypatch.setenv("SPARK_LOCAL_IP", "127.0.0.1")
+    assert (
+        verify_workshop.verify_single_workshop("apache-spark-ml", strict_docs=True, live_gcp=True, workers=2) is True
+    )
+
+    # 4. Unexecuted notebook passes offline default, fails --live-gcp
+    _make_spark_5badge_notebook(
+        nb_path,
+        nb_rel,
+        executed=False,
+        extra_md=f"\n\nRefs: [Classification]({urls[2]}) and [API]({urls[3]}).\n",
+    )
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True, live_gcp=False) is True
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True, live_gcp=True) is False
+    _make_spark_5badge_notebook(
+        nb_path,
+        nb_rel,
+        executed=True,
+        extra_md=f"\n\nRefs: [Classification]({urls[2]}) and [API]({urls[3]}).\n",
+    )
+
+    # 5. Negative checks: cheatsheets count (README.md excluded), INSTRUCTOR_GUIDE, README <150 lines, missing URL, local[*]
+    cs_sixth = ws_dir / "cheatsheets" / "06_cheatsheet.md"
+    cs_text = cs_sixth.read_text(encoding="utf-8")
+    cs_sixth.unlink()
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
+    cs_sixth.write_text(cs_text, encoding="utf-8")
+
+    ig = ws_dir / "INSTRUCTOR_GUIDE.md"
+    ig_text = ig.read_text(encoding="utf-8")
+    ig.unlink()
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
+    ig.write_text(ig_text, encoding="utf-8")
+
+    short_rm = first_lesson_dir / "README.md"
+    orig_rm = short_rm.read_text(encoding="utf-8")
+    short_rm.write_text("# Too Short\n\nOnly 3 lines.\n", encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
+    short_rm.write_text(orig_rm, encoding="utf-8")
+
+    (ws_dir / "data" / "spark_ml_docs_urls.json").write_text(
+        json.dumps({"urls": [*urls, "https://spark.apache.org/docs/latest/ml-tuning.html"]}),
+        encoding="utf-8",
+    )
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
+    (ws_dir / "data" / "spark_ml_docs_urls.json").write_text(json.dumps({"urls": urls}), encoding="utf-8")
+
+    (first_lesson_dir / "demo.py").write_text('SparkSession.builder.master("local[*]")\n', encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
+    (first_lesson_dir / "demo.py").write_text('print("demo ok")\n', encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is True
+
+    # 6. CLI --all / positional 'all' + /usr/bin/python3 --help
+    visited: list[str] = []
+    monkeypatch.setattr(verify_workshop, "verify_single_workshop", lambda w, **_kw: visited.append(w) or True)
+    assert verify_workshop.main(["--all", "--skip-scripts"]) == 0
+    assert visited == verify_workshop.WORKSHOP_NAMES
+
+    help_res = subprocess.run(  # noqa: S603, RUF100
+        ["/usr/bin/python3", str(REAL_REPO_ROOT / "tools" / "verify_workshop.py"), "--help"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert help_res.returncode == 0
+    assert "--live-gcp" in help_res.stdout
+    assert "--all" in help_res.stdout
+
+
+@pytest.mark.parametrize(
+    ("snippet", "expect_violation"),
+    [
+        ('SparkSession.builder.remote("local[*]").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://localhost:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote(url="sc://127.0.0.1:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.config("spark.remote", "local[2]").getOrCreate()\n', True),
+        ('SparkSession.builder.config(key="spark.remote", value="sc://localhost:15002").getOrCreate()\n', True),
+        ('SparkContext("local[*]", "demo")\n', True),
+        ('from pyspark import SparkContext as SC\nSC("local[2]")\n', True),
+        ('SparkSession.builder.config(key="spark.master", value="local[2]").getOrCreate()\n', True),
+        ('SparkConf().set(key="spark.master", value="local[*]")\n', True),
+        ('SparkConf().setMaster(value="local[2]")\n', True),
+        ('SparkConf().setAll([("spark.app.name", "x"), ("spark.master", "local[*]")])\n', True),
+        ('SparkConf().setAll(pairs=[("spark.remote", "sc://localhost:15002")])\n', True),
+        ('n = 4\nSparkSession.builder.master(f"local[{n}]").getOrCreate()\n', True),
+        ('h = "10.0.0.1"\nSparkSession.builder.master(f"spark://{h}:7077").getOrCreate()\n', True),
+        ('SparkSession.builder.master("spark://10.0.0.1:7077").getOrCreate()\n', True),
+        ('SparkSession.builder.master("mesos://10.0.0.1:5050").getOrCreate()\n', True),
+        ('SparkSession.builder.master("k8s://https://10.0.0.1:443").getOrCreate()\n', True),
+        ('from pyspark.ml.torch.distributor import TorchDistributor as TD\nTD(num_processes=2)\n', True),
+        (
+            (
+                "from pyspark.ml.deepspeed.deepspeed_distributor import DeepspeedTorchDistributor as DTD\n"
+                "DTD(numGpus=2, nnodes=1)\n"
+            ),
+            True,
+        ),
+        (
+            (
+                "from pyspark.ml.torch.distributor import TorchDistributor as TD\n"
+                "TD(num_processes=2, local_mode=False, use_gpu=True)\n"
+            ),
+            False,
+        ),
+        (
+            (
+                "from pyspark.ml.deepspeed.deepspeed_distributor import DeepspeedTorchDistributor as DTD\n"
+                "DTD(numGpus=2, nnodes=1, localMode=False, useGpu=True)\n"
+            ),
+            False,
+        ),
+        ('SparkSession.builder.config("spark." + "master", "local[*]").getOrCreate()\n', True),
+        ('SparkSession.builder.config("SPARK.MASTER", "local[*]").getOrCreate()\n', True),
+        ('SparkSession.builder.config("SPARK:SPARK.MASTER", "local[2]").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://127.0.1.1:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.config("spark." + "remote", "sc://127.0.1.1:15002").getOrCreate()\n', True),
+        ('base = {}\nconf = {**base, "SPARK.MASTER": "local[2]"}\n', True),
+        ("SparkContext.getOrCreate()\n", False),
+    ],
+)
+def test_check_spark_cloud_native_ast_hardened_vectors(snippet: str, expect_violation: bool) -> None:
+    errs = verify_workshop.check_spark_cloud_native_ast(snippet, "sample_hardened.py")
+    assert bool(errs) is expect_violation, f"snippet={snippet!r} -> errs={errs}"
+
+
+@pytest.mark.parametrize(
+    ("snippet", "expect_violation"),
+    [
+        ('import os\nos.environ["SPARK_REMOTE"] = "local[*]"\n', True),
+        ('import os\nos.environ["SPARK_REMOTE"] = "sc://127.0.1.1:15002"\n', True),
+        ('import os\nos.environ["SPARK_" + "REMOTE"] = "sc://localhost:15002"\n', True),
+        ('from os import environ as env\nenv["SPARK_REMOTE"] = "local[*]"\n', True),
+        ('import os\nos.environ["MASTER"] = "local[*]"\n', True),
+        ('import os\nos.environ["MASTER"] = "yarn"\n', True),
+        ('import os\nos.environ["SPARK_" + "LOCAL_IP"] = "127.0.0.1"\n', True),
+        ("import os\nos.environ[f\"SPARK_{'LOCAL_IP'}\"] = '127.0.0.1'\n", True),
+        ('import os\nos.environ.setdefault("SPARK_REMOTE", "local[2]")\n', True),
+        ('import os\nos.environ.update({"SPARK_REMOTE": "sc://[::]:15002"})\n', True),
+        ('import os\nos.environ.update([("MASTER", "k8s://https://10.0.0.1")])\n', True),
+        ('import os\nos.environ.update(SPARK_REMOTE="local[*]")\n', True),
+        ('import os\nos.environ |= {"SPARK_REMOTE": "sc://[::1]:15002"}\n', True),
+        ('import os\nos.putenv("SPARK_REMOTE", "local[*]")\n', True),
+        ('from os import putenv\nputenv("SPARK_MASTER", "local[4]")\n', True),
+        ('monkeypatch.setenv("SPARK_REMOTE", "sc://[::ffff:127.0.0.1]:15002")\n', True),
+        ('SparkSession.builder.remote("sc://[::]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::ffff:127.0.0.1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::ffff:0.0.0.0]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[0:0:0:0:0:0:0:1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[0:0:0:0:0:0:0:0]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.master("yarn").getOrCreate()\n', True),
+        ('SparkSession.builder.master("yarn-cluster").getOrCreate()\n', True),
+        ('conf = dict([("spark.master", "local[*]"), ("spark.app.name", "demo")])\n', True),
+        ('conf = dict([("dataproc:spark.remote", "sc://[::]:15002")])\n', True),
+        ('conf = dict(zip(["spark.remote"], ["local[2]"]))\n', True),
+        ('conf = dict(spark_remote="local[*]")\n', True),
+        ('SparkSession.builder.config(map={"spark.remote": "local[*]"}).getOrCreate()\n', True),
+        ('SparkSession.builder.configs({"spark.master": "local[2]"}).getOrCreate()\n', True),
+        ('import os\nos.environ["SPARK_REMOTE"] = "sc://us-central1-dataproc.googleapis.com:443"\n', False),
+        ('import os\nassert "_".join(("SPARK", "LOCAL", "IP")) not in os.environ\n', False),
+        ('conf = dict([("spark.sql.shuffle.partitions", "200")])\n', False),
+    ],
+)
+def test_check_spark_cloud_native_ast_env_ipv6_and_dict_pairs(
+    snippet: str,
+    expect_violation: bool,
+) -> None:
+    errs = verify_workshop.check_spark_cloud_native_ast(snippet, "sample_r5.py")
+    assert bool(errs) is expect_violation, f"snippet={snippet!r} -> errs={errs}"
+
+
+@pytest.mark.parametrize(
+    ("snippet", "expect_violation"),
+    [
+        ('SparkSession.builder.remote("sc://[::0]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[0::1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[0:0::1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::0001]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[0:0:0:0:0:0:7f00:1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::ffff:7f00:1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::ffff:7f00:0001]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::ffff:0:0]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::1%eth0]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[2002:7f00:1::1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://2130706433:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://0x7f000001:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://0o17700000001:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://0177.0.0.1:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://017700000001:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://127.1:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://127.0.1:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://0:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://0x0:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://localhost.:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://sub.localhost:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[2001:0000:4136:e378:8000:63bf:80ff:fffe]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[2001:0000:7f00:0001:0000:0000:ebe0:ef0e]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[2001:0000:4136:e378:8000:63bf:ffff:ffff]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::ffff:0:127.0.0.1]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::ffff:0:0.0.0.0]:15002").getOrCreate()\n', True),
+        ('SparkSession.builder.remote("sc://[::ffff:0:7f00:1]:15002").getOrCreate()\n', True),
+        ('port = 15002\nSparkSession.builder.remote(f"sc://[::0]:{port}").getOrCreate()\n', True),
+        ('port = 15002\nSparkSession.builder.remote(f"sc://2130706433:{port}").getOrCreate()\n', True),
+        ('import os\nos.environ.__setitem__("SPARK_REMOTE", "local[*]")\n', True),
+        ('import os\nos.environ.__setitem__(key="SPARK_REMOTE", value="sc://[::0]:15002")\n', True),
+        ('import os\nos.environ.__setitem__("SPARK_" + "LOCAL_IP", "127.0.0.1")\n', True),
+        ('from os import environ as env\nenv.__setitem__("MASTER", "yarn")\n', True),
+        ('SparkSession.builder.remote("sc://us-central1-dataproc.googleapis.com:443").getOrCreate()\n', False),
+        ('SparkSession.builder.remote("sc://localhost.example.com:15002").getOrCreate()\n', False),
+        ('SparkSession.builder.remote("sc://localhost-spark.corp.example.com:15002").getOrCreate()\n', False),
+        ('c = "my-s8s"\nSparkSession.builder.remote(f"sc://{c}.dataproc.googleapis.com:443").getOrCreate()\n', False),
+        ('env = "prod"\nSparkSession.builder.remote(f"sc://0{env}-dataproc.googleapis.com:443").getOrCreate()\n', False),
+        ('SparkSession.builder.remote("sc://[2001:4860:4860::8888]:443").getOrCreate()\n', False),
+        ('SparkSession.builder.remote("sc://[2001:0000:4136:e378:8000:63bf:ebe0:ef0e]:15002").getOrCreate()\n', False),
+        ('SparkSession.builder.remote("sc://[::ffff:0:10.0.0.1]:15002").getOrCreate()\n', False),
+    ],
+)
+def test_check_spark_cloud_native_ast_rfc4291_inet_aton_and_setitem(
+    snippet: str,
+    expect_violation: bool,
+) -> None:
+    errs = verify_workshop.check_spark_cloud_native_ast(snippet, "sample_r6.py")
+    assert bool(errs) is expect_violation, f"snippet={snippet!r} -> errs={errs}"
+
+
+def test_adv_d2_ast_whitespace_control_char_remote_master_evasion() -> None:
+    """Tier 5 Adversarial Defect D2: check_spark_cloud_native_ast must match runtime whitespace/control-char stripping."""
+    evasion_snippets = [
+        'spark = SparkSession.builder.remote("sc://localhost :15002").getOrCreate()',
+        'spark = SparkSession.builder.remote("sc://[ ::1 ]:15002").getOrCreate()',
+        'spark = SparkSession.builder.master("loc\\x00al[*]").getOrCreate()',
+        'spark = SparkSession.builder.config("spark.master", "ya\\x00rn").getOrCreate()',
+    ]
+    for code in evasion_snippets:
+        errs = verify_workshop.check_spark_cloud_native_ast(code, "adv_evasion.py")
+        assert errs, f"Expected AST validator to reject {code!r}, got 0 errors"
+
+
+def test_adv_run_workshop_scripts_resolve_discover_and_run_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tier 5 White-Box Gap G2: Exercise resolve_workshop_python and run_one statuses in tools/run_workshop_scripts.py."""
+    rws = run_workshop_scripts
+
+    ws_dir = tmp_path / "workshops" / "demo-ws"
+    lesson_dir = ws_dir / "01-intro"
+    lesson_dir.mkdir(parents=True)
+
+    s_pass = lesson_dir / "demo.py"
+    s_pass.write_text(
+        'import warnings\nwarnings.warn("old_api is deprecated", DeprecationWarning)\nprint("ok")\n',
+        encoding="utf-8",
+    )
+    s_stub = lesson_dir / "exercise.py"
+    s_stub.write_text('raise NotImplementedError("TODO student")\n', encoding="utf-8")
+    s_noweb = lesson_dir / "agent_noweb.py"
+    s_noweb.write_text('print("⚠️ Falling back to mock mode")\n', encoding="utf-8")
+
+    monkeypatch.setattr(rws, "REPO_ROOT", tmp_path)
+    py_bin = rws.resolve_workshop_python(ws_dir)
+    assert Path(py_bin).exists()
+
+    res_pass = rws.run_one(py_bin, s_pass, [], allow_not_implemented=False, timeout_sec=10)
+    assert res_pass["status"] == "PASS"
+    assert len(res_pass["deprecation_warnings"]) >= 1
+
+    res_stub = rws.run_one(py_bin, s_stub, [], allow_not_implemented=True, timeout_sec=10)
+    assert res_stub["status"] == "EXERCISE_STUB"
+
+    res_noweb = rws.run_one(py_bin, s_noweb, [], allow_not_implemented=False, timeout_sec=10)
+    assert res_noweb["status"] == "FAIL"
+
+    # Verify SPARK_ML_LAB_LEDGER_PATH ephemeral isolation and cleanup on apache-spark-ml scripts
+    monkeypatch.delenv("SPARK_ML_LAB_LEDGER_PATH", raising=False)
+    spark_script = tmp_path / "workshops" / "apache-spark-ml" / "01-intro" / "demo.py"
+    spark_script.parent.mkdir(parents=True, exist_ok=True)
+    spark_script.write_text(
+        'import os, pathlib\n'
+        'lp = pathlib.Path(os.environ["SPARK_ML_LAB_LEDGER_PATH"])\n'
+        'lp.write_text("{}", encoding="utf-8")\n'
+        'pathlib.Path(f"{lp}.lock").write_text("", encoding="utf-8")\n'
+        'print(lp)\n',
+        encoding="utf-8",
+    )
+    res_spark = rws.run_one(py_bin, spark_script, [], allow_not_implemented=False, timeout_sec=10)
+    assert res_spark["status"] == "PASS"
+
+    def fake_timeout_run(*_args: object, **_kwargs: object) -> object:
+        raise subprocess.TimeoutExpired(cmd="python", timeout=1)
+
+    monkeypatch.setattr(rws.subprocess, "run", fake_timeout_run)
+    res_to = rws.run_one(py_bin, spark_script, [], allow_not_implemented=False, timeout_sec=1)
+    assert res_to["status"] == "TIMEOUT"
+
+
+def test_adv_verify_workshop_and_run_workshop_scripts_all_families_and_cli_branches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tier 5 White-Box Coverage: Exercise verify_single_workshop families, run_workshop_scripts discovery, and CLI main()."""
+    fake_repo = tmp_path / "repo"
+    (fake_repo / "workshops").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(verify_workshop, "REPO_ROOT", fake_repo)
+    monkeypatch.setattr(run_workshop_scripts, "REPO_ROOT", fake_repo)
+
+    # 1. resolve_workshop_python fallback chain (workshop .venv -> shared .venv)
+    ws_custom = fake_repo / "workshops" / "custom-ws"
+    ws_venv_py = ws_custom / ".venv" / "bin" / "python"
+    ws_venv_py.parent.mkdir(parents=True, exist_ok=True)
+    ws_venv_py.write_text("#!/bin/sh\n", encoding="utf-8")
+    assert run_workshop_scripts.resolve_workshop_python(ws_custom) == str(ws_venv_py)
+    ws_venv_py.unlink()
+    shared_venv_py = fake_repo / "workshops" / ".venv" / "bin" / "python"
+    shared_venv_py.parent.mkdir(parents=True, exist_ok=True)
+    shared_venv_py.write_text("#!/bin/sh\n", encoding="utf-8")
+    assert run_workshop_scripts.resolve_workshop_python(ws_custom) == str(shared_venv_py)
+    shared_venv_py.unlink()
+
+    # 2. discover_scripts across bigquery-graph, machine-learning, google-adk-beginner, model-armor
+    for wname, fnames in [
+        ("bigquery-graph", ["demo.py", "solution.py", "exercise.py"]),
+        ("machine-learning", ["demo.py", "solution.py", "exercise.py", "exercise_and_solution.py"]),
+        ("google-adk-beginner", ["agent_noweb.py", "demo.py", "solution.py", "exercise.py", "verify_environment.py"]),
+        ("model-armor", ["demo.py", "solution.py", "grade.py", "exercise.py"]),
+    ]:
+        ldir = fake_repo / "workshops" / wname / "01_lesson"
+        ldir.mkdir(parents=True, exist_ok=True)
+        for fn in fnames:
+            (ldir / fn).write_text('print("ok")\n', encoding="utf-8")
+        monkeypatch.setattr(
+            run_workshop_scripts.subprocess,
+            "check_output",
+            lambda *_a, _w=wname, _fns=fnames, **_kw: "\n".join(
+                f"workshops/{_w}/01_lesson/{fn}" for fn in _fns
+            ),
+        )
+        items = run_workshop_scripts.discover_scripts(fake_repo / "workshops" / wname)
+        assert len(items) == len(fnames)
+
+    # 3. run_workshop_scripts.main() with --json-report (PASS and FAIL exit codes)
+    report_file = tmp_path / "rws_report.json"
+    monkeypatch.setattr(
+        run_workshop_scripts,
+        "run_workshop",
+        lambda w, **_kw: {
+            "workshop": w,
+            "python": sys.executable,
+            "total_scripts": 1,
+            "counts": {"PASS": 1, "EXERCISE_STUB": 0, "FAIL": 0, "TIMEOUT": 0},
+            "lesson_deprecation_warnings": 0,
+            "results": [
+                {
+                    "script": f"workshops/{w}/01_lesson/demo.py",
+                    "args": [],
+                    "status": "PASS",
+                    "returncode": 0,
+                    "elapsed_sec": 0.01,
+                    "deprecation_warnings": [],
+                    "output_tail": "",
+                }
+            ],
+        },
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["run_workshop_scripts.py", "--workshop", "machine-learning", "--json-report", str(report_file)],
+    )
+    assert run_workshop_scripts.main() == 0
+    assert json.loads(report_file.read_text(encoding="utf-8"))["workshop"] == "machine-learning"
+
+    monkeypatch.setattr(
+        run_workshop_scripts,
+        "run_workshop",
+        lambda w, **_kw: {
+            "workshop": w,
+            "python": sys.executable,
+            "total_scripts": 1,
+            "counts": {"PASS": 0, "EXERCISE_STUB": 0, "FAIL": 1, "TIMEOUT": 0},
+            "lesson_deprecation_warnings": 0,
+            "results": [
+                {
+                    "script": f"workshops/{w}/01_lesson/demo.py",
+                    "args": [],
+                    "status": "FAIL",
+                    "returncode": 1,
+                    "elapsed_sec": 0.01,
+                    "deprecation_warnings": [],
+                    "output_tail": "boom",
+                }
+            ],
+        },
+    )
+    assert run_workshop_scripts.main() == 1
+
+    # 4. verify_single_workshop across bigquery-ai-ml-bigframes, bigquery-graph, agent-platform-mlops,
+    #    ai-native-harness-engineering, model-armor, and google-adk-intermediate
+    bq_ws = fake_repo / "workshops" / "bigquery-ai-ml-bigframes"
+    (bq_ws / "data").mkdir(parents=True, exist_ok=True)
+    p1_name = "_".join(("p1", "notebook" + "lm", "urls.json"))
+    u_bq = "https://docs.cloud.google.com/bigquery/docs/introduction"
+    (bq_ws / "data" / p1_name).write_text(json.dumps({"urls": [u_bq]}), encoding="utf-8")
+    (bq_ws / "README.md").write_text(f"# BQ\n\n{u_bq}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        verify_workshop.subprocess,
+        "check_output",
+        lambda *_a, **_kw: "workshops/bigquery-ai-ml-bigframes/README.md\n",
+    )
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is True
+
+    g_ws = fake_repo / "workshops" / "bigquery-graph"
+    (g_ws / "data").mkdir(parents=True, exist_ok=True)
+    g_name = "_".join(("graph", "notebook" + "lm", "urls.json"))
+    u_g = "https://docs.cloud.google.com/bigquery/docs/graph-overview"
+    (g_ws / "data" / g_name).write_text(json.dumps({"urls": [u_g]}), encoding="utf-8")
+    (g_ws / "README.md").write_text(f"# Graph\n\n{u_g}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        verify_workshop.subprocess,
+        "check_output",
+        lambda *_a, **_kw: "workshops/bigquery-graph/README.md\n",
+    )
+    assert verify_workshop.verify_single_workshop("bigquery-graph", skip_scripts=True) is True
+
+    for hub_ws_name, counts in [
+        ("agent-platform-mlops", [("architectures", 6), ("cheatsheets", 5), ("lectures", 6), ("slides", 2)]),
+        ("ai-native-harness-engineering", [("architectures", 6), ("cheatsheets", 6), ("lectures", 6), ("slides", 2)]),
+    ]:
+        h_ws = fake_repo / "workshops" / hub_ws_name
+        for hub, cnt in counts:
+            (h_ws / hub).mkdir(parents=True, exist_ok=True)
+            for idx in range(cnt):
+                (h_ws / hub / f"{idx:02d}.md").write_text("# Doc\n", encoding="utf-8")
+        (h_ws / "README.md").write_text("# Hub\n", encoding="utf-8")
+        monkeypatch.setattr(
+            verify_workshop.subprocess,
+            "check_output",
+            lambda *_a, _w=hub_ws_name, **_kw: f"workshops/{_w}/README.md\n",
+        )
+        assert verify_workshop.verify_single_workshop(hub_ws_name, skip_scripts=True) is True
+
+    ma_ws = fake_repo / "workshops" / "model-armor"
+    (ma_ws / "data").mkdir(parents=True, exist_ok=True)
+    u_ma = "https://docs.cloud.google.com/model-armor/overview"
+    (ma_ws / "data" / "model_armor_docs_urls.json").write_text(json.dumps({"urls": [u_ma]}), encoding="utf-8")
+    for hub, cnt in [("architectures", 6), ("cheatsheets", 5), ("lectures", 6), ("slides", 3)]:
+        (ma_ws / hub).mkdir(parents=True, exist_ok=True)
+        for idx in range(cnt):
+            (ma_ws / hub / f"{idx:02d}.md").write_text("# Doc\n", encoding="utf-8")
+    (ma_ws / "README.md").write_text(f"# MA\n\n{u_ma}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        verify_workshop.subprocess,
+        "check_output",
+        lambda *_a, **_kw: "workshops/model-armor/README.md\n",
+    )
+    assert verify_workshop.verify_single_workshop("model-armor", skip_scripts=True) is True
+

@@ -5,6 +5,7 @@ Welcome to the **`gcp-ai-engineering`** repository. This file serves as the prim
 @.gemini/rules/01-agentic-workflow-and-planning.md
 @.gemini/rules/02-grounding-and-notebooklm.md
 @.gemini/rules/02b-cloud-security-spark-and-github-notebooklm.md
+@.gemini/rules/02c-cloud-ai-ml-and-data-notebooklm.md
 @.gemini/rules/03-python-ml-and-data-standards.md
 @.gemini/rules/04-cloudtop-and-ui-standards.md
 
