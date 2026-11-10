@@ -4,7 +4,7 @@
   Guide: ../README.md#6-collaborative-adversarial-planning-the-protocol
 -->
 
-# Cross-Review Ledger: Reviewer <anonymized ID> · Round <N>
+# Cross-Review Ledger: Reviewer {{anonymized ID}} · Round {{N}}
 
 ## A. Ledger: what I learned from the other plans
 
@@ -13,9 +13,9 @@ Change your position **only** when a peer provides evidence or reasoning you can
 
 | ID | Source plan | Idea / finding | Verdict | Rationale | Evidence | Question for (human / Plan N) |
 | :--- | :--- | :--- | :---: | :--- | :--- | :--- |
-| L-01 | Plan <n> | <...> | ✅ Accept | <...> | <...> | — |
-| L-02 | Plan <n> | <...> | ❌ Reject | <...> | <...> | — |
-| L-03 | Plan <n> | <...> | ❓ Needs info | <...> | <...> | **Human:** <...> |
+| L-01 | Plan {{n}} | <...> | ✅ Accept | <...> | <...> | — |
+| L-02 | Plan {{n}} | <...> | ❌ Reject | <...> | <...> | — |
+| L-03 | Plan {{n}} | <...> | ❓ Needs info | <...> | <...> | **Human:** <...> |
 
 ## B. Rubric scores (1–5), applied to every plan, including my own
 
@@ -37,9 +37,9 @@ Weights come from the WHY (adjust per project; the weights must sum to 100%).
 
 | Rank | Plan | One-line justification |
 | :---: | :--- | :--- |
-| 1 | Plan <n> | <...> |
-| 2 | Plan <n> | <...> |
-| 3 | Plan <n> | <...> |
+| 1 | Plan {{n}} | <...> |
+| 2 | Plan {{n}} | <...> |
+| 3 | Plan {{n}} | <...> |
 
 **Self-vote disclosure:** if I ranked my own plan #1, here is the evidence-based justification: <...>
 
@@ -50,7 +50,7 @@ Weights come from the WHY (adjust per project; the weights must sum to 100%).
 | <...> | <...> | <...> | <...> | <...> |
 
 ## E. My revised plan
-<Attach the full revised plan using PLAN.template.md, with every ✅ Accept from section A incorporated and each change marked "(from L-xx)".>
+{{Attach the full revised plan using PLAN.template.md, with every ✅ Accept from section A incorporated and each change marked "(from L-xx)".}}
 
 ## F. Open claims against the leading plan
 
@@ -58,4 +58,4 @@ If another plan is leading (or likely to win), record any specific issue you sti
 
 | Target plan | Claim | Explanation (why it matters, what breaks) | Evidence (file:line, docs, test, measurement) | Severity (L/M/H) |
 | :--- | :--- | :--- | :--- | :---: |
-| Plan <n> | <...> | <...> | <...> | <...> |
+| Plan {{n}} | <...> | <...> | <...> | <...> |

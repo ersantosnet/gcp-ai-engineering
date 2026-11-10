@@ -2,6 +2,8 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0 (see the repository LICENSE).
 """Collaborative Adversarial Planning (CAP) orchestrator, by Eri Santos.
 
 A small, single-file, model-agnostic implementation of the CAP protocol described in

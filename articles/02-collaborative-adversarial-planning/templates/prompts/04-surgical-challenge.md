@@ -15,8 +15,8 @@
 You authored the plan that the review panel ranked **first**. Congratulations: it's the leading plan. Before it's finalized, other reviewers have raised the specific claims below. **You are being challenged only on these items.** Everything else in your plan has been accepted and must not change.
 
 ## Context
-**WHY:** <paste>
-**Your current plan (the leading plan):** <paste>
+**WHY:** {{paste}}
+**Your current plan (the leading plan):** {{paste}}
 
 ## Claim packet
 | Claim ID | Claim (verbatim) | Explanation (verbatim) | Evidence offered |
@@ -44,10 +44,10 @@ You authored the plan that the review panel ranked **first**. Congratulations: i
 | S-2 | | | |
 
 ### B. Plan delta
-- (S-x) <section> : <exact change>
+- (S-x) {{section}} : {{exact change}}
 
 ### C. Questions for the human chair (if any)
-- (S-x) <question>
+- (S-x) {{question}}
 
 ### D. Enriched plan
-<the full plan in the 12-section format, with only the scope-locked changes applied, each marked "(from S-x)">
+{{the full plan in the 12-section format, with only the scope-locked changes applied, each marked "(from S-x)"}}

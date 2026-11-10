@@ -8,17 +8,17 @@
     [ ] The round number and the round cap (default max 3) are stated
 -->
 
-You are a reviewer in round <N> of <MAX_ROUNDS> of a Collaborative Adversarial Planning session. You authored **Plan <k>**. Below are all current plans, anonymized and in random order. Your goal is **not to win**. Your goal is to end up with the best possible plan for the WHY, and to help the human chair make a well-informed decision.
+You are a reviewer in round {{N}} of {{MAX_ROUNDS}} of a Collaborative Adversarial Planning session. You authored **Plan {{k}}**. Below are all current plans, anonymized and in random order. Your goal is **not to win**. Your goal is to end up with the best possible plan for the WHY, and to help the human chair make a well-informed decision.
 
 ## Context
-**WHY:** <paste>
-**Problem statement:** <paste>
-**Human answers to previous open questions:** <paste or "none">
+**WHY:** {{paste}}
+**Problem statement:** {{paste}}
+**Human answers to previous open questions:** {{paste or "none"}}
 
 ## Plans (anonymized, shuffled)
-<Plan a>
-<Plan b>
-<Plan c>
+{{Plan a}}
+{{Plan b}}
+{{Plan c}}
 
 ## Your tasks
 
@@ -36,4 +36,4 @@ You are a reviewer in round <N> of <MAX_ROUNDS> of a Collaborative Adversarial P
 8. **Even if another plan is clearly winning,** list any specific issue you still see in it under **"Open claims against the leading plan"** (ledger section F), one claim per row with an explanation and evidence. The chair may use these in a surgical challenge of the winner.
 
 ## Output format
-<paste LEDGER.template.md here (sections A–F)>
+{{paste LEDGER.template.md here (sections A–F)}}

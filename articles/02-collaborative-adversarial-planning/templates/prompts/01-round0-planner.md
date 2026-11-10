@@ -9,10 +9,10 @@ You are one of several independent planners. Other planners are working on the s
 ## Context
 
 **WHY (Purpose + Stakes & End State):**
-<paste the project's WHY block>
+{{paste the project's WHY block}}
 
 **Problem statement:**
-<what to build, or the regression to investigate and fix, including symptoms, reproduction steps, and constraints>
+{{what to build, or the regression to investigate and fix, including symptoms, reproduction steps, and constraints}}
 
 ## Rules
 
@@ -26,4 +26,4 @@ You are one of several independent planners. Other planners are working on the s
 
 ## Output format
 
-<paste PLAN.template.md here>
+{{paste PLAN.template.md here}}

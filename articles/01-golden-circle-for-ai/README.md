@@ -284,7 +284,7 @@ Not every tool reads `AGENTS.md` by default. Keep **one source of truth** and br
 You'll meet the WHY under other names. Here's what each of these is and which Golden Circle ring it maps to:
 
 - **Kiro steering files (`product.md`, `tech.md`, `structure.md`).** [Kiro](https://kiro.dev/) is an agentic IDE built around spec-driven development. It keeps persistent "steering" files in `.kiro/steering/` that are loaded into its interactions. `product.md` holds the product's purpose, target users, key features, and business objectives. Kiro's docs say it exists so the agent understands *"the 'why' behind technical decisions."* [[13]](#ref13) `tech.md` (stack and technical constraints) and `structure.md` (codebase layout) are the HOW. **`product.md` ≈ WHY.**
-- **GitHub Spec Kit `constitution.md`.** [Spec Kit](https://github.com/github/spec-kit) is GitHub's open-source toolkit for spec-driven development: you write a spec, generate a plan, break it into tasks, then implement. The **constitution** holds the project's non-negotiable principles ("articles"). The planning step enforces them through explicit gates, such as a *Simplicity Gate* and an *Anti-Abstraction Gate* [[14]](#ref14). The constitution is mostly **HOW-level principles**; the feature `spec.md` (user stories, the value to the user) is where the **feature-level WHY** lives. A good test: does each constitution article carry its *because*?
+- **GitHub Spec Kit `constitution.md`.** [Spec Kit](https://github.com/github/spec-kit) is GitHub's open-source toolkit for spec-driven development [[15]](#ref15): you write a spec, generate a plan, break it into tasks, then implement. The **constitution** holds the project's non-negotiable principles ("articles"). The planning step enforces them through explicit gates, such as a *Simplicity Gate* and an *Anti-Abstraction Gate* [[14]](#ref14). The constitution is mostly **HOW-level principles**; the feature `spec.md` (user stories, the value to the user) is where the **feature-level WHY** lives. A good test: does each constitution article carry its *because*?
 - **ADK system instructions, for agents *you build*.** Everything so far concerns the *coding agents that build for you*. But the Golden Circle applies just as much to the *agents you build and ship to customers*. In Google's Agent Development Kit (ADK), that's the agent's instruction. See [the ADK example in Section 10](#105-bonus-the-golden-circle-inside-agents-you-build-adk).
 
 ---
@@ -428,7 +428,7 @@ Same WHAT. Different WHY. **The second answer is cheaper *and* more valuable**, 
 
 ### 10.5 Bonus: the Golden Circle *inside* agents you build (ADK)
 
-For agents you ship, the product's WHY belongs in the agent's instructions. In ADK (verified against the installed `google-adk` package source [[22]](#ref22)):
+For agents you ship, the product's WHY belongs in the agent's instructions. In ADK [[21]](#ref21) (verified against the installed `google-adk` package source [[22]](#ref22)):
 
 - **`instruction`**: the agent's guidance. It supports `{state}` placeholders and dynamic `InstructionProvider` callables.
 - **`static_instruction`**: content sent *literally* as the system instruction at the start of every request, designed for **context caching**. When it's set, `instruction` is sent after it as user content. A stable product WHY is the ideal static, cacheable content.
@@ -451,7 +451,7 @@ WHY (read first):
 
 loan_review_agent = LlmAgent(
     name="loan_review_agent",
-    model="gemini-2.5-flash",
+    model="gemini-3.8-flash",
     static_instruction=PRODUCT_WHY,           # Stable WHY: cache-friendly system instruction
     instruction="The officer on duty is {user:officer_name}. Answer using the review tools.",
 )
