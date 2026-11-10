@@ -8,28 +8,6 @@ A comprehensive mono-repository of hands-on **Machine Learning**, **Google Agent
 
 ```text
 gcp-ai-engineering/
-├── GEMINI.md                                # Root Gemini context & modular rule imports
-├── AGENTS.md                                # Open vendor-neutral AI agent specification
-├── .gemini/
-│   ├── rules/                               # Modular Markdown rules (auto-loaded by agents)
-│   │   ├── 01-agentic-workflow-and-planning.md
-│   │   ├── 02-grounding-and-notebooklm.md
-│   │   ├── 03-python-ml-and-data-standards.md
-│   │   └── 04-cloudtop-and-ui-standards.md
-│   └── skills/                              # Workspace-scoped skills
-│       ├── repo-notebook-creator/           # 5-runtime .ipynb scaffolder & upgrader across 334 notebooks (Apache-2.0, LinkedIn, GCP badges)
-│       └── wget-url-extractor/              # GNU wget --spider URL extractor to JSON for NotebookLM
-├── _agents/
-│   ├── rules.json                           # Antigravity / Jetski rules discovery bridge
-│   └── skills.json                          # Antigravity / Jetski skills discovery bridge
-├── docs/
-│   └── url-manifests/
-│       ├── bigquery-docs-urls.json          # 1,453 BigQuery documentation URLs (6 NotebookLM partitions)
-│       ├── gemini-enterprise-agent-platform-urls.json # 749 Gemini Enterprise Agent Platform URLs (P1 & P2)
-│       ├── gemini-enterprise-docs-urls.json # 1,022 Gemini Enterprise documentation URLs (P1, P2 & P3)
-│       ├── harness-skills-mcp-docs-urls.json # 73 Antigravity, Agent Skills (SKILL.md) & MCP specification URLs
-│       ├── model-armor-docs-urls.json       # 64 Google Cloud Model Armor documentation URLs (1 consolidated partition)
-│       └── spark-ml-docs-urls.json          # 308 Apache Spark ML & PySpark ML URLs (1 consolidated NotebookLM)
 ├── learning/                                # Applied AI Engineering, One Concept at a Time (21 folders 00–20, 146 5-runtime notebooks)
 │   ├── shared/                              # learnkit helpers, linters, link checker, templates & offline LLM fixtures
 │   ├── 00-math-for-ai/                      # Vectors/shapes, calculus, entropy/KL, bootstrap/FDR, SVD, float precision & vectorized processing
@@ -57,7 +35,7 @@ gcp-ai-engineering/
 ├── workshops/                               # 11 workshops (188 5-runtime standardized .ipynb notebooks across 7 tracks + 4 ADK packages)
 │   ├── ai-native-harness-engineering/       # 6-Module, 24-Lesson AI-Native Architecture, SKILL.md, Antigravity Harness & MCP Curriculum (25 notebooks)
 │   ├── agent-platform-mlops/                # 6-Module, 24-Sub-Module Traditional MLOps on Gemini Enterprise Agent Platform Curriculum (25 notebooks)
-│   ├── apache-spark-ml/                     # 6-Module, 24-Sub-Module Apache Spark ML & PySpark ML Curriculum (26 notebooks, 308 URLs)
+│   ├── apache-spark-ml/                     # 7-Module, 25-Lesson Cloud-Native Apache Spark 4.x & Open Lakehouse AI Engineering Curriculum (26 notebooks)
 │   ├── bigquery-ai-ml-bigframes/            # 7-Module, 30-Sub-Module BigQuery AI, BQML, Vector Search, BigFrames & MLOps Curriculum (32 notebooks)
 │   ├── bigquery-graph/                      # 5-Module, 20-Sub-Module BigQuery Graph (ISO GQL, Semantic Measures & GraphRAG) Curriculum (21 notebooks)
 │   ├── machine-learning/                    # 8-Module, 34-Lesson Applied Scikit-Learn 1.9 Curriculum (34 notebooks)
@@ -91,7 +69,7 @@ All **334 curriculum and workshop `.ipynb` notebooks** across [`workshops/`](wor
 | **AI-Native Application Architecture, Agent Skills (`SKILL.md`), Antigravity Harness Engineering & MCP Servers** | [`workshops/ai-native-harness-engineering/`](workshops/ai-native-harness-engineering/README.md) | Complete **6-Module, 24-Sub-Module** curriculum (`20` Reference Hub files in `architectures/`, `cheatsheets/`, `lectures/`, `slides/`, `25` 4-badge `.ipynb` notebooks, `72` `.py` scripts, installable `harness_pack/` Antigravity plugin bundle, and **SpecForge AI-Native Architecture Studio** on `127.0.0.1:8088`). Covers 64-token KV prefix cache alignment, grammar-constrained outputs, capability taint tracking, DAG `Workflow` vs. Agent vs. `run_workflow` vs. `swarm` vs. `A2A`/`A2UI (v0.8/v0.9)` ($p^k$ reliability math), 3-tier `SKILL.md` progressive disclosure & ADK `SkillToolset`, Antigravity's 7-level discovery hierarchy & `20,000`-token `defaultRulesBudget`, executable 6-event `hooks.json` handlers, runnable AuxPane UI Sidecars (`sidecar.json` + `agentapi`), dual-transport `FastMCP` (`stdio` + `Streamable HTTP`), 4-way CLI/Skills/MCP benchmarks, Zero-Copy Federated Query Mode, and 8-Primitive Pareto tradeoff optimization. |
 | **Google Cloud Model Armor Security & Governance** | [`workshops/model-armor/`](workshops/model-armor/README.md) | Complete **6-Module, 24-Lesson** curriculum (`00_setup/` + `24` hands-on lessons, `20` Reference Hub files in `architectures/`, `cheatsheets/`, `lectures/`, `slides/`, `25` 4-badge `.ipynb` notebooks, 100-point Red-Team vs. Blue-Team Capstone CTF `grade.py`, and Interactive Web Arena on `127.0.0.1:8088`) grounded in all **64 official Model Armor URLs**. Covers `sanitizeUserPrompt`, `sanitizeModelResponse`, Sensitive Data Protection (SDP) inspection & de-identification, hierarchical `FloorSetting`s, exclusion rules, and integrations across Gemini Enterprise, Agent Gateway, ADK, Vertex AI, LangChain, MCP, Apigee, and GKE. |
 | **Traditional MLOps on Gemini Enterprise Agent Platform** | [`workshops/agent-platform-mlops/`](workshops/agent-platform-mlops/README.md) | Complete **6-Module, 24-Sub-Module** curriculum (`126` files total: `architectures/`, `cheatsheets/`, `lectures/`, `slides/` + `25` 4-badge `.ipynb` notebooks & `48` `.py` scripts) grounded in **Theme:** `Gemini Enterprise Agent Platform — P1: Guides, Runtime, Governance & MCP Reference` and `P2: Agent, Session, Memory, Sandbox & RAG REST API Reference`. Covers dual-plane Feature Store (`FeatureOnlineStore` vs Memory Bank vs RAG Engine vs Vector Search 2.0), Sandbox-executed training (`scale/sandbox`) & Model Registry vs Agent Registry, Online Prediction vs Agent Runtime (`reasoningEngines`), continuous drift/quality evaluation (`optimize/evaluation` + `optimize/observability`), Policy Engine & Gateways (`govern/policies`, `govern/gateways`), and Hybrid Predictive-Agentic MLOps pipelines. |
-| **Apache Spark ML & PySpark ML (`spark.ml` & `spark.mllib`)** | [`workshops/apache-spark-ml/`](workshops/apache-spark-ml/README.md) | Complete **6-Module, 24-Sub-Module** curriculum grounded 100% in the **308 official URLs** (**Theme:** `Apache Spark ML & PySpark ML — Guides & Python API Reference`). Covers DataFrame `Pipeline` / `Estimator` / `Transformer`, `vector_to_array`, `pyspark.ml.linalg` & `stat`, all 57 `pyspark.ml.feature` extractors/transformers/LSH (`HashingTF`, `IDF`, `Word2Vec`, `TargetEncoder`, `RobustScaler`, `SQLTransformer`, `RFormula`, `PCA`, `MinHashLSH`), `LogisticRegression` / `LinearSVC` / `FMClassifier` / `GBTClassifier` / `MLP`, `GLR` / `AFTSurvivalRegression` / `IsotonicRegression`, `KMeans` / `BisectingKMeans` / `GaussianMixture` / `LDA` / `PIC`, `ALS` recommendations, `FPGrowth` / `PrefixSpan`, `CrossValidator`, `TorchDistributor`, GCP Dataproc Serverless (`F.broadcast()`, `SparkXGBClassifier`), and RDD `pyspark.mllib` migration. Includes `26` 4-badge interactive `.ipynb` notebooks and Dual-Mode `uv` execution (`local[*]` + GCP Dataproc). |
+| **Apache Spark ML & PySpark ML (`spark.ml` & `spark.mllib`)** | [`workshops/apache-spark-ml/`](workshops/apache-spark-ml/README.md) | Complete **7-Module, 25-Lesson** Cloud-Native Apache Spark 4.x & Open Lakehouse AI Engineering curriculum grounded in the official Apache Spark ML documentation (**Theme:** `Apache Spark ML & PySpark ML — Guides & Python API Reference`). Covers DataFrame `Pipeline` / `Estimator` / `Transformer`, `vector_to_array`, `pyspark.ml.linalg` & `stat`, `pyspark.ml.feature` extractors/transformers/LSH (`HashingTF`, `IDF`, `Word2Vec`, `TargetEncoder`, `RobustScaler`, `SQLTransformer`, `RFormula`, `PCA`, `MinHashLSH`), `LogisticRegression` / `LinearSVC` / `FMClassifier` / `GBTClassifier` / `MLP`, `GLR` / `AFTSurvivalRegression` / `IsotonicRegression`, `KMeans` / `BisectingKMeans` / `GaussianMixture` / `LDA` / `PIC`, `ALS` recommendations, `FPGrowth` / `PrefixSpan`, `CrossValidator`, `TorchDistributor`, GCP Dataproc Serverless (`F.broadcast()`, `SparkXGBClassifier`), and RDD `pyspark.mllib` migration. Includes `26` 5-badge interactive `.ipynb` notebooks on Google Cloud Managed Service for Apache Spark. |
 | **BigQuery AI, BQML, Vector Search, BigFrames & MLOps** | [`workshops/bigquery-ai-ml-bigframes/`](workshops/bigquery-ai-ml-bigframes/README.md) | Complete **7-Module, 30-Sub-Module** curriculum grounded 100% in the **193 official URLs** of Documentation Partition `P1` (`BigQuery Docs — P1: AI, BQML, Vector Search & BigFrames`). Covers `AI.GENERATE`, `AI.IF`, `AI.CLASSIFY`, `AI.SCORE`, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH` (`IVF`/`TREE_AH` + hybrid search), `BOOSTED_TREE`/`ARIMA_PLUS_XREG`/`TimesFM`, `ML.EXPLAIN_PREDICT`, `bigframes.pandas` / `bigframes.ml`, BigLake Iceberg, Apache Spark Stored Procedures, and **Module 07: End-to-End BigQuery MLOps** (`ML.FEATURES_AT_TIME`, `MODEL_TYPE='TRANSFORM_ONLY'`, `MODEL_REGISTRY='VERTEX_AI'`, `ML.VALIDATE_DATA_SKEW`, `ML.VALIDATE_DATA_DRIFT`, `ML.TFDV_VALIDATE`, Dataform SQLX, and Vertex AI Pipelines). Includes `32` 5-badge (`Open in BigQuery Studio`) `.ipynb` notebooks, `.sql` scripts, and `.py` runners. |
 | **BigQuery Graph (ISO GQL, Semantic Measures & GraphRAG)** | [`workshops/bigquery-graph/`](workshops/bigquery-graph/README.md) | Complete **5-Module, 20-Sub-Module** curriculum grounded 100% in the **28 official BigQuery Graph URLs** across Documentation Partitions `P2`, `P5` + the `bigquery-graph` skill. Covers `CREATE PROPERTY GRAPH` DDL, PK/FK join pruning, standalone ISO GQL (`MATCH`, `OPTIONAL MATCH`, `LET`, `FILTER`, `NEXT`), quantified multi-hop paths (`{m, n}`, `TRAIL`, `ACYCLIC`, `ANY SHORTEST`), `GRAPH_TABLE` SQL integration, Semantic Graphs (`MEASURE` + `GRAPH_EXPAND` + `AGG()`), `TO_JSON(p)` visualization, and End-to-End **GraphRAG** (`VECTOR_SEARCH` + `GRAPH_TABLE` + `AI.GENERATE`). Includes `21` 5-badge (`Open in BigQuery Studio`) interactive `.ipynb` notebooks. |
 | **Applied Machine Learning (Scikit-Learn 1.9)** | [`workshops/machine-learning/`](workshops/machine-learning/README.md) | Complete **8-Module, 34-Lesson** curriculum grounded in official Scikit-Learn 1.9 documentation. Covers data prep, leakage-free `Pipeline` + `ColumnTransformer`, `.set_output(transform="pandas")`, `TargetEncoder`, `HistGradientBoostingClassifier` / `Regressor`, `TunedThresholdClassifierCV`, `CalibratedClassifierCV`, `HDBSCAN`, `IsolationForest`, and `permutation_importance`. Every lesson includes a `README.md` with official docs links, a standalone `demo.py`, and a 2-badge `demo.ipynb` (`34` notebooks). |
@@ -128,31 +106,7 @@ See the **[Quick Lookup by Operational Goal & Tag Matrix in `demos/README.md`](d
 
 ---
 
-## 3. Agentic Engineering Rules & Workspace Skills
-
-This repository enforces a structured **Agentic Engineering & Grounding Protocol** defined in [`GEMINI.md`](GEMINI.md), [`AGENTS.md`](AGENTS.md), and [`.gemini/rules/`](.gemini/rules/):
-
-1. **Plan-Before-Execution & Granular Phased Testing ([`01-agentic-workflow-and-planning.md`](.gemini/rules/01-agentic-workflow-and-planning.md)):**
-   - Agents ask clarifying questions before planning, freely run read-only diagnostics or `scratch/` scripts to verify assumptions, and produce an **8-part implementation plan** with a **Test Plan at the end of every phase**.
-   - Plans are never executed without explicit approval unless requested in the same prompt.
-2. **3-Tier Grounding Hierarchy ([`02-grounding-and-notebooklm.md`](.gemini/rules/02-grounding-and-notebooklm.md)):**
-   - **Tier 1:** **NotebookLM** (via the `NotebookLM` skill) → **Tier 2:** **Official Documentation / Web Search** → **Tier 3:** **Pre-Training Memory**.
-   - Every plan includes a **Source Attribution & Grounding Status** block and displays a prominent warning banner if NotebookLM authentication is unavailable.
-3. **Workspace Skills — `wget-url-extractor` & `repo-notebook-creator` ([`.gemini/skills/`](.gemini/skills/)):**
-   - **[`wget-url-extractor/SKILL.md`](.gemini/skills/wget-url-extractor/SKILL.md):** Extracts all sub-page URLs from any documentation base URL (such as `https://docs.cloud.google.com/bigquery/docs/`) using **GNU `wget --spider`** recursive crawling and writes a clean, deduplicated `.json` manifest pre-partitioned into 300-URL chunks for creating NotebookLM notebooks:
-     ```bash
-     python3 .gemini/skills/wget-url-extractor/scripts/extract_urls_wget.py \
-       --url "https://docs.cloud.google.com/bigquery/docs/" \
-       --output "docs/url-manifests/bigquery-docs-urls.json"
-     ```
-   - **[`repo-notebook-creator/SKILL.md`](.gemini/skills/repo-notebook-creator/SKILL.md):** Scaffolds and upgrades all **334 `.ipynb` notebooks** across `learning/` (`146`), `workshops/` (`188`), and `demos/` for **5-runtime single-file portability** (`Local uv`, `Consumer Google Colab`, `Colab Enterprise`, `Vertex AI Workbench`, `BigQuery Studio`) with collapsed Apache-2.0 `Cell 0` license headers, clickable **Eri Santos** LinkedIn attribution, tiered one-click launch badges (`5` / `4` / `2`), `Cell 2` (`tags=["setup"]`) environment bootstrap & masked GCP pre-flight, and `Q1`–`Q17` validation.
-4. **Cloudtop, VS Code & UI Standards ([`04-cloudtop-and-ui-standards.md`](.gemini/rules/04-cloudtop-and-ui-standards.md)):**
-   - Designed for **Cloudtop + VS Code Remote SSH** automated port forwarding (`127.0.0.1` on unprivileged ports `8000`–`8999`, `5173`, `8501`).
-   - Strictly prohibits blocking browser native alerts (`window.alert()`, `window.confirm()`, `window.prompt()`) in favor of non-blocking toast notifications, inline banners, or accessible modals.
-
----
-
-## 4. Quickstart
+## 3. Quickstart
 
 ### Running the Machine Learning Workshop (`workshops/machine-learning/`)
 ```bash

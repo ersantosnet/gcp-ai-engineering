@@ -11,7 +11,7 @@ Production quick-reference sheets for the **Cloud-Native Apache Spark 4.x & Open
 | **03** | [`03_pyspark_ml_connect_pipeline_and_tuning_patterns.md`](./03_pyspark_ml_connect_pipeline_and_tuning_patterns.md) | Leakage-free `pyspark.ml` Connect `Pipeline` (`@try_remote_fit`), `TargetEncoder`, `Imputer`, `vector_to_array`, `CrossValidator`, & Arrow `predict_batch_udf` | Modules `01`, `02`, `04`, `05` |
 | **04** | [`04_gpu_xgboost_torchdistributor_and_deepspeed_guide.md`](./04_gpu_xgboost_torchdistributor_and_deepspeed_guide.md) | `SparkXGBClassifier` / `SparkXGBRegressor` on L4 GPUs (`dynamicAllocation=false`), `TorchDistributor`, `DeepspeedTorchDistributor` ZeRO-2, Ray-on-Spark & `venv-pack` | Modules `04`, `05` |
 | **05** | [`05_finops_dws_flex_start_aqe_and_teardown_checklist.md`](./05_finops_dws_flex_start_aqe_and_teardown_checklist.md) | Adaptive Query Execution (AQE), C4A Axion ARM, Dynamic Workload Scheduler (DWS) Flex Start, DLP/Model Armor/MCP endpoints & owner-scoped ledger teardown | Modules `03`, `06`, `07` |
-| **06** | [`06_mllib_to_spark4_migration.md`](./06_mllib_to_spark4_migration.md) | Legacy RDD `pyspark.mllib` to Spark 4.x DataFrame `pyspark.ml` Connect & Serverless Batch migration mapping (**all `110` official `pyspark.mllib` & migration URLs**) | Module `04.4` & Legacy Audits |
+| **06** | [`06_mllib_to_spark4_migration.md`](./06_mllib_to_spark4_migration.md) | Legacy RDD `pyspark.mllib` to Spark 4.x DataFrame `pyspark.ml` Connect & Serverless Batch migration mapping (**complete official `pyspark.mllib` & migration reference catalog**) | Module `04.4` & Legacy Audits |
 
 ## Quick Navigation & Related Reference Hubs
 

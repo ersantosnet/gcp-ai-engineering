@@ -104,7 +104,7 @@ In **Stage 5**, we demonstrate two classic distributed GPU XGBoost failures and 
 | **PySpark `SparkXGB` Reserved C-API Conflict** | Passing `objective="binary:logistic"` or `nthread=4` to `SparkXGBClassifier` / `SparkXGBRegressor` | PySpark's `xgboost.spark` wrapper derives the objective automatically from estimator type and binds thread count to `spark.task.cpus` | Omit `objective` and `nthread` from constructor kwargs; validate candidate kwargs with `validate_spark_xgb_kwargs()` prior to barrier submission |
 | **VRAM Fragmentation / Partition Skew** | `df.rdd.getNumPartitions() >> num_workers` or uncoalesced small files | Multiple barrier partitions queue sequentially or allocate duplicate `QuantileDMatrix` buffers on the same L4 GPU | Coalesce or repartition training DataFrame to exactly `num_workers` partitions (`repartition_coalesce_plan`) before `.fit()` |
 
-## 6. Complete Official Apache Spark 4.x `pyspark.ml.evaluation` Documentation Index (`7` URLs)
+## 6. Complete Official Apache Spark 4.x `pyspark.ml.evaluation` Documentation Index
 
 - [`Evaluator` — Abstract Base Class for All Spark ML Evaluators](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.evaluation.Evaluator.html)
 - [`BinaryClassificationEvaluator` — `areaUnderROC` and `areaUnderPR` Binary Classifier Evaluator](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.evaluation.BinaryClassificationEvaluator.html)

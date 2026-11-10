@@ -80,18 +80,30 @@ Thumbs.db
 *.db
 authentication-chrome-notebooklm.md
 
-# Local-only guides & URL manifests
+# Local-only guides & URL manifests (backed up to private gcp-ai-engineering-harness repo)
+docs/guides/
 docs/guides/website-url-extractor-methods.md
 docs/website-url-extractor-methods.md
 docs/url-manifests/
 **/url-manifests/
 
-# Gemini & Agentic local state (allowlist versioned rules and workspace skills)
-.gemini/*
-!.gemini/rules/
-!.gemini/rules/**
-!.gemini/skills/
-!.gemini/skills/**
+# Local AI harness files & directories (backed up to private gcp-ai-engineering-harness repo)
+/AGENTS.md
+/GEMINI.md
+/CLAUDE.md
+.gemini/
+.agents/
+_agents/
+.claude/
+.cursor/
+.codex/
+.clinerules
+.windsurfrules
+.roo/
+
+# Cloudtop Airlock-generated uv.lock files (backed up to private gcp-ai-engineering-harness repo)
+uv.lock
+**/uv.lock
 
 # NotebookLM & Browser Auth Cookies / Credentials
 *cookies*
@@ -140,8 +152,3 @@ workshops/apache-spark-ml/**/*.tar.gz
 !**/terraform.tfvars.example
 .terraform.lock.hcl
 **/.terraform.lock.hcl
-
-# Agent teamwork orchestration metadata (note: _agents/ remains tracked)
-.agents/
-
-

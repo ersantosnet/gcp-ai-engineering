@@ -165,3 +165,9 @@ def test_notebook_markdown_cell_scanning(tmp_path: Path) -> None:
     assert "unescaped currency `$` collision" in joined
     assert "Found `\\$` inside math expression (`\\$5`)" in joined
     assert "Found `\\$` inside math expression (`\\$100`)" in joined
+
+
+from tests.conftest import make_unittest_loader  # noqa: E402
+
+load_tests = make_unittest_loader(__file__)
+

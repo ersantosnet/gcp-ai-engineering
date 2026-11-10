@@ -69,11 +69,11 @@ pipeline_model = pipeline.fit(train_df)
 predictions_df = pipeline_model.transform(test_df).withColumn("prob_1", vector_to_array(F.col("probability"))[1])
 ```
 
-## 3. Complete `110/110` Official Legacy `pyspark.mllib` & Migration Documentation Index
+## 3. Complete Official Legacy `pyspark.mllib` & Migration Documentation Index
 
-Every single legacy `pyspark.mllib` guide and Python API class from the official Apache Spark documentation (`110` URLs total) is cataloged below with its direct Spark 4.x `pyspark.ml` DataFrame migration target.
+Every single legacy `pyspark.mllib` guide and Python API class from the official Apache Spark documentation is cataloged below with its direct Spark 4.x `pyspark.ml` DataFrame migration target.
 
-### 3.1 Migration Guides & Legacy `mllib-*.html` User Guides (`19` URLs)
+### 3.1 Migration Guides & Legacy `mllib-*.html` User Guides
 
 | # | Legacy `mllib` Guide / Migration Document | Spark 4.x Cloud-Native Migration Target |
 | :---: | :--- | :--- |
@@ -97,7 +97,7 @@ Every single legacy `pyspark.mllib` guide and Python API class from the official
 | 18 | https://spark.apache.org/docs/latest/mllib-optimization.html | L-BFGS and limited-memory quasi-Newton solvers built into `pyspark.ml` estimators |
 | 19 | https://spark.apache.org/docs/latest/mllib-pmml-model-export.html | Replace legacy PMML export with `PipelineModel.write().overwrite().save("gs://...")` & Vertex Model Registry |
 
-### 3.2 Classification & Regression Legacy RDD APIs (`20` URLs)
+### 3.2 Classification & Regression Legacy RDD APIs
 
 | # | Legacy `pyspark.mllib.classification` / `regression` API URL | Spark 4.x `pyspark.ml` Replacement |
 | :---: | :--- | :--- |
@@ -122,7 +122,7 @@ Every single legacy `pyspark.mllib` guide and Python API class from the official
 | 38 | https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.mllib.regression.StreamingLinearAlgorithm.html | Structured Streaming micro-batch `PipelineModel.transform` or `transformWithState` (`07.1`) |
 | 39 | https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.mllib.regression.StreamingLinearRegressionWithSGD.html | Structured Streaming micro-batch `LinearRegressionModel.transform` (`07.1`) |
 
-### 3.3 Tree Ensembles, Clustering, Recommendation & Frequent Pattern Mining (`25` URLs)
+### 3.3 Tree Ensembles, Clustering, Recommendation & Frequent Pattern Mining
 
 | # | Legacy `pyspark.mllib.tree` / `clustering` / `recommendation` / `fpm` API URL | Spark 4.x `pyspark.ml` Replacement |
 | :---: | :--- | :--- |
@@ -152,7 +152,7 @@ Every single legacy `pyspark.mllib` guide and Python API class from the official
 | 63 | https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.mllib.fpm.PrefixSpan.html | `pyspark.ml.fpm.PrefixSpan` (`findFrequentSequentialPatterns(df)`) |
 | 64 | https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.mllib.fpm.PrefixSpanModel.html | DataFrame returned by `pyspark.ml.fpm.PrefixSpan.findFrequentSequentialPatterns` |
 
-### 3.4 Feature Extraction, Evaluation Metrics, Statistics, Random & Utilities (`28` URLs)
+### 3.4 Feature Extraction, Evaluation Metrics, Statistics, Random & Utilities
 
 | # | Legacy `pyspark.mllib.feature` / `evaluation` / `stat` / `random` / `util` API URL | Spark 4.x `pyspark.ml` Replacement |
 | :---: | :--- | :--- |
@@ -186,7 +186,7 @@ Every single legacy `pyspark.mllib` guide and Python API class from the official
 | 92 | https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.mllib.util.MLUtils.html | `spark.read.format("libsvm").load(...)` + `VectorAssembler` |
 | 93 | https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.mllib.util.Saveable.html | `pyspark.ml.util.MLWriter` (`model.write().overwrite().save("gs://...")`) |
 
-### 3.5 Linear Algebra (`pyspark.mllib.linalg` & `linalg.distributed`) Legacy APIs (`17` URLs)
+### 3.5 Linear Algebra (`pyspark.mllib.linalg` & `linalg.distributed`) Legacy APIs
 
 | # | Legacy `pyspark.mllib.linalg` API URL | Spark 4.x `pyspark.ml.linalg` / DataFrame Replacement |
 | :---: | :--- | :--- |

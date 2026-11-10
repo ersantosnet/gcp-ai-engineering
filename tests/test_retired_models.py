@@ -31,3 +31,9 @@ def test_clean_sql_passes() -> None:
     """
     errors = bq_dry_run.validate_sql_text(sql, "clean.sql")
     assert errors == []
+
+
+from tests.conftest import make_unittest_loader  # noqa: E402
+
+load_tests = make_unittest_loader(__file__)
+

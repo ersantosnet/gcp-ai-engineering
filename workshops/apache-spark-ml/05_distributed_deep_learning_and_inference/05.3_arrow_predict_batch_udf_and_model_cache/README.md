@@ -164,7 +164,7 @@ When feeding `ImageSchema` columns into `predict_batch_udf`, extract the raw `im
 
 ---
 
-## 7. Official Apache Spark ML Documentation References (`4` Canonical URLs)
+## 7. Official Apache Spark ML Documentation References
 
 | Topic | Official Apache Spark Documentation URL |
 | :--- | :--- |

@@ -13,7 +13,7 @@ By the end of this lesson, you will be able to:
 3. Map legacy `pyspark.mllib` regularization, intercept, and standardization settings to their exact **`pyspark.ml`** DataFrame `Estimator` / `Pipeline` equivalents so that both engines optimize the identical mathematical loss function.
 4. Prove regression-free production cutover by asserting coefficient, intercept, and out-of-fold probability parity between the legacy Serverless Batch `pyspark.mllib` baseline and the `ManagedSparkSession` `pyspark.ml` pipeline using **`numpy.allclose(..., rtol=1e-4, atol=1e-4)`**.
 
-For the complete 110-URL legacy `pyspark.mllib` API mapping table, see [`../../cheatsheets/06_mllib_to_spark4_migration.md`](../../cheatsheets/06_mllib_to_spark4_migration.md).
+For the complete legacy `pyspark.mllib` API mapping table, see [`../../cheatsheets/06_mllib_to_spark4_migration.md`](../../cheatsheets/06_mllib_to_spark4_migration.md).
 
 ## 2. Architecture: Dual-Engine Serverless Batch (`pyspark.mllib`) → Spark Connect (`pyspark.ml`) Cutover
 
@@ -121,7 +121,7 @@ In **Stage 5**, we demonstrate two critical migration pitfalls:
 
 ## 6. Official Migration & Reference Documentation
 
-- **Workshop `pyspark.mllib` to Spark 4.x `pyspark.ml` Complete 110-URL Migration Cheatsheet:** [`../../cheatsheets/06_mllib_to_spark4_migration.md`](../../cheatsheets/06_mllib_to_spark4_migration.md)
+- **Workshop `pyspark.mllib` to Spark 4.x `pyspark.ml` Complete Migration Cheatsheet:** [`../../cheatsheets/06_mllib_to_spark4_migration.md`](../../cheatsheets/06_mllib_to_spark4_migration.md)
 - [Google Cloud Managed Service for Apache Spark — Submitting Serverless PySpark Batches](https://docs.cloud.google.com/dataproc-serverless/docs/guides/batch)
 - [Apache Spark 4.x Spark Connect Overview & Client-Server Architecture](https://spark.apache.org/docs/latest/spark-connect-overview.html)
 

@@ -99,9 +99,9 @@ Consider a trained `AFTSurvivalRegressionModel` predicting trip completion time 
 
 Both `AFTSurvivalRegression` ($\ln T_i$) and `GeneralizedLinearRegression(family="gamma", link="log")` require strictly positive response values ($y_i > 0$). Raw trip telemetry frequently contains zero-duration or zero-fare canceled records ($y_i \le 0$). Passing unfiltered $y_i \le 0$ rows causes log-likelihood evaluation to fail. In **Stage 5**, we trigger and catch the non-positive survival duration guardrail and remediate it by enforcing a positive domain filter (`F.col("duration_minutes") > F.lit(0.05)`) inside our leakage-free preprocessing stage.
 
-## 6. Complete Official Apache Spark 4.x Classification & Regression Documentation Index (`53` URLs)
+## 6. Complete Official Apache Spark 4.x Classification & Regression Documentation Index
 
-### 6.1 Classification Guide & Linear / Margin / Neural / Bayesian / Multiclass Classifiers (`21` URLs)
+### 6.1 Classification Guide & Linear / Margin / Neural / Bayesian / Multiclass Classifiers
 - [Classification and Regression — Official Spark ML Programming Guide](https://spark.apache.org/docs/latest/ml-classification-regression.html)
 - [`LogisticRegression` — L-BFGS / OWL-QN Binomial & Multinomial Classifier](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.LogisticRegression.html)
 - [`LogisticRegressionModel` — Fitted Logistic Regression Transformer](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.LogisticRegressionModel.html)
@@ -124,7 +124,7 @@ Both `AFTSurvivalRegression` ($\ln T_i$) and `GeneralizedLinearRegression(family
 - [`NaiveBayes` — Multinomial, Bernoulli, Complement & Gaussian Naive Bayes](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.NaiveBayes.html)
 - [`NaiveBayesModel` — Fitted Naive Bayes Model](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.NaiveBayesModel.html)
 
-### 6.2 Multiclass Meta-Estimators & Distributed Tree Classification Ensembles (`12` URLs)
+### 6.2 Multiclass Meta-Estimators & Distributed Tree Classification Ensembles
 - [`OneVsRest` — Parallel Binary-to-Multiclass Reduction Estimator](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.OneVsRest.html)
 - [`OneVsRestModel` — Fitted One-vs-Rest Multiclass Model](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.OneVsRestModel.html)
 - [`DecisionTreeClassifier` — PLANET Histogram Decision Tree Classifier](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.DecisionTreeClassifier.html)
@@ -138,7 +138,7 @@ Both `AFTSurvivalRegression` ($\ln T_i$) and `GeneralizedLinearRegression(family
 - [`GBTClassifier` — Log-Loss Gradient-Boosted Tree Classifier](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.GBTClassifier.html)
 - [`GBTClassificationModel` — Fitted Gradient-Boosted Tree Classification Model](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.classification.GBTClassificationModel.html)
 
-### 6.3 Linear, GLM, Survival, Isotonic, FM & Tree Ensemble Regressors (`20` URLs)
+### 6.3 Linear, GLM, Survival, Isotonic, FM & Tree Ensemble Regressors
 - [`LinearRegression` — ElasticNet L-BFGS / OWL-QN / Normal-Equation Regressor](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.regression.LinearRegression.html)
 - [`LinearRegressionModel` — Fitted Linear Regression Model](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.regression.LinearRegressionModel.html)
 - [`LinearRegressionSummary` — Residuals, Deviance, RMSE, MAE & $R^2$ Summary](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.regression.LinearRegressionSummary.html)

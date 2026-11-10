@@ -166,9 +166,9 @@ Suppose an engineer fits `TargetEncoder(smoothing=0.0)` and `Imputer` on the ent
 
 ## Official Apache Spark ML Documentation References
 
-The tables below cover all **57** official Apache Spark ML Pipeline, Parameter, Persistence Utility, Function, and Tabular Feature Transformer documentation URLs assigned to Lesson `01.4`:
+The tables below cover the official Apache Spark ML Pipeline, Parameter, Persistence Utility, Function, and Tabular Feature Transformer documentation references assigned to Lesson `01.4`:
 
-### 1. Core Pipeline Guides, Abstractions, Functions & Parameters (`15` URLs)
+### 1. Core Pipeline Guides, Abstractions, Functions & Parameters
 
 | # | Symbol / Guide | Official Apache Spark Documentation URL |
 | :- | :--- | :--- |
@@ -188,7 +188,7 @@ The tables below cover all **57** official Apache Spark ML Pipeline, Parameter, 
 | 14 | **`pyspark.ml.param.Params`** | `https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.param.Params.html` |
 | 15 | **`pyspark.ml.param.TypeConverters`** | `https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.param.TypeConverters.html` |
 
-### 2. Model Persistence & Read/Write Utilities (`12` URLs)
+### 2. Model Persistence & Read/Write Utilities
 
 | # | Symbol | Official Apache Spark Documentation URL |
 | :- | :--- | :--- |
@@ -205,7 +205,7 @@ The tables below cover all **57** official Apache Spark ML Pipeline, Parameter, 
 | 26 | **`pyspark.ml.util.MLWritable`** | `https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.util.MLWritable.html` |
 | 27 | **`pyspark.ml.util.MLWriter`** | `https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.util.MLWriter.html` |
 
-### 3. Tabular Feature Transformers, Encoders, Imputers & Scalers (`30` URLs)
+### 3. Tabular Feature Transformers, Encoders, Imputers & Scalers
 
 | # | Symbol | Official Apache Spark Documentation URL |
 | :- | :--- | :--- |

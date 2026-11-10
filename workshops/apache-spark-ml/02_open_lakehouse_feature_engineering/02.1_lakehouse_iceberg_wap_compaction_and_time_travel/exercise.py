@@ -1,4 +1,4 @@
-# Copyright 2026 Google LLC
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
 # SPDX-License-Identifier: Apache-2.0
 """Lesson 02.1 Exercise — Apache Iceberg WAP, Time Travel & Small-File Compaction.
 

@@ -101,22 +101,22 @@ By default, Spark sets `coldStartStrategy="nan"`. In cross-validation (`CrossVal
 | **`PowerIterationClustering` (PIC)** | Normalized affinity graph spectral embedding ($\mathbf{W} = \mathbf{D}^{-1}\mathbf{A}$) | $O(\lvert E \rvert)$ per power iteration | Non-convex graph community detection over origin-destination edge weights |
 | **`FPGrowth` & `PrefixSpan`** | Conditional FP-Tree / Projected sequence database | Linear in compressed tree / projection depth | Co-occurring multi-stop zone bundles (`FPGrowth`) and ordered corridor trajectories (`PrefixSpan`) |
 
-## 5. Complete Official Apache Spark 4.x Clustering, Recommendation, FPM & Tuning Documentation Index (`28` URLs)
+## 5. Complete Official Apache Spark 4.x Clustering, Recommendation, FPM & Tuning Documentation Index
 
-### 5.1 Official Programming Guides (`4` URLs)
+### 5.1 Official Programming Guides
 - [Collaborative Filtering (`ALS`) — Official Spark ML Guide](https://spark.apache.org/docs/latest/ml-collaborative-filtering.html)
 - [Clustering (`KMeans`, `LDA`, `BisectingKMeans`, `GMM`, `PIC`) — Official Spark ML Guide](https://spark.apache.org/docs/latest/ml-clustering.html)
 - [Frequent Pattern Mining (`FPGrowth`, `PrefixSpan`) — Official Spark ML Guide](https://spark.apache.org/docs/latest/ml-frequent-pattern-mining.html)
 - [Model Selection and Hyperparameter Tuning (`CrossValidator`, `TrainValidationSplit`) — Official Spark ML Guide](https://spark.apache.org/docs/latest/ml-tuning.html)
 
-### 5.2 Collaborative Filtering & Frequent Pattern Mining API Reference (`5` URLs)
+### 5.2 Collaborative Filtering & Frequent Pattern Mining API Reference
 - [`ALS` — Blocked Alternating Least Squares Matrix Factorization Estimator](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.recommendation.ALS.html)
 - [`ALSModel` — Fitted ALS Recommendation Model (`recommendForAllUsers`, `recommendForAllItems`)](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.recommendation.ALSModel.html)
 - [`FPGrowth` — Distributed FP-Tree Frequent Itemset & Association Rule Estimator](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.fpm.FPGrowth.html)
 - [`FPGrowthModel` — Fitted Frequent Itemsets (`freqItemsets`) & Association Rules (`associationRules`)](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.fpm.FPGrowthModel.html)
 - [`PrefixSpan` — Projected Database Sequential Pattern Mining Algorithm](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.fpm.PrefixSpan.html)
 
-### 5.3 Distributed Clustering & Topic Modeling API Reference (`14` URLs)
+### 5.3 Distributed Clustering & Topic Modeling API Reference
 - [`KMeans` — Distributed `k-means||` Centroid Clustering Estimator](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.clustering.KMeans.html)
 - [`KMeansModel` — Fitted K-Means Clustering Transformer](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.clustering.KMeansModel.html)
 - [`KMeansSummary` — K-Means Cluster Sizes & Training Cost Summary](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.clustering.KMeansSummary.html)
@@ -132,7 +132,7 @@ By default, Spark sets `coldStartStrategy="nan"`. In cross-validation (`CrossVal
 - [`DistributedLDAModel` — Graph-Backed EM Distributed LDA Topic Model](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.clustering.DistributedLDAModel.html)
 - [`PowerIterationClustering` — Spectral Graph Affinity Power Iteration Clustering](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.clustering.PowerIterationClustering.html)
 
-### 5.4 Hyperparameter Tuning & Model Selection API Reference (`5` URLs)
+### 5.4 Hyperparameter Tuning & Model Selection API Reference
 - [`CrossValidator` — Parallel $K$-Fold Cross-Validation Estimator (`parallelism`)](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.tuning.CrossValidator.html)
 - [`CrossValidatorModel` — Fitted Best Model & Average Fold Metrics (`avgMetrics`)](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.tuning.CrossValidatorModel.html)
 - [`ParamGridBuilder` — Cartesian Hyperparameter Grid Builder](https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.ml.tuning.ParamGridBuilder.html)

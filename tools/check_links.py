@@ -135,7 +135,7 @@ def check_markdown_links(
     try:
         rel_posix = source_path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
         is_root_governance = rel_posix in {"AGENTS.md", "GEMINI.md"} or rel_posix.startswith(
-            (".gemini/rules/", "demos/")
+            (".gemini/rules/", ".agents/rules/", "demos/")
         )
     except ValueError:
         is_root_governance = False

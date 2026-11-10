@@ -4182,3 +4182,56 @@ def test_adv_teardown_placeholder_override_dataproc_batch_and_config_buckets(
     assert direct_cfg.gcs_staging_bucket == "valid-proj-123-spark-staging"
     assert direct_cfg.gcs_lakehouse_bucket == "valid-proj-123-lakehouse"
 
+
+def test_verify_workshop_static_guards_reject_google_llc_airlock_goog_and_prose_url_tallies(
+    tmp_path: Path,
+) -> None:
+    """Verify tools/verify_workshop.py static guards pass on apache-spark-ml and reject injected violations."""
+    import importlib.util
+    import subprocess
+
+    vw_path = WORKSHOP_ROOT.parent.parent / "tools" / "verify_workshop.py"
+    spec = importlib.util.spec_from_file_location("verify_workshop_guard_mod", vw_path)
+    assert spec is not None and spec.loader is not None
+    vw_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vw_mod)
+
+    # 1. Verify all tracked non-uv.lock files in workshops/apache-spark-ml pass all 3 static guards
+    tracked = subprocess.check_output(  # noqa: S603
+        ["/usr/bin/git", "ls-files", "--cached", "--others", "--exclude-standard", str(WORKSHOP_ROOT)],
+        cwd=WORKSHOP_ROOT.parent.parent,
+        text=True,
+    ).splitlines()
+    repo_root = WORKSHOP_ROOT.parent.parent
+    ws_files = [
+        repo_root / f
+        for f in tracked
+        if (repo_root / f).is_file() and not vw_mod._is_excluded_workshop_path(Path(f))
+    ]
+    assert vw_mod.check_workshop_static_guards(ws_files) == []
+
+    # 2. Verify injected violations are caught while uv.lock is ignored
+    sample_py = tmp_path / "demo.py"
+    sample_md = tmp_path / "README.md"
+    sample_lock = tmp_path / "uv.lock"
+
+    bad_copy = "Copyright 2026 " + "Google LLC"
+    bad_goog = "airlock-proxy." + "uplink.goog"
+    bad_tally = "(308/" + "308 URLs)"
+
+    sample_lock.write_text(f'url = "http://{bad_goog}:999/wheels"\n', encoding="utf-8")
+    assert vw_mod.check_workshop_static_guards([sample_lock]) == []
+
+    sample_py.write_text(f"# {bad_copy}\n", encoding="utf-8")
+    copy_errs = vw_mod.check_workshop_static_guards([sample_py])
+    assert len(copy_errs) == 1 and "Personal Copyright Guard violation" in copy_errs[0]
+
+    sample_py.write_text(f"# {bad_goog}\n", encoding="utf-8")
+    corp_errs = vw_mod.check_workshop_static_guards([sample_py])
+    assert len(corp_errs) == 1 and "Internal Corporate Marker & .goog Guard violation" in corp_errs[0]
+
+    sample_md.write_text(f"# Index {bad_tally}\n", encoding="utf-8")
+    tally_errs = vw_mod.check_workshop_static_guards([sample_md])
+    assert len(tally_errs) == 1 and "Prose URL Tally Guard violation" in tally_errs[0]
+
+

@@ -9,12 +9,18 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
+from tests.conftest import make_unittest_loader, resolve_harness_path
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SKILL_DIR = REPO_ROOT / ".gemini" / "skills" / "wget-url-extractor"
+SKILL_DIR = resolve_harness_path("skills", "wget-url-extractor")
 EXTRACT_SCRIPT = SKILL_DIR / "scripts" / "extract_urls_wget.py"
 
 
 def _load_extractor_module() -> types.ModuleType:
+    if not EXTRACT_SCRIPT.is_file():
+        pytest.skip(f"Missing local skill script: {EXTRACT_SCRIPT}")
     prev = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
@@ -25,6 +31,12 @@ def _load_extractor_module() -> types.ModuleType:
         return mod
     finally:
         sys.dont_write_bytecode = prev
+
+
+@pytest.fixture(autouse=True)
+def _require_extractor_script() -> None:
+    if not EXTRACT_SCRIPT.is_file():
+        pytest.skip(f"Missing local skill script: {EXTRACT_SCRIPT}")
 
 
 def test_normalize_and_match_exclude_dirs() -> None:
@@ -547,3 +559,7 @@ def test_adk_index_md_dedup_and_offline_github_repo_4_partitions(tmp_path: Path)
     assert "https://github.com/google/adk-python/blob/main/src/google/adk/tools/skill_toolset.py" in parts["P4"]
     assert not (EXTRACT_SCRIPT.parent / "__pycache__").exists()
     assert list(SKILL_DIR.rglob("*.pyc")) == []
+
+
+load_tests = make_unittest_loader(__file__)
+

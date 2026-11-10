@@ -25,7 +25,7 @@ By completing **Apache Spark ML & PySpark ML Mastery Workshop (`workshops/apache
   - A Google Cloud Project with **Managed Service for Apache Spark** (Dataproc Serverless / Spark Connect), **BigLake Iceberg REST Catalog** ([Public Lakehouse Datasets](https://docs.cloud.google.com/lakehouse/docs/public-datasets)), and **BigQuery Studio Apache Spark** enabled (see [`infra/README.md`](./infra/README.md), [`INSTRUCTOR_GUIDE.md`](./INSTRUCTOR_GUIDE.md), and [`.env.example`](./.env.example)).
   - IAM Roles: `roles/dataproc.worker`, `roles/bigquery.jobUser`, `roles/biglake.admin`, `roles/storage.objectUser`, `roles/dlp.user`, `roles/modelarmor.user`, `roles/aiplatform.user`, and `roles/mcp.toolUser`.
 
-Welcome to the **Apache Spark ML & PySpark ML Mastery Workshop**, grounded **100%** in the **308 official URLs** of the Apache Spark ML documentation ([`ml-guide.html`](https://spark.apache.org/docs/latest/ml-guide.html), [`ml-datasource.html`](https://spark.apache.org/docs/latest/ml-datasource.html), and [`pyspark.ml.html`](https://spark.apache.org/docs/latest/api/python/reference/pyspark.ml.html)) and Google Cloud Managed Spark best practices.
+Welcome to the **Apache Spark ML & PySpark ML Mastery Workshop**, grounded in the official Apache Spark ML documentation ([`ml-guide.html`](https://spark.apache.org/docs/latest/ml-guide.html), [`ml-datasource.html`](https://spark.apache.org/docs/latest/ml-datasource.html), and [`pyspark.ml.html`](https://spark.apache.org/docs/latest/api/python/reference/pyspark.ml.html)) and Google Cloud Managed Spark best practices.
 
 ## 🌟 Pedagogical Architecture: Cloud-Native Lesson Bundle
 
@@ -35,7 +35,7 @@ Every lesson across all **7 Modules (25 Lessons)** is self-contained in its own 
    - Architectural deep dive into Spark Connect gRPC execution, `Estimator` / `Transformer` / `PipelineModel` execution graphs, and numerical stability.
    - Visual **Mermaid DAG & execution diagrams**.
    - Production best practices (`from pyspark.ml.functions import vector_to_array`, strict temporal/random split before `.fit()`, Spark-side aggregations before `.limit().toPandas()`, and `F.broadcast()` lookup joins).
-   - **`## Official Apache Spark ML Documentation References`** table with direct clickable links to the underlying `https://spark.apache.org/docs/latest/...` guides and `pyspark.ml.*` / `pyspark.mllib.*` API reference pages (**all 308/308 URLs mapped across the curriculum**).
+   - **`## Official Apache Spark ML Documentation References`** table with direct clickable links to the underlying `https://spark.apache.org/docs/latest/...` guides and `pyspark.ml.*` / `pyspark.mllib.*` API reference pages.
 2. 📓 **`demo.ipynb` (Interactive 5-Runtime Cloud Jupyter Notebook)**:
    - Runs across **Consumer Google Colab**, **Colab Enterprise**, **Vertex AI Workbench**, **BigQuery Studio**, and **Local `uv` Spark Connect Client** backed by Google Cloud **Managed Service for Apache Spark** (`ManagedSparkSession` & Serverless Batches).
    - Every code cell is followed by a **Markdown narrative cell** analyzing the mathematical and distributed systems results, Matplotlib charts, and an interactive **Break-It at Scale** diagnostic stage.
@@ -157,7 +157,7 @@ workshops/apache-spark-ml/.venv/bin/python workshops/apache-spark-ml/infra/teard
 - [Cheatsheet 03 — PySpark ML Connect Pipelines, `CrossValidator`, `vector_to_array` & Evaluators](./cheatsheets/03_pyspark_ml_connect_pipeline_and_tuning_patterns.md)
 - [Cheatsheet 04 — L4 GPU `SparkXGBClassifier`, `TorchDistributor` DDP, DeepSpeed ZeRO-2 & `RayDP` Guide](./cheatsheets/04_gpu_xgboost_torchdistributor_and_deepspeed_guide.md)
 - [Cheatsheet 05 — FinOps, DWS Flex Start, C4A Axion ARM64, AQE & Deterministic Teardown Checklist](./cheatsheets/05_finops_dws_flex_start_aqe_and_teardown_checklist.md)
-- [Cheatsheet 06 — Complete Legacy `pyspark.mllib` (RDD) to Spark 4.x `pyspark.ml` (DataFrame) Migration Catalog (`110` URLs)](./cheatsheets/06_mllib_to_spark4_migration.md)
+- [Cheatsheet 06 — Complete Legacy `pyspark.mllib` (RDD) to Spark 4.x `pyspark.ml` (DataFrame) Migration Catalog](./cheatsheets/06_mllib_to_spark4_migration.md)
 
 ### 4. Marp Presentation Slide Decks (`slides/01..03_*.md`) & Instructor Guide
 - [Slide Deck 01 — Apache Spark 4.x Connect, Open Lakehouse & Lightning Engine (`Modules 00–03`)](./slides/01_spark4_connect_lakehouse_and_lightning_engine_deck.md)
@@ -175,7 +175,7 @@ uv run --project tools verify-workshop apache-spark-ml
 
 ## License & Public Dataset Attribution
 
-- **Source Code & Curriculum License:** All source code, Jupyter notebooks (`.ipynb`), lectures, architecture blueprints, cheatsheets, and infrastructure templates in this workshop are licensed under the **Apache License, Version 2.0 (`Apache-2.0`)** (Copyright 2026 Google LLC / Eri Santos).
+- **Source Code & Curriculum License:** All source code, Jupyter notebooks (`.ipynb`), lectures, architecture blueprints, cheatsheets, and infrastructure templates in this workshop are licensed under the **Apache License, Version 2.0 (`Apache-2.0`)** (Copyright 2026 Eri Santos).
 - **Public Lakehouse & BigQuery Datasets Attribution:**
   - **Google Cloud Public Lakehouse Datasets (`gs://lakehouse-public-data` & `gs://biglake-public-nyc-taxi-iceberg`):** Curated Apache Iceberg & Delta Lake datasets provided via [Google Cloud Open Data Lakehouse Public Datasets](https://docs.cloud.google.com/lakehouse/docs/public-datasets).
   - **NYC TLC Trip Record Data (`bigquery-public-data.new_york_taxi_trips.tlc_yellow_trips_2022` & `nyc_taxi_iceberg.nyc_taxi_iceberg.taxi_trips`):** Provided by the New York City Taxi and Limousine Commission (TLC) under public terms of use.

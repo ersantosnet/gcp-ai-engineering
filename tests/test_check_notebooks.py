@@ -12,6 +12,7 @@ import nbformat
 import pytest
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 
+from tests.conftest import make_unittest_loader, resolve_harness_path
 from tools import check_notebooks
 
 AUTHOR_LINE = "**Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)"
@@ -1339,8 +1340,11 @@ def test_adv_scaffold_notebook_upgrade_existing_and_cli_gates(tmp_path: Path) ->
     """Tier 5 White-Box Gap G3: Exercise scaffold_notebook.upgrade_existing_notebook across Spark vs raw demos."""
     import importlib.util
 
-    repo_root = Path(__file__).resolve().parent.parent
-    scaffold_script = repo_root / ".gemini" / "skills" / "repo-notebook-creator" / "scripts" / "scaffold_notebook.py"
+    scaffold_script = resolve_harness_path(
+        "skills", "repo-notebook-creator", "scripts", "scaffold_notebook.py", skip_if_missing=True
+    )
+    if not scaffold_script.is_file():
+        pytest.skip(f"Missing local skill script: {scaffold_script}")
     spec = importlib.util.spec_from_file_location("scaffold_nb_adv", scaffold_script)
     assert spec and spec.loader
     sn = importlib.util.module_from_spec(spec)
@@ -1408,4 +1412,8 @@ def test_adv_check_notebooks_stdlib_validator_dunder_file_and_executed_outputs(t
         )
     )
     assert "Expected executed outputs in code cell 3" in exec_errs
+
+
+load_tests = make_unittest_loader(__file__)
+
 

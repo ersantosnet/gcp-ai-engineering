@@ -503,6 +503,86 @@ def check_spark_cloud_native_ast(source: str, source_ref: str) -> list[str]:
     return list(dict.fromkeys(errors))
 
 
+EXCLUDED_WORKSHOP_DIRS: frozenset[str] = frozenset(
+    {
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".mypy_cache",
+        ".ipynb_checkpoints",
+        "node_modules",
+    }
+)
+EXCLUDED_WORKSHOP_FILENAMES: frozenset[str] = frozenset({"uv.lock"})
+
+PERSONAL_COPYRIGHT_GUARD_RE = re.compile(
+    r"Copyright\s+20\d{2}\s+" + r"Google\s+LLC",
+    re.IGNORECASE,
+)
+INTERNAL_CORP_MARKER_GUARD_RE = re.compile(
+    "|".join(
+        (
+            r"airlock-proxy\." + r"uplink\.goog",
+            r"\.corp\." + r"google\.com",
+            r"\bmoma\." + r"corp\b",
+            r"\bcritique\." + r"corp\b",
+            r"internal\s+" + r"Google\s+SME",
+        )
+    ),
+    re.IGNORECASE,
+)
+PROSE_URL_TALLY_GUARD_RE = re.compile(
+    r"(?:"
+    r"\b\d+\s*/\s*\d+[`*]*(?:\s+[\w.`*,\-&]+){0,8}\s+(?:URLs?|Documentation\s+Index)\b"
+    r"|\(\s*`?\d+`?\s+(?:Canonical\s+|Spark\s+ML\s+)?URLs?(?:\s+total)?\s*\)"
+    r"|`?\b\d+`?-URL\b(?!`?\s*(?i:Limit|Cap|Scanning)\b)"
+    r"|\ball\s+[*`]*\d+[*`]*\s+(?:official|legacy)\b[^\n|]{0,120}?\bURLs?\b"
+    r"|\b\d+[*`]*\s+official\s+URLs?\b"
+    r")"
+)
+
+
+def _is_excluded_workshop_path(path: Path) -> bool:
+    return (
+        path.name in EXCLUDED_WORKSHOP_FILENAMES
+        or any(part in EXCLUDED_WORKSHOP_DIRS for part in path.parts)
+    )
+
+
+def check_workshop_static_guards(tracked_paths: Sequence[Path]) -> list[str]:
+    """Enforce Personal Copyright, Internal Corporate Marker / .goog, and Prose URL Tally guards."""
+    errors: list[str] = []
+    for p in tracked_paths:
+        if _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        try:
+            txt = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        is_md = p.suffix == ".md"
+        for lineno, line in enumerate(txt.splitlines(), 1):
+            m_copy = PERSONAL_COPYRIGHT_GUARD_RE.search(line)
+            if m_copy:
+                errors.append(
+                    f"{p}:{lineno}: Personal Copyright Guard violation ({m_copy.group(0)!r}); "
+                    "use 'Copyright 2026 Eri Santos'"
+                )
+            m_corp = INTERNAL_CORP_MARKER_GUARD_RE.search(line)
+            if m_corp:
+                errors.append(
+                    f"{p}:{lineno}: Internal Corporate Marker & .goog Guard violation ({m_corp.group(0)!r})"
+                )
+            if is_md:
+                m_tally = PROSE_URL_TALLY_GUARD_RE.search(line)
+                if m_tally:
+                    errors.append(
+                        f"{p}:{lineno}: Prose URL Tally Guard violation ({m_tally.group(0)!r})"
+                    )
+    return errors
+
+
 def verify_single_workshop(
     workshop: str,
     skip_scripts: bool = False,
@@ -525,9 +605,13 @@ def verify_single_workshop(
         cwd=REPO_ROOT,
         text=True,
     ).splitlines()
-    tracked_paths = [REPO_ROOT / f for f in tracked if (REPO_ROOT / f).exists()]
+    tracked_paths = [
+        REPO_ROOT / f
+        for f in tracked
+        if (REPO_ROOT / f).exists() and not _is_excluded_workshop_path(Path(f))
+    ]
 
-    # 1. Retired model check
+    # 1. Retired model & static governance guards (Personal Copyright, Internal .goog, Prose URL Tally)
     retired = check_retired_models.load_retired_models()
     retired_hits = 0
     for p in tracked_paths:
@@ -537,7 +621,20 @@ def verify_single_workshop(
                 retired_hits += 1
     if retired_hits:
         return False
-    print(f"[PASS] 1. Zero retired Gemini/embedding model IDs across {len(tracked_paths)} tracked files.")
+
+    guard_targets = list(tracked_paths)
+    workshops_index_md = REPO_ROOT / "workshops" / "README.md"
+    if workshops_index_md.is_file():
+        guard_targets.append(workshops_index_md)
+    guard_errors = check_workshop_static_guards(guard_targets)
+    if guard_errors:
+        for e in guard_errors[:20]:
+            print(f"  [FAIL] {e}", file=sys.stderr)
+        return False
+    print(
+        f"[PASS] 1. Zero retired Gemini/embedding model IDs, Google LLC copyright headers, "
+        f"internal .goog markers, or prose URL tallies across {len(tracked_paths)} tracked files."
+    )
 
     # 2. Notebooks check (if any .ipynb files exist)
     nb_files = [p for p in tracked_paths if p.suffix == ".ipynb"]

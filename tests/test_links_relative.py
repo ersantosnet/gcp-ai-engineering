@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import make_unittest_loader, resolve_harness_path
 from tools import check_links
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
@@ -59,12 +60,12 @@ def test_file_uri_rejected_in_gemini_skills_but_allowed_in_gemini_rules() -> Non
     readme_uri = f"file://{REPO_ROOT / 'README.md'}"
     md = f"See [Root README]({readme_uri})."
 
-    skill_path = REPO_ROOT / ".gemini" / "skills" / "repo-notebook-creator" / "SKILL.md"
+    skill_path = resolve_harness_path("skills", "repo-notebook-creator", "SKILL.md")
     skill_errors = check_links.check_markdown_links(md, skill_path, broken_adk_map={}, online=False)
     assert len(skill_errors) == 1
     assert "Prohibited or non-portable `file://` link" in skill_errors[0]
 
-    rule_path = REPO_ROOT / ".gemini" / "rules" / "01-agentic-workflow-and-planning.md"
+    rule_path = resolve_harness_path("rules", "01-agentic-workflow-and-planning.md")
     rule_errors = check_links.check_markdown_links(md, rule_path, broken_adk_map={}, online=False)
     assert rule_errors == []
 
@@ -245,3 +246,7 @@ def test_adv_governance_broken_file_uri_invalid_ipynb_and_online_500_urlerror(
     assert "HTTP 502 for https://api.example.com/head405-get502" in joined
     assert "HTTP request failed:" in joined
     assert "head405-get999" not in joined
+
+
+load_tests = make_unittest_loader(__file__)
+

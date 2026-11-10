@@ -138,7 +138,7 @@ To serve as a self-contained textbook, architecture reference, and live instruct
 | :--- | :--- | :---: | :--- |
 | **Textbook Chapters** | `` `lectures/01_*.md` `` .. `` `lectures/07_*.md` `` | **7** | `>= 450` lines each, 9-section textbook rubric, 3x3 hand-worked numerical tables, CommonMark-safe LaTeX, Mermaid diagrams, and embedded `assets/01..07_*.png` charts |
 | **Architecture Blueprints** | `architectures/00_*.md` .. `architectures/07_*.md` | **8** | `>= 140` lines each (`>= 150` on `00`), Mermaid execution/sequence diagrams, GFM architectural trade-off tables, and official documentation links |
-| **Production Cheatsheets** | `cheatsheets/README.md` + `cheatsheets/01_*.md` .. `06_*.md` | **6 (+1)** | `>= 120` lines each (`>= 220` on `06_mllib_to_spark4_migration.md` embedding all `110` legacy `pyspark.mllib` & migration URLs) |
+| **Production Cheatsheets** | `cheatsheets/README.md` + `cheatsheets/01_*.md` .. `06_*.md` | **6 (+1)** | `>= 120` lines each (`>= 220` on `06_mllib_to_spark4_migration.md` embedding the complete legacy `pyspark.mllib` & migration reference catalog) |
 | **Marp Slide Decks** | `slides/01_*.md` .. `slides/03_*.md` | **3** | `>= 140` lines each, exact Marp YAML frontmatter (`marp: true`, `theme: default`, `paginate: true`), `>= 10` slides per deck, balanced code fences per slide |
 | **Instructor Runbook** | [`INSTRUCTOR_GUIDE.md`](../INSTRUCTOR_GUIDE.md) | **1** | `>= 220` lines, 3-day flagship & 1-day express schedules, 6-Beat Teaching Rhythm, `bootstrap_lakehouse.py` / `teardown_lakehouse.py` runbooks, and troubleshooting matrix |
 | **5-Badge Cloud Notebooks** | `00_setup_*.ipynb` + 25 lesson `*.ipynb` | **26** | 5 Launch Badges (`Colab`, `Colab Enterprise`, `Vertex AI Workbench`, `BigQuery Studio`, `GitHub`), sanitized live GCP outputs, zero `local[*]` / `local_mode=True` AST violations |
@@ -148,7 +148,7 @@ To serve as a self-contained textbook, architecture reference, and live instruct
 - [ ] Verify Step-0 ADC preflight via `spark_ml_lab.preflight.verify_gcp_preflight()` before creating any Spark session.
 - [ ] Run `infra/bootstrap_lakehouse.py --dry-run` offline or live against your target project to seed the `project_lakehouse` Iceberg v2/v3 tables and `spark_ml_workshop` BigQuery dataset.
 - [ ] Sanitize all executed `.ipynb` files with `spark_ml_lab.sanitizer.sanitize_notebook_file()` and validate with `python3 tools/check_notebooks.py workshops/apache-spark-ml/`.
-- [ ] Verify that all 308 official Apache Spark ML URLs (`data/spark_ml_docs_urls.json`) are reconciled across the workshop via `python3 tools/verify_workshop.py apache-spark-ml --strict-docs`.
+- [ ] Verify that all official Apache Spark ML documentation references (`data/spark_ml_docs_urls.json`) are reconciled across the workshop via `python3 tools/verify_workshop.py apache-spark-ml --strict-docs`.
 - [ ] Execute `infra/teardown_lakehouse.py` at the end of every lab session and confirm zero active entries remain in `.spark_ml_lab_state.json`.
 
 ### Official Documentation Links

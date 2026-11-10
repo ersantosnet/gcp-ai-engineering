@@ -178,7 +178,7 @@ When orchestrating hybrid preprocessing + distributed PyTorch/DeepSpeed training
 
 ---
 
-## 8. Official Apache Spark ML Documentation Reference (`1` Canonical URL)
+## 8. Official Apache Spark ML Documentation Reference
 
 | Topic | Official Apache Spark Documentation URL |
 | :--- | :--- |

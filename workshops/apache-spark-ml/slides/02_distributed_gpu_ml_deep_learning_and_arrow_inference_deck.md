@@ -99,7 +99,7 @@ $$\min_{U, V} \sum_{(u,i) \in \Omega} c_{ui} \left( p_{ui} - \mathbf{u}_u^{\top}
 | `mllib.classification.LogisticRegressionWithLBFGS` | Operates on `RDD[LabeledPoint]` | `pyspark.ml.classification.LogisticRegression` (`@try_remote_fit`) |
 | `mllib.linalg.Vectors` | Incompatible `VectorUDT` type with `pyspark.ml` | `pyspark.ml.linalg.Vectors` + `array_to_vector` / `vector_to_array` |
 
-- See [Cheatsheet 06 (`06_mllib_to_spark4_migration.md`)](../cheatsheets/06_mllib_to_spark4_migration.md) for the complete `110`-URL mapping catalog.
+- See [Cheatsheet 06 (`06_mllib_to_spark4_migration.md`)](../cheatsheets/06_mllib_to_spark4_migration.md) for the complete legacy migration mapping catalog.
 
 ---
 

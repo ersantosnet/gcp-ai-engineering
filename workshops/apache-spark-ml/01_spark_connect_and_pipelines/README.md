@@ -55,9 +55,9 @@ Each lesson directory contains a comprehensive `>= 150`-line conceptual `README.
 | Lesson | Topic & Engineering Focus | Primary `pyspark.ml` & Cloud APIs | Official Spark ML Docs Coverage |
 | :--- | :--- | :--- | :--- |
 | **[`01.1`](./01.1_spark_connect_and_serverless_architecture/README.md)** | **Spark Connect gRPC & Serverless Architecture** | `get_spark_session`, `build_spark_properties`, `Pipeline`, `VectorAssembler`, `StandardScaler`, `LogisticRegression` | Spark Connect gRPC & Managed Spark `3.0` |
-| **[`01.2`](./01.2_catalyst_tungsten_and_distributed_linalg/README.md)** | **Catalyst, Tungsten & Distributed Linear Algebra** | `Vector`, `DenseVector`, `SparseVector`, `Vectors`, `Matrix`, `DenseMatrix`, `SparseMatrix`, `Matrices`, `array_to_vector`, `vector_to_array` | **9 / 9** `pyspark.ml.linalg.*` & `ml-linalg-guide.html` URLs |
-| **[`01.3`](./01.3_distributed_statistical_testing_and_eda/README.md)** | **Distributed Statistical Testing & Single-Pass EDA** | `Summarizer`, `SummaryBuilder`, `Correlation`, `ChiSquareTest`, `KolmogorovSmirnovTest`, `MultivariateGaussian` | **7 / 7** `pyspark.ml.stat.*` & `ml-statistics.html` URLs |
-| **[`01.4`](./01.4_leakage_free_ml_pipelines_and_persistence/README.md)** | **Leakage-Free ML Pipelines & Cloud Persistence** | `Estimator`, `Transformer`, `Pipeline`, `PipelineModel`, `Imputer`, `TargetEncoder`, `RobustScaler`, `StandardScaler`, `OneHotEncoder`, `MLWritable` | **57 / 57** `ml-pipeline.html`, `ml-features.html`, `param.*`, `util.*` & `feature.*` URLs |
+| **[`01.2`](./01.2_catalyst_tungsten_and_distributed_linalg/README.md)** | **Catalyst, Tungsten & Distributed Linear Algebra** | `Vector`, `DenseVector`, `SparseVector`, `Vectors`, `Matrix`, `DenseMatrix`, `SparseMatrix`, `Matrices`, `array_to_vector`, `vector_to_array` | `pyspark.ml.linalg.*` & `ml-linalg-guide.html` |
+| **[`01.3`](./01.3_distributed_statistical_testing_and_eda/README.md)** | **Distributed Statistical Testing & Single-Pass EDA** | `Summarizer`, `SummaryBuilder`, `Correlation`, `ChiSquareTest`, `KolmogorovSmirnovTest`, `MultivariateGaussian` | `pyspark.ml.stat.*` & `ml-statistics.html` |
+| **[`01.4`](./01.4_leakage_free_ml_pipelines_and_persistence/README.md)** | **Leakage-Free ML Pipelines & Cloud Persistence** | `Estimator`, `Transformer`, `Pipeline`, `PipelineModel`, `Imputer`, `TargetEncoder`, `RobustScaler`, `StandardScaler`, `OneHotEncoder`, `MLWritable` | `ml-pipeline.html`, `ml-features.html`, `param.*`, `util.*` & `feature.*` |
 
 ## 🗂️ Direct Artifact Index by Lesson
 

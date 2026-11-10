@@ -201,7 +201,7 @@ def train_ddp_on_executor(epochs: int = 4, batch_size: int = 64, lr: float = 1e-
 
 ## 9. Official Apache Spark 4.x & Google Cloud Documentation References
 
-### Required Apache Spark 4.x PySpark ML Documentation (`1` Canonical URL)
+### Required Apache Spark 4.x PySpark ML Documentation
 
 | Topic | Official Apache Spark Documentation URL |
 | :--- | :--- |

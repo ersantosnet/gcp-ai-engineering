@@ -17,15 +17,18 @@ from pathlib import Path
 import nbformat
 import pytest
 
+from tests.conftest import make_unittest_loader, resolve_harness_path
 from tools import check_notebooks
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SCAFFOLD_SCRIPT = REPO_ROOT / ".gemini" / "skills" / "repo-notebook-creator" / "scripts" / "scaffold_notebook.py"
+SCAFFOLD_SCRIPT = resolve_harness_path("skills", "repo-notebook-creator", "scripts", "scaffold_notebook.py")
 RUFF_BIN = REPO_ROOT / "learning" / ".venv" / "bin" / "ruff"
 LEARNING_PYPROJECT = REPO_ROOT / "learning" / "pyproject.toml"
 
 
 def _load_scaffold_module() -> types.ModuleType:
+    if not SCAFFOLD_SCRIPT.is_file():
+        pytest.skip(f"Missing local skill script: {SCAFFOLD_SCRIPT}")
     prev = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
@@ -566,3 +569,7 @@ def test_adv_standalone_learning_bootstrap_fallback_duplicate_cell_ids_and_cli_g
     ):
         with pytest.raises(SystemExit):
             mod.main(bad_argv)
+
+
+load_tests = make_unittest_loader(__file__)
+

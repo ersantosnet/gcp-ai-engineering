@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
+import tempfile
+import unittest
 import urllib.parse
 from pathlib import Path
 
@@ -13,6 +16,7 @@ import nbformat
 import pytest
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 
+from tests.conftest import make_unittest_loader, resolve_harness_path
 from tools import check_notebooks, run_workshop_scripts, verify_workshop
 
 AUTHOR_LINE = "**Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)"
@@ -166,9 +170,10 @@ def test_adv_verify_workshop_unknown_prefix_clean_outputs_strict_docs_and_cli_ma
 
 
 def test_scaffold_apache_spark_ml_5_badges_us_central1_and_preserve_outputs(tmp_path: Path) -> None:
-    scaffold_script = (
-        REAL_REPO_ROOT / ".gemini" / "skills" / "repo-notebook-creator" / "scripts" / "scaffold_notebook.py"
-    )
+    skill_dir = resolve_harness_path("skills", "repo-notebook-creator", skip_if_missing=True)
+    scaffold_script = skill_dir / "scripts" / "scaffold_notebook.py"
+    if not scaffold_script.is_file():
+        pytest.skip(f"Missing local skill script: {scaffold_script}")
     spec = importlib.util.spec_from_file_location("scaffold_nb_test", scaffold_script)
     assert spec and spec.loader
     scaf = importlib.util.module_from_spec(spec)
@@ -241,7 +246,6 @@ def test_scaffold_apache_spark_ml_5_badges_us_central1_and_preserve_outputs(tmp_
         check=False,
     )
     assert res.returncode == 0, f"{res.stdout}\n{res.stderr}"
-    skill_dir = REAL_REPO_ROOT / ".gemini" / "skills" / "repo-notebook-creator"
     assert list(skill_dir.rglob("__pycache__")) == []
 
 
@@ -421,6 +425,23 @@ def test_verify_workshop_apache_spark_ml_static_offline_and_live_gcp_gates(
     (first_lesson_dir / "demo.py").write_text('SparkSession.builder.master("local[*]")\n', encoding="utf-8")
     assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
     (first_lesson_dir / "demo.py").write_text('print("demo ok")\n', encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is True
+
+    # 5b. Static governance guards inside verify_single_workshop (uv.lock ignored; Google LLC, .goog, and prose tallies rejected)
+    (ws_dir / "uv.lock").write_text('registry = "http://airlock-proxy.' + 'uplink.goog:999/wheels"\n', encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is True
+
+    for bad_py in (
+        "# Copyright 2026 " + "Google LLC\nprint('demo ok')\n",
+        "# http://airlock-proxy." + "uplink.goog:999\nprint('demo ok')\n",
+    ):
+        (first_lesson_dir / "demo.py").write_text(bad_py, encoding="utf-8")
+        assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
+    (first_lesson_dir / "demo.py").write_text('print("demo ok")\n', encoding="utf-8")
+
+    short_rm.write_text(orig_rm + "\nMapped (308/" + "308 URLs).\n", encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
+    short_rm.write_text(orig_rm, encoding="utf-8")
     assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is True
 
     # 6. CLI --all / positional 'all' + /usr/bin/python3 --help
@@ -828,4 +849,137 @@ def test_adv_verify_workshop_and_run_workshop_scripts_all_families_and_cli_branc
         lambda *_a, **_kw: "workshops/model-armor/README.md\n",
     )
     assert verify_workshop.verify_single_workshop("model-armor", skip_scripts=True) is True
+
+
+class TestVerifyWorkshopStaticGuards(unittest.TestCase):
+    """Unittest-discoverable suite verifying Personal Copyright, Internal .goog, and Prose URL Tally guards."""
+
+    def test_static_guards_reject_google_llc_airlock_goog_and_url_tallies_while_ignoring_uv_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            py_file = tdir / "demo.py"
+            md_file = tdir / "README.md"
+            lock_file = tdir / "uv.lock"
+
+            bad_copy = "Copyright 2026 " + "Google LLC"
+            bad_goog = "airlock-proxy." + "uplink.goog"
+            bad_corp = "moma." + "corp"
+            bad_sme = "internal " + "Google SME"
+            bad_tally_1 = "(308/" + "308 URLs)"
+            bad_tally_2 = "(`110` URLs)"
+
+            # 1. Clean files + dirty uv.lock -> 0 errors
+            py_file.write_text("# Copyright 2026 Eri Santos\nprint('ok')\n", encoding="utf-8")
+            md_file.write_text("# Workshop\n\nMalicious URIs (`256-URL Limit`) and `256-URL cap`.\n", encoding="utf-8")
+            lock_file.write_text(f'registry = "http://{bad_goog}:999/simple"\n', encoding="utf-8")
+            self.assertEqual(
+                verify_workshop.check_workshop_static_guards([py_file, md_file, lock_file]),
+                [],
+            )
+
+            # 2. Personal Copyright Guard violation
+            py_file.write_text(f"# {bad_copy}\n", encoding="utf-8")
+            errs_copy = verify_workshop.check_workshop_static_guards([py_file])
+            self.assertEqual(len(errs_copy), 1)
+            self.assertIn("Personal Copyright Guard violation", errs_copy[0])
+
+            # 3. Internal Corporate Marker & .goog Guard violations
+            for marker in (bad_goog, bad_corp, bad_sme):
+                py_file.write_text(f"# ref: {marker}\n", encoding="utf-8")
+                errs_corp = verify_workshop.check_workshop_static_guards([py_file])
+                self.assertEqual(len(errs_corp), 1)
+                self.assertIn("Internal Corporate Marker & .goog Guard violation", errs_corp[0])
+
+            # 4. Prose URL Tally Guard violations
+            for tally in (bad_tally_1, bad_tally_2, "(`1` Canonical URL)", "complete `110`-URL catalog"):
+                md_file.write_text(f"# Heading {tally}\n", encoding="utf-8")
+                errs_tally = verify_workshop.check_workshop_static_guards([md_file])
+                self.assertEqual(len(errs_tally), 1)
+                self.assertIn("Prose URL Tally Guard violation", errs_tally[0])
+
+
+def test_repo_workshop_creator_scaffold_script_dry_run_and_generation(tmp_path: Path) -> None:
+    scaffold_ws = resolve_harness_path(
+        "skills", "repo-workshop-creator", "scripts", "scaffold_workshop.py", skip_if_missing=True
+    )
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+
+    # 1. Dry-run manifest check
+    dry_res = subprocess.run(  # noqa: S603, RUF100
+        [
+            sys.executable,
+            str(scaffold_ws),
+            "--slug",
+            "sample-workshop",
+            "--title",
+            "Sample Cloud Workshop",
+            "--lab-package",
+            "sample_lab",
+            "--badge-tier",
+            "4",
+            "--modules",
+            "01_core:Core Foundations",
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+        check=False,
+    )
+    assert dry_res.returncode == 0, f"{dry_res.stdout}\n{dry_res.stderr}"
+    manifest = json.loads(dry_res.stdout)
+    assert manifest["slug"] == "sample-workshop"
+    assert manifest["lab_package"] == "sample_lab"
+    assert manifest["lesson_count"] == 2
+    assert "01_core/01.1_architecture_and_concepts/README.md" in manifest["files"]
+
+    # 2. Full generation into isolated tmp_path & static guard compliance
+    gen_res = subprocess.run(  # noqa: S603, RUF100
+        [
+            sys.executable,
+            str(scaffold_ws),
+            "--slug",
+            "sample-workshop",
+            "--title",
+            "Sample Cloud Workshop",
+            "--lab-package",
+            "sample_lab",
+            "--badge-tier",
+            "4",
+            "--modules",
+            "01_core:Core Foundations",
+            "--output-root",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+        check=False,
+    )
+    assert gen_res.returncode == 0, f"{gen_res.stdout}\n{gen_res.stderr}"
+    ws_root = tmp_path / "sample-workshop"
+    lesson_rm = ws_root / "01_core" / "01.1_architecture_and_concepts" / "README.md"
+    assert len(lesson_rm.read_text(encoding="utf-8").splitlines()) >= 150
+    all_gen = sorted(p for p in ws_root.rglob("*") if p.is_file())
+    assert verify_workshop.check_workshop_static_guards(all_gen) == []
+    assert list(scaffold_ws.parent.parent.rglob("__pycache__")) == []
+
+
+def test_jetski_permissions_template_excludes_destructive_git_rm_commands() -> None:
+    perm_file = REAL_REPO_ROOT.parent / "gcp-ai-engineering-harness" / "jetski_permissions.json"
+    if not perm_file.is_file():
+        pytest.skip("Private harness repo not present in clone")
+    doc = json.loads(perm_file.read_text(encoding="utf-8"))
+    allow_rules: list[str] = doc["permissions"]["allow"]
+    assert any("sync_harness.py)" in r for r in allow_rules)
+    assert "command(git commit)" in allow_rules
+    assert "command(git push)" in allow_rules
+    for forbidden in ("git rm", "git reset", "git clean", "git restore"):
+        assert not any(forbidden in r for r in allow_rules), f"Found forbidden rule containing {forbidden!r}"
+
+
+load_tests = make_unittest_loader(__file__)
+
 
