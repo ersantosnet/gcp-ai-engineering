@@ -1,5 +1,0 @@
-{
-  "lesson": "tools_02_builtin_search",
-  "call_tools": true,
-  "final_response": "[Simulated Google Search tool call: 'top tech & AI engineering developments']\\nGrounded Summary: Google Agent Development Kit (ADK) continues to evolve with native multi-agent orchestration, streaming multimodal live API support, and seamless deployment to Vertex AI Agent Platform."
-}

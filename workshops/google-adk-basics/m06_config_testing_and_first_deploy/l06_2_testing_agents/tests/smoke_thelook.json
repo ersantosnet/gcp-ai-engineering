@@ -1,0 +1,78 @@
+{
+  "events": [
+    {
+      "author": "user",
+      "content": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Compute gross margin for Outerwear & Coats with $184,250.00 revenue and $105,022.50 cost."
+          }
+        ]
+      }
+    },
+    {
+      "author": "thelook_testable_analyst",
+      "nodeInfo": {
+        "path": "thelook_testable_analyst@1"
+      },
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "functionCall": {
+              "id": "fc-1",
+              "name": "calculate_gross_margin",
+              "args": {
+                "revenue_usd": 184250.0,
+                "cost_usd": 105022.5
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "author": "thelook_testable_analyst",
+      "nodeInfo": {
+        "path": "thelook_testable_analyst@1"
+      },
+      "content": {
+        "role": "user",
+        "parts": [
+          {
+            "functionResponse": {
+              "id": "fc-1",
+              "name": "calculate_gross_margin",
+              "response": {
+                "revenue_usd": 184250.0,
+                "cost_usd": 105022.5,
+                "margin_usd": 79227.5,
+                "margin_pct": 43.0
+              }
+            }
+          }
+        ]
+      },
+      "actions": {
+        "stateDelta": {
+          "last_margin_pct": 43.0
+        }
+      }
+    },
+    {
+      "author": "thelook_testable_analyst",
+      "nodeInfo": {
+        "path": "thelook_testable_analyst@1"
+      },
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "Outerwear & Coats gross margin is $79,227.50 (43.0%), recorded in session state."
+          }
+        ]
+      }
+    }
+  ]
+}

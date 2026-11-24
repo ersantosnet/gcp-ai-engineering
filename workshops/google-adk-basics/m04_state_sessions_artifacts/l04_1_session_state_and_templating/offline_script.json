@@ -1,0 +1,31 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "set_analyst_preferences",
+        "args": {
+          "category": "Outerwear & Coats",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "text": "[offline] Updated TheLook focus category to Outerwear & Coats (EUR) across session and user: scopes."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "set_analyst_preferences"
+    ],
+    "final_contains": [
+      "Outerwear & Coats"
+    ],
+    "state_equals": {
+      "preferred_category": "Outerwear & Coats",
+      "user:preferred_category": "Outerwear & Coats",
+      "user:currency": "EUR",
+      "app:thelook_dataset": "bigquery-public-data.thelook_ecommerce"
+    },
+    "min_events": 3
+  }
+}

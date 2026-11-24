@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "get_thelook_category_snapshot",
+        "args": {
+          "category": "Outerwear & Coats"
+        }
+      }
+    },
+    {
+      "schema_json": {
+        "category": "Outerwear & Coats",
+        "orders": 1420,
+        "revenue_usd": 184250.0,
+        "return_rate_pct": 8.4,
+        "risk_flag": "HEALTHY"
+      }
+    }
+  ],
+  "expect": {
+    "tools_called": ["get_thelook_category_snapshot"],
+    "final_contains": ["Outerwear & Coats", "184250", "HEALTHY"],
+    "state_keys": ["thelook_kpi_row"],
+    "min_events": 3
+  }
+}

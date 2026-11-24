@@ -1,0 +1,14 @@
+{
+  "turns": [
+    {
+      "text": "[offline] Lead Analyst SLA confirmed: daily TheLook KPI queries must keep maximum_bytes_billed <= 100 MB and never expose unmasked customer PII."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "100 MB",
+      "PII"
+    ],
+    "min_events": 1
+  }
+}

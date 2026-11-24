@@ -1,0 +1,25 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "get_category_benchmark",
+        "args": {
+          "category": "Outerwear & Coats"
+        }
+      }
+    },
+    {
+      "text": "[offline] Local stdio MCP returned Outerwear & Coats benchmark: 44.0% target gross margin and <= 11.0% return-rate SLA."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "get_category_benchmark"
+    ],
+    "final_contains": [
+      "Outerwear & Coats",
+      "44.0%"
+    ],
+    "min_events": 3
+  }
+}

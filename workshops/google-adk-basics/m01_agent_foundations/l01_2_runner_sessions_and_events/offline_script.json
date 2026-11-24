@@ -1,0 +1,18 @@
+{
+  "turns": [
+    {
+      "text": "[offline] Scoped session to Q4 Outerwear & Coats in the United States for TheLook."
+    },
+    {
+      "text": "[offline] Net Revenue sums sale_price excluding Cancelled and Returned items; GMV includes all gross order item totals before returns."
+    },
+    {
+      "text": "[offline] From Turn 1, your active scope is Outerwear & Coats for Q4 in the United States."
+    }
+  ],
+  "expect": {
+    "final_contains": ["Outerwear & Coats", "Q4", "United States"],
+    "state_keys": ["turn_count", "event_count", "final_response_count"],
+    "min_events": 3
+  }
+}

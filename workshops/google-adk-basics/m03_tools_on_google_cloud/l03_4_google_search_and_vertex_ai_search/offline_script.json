@@ -1,0 +1,40 @@
+{
+  "turns_by_agent": {
+    "ROLE:GROUNDING_COORDINATOR": [
+      {
+        "function_calls": [
+          {
+            "name": "thelook_web_researcher",
+            "args": {
+              "request": "Apparel e-commerce return rate benchmark"
+            }
+          },
+          {
+            "name": "thelook_policy_researcher",
+            "args": {
+              "request": "TheLook return window and refund approval threshold"
+            }
+          }
+        ]
+      },
+      {
+        "text": "[offline] Public benchmark: online apparel return rates average 15-20%. Internal TheLook Policy (grounded via Vertex AI Search): 30-day return window for unworn items, with supervisor approval required for refunds above $500."
+      }
+    ],
+    "ROLE:WEB_SEARCH": [
+      {
+        "text": "[offline] Industry apparel e-commerce return rates typically range from 15% to 20%."
+      }
+    ],
+    "ROLE:POLICY_SEARCH": [
+      {
+        "text": "[offline] TheLook Return Policy allows returns within 30 days for unworn items and requires supervisor approval for refunds above $500."
+      }
+    ]
+  },
+  "expect": {
+    "tools_called": ["thelook_web_researcher", "thelook_policy_researcher"],
+    "final_contains": ["30-day", "$500", "15-20%"],
+    "min_events": 3
+  }
+}

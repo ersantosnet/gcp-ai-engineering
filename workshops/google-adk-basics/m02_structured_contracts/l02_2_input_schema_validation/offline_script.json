@@ -1,0 +1,17 @@
+{
+  "turns": [
+    {
+      "schema_json": {
+        "category": "Jeans",
+        "window_days": 30,
+        "recommended_metric": "Net Revenue and Return Rate (30-day rolling)",
+        "guardrail_note": "Set maximum_bytes_billed >= 10_485_760 (50 MiB recommended) and WriteMode.BLOCKED."
+      }
+    }
+  ],
+  "expect": {
+    "final_contains": ["Jeans", "Return Rate", "maximum_bytes_billed"],
+    "state_keys": ["thelook_query_brief"],
+    "min_events": 1
+  }
+}

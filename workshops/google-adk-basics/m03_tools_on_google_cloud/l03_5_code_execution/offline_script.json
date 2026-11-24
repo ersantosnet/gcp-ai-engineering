@@ -1,0 +1,11 @@
+{
+  "turns": [
+    {
+      "text": "[offline] Python execution results for Outerwear & Coats:\n- Average Order Value (AOV): $129.75\n- Net Revenue after 8.4% returns: $168,773.00\n- Net Gross Profit (58% margin): $97,888.34"
+    }
+  ],
+  "expect": {
+    "final_contains": ["129.75", "168,773.00", "97,888.34"],
+    "min_events": 1
+  }
+}

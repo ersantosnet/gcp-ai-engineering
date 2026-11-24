@@ -1,0 +1,30 @@
+sources:
+  thelook-bq:
+    kind: bigquery
+    project: ${GOOGLE_CLOUD_PROJECT}
+    location: US
+
+tools:
+  top_categories_by_revenue:
+    kind: bigquery-sql
+    source: thelook-bq
+    description: Return top TheLook product categories ranked by completed order revenue.
+    parameters:
+      - name: row_limit
+        type: integer
+        description: Maximum number of categories to return (1-20).
+    statement: |
+      SELECT
+        p.category,
+        COUNT(DISTINCT oi.order_id) AS orders,
+        ROUND(SUM(oi.sale_price), 2) AS revenue_usd
+      FROM `bigquery-public-data.thelook_ecommerce.order_items` AS oi
+      JOIN `bigquery-public-data.thelook_ecommerce.products` AS p ON oi.product_id = p.id
+      WHERE oi.status = 'Complete'
+      GROUP BY p.category
+      ORDER BY revenue_usd DESC
+      LIMIT @row_limit;
+
+toolsets:
+  thelook_analytics:
+    - top_categories_by_revenue

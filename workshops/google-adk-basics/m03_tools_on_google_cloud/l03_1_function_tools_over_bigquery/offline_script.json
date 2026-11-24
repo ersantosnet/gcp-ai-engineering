@@ -1,0 +1,21 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "query_thelook_category_revenue",
+        "args": {
+          "limit": 3,
+          "max_bytes_billed": 52428800
+        }
+      }
+    },
+    {
+      "text": "[offline] Top 3 TheLook categories by revenue: Outerwear & Coats ($184,250.00 across 1,420 orders), Jeans ($128,410.50 across 1,190 orders), and Sweaters ($94,120.25 across 980 orders)."
+    }
+  ],
+  "expect": {
+    "tools_called": ["query_thelook_category_revenue"],
+    "final_contains": ["Outerwear & Coats", "184,250", "Jeans"],
+    "min_events": 3
+  }
+}

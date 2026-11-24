@@ -1,0 +1,11 @@
+{
+  "turns": [
+    {
+      "text": "[offline] Setting temperature=0.1 keeps TheLook KPI summaries repeatable across runs. Attaching Vertex AI billing labels attributes every token request to workshop=google-adk in Cloud Billing exports."
+    }
+  ],
+  "expect": {
+    "final_contains": ["temperature=0.1", "billing labels"],
+    "min_events": 1
+  }
+}

@@ -1,5 +1,0 @@
-{
-  "lesson": "schema_01_input",
-  "call_tools": true,
-  "final_response": "[ScriptedLlm Offline Verification] Completed schema_01_input workflow and tool execution."
-}

@@ -1,0 +1,14 @@
+TheLook E-Commerce — Q4 Executive Analytics Brief
+=================================================
+Dataset: bigquery-public-data.thelook_ecommerce
+Effective Quarter: Q4
+
+Financial Targets:
+- Q4 Gross Margin Target: 42.5% across core apparel categories
+- Free-Shipping Threshold: $75.00 net order value
+- Return-Rate SLA: <= 11.0% on Outerwear & Coats; <= 9.5% on Jeans
+
+Operational Guardrails:
+- Store quarterly briefs as versioned session artifacts via GcsArtifactService.
+- Load artifacts on demand using `load_artifacts` rather than inlining raw documents into system prompts.
+- Enforce `maximum_bytes_billed <= 100 MB` on ad-hoc BigQuery KPI queries.

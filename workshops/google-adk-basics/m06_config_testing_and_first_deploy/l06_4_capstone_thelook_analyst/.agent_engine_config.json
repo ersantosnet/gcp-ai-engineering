@@ -1,0 +1,14 @@
+{
+  "min_instances": 0,
+  "max_instances": 2,
+  "resource_limits": {
+    "cpu": "2",
+    "memory": "2Gi"
+  },
+  "env_vars": {
+    "GOOGLE_GENAI_USE_ENTERPRISE": "TRUE",
+    "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
+    "ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS": "false",
+    "GEMINI_MODEL": "gemini-3.8-flash"
+  }
+}

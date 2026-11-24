@@ -1,0 +1,26 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "load_artifacts",
+        "args": {
+          "artifact_names": [
+            "thelook_policy.txt"
+          ]
+        }
+      }
+    },
+    {
+      "text": "[offline] YAML-configured thelook_yaml_analyst loaded thelook_policy.txt (temperature=0.2) and confirmed KPI SLA rules."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "load_artifacts"
+    ],
+    "final_contains": [
+      "thelook_yaml_analyst"
+    ],
+    "min_events": 3
+  }
+}

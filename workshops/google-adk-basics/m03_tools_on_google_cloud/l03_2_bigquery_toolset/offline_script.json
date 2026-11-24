@@ -1,0 +1,28 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "search_catalog",
+        "args": {
+          "prompt": "thelook orders"
+        }
+      }
+    },
+    {
+      "function_call": {
+        "name": "execute_sql",
+        "args": {
+          "query": "SELECT category, orders, revenue_usd FROM bigquery-public-data.thelook_ecommerce.order_items LIMIT 3"
+        }
+      }
+    },
+    {
+      "text": "[offline] Catalog entry `adk_workshop.thelook_orders_copy` (INTERNAL) discovered. Top revenue categories under WriteMode.BLOCKED (50 MiB cap): Outerwear & Coats ($184,250.00), Jeans ($128,410.50), Sweaters ($94,120.25)."
+    }
+  ],
+  "expect": {
+    "tools_called": ["search_catalog", "execute_sql"],
+    "final_contains": ["WriteMode.BLOCKED", "Outerwear & Coats", "184,250"],
+    "min_events": 5
+  }
+}

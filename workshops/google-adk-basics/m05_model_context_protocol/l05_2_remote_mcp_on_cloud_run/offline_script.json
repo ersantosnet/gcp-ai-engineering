@@ -1,0 +1,25 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "_offline_remote_mcp_stub",
+        "args": {
+          "query": "United States Q4 revenue"
+        }
+      }
+    },
+    {
+      "text": "[offline] Remote Streamable HTTP MCP (127.0.0.1:8081/mcp) returned TheLook top category Outerwear & Coats ($184,250.00)."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "_offline_remote_mcp_stub"
+    ],
+    "final_contains": [
+      "Streamable HTTP",
+      "Outerwear & Coats"
+    ],
+    "min_events": 3
+  }
+}

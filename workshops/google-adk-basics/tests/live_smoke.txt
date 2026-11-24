@@ -1,0 +1,20 @@
+# Curated live Google Cloud smoke list for workshops/google-adk-basics/
+# Executed serially by `python3 tools/verify_workshop.py google-adk-basics --live-gcp`
+# Optional / high-cost / local-binary targets excluded by default:
+#   - l03_4 (optional Vertex AI Search datastore; enable_vertex_ai_search = false)
+#   - Cloud SQL path in l04_3 (optional; enable_cloud_sql = false; live smoke uses Firestore)
+#   - l05_2 (optional Cloud Run MCP deployment)
+#   - l05_4 (requires local MCP Toolbox binary listening on 127.0.0.1:5000)
+
+m00_setup/verify_environment.py
+m01_agent_foundations/l01_1_hello_agent_on_vertex_ai
+m01_agent_foundations/l01_2_runner_sessions_and_events
+m02_structured_contracts/l02_1_output_schema_and_output_key
+m03_tools_on_google_cloud/l03_1_function_tools_over_bigquery
+m03_tools_on_google_cloud/l03_2_bigquery_toolset
+m04_state_sessions_artifacts/l04_2_dynamic_instructions
+m04_state_sessions_artifacts/l04_3_persistent_sessions
+m04_state_sessions_artifacts/l04_4_artifacts_on_cloud_storage
+m05_model_context_protocol/l05_3_google_cloud_managed_mcp
+m06_config_testing_and_first_deploy/l06_3_first_deploy_to_agent_runtime
+m06_config_testing_and_first_deploy/l06_4_capstone_thelook_analyst

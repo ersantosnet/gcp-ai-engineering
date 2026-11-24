@@ -81,12 +81,29 @@ def _mask_project_id(project_id: str) -> str:
     return f"{clean[:3]}***{clean[-2:]}"
 
 
+def _is_valid_regional_location(value: str) -> bool:
+    cleaned = value.strip().lower()
+    return bool(cleaned) and cleaned != "global" and not _is_placeholder_project(cleaned)
+
+
 def _resolve_project_and_region(project_arg: str, region_arg: str) -> tuple[str, str]:
     project_id = project_arg.strip() or os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
-    region = region_arg.strip() or os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip()
+    region = ""
+    for candidate in (
+        region_arg,
+        os.environ.get("GOOGLE_CLOUD_REGION", ""),
+        os.environ.get("ADK_LAB_REGION", ""),
+        os.environ.get("GOOGLE_CLOUD_LOCATION", ""),
+    ):
+        if _is_valid_regional_location(candidate):
+            region = candidate.strip().lower()
+            break
+
     if not project_id or not region:
         env_file = WORKSHOP_DIR / ".env"
         if env_file.is_file():
+            dotenv_region = ""
+            dotenv_location = ""
             for line in env_file.read_text(encoding="utf-8").splitlines():
                 stripped = line.strip()
                 if not stripped or stripped.startswith("#") or "=" not in stripped:
@@ -96,8 +113,12 @@ def _resolve_project_and_region(project_arg: str, region_arg: str) -> tuple[str,
                 val = raw_val.strip().strip('"').strip("'")
                 if key == "GOOGLE_CLOUD_PROJECT" and not project_id and not _is_placeholder_project(val):
                     project_id = val
-                elif key == "GOOGLE_CLOUD_LOCATION" and not region and val and not _is_placeholder_project(val):
-                    region = val
+                elif key in {"GOOGLE_CLOUD_REGION", "ADK_LAB_REGION"} and not dotenv_region and _is_valid_regional_location(val):
+                    dotenv_region = val.strip().lower()
+                elif key == "GOOGLE_CLOUD_LOCATION" and not dotenv_location and _is_valid_regional_location(val):
+                    dotenv_location = val.strip().lower()
+            if not region:
+                region = dotenv_region or dotenv_location
     return project_id or "my-project-id", region or "us-central1"
 
 
@@ -118,17 +139,20 @@ def _run_preflight(project_id: str, region: str, *, check_live_apis: bool = Fals
         sys.path.append(str(SHARED_DIR))
     from adk_lab import preflight  # type: ignore[import-not-found]
 
+    raw_loc = os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip()
+    effective_loc = raw_loc.lower() if raw_loc and not _is_placeholder_project(raw_loc) else region
     merged_env = {
         **os.environ,
         "GOOGLE_CLOUD_PROJECT": project_id,
-        "GOOGLE_CLOUD_LOCATION": region,
+        "GOOGLE_CLOUD_REGION": region,
+        "GOOGLE_CLOUD_LOCATION": effective_loc,
         "GOOGLE_GENAI_USE_ENTERPRISE": "TRUE",
         "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
     }
     if hasattr(preflight, "verify_gcp_preflight"):
         preflight.verify_gcp_preflight(check_live_apis=check_live_apis, environ=merged_env)
     elif hasattr(preflight, "run_preflight"):
-        preflight.run_preflight(project_id=project_id, location=region)
+        preflight.run_preflight(project_id=project_id, location=effective_loc)
     else:
         raise RuntimeError("adk_lab.preflight does not expose verify_gcp_preflight().")
 
@@ -137,7 +161,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"Bootstrap GCP infrastructure for {WORKSHOP_SLUG}.")
     parser.add_argument("--project-id", default="", help="Target GCP project ID (defaults to GOOGLE_CLOUD_PROJECT).")
     parser.add_argument(
-        "--region", default="", help="Target GCP region (defaults to GOOGLE_CLOUD_LOCATION or us-central1)."
+        "--region",
+        default="",
+        help="Target GCP region (defaults to GOOGLE_CLOUD_REGION, regional GOOGLE_CLOUD_LOCATION, or us-central1).",
     )
     parser.add_argument("--dry-run", action="store_true", help="Print planned bootstrap steps without cloud calls.")
     parser.add_argument("--apply", action="store_true", help="Run preflight and terraform init/apply.")

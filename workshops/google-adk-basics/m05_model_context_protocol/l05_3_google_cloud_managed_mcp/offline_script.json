@@ -1,0 +1,25 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "_offline_remote_mcp_stub",
+        "args": {
+          "query": "SELECT category, COUNT(*) FROM bigquery-public-data.thelook_ecommerce.products GROUP BY category LIMIT 3"
+        }
+      }
+    },
+    {
+      "text": "[offline] Managed BigQuery MCP (bigquery.googleapis.com/mcp) returned top TheLook categories led by Outerwear & Coats."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "_offline_remote_mcp_stub"
+    ],
+    "final_contains": [
+      "bigquery.googleapis.com/mcp",
+      "Outerwear & Coats"
+    ],
+    "min_events": 3
+  }
+}

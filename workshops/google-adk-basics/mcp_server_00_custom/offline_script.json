@@ -1,5 +1,0 @@
-{
-  "lesson": "mcp_server_00_custom",
-  "call_tools": true,
-  "final_response": "[MCP Subprocess Pipe: client -> stdio -> server.py:get_current_weather(city='Sao Paulo')]\\n[MCP Subprocess Pipe: server.py -> stdio -> client: 'Sao Paulo: 22\u00b0C, Partly Cloudy']\\nThe current weather in S\u00e3o Paulo, Brazil is approximately 22\u00b0C with partly cloudy skies."
-}

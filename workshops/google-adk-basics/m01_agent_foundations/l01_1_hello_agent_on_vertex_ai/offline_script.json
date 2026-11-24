@@ -1,0 +1,11 @@
+{
+  "turns": [
+    {
+      "text": "[offline] TheLook revenue and return-rate analysis uses four core tables in bigquery-public-data.thelook_ecommerce: orders, order_items, products, and users. Join order_items to products for category revenue and filter status for return rates."
+    }
+  ],
+  "expect": {
+    "final_contains": ["orders", "order_items", "products", "users"],
+    "min_events": 1
+  }
+}

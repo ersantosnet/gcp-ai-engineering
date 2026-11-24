@@ -523,13 +523,15 @@ def test_adk_gold_standard_flag_and_force_override(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for slug in (
+    slugs = (
         "google-adk-basics",
         "google-adk-intermediate",
         "google-adk-advanced",
         "google-adk-agentcli",
-    ):
-        assert verify_workshop.ADK_GOLD_STANDARD[slug] is False
+    )
+    for slug in slugs:
+        assert isinstance(verify_workshop.ADK_GOLD_STANDARD[slug], bool)
+        monkeypatch.setitem(verify_workshop.ADK_GOLD_STANDARD, slug, False)
         assert verify_workshop.is_adk_gold_standard(slug) is False
         assert verify_workshop.is_adk_gold_standard(slug, force=True) is True
         assert verify_workshop.ADK_GOLD_STANDARD[slug] is False
@@ -539,7 +541,8 @@ def test_adk_gold_standard_flag_and_force_override(
     assert verify_workshop.ADK_GOLD_STANDARD["google-adk-basics"] is False
     monkeypatch.delenv("ADK_FORCE_GOLD_STANDARD", raising=False)
 
-    # Un-upgraded synthetic basics workshop passes when force=False, fails when force=True
+    # Un-upgraded synthetic basics workshop passes when flag=False & force=False,
+    # fails when force=True or flag=True.
     fake_repo = tmp_path / "repo"
     ws = fake_repo / "workshops" / "google-adk-basics"
     ws.mkdir(parents=True)
@@ -557,6 +560,9 @@ def test_adk_gold_standard_flag_and_force_override(
         )
         is False
     )
+    monkeypatch.setitem(verify_workshop.ADK_GOLD_STANDARD, "google-adk-basics", True)
+    assert verify_workshop.is_adk_gold_standard("google-adk-basics") is True
+    assert verify_workshop.verify_single_workshop("google-adk-basics", skip_scripts=True) is False
 
 
 # ---------------------------------------------------------------------------

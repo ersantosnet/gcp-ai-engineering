@@ -1,0 +1,35 @@
+{
+  "turns_by_agent": {
+    "ROLE:COORDINATOR": [
+      {
+        "function_call": {
+          "name": "thelook_sql_specialist",
+          "args": {
+            "category": "Outerwear & Coats"
+          }
+        }
+      },
+      {
+        "text": "[offline] Executive Brief: Outerwear & Coats leads TheLook with $184,250.00 across 1,420 completed orders. Keep inventory stocked for winter demand."
+      }
+    ],
+    "ROLE:SQL_SPECIALIST": [
+      {
+        "function_call": {
+          "name": "fetch_category_metrics",
+          "args": {
+            "category": "Outerwear & Coats"
+          }
+        }
+      },
+      {
+        "text": "[offline] Outerwear & Coats recorded 1,420 orders and $184,250.00 in revenue."
+      }
+    ]
+  },
+  "expect": {
+    "tools_called": ["thelook_sql_specialist"],
+    "final_contains": ["Outerwear & Coats", "184,250"],
+    "min_events": 3
+  }
+}

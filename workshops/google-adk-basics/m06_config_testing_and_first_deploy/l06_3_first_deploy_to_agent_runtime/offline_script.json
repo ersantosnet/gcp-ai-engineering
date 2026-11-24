@@ -1,0 +1,24 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "summarize_thelook_sla",
+        "args": {
+          "metric": "margin"
+        }
+      }
+    },
+    {
+      "text": "[offline] Deployed thelook_runtime_analyst confirmed TheLook gross margin SLA target is 42.5%."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "summarize_thelook_sla"
+    ],
+    "final_contains": [
+      "42.5%"
+    ],
+    "min_events": 3
+  }
+}

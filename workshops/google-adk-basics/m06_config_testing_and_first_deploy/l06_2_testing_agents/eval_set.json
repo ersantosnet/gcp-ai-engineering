@@ -1,0 +1,87 @@
+{
+  "eval_set_id": "thelook_margin_smoke",
+  "name": "TheLook Gross Margin Smoke EvalSet",
+  "description": "Validates calculate_gross_margin tool invocation and final response on ADK 2.15.",
+  "eval_cases": [
+    {
+      "eval_id": "case_outerwear_margin",
+      "conversation": [
+        {
+          "invocation_id": "inv_01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Compute gross margin for Outerwear & Coats with $184,250.00 revenue and $105,022.50 cost."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Outerwear & Coats gross margin is $79,227.50 (43.0%)."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "calculate_gross_margin",
+                "args": {
+                  "revenue_usd": 184250.0,
+                  "cost_usd": 105022.5
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "session_input": {
+        "app_name": "l06_2_testing_agents",
+        "user_id": "eval_user",
+        "state": {}
+      }
+    },
+    {
+      "eval_id": "case_jeans_margin",
+      "conversation": [
+        {
+          "invocation_id": "inv_02",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Compute gross margin for Jeans with $142,800.00 revenue and $82,824.00 cost."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Jeans gross margin is $59,976.00 (42.0%)."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "calculate_gross_margin",
+                "args": {
+                  "revenue_usd": 142800.0,
+                  "cost_usd": 82824.0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "session_input": {
+        "app_name": "l06_2_testing_agents",
+        "user_id": "eval_user",
+        "state": {}
+      }
+    }
+  ]
+}

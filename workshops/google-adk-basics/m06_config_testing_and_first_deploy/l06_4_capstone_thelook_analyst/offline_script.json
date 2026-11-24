@@ -1,0 +1,49 @@
+{
+  "turns": [
+    {
+      "function_calls": [
+        {
+          "name": "record_analyst_focus",
+          "args": {
+            "category": "Outerwear & Coats",
+            "metric": "revenue_usd"
+          }
+        },
+        {
+          "name": "execute_sql",
+          "args": {
+            "query": "SELECT category, orders, revenue_usd FROM order_items JOIN products GROUP BY category LIMIT 3"
+          }
+        },
+        {
+          "name": "load_artifacts",
+          "args": {
+            "artifact_names": [
+              "thelook_executive_brief.txt"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "text": "[offline] TheLook Stage 1 Capstone Report: Outerwear & Coats leads revenue at $184,250.00 (1,420 orders), aligned with the 42.5% gross margin target in thelook_executive_brief.txt."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "record_analyst_focus",
+      "execute_sql",
+      "load_artifacts"
+    ],
+    "final_contains": [
+      "Outerwear & Coats",
+      "184,250"
+    ],
+    "state_equals": {
+      "active_metric": "revenue_usd",
+      "user:favorite_category": "Outerwear & Coats",
+      "app:scenario_stage": "stage_1_basics"
+    },
+    "min_events": 3
+  }
+}

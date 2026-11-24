@@ -1,0 +1,28 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "calculate_gross_margin",
+        "args": {
+          "revenue_usd": 184250.0,
+          "cost_usd": 105022.5
+        }
+      }
+    },
+    {
+      "text": "[offline] Outerwear & Coats gross margin is $79,227.50 (43.0%), recorded in session state."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "calculate_gross_margin"
+    ],
+    "final_contains": [
+      "43.0%"
+    ],
+    "state_equals": {
+      "last_margin_pct": 43.0
+    },
+    "min_events": 3
+  }
+}

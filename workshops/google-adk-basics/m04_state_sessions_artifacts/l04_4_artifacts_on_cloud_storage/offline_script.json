@@ -1,0 +1,27 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "load_artifacts",
+        "args": {
+          "artifact_names": [
+            "thelook_q4_brief.txt"
+          ]
+        }
+      }
+    },
+    {
+      "text": "[offline] Per thelook_q4_brief.txt, Q4 gross margin target is 42.5% and free-shipping threshold is $75.00."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "load_artifacts"
+    ],
+    "final_contains": [
+      "42.5%",
+      "$75.00"
+    ],
+    "min_events": 3
+  }
+}

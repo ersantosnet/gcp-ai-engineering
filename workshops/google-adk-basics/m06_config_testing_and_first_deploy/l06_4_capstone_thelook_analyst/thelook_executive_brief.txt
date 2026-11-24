@@ -1,0 +1,11 @@
+TheLook E-Commerce — Stage 1 Executive Capstone Brief
+=====================================================
+Scenario Stage: Stage 1 (Google ADK Basics)
+Public Dataset: bigquery-public-data.thelook_ecommerce
+
+Executive KPI Benchmarks:
+- Blended Q4 Gross Margin Target: 42.5%
+- Leading Revenue Category: Outerwear & Coats
+- Query Cost Guardrail: WriteMode.BLOCKED with maximum_bytes_billed <= 100 MB
+- Artifact Policy: Stage executive briefs via GcsArtifactService and load with `load_artifacts`
+- Privacy Policy: ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false and zero unmasked customer PII

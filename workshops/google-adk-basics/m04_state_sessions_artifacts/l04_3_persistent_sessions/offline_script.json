@@ -1,0 +1,16 @@
+{
+  "turns": [
+    {
+      "text": "[offline] Noted: you own the Outerwear & Coats category for Q4 in TheLook."
+    },
+    {
+      "text": "[offline] From persistent session history, you own the Outerwear & Coats category for Q4."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "Outerwear & Coats"
+    ],
+    "min_events": 2
+  }
+}

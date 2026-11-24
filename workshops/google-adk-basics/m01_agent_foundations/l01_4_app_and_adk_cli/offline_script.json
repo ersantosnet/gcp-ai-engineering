@@ -1,0 +1,11 @@
+{
+  "turns": [
+    {
+      "text": "[offline] `adk telemetry status` and `adk telemetry disable` govern anonymous CLI usage metrics only. OpenTelemetry span privacy is controlled separately by `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false`, while local sessions persist under `.adk/` when `--use_local_storage` is active."
+    }
+  ],
+  "expect": {
+    "final_contains": ["adk telemetry", "ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false", ".adk/"],
+    "min_events": 1
+  }
+}

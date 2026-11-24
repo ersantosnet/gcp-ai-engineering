@@ -1,0 +1,25 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "top_categories_by_revenue",
+        "args": {
+          "row_limit": 3
+        }
+      }
+    },
+    {
+      "text": "[offline] MCP Toolbox toolset 'thelook_analytics' returned top 3 TheLook categories: Outerwear & Coats ($184,250.00), Jeans ($128,410.50), Sweaters ($94,120.25)."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "top_categories_by_revenue"
+    ],
+    "final_contains": [
+      "Outerwear & Coats",
+      "184,250"
+    ],
+    "min_events": 3
+  }
+}
