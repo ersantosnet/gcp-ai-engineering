@@ -1,3 +1,17 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 """Unified Workshop Script Runner (`tools/run_workshop_scripts.py`).
 
 Features:
@@ -67,6 +81,10 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
         and "/arena/" not in f
         and "/tests/" not in f
         and "/scripts/" not in f
+        and "/adk_lab/" not in f
+        and "/studio/" not in f
+        and "/console/" not in f
+        and "/reference_app/" not in f
         and "/__init__.py" not in f
     )
 
@@ -99,12 +117,20 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
                 # In machine-learning prior to Phase 6 split, 7 files are exercise stubs
                 items.append((p, [], True))
         elif wname.startswith("google-adk-"):
-            if name in {"agent_noweb.py", "demo.py", "solution.py"}:
+            is_upgraded_lesson = (
+                (p.parent / "demo.py").is_file()
+                or bool(re.match(r"^m\d{2}_", p.parent.name))
+                or bool(re.match(r"^l\d{2}_\d+_", p.parent.name))
+            )
+            offline_args = ["--offline"] if is_upgraded_lesson else []
+            if name == "demo.py":
+                items.append((p, ["--offline"], False))
+            elif name in {"solution.py", "grade.py", "verify_environment.py"}:
+                items.append((p, offline_args, False))
+            elif name == "agent_noweb.py":
                 items.append((p, [], False))
             elif name == "exercise.py":
                 items.append((p, [], True))
-            elif name == "verify_environment.py":
-                items.append((p, [], False))
         elif wname == "model-armor":
             if name in {
                 "demo.py",
@@ -144,6 +170,7 @@ def run_one(
         }
     )
     is_spark_cloud_ws = "apache-spark-ml" in script_path.parts
+    is_adk_ws = any(part.startswith("google-adk-") for part in script_path.parts)
     tmp_ledger_path: Path | None = None
     if is_spark_cloud_ws:
         env.pop("SPARK_LOCAL_IP", None)
@@ -157,6 +184,14 @@ def run_one(
             env["SPARK_ML_LAB_LEDGER_PATH"] = str(tmp_ledger_path)
     else:
         env["SPARK_LOCAL_IP"] = "127.0.0.1"
+        if is_adk_ws and "ADK_LAB_LEDGER_PATH" not in os.environ:
+            with tempfile.NamedTemporaryFile(
+                prefix="adk_lab_script_ledger_",
+                suffix=".json",
+                delete=False,
+            ) as tmp_f:
+                tmp_ledger_path = Path(tmp_f.name)
+            env["ADK_LAB_LEDGER_PATH"] = str(tmp_ledger_path)
     cmd = [py_bin, "-W", "default::DeprecationWarning", str(script_path), *extra_args]
     t0 = time.monotonic()
     try:

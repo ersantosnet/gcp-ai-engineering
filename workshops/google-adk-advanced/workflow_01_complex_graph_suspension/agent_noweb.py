@@ -1,3 +1,17 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 """Module: workflow_01_complex_graph_suspension / agent_noweb.py
 
 Programmatic, terminal-based runner demonstrating:
@@ -16,8 +30,8 @@ from google.adk.apps import App, ResumabilityConfig
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.adk.workflow.utils._workflow_hitl_utils import (
+    REQUEST_INPUT_FUNCTION_CALL_NAME,
     create_request_input_response,
-    has_request_input_function_call,
 )
 from google.genai import types
 
@@ -34,6 +48,13 @@ load_dotenv()
 APP_NAME = "workflow_suspension_workshop"
 USER_ID = "ops-commander"
 SESSION_ID = "session-workflow-suspension-01"
+
+
+def _has_request_input_function_call(event) -> bool:
+  return any(
+      fc.name == REQUEST_INPUT_FUNCTION_CALL_NAME
+      for fc in event.get_function_calls()
+  )
 
 
 async def main():
@@ -72,7 +93,7 @@ async def main():
   async for event in runner.run_async(
       user_id=USER_ID, session_id=SESSION_ID, new_message=content
   ):
-    if has_request_input_function_call(event):
+    if _has_request_input_function_call(event):
       suspended_invocation_id = event.invocation_id
       print("  ⏸️ [WORKFLOW SUSPENDED] Node requested human operator input.")
       for fc in event.get_function_calls():

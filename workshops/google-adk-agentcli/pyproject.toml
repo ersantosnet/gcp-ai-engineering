@@ -1,9 +1,30 @@
 [project]
 name = "google-adk-agentcli"
-version = "0.1.0"
-description = "Google Agents CLI & Production Lifecycle Workshop: Spec-Driven Scaffolding, Quality Flywheel Evaluation, Cloud Run / Agent Runtime Deployment & Observability"
+version = "0.2.0"
+description = "Production Lifecycle with Agents CLI on Google Cloud: Spec-Driven Scaffolding, Eval Flywheel & GEPA, Cloud Run/Agent Runtime/GKE Deploy, Trace/BigQuery Observability & Ops Console"
 readme = "README.md"
 requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
 dependencies = [
-    "google-adk>=2.0.0",
+    "adk-lab",
+    "google-adk[a2a,bigquery-analytics,db,eval,gcp,otel-gcp]==2.15.0",
+    "google-agents-cli>=1.15.0,<2",
 ]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27.0",
+    "matplotlib>=3.9.0",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.sources]
+adk-lab = { path = "../google-adk-shared", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

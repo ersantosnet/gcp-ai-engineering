@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "default_max_age_days": 90,
+  "models": {
+    "gemini-3.8-flash": {
+      "input_per_1m_usd": 0.75,
+      "output_per_1m_usd": 3.75,
+      "cached_input_discount": 0.9,
+      "flex_discount": 0.5,
+      "batch_discount": 0.5,
+      "batch_cached_discount": 0.95,
+      "pt_cached_burndown_ratio": 0.1,
+      "flex_supported": true,
+      "notes": "Standard PayGo introductory Flash pricing; 10:1 Provisioned Throughput cached-token burndown.",
+      "retrieved_date": "2026-11-24",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gemini-3.5-flash-lite": {
+      "input_per_1m_usd": 0.25,
+      "output_per_1m_usd": 1.5,
+      "cached_input_discount": 0.9,
+      "flex_discount": 0.5,
+      "batch_discount": 0.5,
+      "batch_cached_discount": 0.95,
+      "pt_cached_burndown_ratio": 0.1,
+      "flex_supported": true,
+      "notes": "Lightweight Flash-Lite tier; supports Flex PayGo on global endpoint; 10:1 PT cached burndown.",
+      "retrieved_date": "2026-11-24",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gemini-4-argon": {
+      "input_per_1m_usd": 4.0,
+      "output_per_1m_usd": 20.0,
+      "cached_input_discount": 0.9,
+      "flex_discount": 0.0,
+      "batch_discount": 0.5,
+      "batch_cached_discount": 0.95,
+      "pt_cached_burndown_ratio": 0.05,
+      "flex_supported": false,
+      "notes": "Flagship Gemini 4 model; Flex PayGo unsupported; 20:1 PT cached-token burndown (0.05).",
+      "retrieved_date": "2026-11-24",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gemini-3.8-live": {
+      "input_per_1m_usd": 0.75,
+      "output_per_1m_usd": 3.75,
+      "audio_input_per_1m_usd": 3.0,
+      "audio_output_per_1m_usd": 12.0,
+      "cached_input_discount": 0.9,
+      "flex_discount": 0.0,
+      "batch_discount": 0.0,
+      "batch_cached_discount": 0.9,
+      "pt_cached_burndown_ratio": 0.1,
+      "flex_supported": false,
+      "notes": "Gemini Live API native-audio bidirectional WebSocket model.",
+      "retrieved_date": "2026-11-24",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gemini-embedding-2": {
+      "input_per_1m_usd": 0.15,
+      "output_per_1m_usd": 0.0,
+      "cached_input_discount": 0.0,
+      "flex_discount": 0.0,
+      "batch_discount": 0.5,
+      "batch_cached_discount": 0.5,
+      "pt_cached_burndown_ratio": 1.0,
+      "flex_supported": false,
+      "notes": "Multimodal GA embedding model.",
+      "retrieved_date": "2026-11-24",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "scripted-offline-llm": {
+      "input_per_1m_usd": 0.0,
+      "output_per_1m_usd": 0.0,
+      "cached_input_discount": 0.0,
+      "flex_discount": 0.0,
+      "batch_discount": 0.0,
+      "batch_cached_discount": 0.0,
+      "pt_cached_burndown_ratio": 0.0,
+      "flex_supported": false,
+      "notes": "Deterministic local offline test runner (zero cloud billing).",
+      "retrieved_date": "2026-11-24",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    }
+  },
+  "agent_platform": {
+    "compute_vcpu_hour_usd": 0.085,
+    "memory_gib_hour_usd": 0.009,
+    "storage_gib_month_usd": 0.3,
+    "gateway_calls_per_vcpu_hour": 15000,
+    "session_reads_per_vcpu_hour": 3000000,
+    "session_writes_per_vcpu_hour": 1000000,
+    "notes": "Idle time between turns is not billed; Sessions and Memory Bank storage incur $0.30/GiB-month until purged.",
+    "retrieved_date": "2026-11-24",
+    "source_url": "https://cloud.google.com/vertex-ai/generative-ai/docs/agent-engine/overview#pricing"
+  }
+}

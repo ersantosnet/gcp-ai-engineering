@@ -152,3 +152,7 @@ workshops/apache-spark-ml/**/*.tar.gz
 !**/terraform.tfvars.example
 .terraform.lock.hcl
 **/.terraform.lock.hcl
+
+# Google ADK Lab local state ledger and flock files
+.adk_lab_state.json*
+**/.adk_lab_state.json*

@@ -1,0 +1,30 @@
+# Sanitized Terraform Variable Template for workshops/google-adk-agentcli/infra
+# Copy to `terraform.tfvars` (gitignored) and fill in your values before running `terraform apply`.
+
+project_id              = "my-project-id"
+region                  = "us-central1"
+bq_location             = "US"
+manage_shared_datasets  = true
+active_principal_member = ""
+
+# Optional Cloud Billing budget alert (disabled by default)
+enable_budget_alert = false
+billing_account     = ""
+budget_amount_usd   = 25
+
+# Allow terraform destroy to delete non-empty workshop storage
+force_destroy_storage = true
+
+# Optional keyless Workload Identity Federation for GitHub Actions CI/CD (disabled by default)
+enable_wif_cicd   = false
+wif_pool_id       = "adk-agentcli-cicd-pool"
+wif_provider_id   = "github-oidc"
+github_repository = "owner/repo"
+
+# Optional GKE Autopilot cluster (strictly disabled by default; validated offline)
+enable_gke_autopilot = false
+gke_cluster_name     = "adk-agentcli-autopilot"
+gke_vpc_name         = "adk-agentcli-vpc"
+gke_subnet_cidr      = "10.40.0.0/20"
+gke_pods_cidr        = "10.41.0.0/16"
+gke_services_cidr    = "10.42.0.0/20"

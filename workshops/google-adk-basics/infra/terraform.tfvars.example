@@ -1,0 +1,29 @@
+# Sanitized Terraform Variable Template for workshops/google-adk-basics/infra
+# Copy to `terraform.tfvars` (gitignored) and fill in your values before running `terraform apply`.
+
+project_id              = "my-project-id"
+region                  = "us-central1"
+bq_location             = "US"
+manage_shared_datasets  = true
+active_principal_member = ""
+
+# Optional Cloud Billing budget alert (disabled by default)
+enable_budget_alert = false
+billing_account     = ""
+budget_amount_usd   = 25
+
+# Allow terraform destroy to delete non-empty workshop storage
+force_destroy_storage = true
+
+# Default lightweight session backend (Firestore Native free tier)
+enable_firestore      = true
+firestore_database_id = "adk-basics-sessions"
+
+# Optional higher-cost services (strictly disabled by default)
+enable_vertex_ai_search = false
+search_location         = "global"
+search_data_store_id    = "thelook-policies-ds"
+
+enable_cloud_sql        = false
+cloud_sql_instance_name = "adk-basics-sessions"
+cloud_sql_tier          = "db-f1-micro"

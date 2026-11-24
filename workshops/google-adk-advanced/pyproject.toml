@@ -1,16 +1,31 @@
 [project]
 name = "google-adk-advanced"
-version = "0.1.0"
-description = "Google Agent Development Kit (ADK 2.x) Advanced Workshop: BaseAgent, Context Caching/Compaction, Global Plugins, SkillToolset, A2A, A2UI, Live Audio & Governance"
+version = "0.2.0"
+description = "Production ADK on Gemini Enterprise Agent Platform: Durable Graphs, A2A/MCP, Context Caching, Sandbox, Agent Identity/Gateway, Model Armor, Live Voice & Governance Studio"
 readme = "README.md"
 requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
 dependencies = [
-    "aiosqlite>=0.20.0",
-    "fastapi>=0.115.0",
-    "google-adk[a2a]>=2.0.0",
-    "google-genai>=1.75.0",
-    "mcp>=1.0.0",
-    "python-dotenv>=1.0.0",
-    "sqlalchemy>=2.0.0",
-    "uvicorn>=0.30.0",
+    "adk-lab",
+    "google-adk[a2a,agent-identity,bigquery-analytics,db,eval,gcp,mcp,otel-gcp,toolbox]==2.15.0",
+    "google-cloud-dlp>=3.25.0",
+    "google-cloud-firestore>=2.11.0,<3",
 ]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27.0",
+    "matplotlib>=3.9.0",
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.sources]
+adk-lab = { path = "../google-adk-shared", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

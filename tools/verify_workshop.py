@@ -1,3 +1,17 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 """Unified Workshop Verification Entrypoint (`tools/verify_workshop.py`).
 
 Usage:
@@ -9,12 +23,16 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
 import ipaddress
 import json
+import os
+import posixpath
 import re
 import shutil
 import subprocess
 import sys
+import tokenize
 import urllib.parse
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -26,6 +44,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from tools import (  # noqa: E402, RUF100
     bq_dry_run,
+    check_adk_snippets,
     check_links,
     check_markdown,
     check_notebooks,
@@ -51,6 +70,196 @@ ALL_WORKSHOPS = WORKSHOP_NAMES
 SPARK_LESSON_MOD_RE = re.compile(r"^(?!00)\d{2}[_-]")
 SPARK_LESSON_DIR_RE = re.compile(r"^\d{2}(?:[._-]\d+)?[_-]")
 SPARK_URL_RE = re.compile(r"https://spark\.apache\.org/docs/latest/[^\s\)\]#\"'<>`,;|]+")
+SPARK_LESSON_DISPLAY_MATH_BUDGET = 4
+SPARK_LESSON_HEAVY_INLINE_BUDGET = 14
+SPARK_HEAVY_INLINE_MAX_LEN = 27
+SPARK_HEAVY_INLINE_MATH_TOKENS: tuple[str, ...] = (
+    r"\frac",
+    r"\sum",
+    r"\prod",
+    r"\int",
+    r"\sqrt",
+    r"\partial",
+    r"\nabla",
+    r"\mathbb",
+    r"\Vert",
+    r"\lVert",
+)
+
+ADK_GOLD_STANDARD: dict[str, bool] = {
+    "google-adk-basics": False,
+    "google-adk-intermediate": False,
+    "google-adk-advanced": False,
+    "google-adk-agentcli": False,
+}
+
+ADK_MODULE_DIR_RE = re.compile(r"^m\d{2}_[a-z0-9_]+$")
+ADK_CURRICULUM_MODULE_RE = re.compile(r"^m(?!00_)\d{2}_[a-z0-9_]+$")
+ADK_LESSON_DIR_RE = re.compile(r"^l\d{2}_\d+_[a-z0-9_]+$")
+
+ADK_WORKSHOP_PROFILES: dict[str, dict[str, object]] = {
+    "google-adk-basics": {
+        "profile": "standard",
+        "hubs": {"lectures": 6, "architectures": 7, "cheatsheets": 6, "slides": 3},
+        "min_modules": 6,
+        "min_lessons": 23,
+        "capstones": frozenset({"l06_4_capstone_thelook_analyst"}),
+        "web_app_dir": None,
+        "web_app_port": None,
+        "web_app_test": None,
+    },
+    "google-adk-intermediate": {
+        "profile": "standard",
+        "hubs": {"lectures": 6, "architectures": 7, "cheatsheets": 6, "slides": 3},
+        "min_modules": 7,  # m01..m06 + m90_appendix_legacy_agent_migration
+        "min_lessons": 25,
+        "capstones": frozenset({"l06_1_daily_kpi_workflow"}),
+        "web_app_dir": None,
+        "web_app_port": None,
+        "web_app_test": None,
+    },
+    "google-adk-advanced": {
+        "profile": "standard",
+        "hubs": {"lectures": 7, "architectures": 8, "cheatsheets": 7, "slides": 3},
+        "min_modules": 7,
+        "min_lessons": 26,
+        "capstones": frozenset({"l07_2_capstone_governed_data_agent"}),
+        "web_app_dir": "studio",
+        "web_app_port": 8086,
+        "web_app_test": "tests/test_studio.py",
+    },
+    "google-adk-agentcli": {
+        "profile": "agentcli",
+        "hubs": {"lectures": 5, "architectures": 6, "cheatsheets": 5, "slides": 3},
+        "min_modules": 5,
+        "min_lessons": 16,
+        "capstones": frozenset({"l05_5_capstone_production_ops_console"}),
+        "web_app_dir": "console",
+        "web_app_port": 8087,
+        "web_app_test": "tests/test_console.py",
+    },
+}
+
+ADK_LEGACY_STUB_DIRS: dict[str, tuple[str, ...]] = {
+    "google-adk-basics": (
+        "artifacts_00_session_artifacts",
+        "config_00_generation_params",
+        "config_01_declarative_yaml",
+        "instruction_00_dynamic_callable",
+        "mcp_server_00_custom",
+        "mcp_server_01_remote_sse",
+        "mcp_server_02_remote_streamablehttp",
+        "schema_00_output",
+        "schema_01_input",
+        "schema_02_input_output",
+        "sessions_00_database",
+        "simple_agent_00",
+        "simple_agent_01_noweb",
+        "state_00_session_state",
+        "tools_00_functiontool",
+        "tools_01_agenttool",
+        "tools_02_builtin_search",
+        "tools_03_code_execution",
+    ),
+    "google-adk-intermediate": (
+        "actions_00_event_actions",
+        "callbacks_00_lifecycle",
+        "callbacks_01_tool_guardrails",
+        "callbacks_02_model_guardrails_cache",
+        "hitl_00_tool_confirmation",
+        "loop_agent_00_deprecated",
+        "loop_agent_01_workflow",
+        "parallel_agent_00_googlesearch_outputkey",
+        "parallel_agent_01_workflow",
+        "routing_00_transfer_to_agent",
+        "sequential_agent_00",
+        "sequential_agent_00_workflow",
+        "tools_04_long_running_async",
+        "tools_05_parallel_tool_calling",
+        "workflow_00_conditional_branching",
+    ),
+    "google-adk-advanced": (
+        "a2a_00_server",
+        "a2a_01_client",
+        "a2ui_00_generative_ui",
+        "agent_platform_00_gemini_enterprise",
+        "ambient_00_event_triggers",
+        "context_00_caching_and_compaction",
+        "custom_agent_00_base_agent",
+        "deploy_00_fastapi_server",
+        "evaluation_00_agent_evaluator",
+        "governance_00_gateway_and_policies",
+        "hitl_01_payload_confirmation",
+        "live_00_audio_voice_streaming",
+        "mcp_00_client_toolset",
+        "mcp_01_server",
+        "memory_00_long_term_memory",
+        "openapi_00_rest_toolset",
+        "plugins_00_global_plugins",
+        "sandbox_00_agent_sandbox",
+        "security_00_model_armor",
+        "sessions_00_database_persistence",
+        "skills_00_skill_toolset",
+        "task_mode_00_delegation",
+        "workflow_01_complex_graph_suspension",
+    ),
+    "google-adk-agentcli": (
+        "modules/module_00_skills_onboarding",
+        "modules/module_01_scaffold_prototype",
+        "modules/module_02_dev_inner_loop",
+        "modules/module_03_eval_quality_flywheel",
+        "modules/module_04_scaffold_enhance",
+        "modules/module_05_deploy_agent_runtime",
+        "modules/module_05_deploy_cloud_run",
+        "modules/module_06_publish_enterprise",
+        "modules/module_07_observability_telemetry",
+    ),
+}
+
+ADK_ALLOWED_TOP_LEVEL_DIRS: frozenset[str] = frozenset(
+    {
+        "lectures",
+        "architectures",
+        "cheatsheets",
+        "slides",
+        "references",
+        "infra",
+        "tests",
+        "data",
+        "assets",
+        "studio",
+        "console",
+        "reference_app",
+        "modules",
+        ".adk",
+        ".terraform",
+    }
+)
+
+LEGACY_INTERMEDIATE_DEPR_FOLDERS: frozenset[str] = frozenset(
+    {
+        "sequential_agent_00",
+        "parallel_agent_00_googlesearch_outputkey",
+        "loop_agent_00_deprecated",
+    }
+)
+GOLD_INTERMEDIATE_DEPR_PATHS: frozenset[str] = frozenset(
+    {
+        "m90_appendix_legacy_agent_migration/l90_1_sequential_agent",
+        "m90_appendix_legacy_agent_migration/l90_2_parallel_agent",
+        "m90_appendix_legacy_agent_migration/l90_3_loop_agent",
+    }
+)
+
+
+def is_adk_gold_standard(wname: str, force: bool = False) -> bool:
+    """Return True when ADK gold-standard verification gates are active for `wname`."""
+    if wname not in ADK_GOLD_STANDARD:
+        return False
+    if force or os.environ.get("ADK_FORCE_GOLD_STANDARD", "").strip().lower() in {"1", "true", "yes"}:
+        return True
+    return bool(ADK_GOLD_STANDARD[wname])
+
 
 
 def _parse_ipv4_part(part: str) -> int | None:
@@ -513,6 +722,8 @@ EXCLUDED_WORKSHOP_DIRS: frozenset[str] = frozenset(
         ".mypy_cache",
         ".ipynb_checkpoints",
         "node_modules",
+        ".adk",
+        ".terraform",
     }
 )
 EXCLUDED_WORKSHOP_FILENAMES: frozenset[str] = frozenset({"uv.lock"})
@@ -529,9 +740,28 @@ INTERNAL_CORP_MARKER_GUARD_RE = re.compile(
             r"\bmoma\." + r"corp\b",
             r"\bcritique\." + r"corp\b",
             r"internal\s+" + r"Google\s+SME",
+            r"\b[a-z0-9][a-z0-9_-]*\.corp(?!\.example\.(?:com|org|net)\b)(?:\.[a-z0-9_.-]+)?\b",
         )
     ),
     re.IGNORECASE,
+)
+PERSONAL_PROJECT_GUARD_RE = re.compile(
+    r"\b(?:[a-z0-9-]*prj-" + r"dev|" + r"eri-" + r"bq-" + r"work)\b",
+    re.IGNORECASE,
+)
+PROJECT_NUMBER_PATH_GUARD_RE = re.compile(r"\bprojects/\d{12}(?:/|\b)")
+README_HOST_ZERO_GUARD_RE = re.compile(r"--host(?:=|\s+)0\.0\.0\.0\b")
+DOCKERFILE_COPY_DOTENV_GUARD_RE = re.compile(
+    r"""^\s*(?:ONBUILD\s+)?(?:COPY|ADD)\b[^\n]*(?:^|[\s"'/])\.env(?:\s|$|["'/*?\[]|\.(?!example(?:\s|$|["'])))""",
+    re.IGNORECASE,
+)
+DOCKERFILE_HEALTHZ_GUARD_RE = re.compile(r"/healthz\b")
+CLOUD_RUN_HEALTHZ_GUARD_RE = re.compile(
+    r"(?:@(?:app|router)\.(?:get|post|route)\(\s*[\"']/healthz\b"
+    r"|https?://[^\s\"'`<>]+/healthz\b"
+    r"|\b(?:GET|POST|HEAD)\s+/healthz\b"
+    r"|path:\s*[\"']?/healthz\b"
+    r"|HEALTHCHECK[^\n]*/healthz\b)"
 )
 PROSE_URL_TALLY_GUARD_RE = re.compile(
     r"(?:"
@@ -551,8 +781,17 @@ def _is_excluded_workshop_path(path: Path) -> bool:
     )
 
 
-def check_workshop_static_guards(tracked_paths: Sequence[Path]) -> list[str]:
-    """Enforce Personal Copyright, Internal Corporate Marker / .goog, and Prose URL Tally guards."""
+def _is_dockerfile(path: Path) -> bool:
+    lower = path.name.lower()
+    return lower == "dockerfile" or lower.startswith("dockerfile.") or path.suffix.lower() == ".dockerfile"
+
+
+def check_workshop_static_guards(
+    tracked_paths: Sequence[Path],
+    *,
+    strict_runtime_hygiene: bool = True,
+) -> list[str]:
+    """Enforce Personal Copyright, Internal Corporate Marker, Project Hygiene, Dockerfile, and Prose URL Tally guards."""
     errors: list[str] = []
     for p in tracked_paths:
         if _is_excluded_workshop_path(p) or not p.is_file():
@@ -562,6 +801,8 @@ def check_workshop_static_guards(tracked_paths: Sequence[Path]) -> list[str]:
         except (OSError, UnicodeDecodeError):
             continue
         is_md = p.suffix == ".md"
+        is_df = _is_dockerfile(p)
+        check_cr_healthz = strict_runtime_hygiene and p.suffix in {".py", ".md", ".json", ".yaml", ".yml"}
         for lineno, line in enumerate(txt.splitlines(), 1):
             m_copy = PERSONAL_COPYRIGHT_GUARD_RE.search(line)
             if m_copy:
@@ -574,13 +815,1735 @@ def check_workshop_static_guards(tracked_paths: Sequence[Path]) -> list[str]:
                 errors.append(
                     f"{p}:{lineno}: Internal Corporate Marker & .goog Guard violation ({m_corp.group(0)!r})"
                 )
+            m_proj = PERSONAL_PROJECT_GUARD_RE.search(line)
+            if m_proj:
+                errors.append(
+                    f"{p}:{lineno}: Personal GCP Project ID Guard violation ({m_proj.group(0)!r}); "
+                    "use a placeholder like 'your-gcp-project-id'"
+                )
+            m_num = PROJECT_NUMBER_PATH_GUARD_RE.search(line)
+            if m_num:
+                errors.append(
+                    f"{p}:{lineno}: Hardcoded 12-digit GCP Project Number Guard violation ({m_num.group(0)!r})"
+                )
             if is_md:
                 m_tally = PROSE_URL_TALLY_GUARD_RE.search(line)
                 if m_tally:
                     errors.append(
                         f"{p}:{lineno}: Prose URL Tally Guard violation ({m_tally.group(0)!r})"
                     )
+                if strict_runtime_hygiene:
+                    m_host0 = README_HOST_ZERO_GUARD_RE.search(line)
+                    if m_host0:
+                        errors.append(
+                            f"{p}:{lineno}: Local Server Host Guard violation ({m_host0.group(0)!r}); "
+                            "bind 127.0.0.1 instead of 0.0.0.0 in README commands"
+                        )
+            if is_df:
+                m_env = DOCKERFILE_COPY_DOTENV_GUARD_RE.search(line)
+                if m_env:
+                    errors.append(
+                        f"{p}:{lineno}: Dockerfile Secret Copy Guard violation (COPY .env is prohibited)"
+                    )
+                m_df_hz = DOCKERFILE_HEALTHZ_GUARD_RE.search(line)
+                if m_df_hz:
+                    errors.append(
+                        f"{p}:{lineno}: Dockerfile Reserved Health Path Guard violation ('/healthz'); "
+                        "use '/health' for Cloud Run compatibility"
+                    )
+            if check_cr_healthz:
+                m_cr_hz = CLOUD_RUN_HEALTHZ_GUARD_RE.search(line)
+                if m_cr_hz:
+                    errors.append(
+                        f"{p}:{lineno}: Cloud Run Reserved Health Path Guard violation ({m_cr_hz.group(0)!r}); "
+                        "use '/health' instead of '/healthz'"
+                    )
     return errors
+
+
+_SPARK_FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
+_SPARK_BACKTICK_RUN_RE = re.compile(r"`+")
+_SPARK_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_SPARK_ESCAPED_DOLLAR_RE = re.compile(r"(?<!\\)\\\$")
+_SPARK_SPAN_DOLLAR_RE = re.compile(r"<span>\$</span>", re.IGNORECASE)
+_SPARK_DISPLAY_MATH_RE = re.compile(r"\$\$.+?\$\$", re.DOTALL)
+_SPARK_INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\$)[^$\n]+?(?<![\\$])\$(?!\$)")
+_SPARK_MD_LINK_TARGET_RE = re.compile(
+    r"(?<!!)\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\s*\)"
+)
+_SPARK_HTML_HREF_RE = re.compile(r"<a\b[^>]*?\bhref=[\"']([^\"']+)[\"']", re.IGNORECASE)
+_SPARK_LINK_DEST_MASK_RE = re.compile(r"\]\(([^)\n]+)\)")
+_NON_RELATIVE_LINK_PREFIXES: tuple[str, ...] = (
+    "#",
+    "/",
+    "http://",
+    "https://",
+    "mailto:",
+    "file://",
+    "data:",
+    "javascript:",
+)
+
+
+def _strip_fenced_code_blocks(md_text: str) -> str:
+    """Remove CommonMark backtick and tilde fenced code blocks (including list-indented fences)."""
+    out_lines: list[str] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    for line in md_text.splitlines(keepends=True):
+        stripped = line.rstrip("\r\n")
+        nl = "\n" if line.endswith("\n") else ""
+        if not in_fence:
+            m = _SPARK_FENCE_OPEN_RE.match(stripped)
+            if m and ("`" not in m.group(2) if m.group(1)[0] == "`" else True):
+                in_fence = True
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                out_lines.append(nl)
+                continue
+            out_lines.append(line)
+        else:
+            if re.match(rf"^[ \t]*{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", stripped):
+                in_fence = False
+            out_lines.append(nl)
+    return "".join(out_lines)
+
+
+def _strip_inline_code_spans(md_text: str) -> str:
+    """Remove CommonMark inline backtick code spans in O(N) time while preserving newlines."""
+    runs = list(_SPARK_BACKTICK_RUN_RE.finditer(md_text))
+    if len(runs) < 2:
+        return md_text
+    out: list[str] = []
+    pos = 0
+    idx = 0
+    while idx < len(runs):
+        open_m = runs[idx]
+        if open_m.start() < pos:
+            idx += 1
+            continue
+        width = len(open_m.group(0))
+        close_idx: int | None = None
+        for j in range(idx + 1, len(runs)):
+            if len(runs[j].group(0)) == width:
+                close_idx = j
+                break
+        if close_idx is None:
+            idx += 1
+            continue
+        out.append(md_text[pos : open_m.start()])
+        span_body = md_text[open_m.start() : runs[close_idx].end()]
+        out.append("\n" * span_body.count("\n"))
+        pos = runs[close_idx].end()
+        idx = close_idx + 1
+    out.append(md_text[pos:])
+    return "".join(out)
+
+
+def _strip_code_and_escaped_dollars(md_text: str) -> str:
+    """Strip fenced code blocks, inline code spans, HTML comments, and escaped \\$ literals."""
+    no_fences = _strip_fenced_code_blocks(md_text)
+    no_code = _strip_inline_code_spans(no_fences)
+    no_comments = _SPARK_HTML_COMMENT_RE.sub(
+        lambda m: "\n" * m.group(0).count("\n"),
+        no_code,
+    )
+    no_span_dollar = _SPARK_SPAN_DOLLAR_RE.sub("_D", no_comments)
+    return _SPARK_ESCAPED_DOLLAR_RE.sub("_D", no_span_dollar)
+
+
+def _has_relative_learning_link(code_stripped_md: str, readme_path: Path) -> bool:
+    """Return True if code_stripped_md contains >=1 relative link resolving into learning/."""
+    raw_targets = [m.group(1) for m in _SPARK_MD_LINK_TARGET_RE.finditer(code_stripped_md)]
+    raw_targets.extend(m.group(1) for m in _SPARK_HTML_HREF_RE.finditer(code_stripped_md))
+
+    abs_readme = readme_path.resolve()
+    ws_indices = [
+        i
+        for i, part in enumerate(abs_readme.parts)
+        if part == "workshops" and i + 4 < len(abs_readme.parts)
+    ]
+    learning_root: Path | None = (
+        Path(*abs_readme.parts[: ws_indices[-1]]) / "learning" if ws_indices else None
+    )
+
+    for raw in raw_targets:
+        target = raw.strip().strip("<>")
+        if not target or target.startswith(_NON_RELATIVE_LINK_PREFIXES):
+            continue
+        path_only = urllib.parse.unquote(target.split("#", 1)[0].split("?", 1)[0]).strip()
+        if not path_only:
+            continue
+        if learning_root is not None:
+            resolved = Path(os.path.normpath(abs_readme.parent / path_only))
+            if (resolved == learning_root or learning_root in resolved.parents) and resolved.exists():
+                return True
+        else:
+            norm_rel = posixpath.normpath(path_only)
+            parts = [p for p in norm_rel.split("/") if p and p != "."]
+            while parts and parts[0] == "..":
+                parts.pop(0)
+            if parts and parts[0] == "learning":
+                return True
+    return False
+
+
+def count_spark_markdown_math(md_text: str) -> tuple[int, int, int]:
+    """Return (display_count, inline_count, heavy_inline_count) after stripping code and \\$."""
+    cleaned = _strip_code_and_escaped_dollars(md_text)
+    masked_urls = _SPARK_LINK_DEST_MASK_RE.sub(
+        lambda m: "](" + "U" * len(m.group(1)) + ")",
+        cleaned,
+    )
+    display_blocks = _SPARK_DISPLAY_MATH_RE.findall(masked_urls)
+    no_display = _SPARK_DISPLAY_MATH_RE.sub(
+        lambda m: "\n" * m.group(0).count("\n"),
+        masked_urls,
+    )
+    inline_spans = _SPARK_INLINE_MATH_RE.findall(no_display)
+    heavy_inline = sum(
+        1
+        for span in inline_spans
+        if len(span) > SPARK_HEAVY_INLINE_MAX_LEN
+        or any(tok in span for tok in SPARK_HEAVY_INLINE_MATH_TOKENS)
+    )
+    return len(display_blocks), len(inline_spans), heavy_inline
+
+
+def _resolve_spark_lesson_readmes(
+    targets: Path | str | Sequence[Path | str] | None = None,
+) -> list[Path]:
+    if targets is None:
+        items: list[Path] = [REPO_ROOT / "workshops" / "apache-spark-ml"]
+    elif isinstance(targets, (Path, str)):
+        items = [Path(targets)]
+    else:
+        items = [Path(p) for p in targets]
+
+    readmes: list[Path] = []
+    for item in items:
+        parts = item.resolve().parts
+        ws_idx = [i for i, p in enumerate(parts) if p == "workshops" and i + 1 < len(parts)]
+        if ws_idx and parts[ws_idx[-1] + 1] != "apache-spark-ml":
+            continue
+        if item.is_file():
+            readmes.append(item)
+        elif item.is_dir():
+            sub_lessons = sorted(
+                d / "README.md"
+                for mod_d in item.iterdir()
+                if mod_d.is_dir() and SPARK_LESSON_MOD_RE.match(mod_d.name)
+                for d in mod_d.iterdir()
+                if d.is_dir() and SPARK_LESSON_DIR_RE.match(d.name) and (d / "README.md").is_file()
+            )
+            if sub_lessons:
+                readmes.extend(sub_lessons)
+            elif (item / "README.md").is_file():
+                readmes.append(item / "README.md")
+    return readmes
+
+
+def _check_lesson_readmes_math_intuition(
+    readme_paths: Sequence[Path],
+    *,
+    guard_label: str,
+    display_budget: int = SPARK_LESSON_DISPLAY_MATH_BUDGET,
+    heavy_inline_budget: int = SPARK_LESSON_HEAVY_INLINE_BUDGET,
+) -> list[str]:
+    """Shared intuition-first math budget & relative `learning/` link checker."""
+    errors: list[str] = []
+    for rm_path in readme_paths:
+        try:
+            txt = rm_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        cleaned = _strip_code_and_escaped_dollars(txt)
+        masked_urls = _SPARK_LINK_DEST_MASK_RE.sub(
+            lambda m: "](" + "U" * len(m.group(1)) + ")",
+            cleaned,
+        )
+        display_cnt = len(_SPARK_DISPLAY_MATH_RE.findall(masked_urls))
+        no_display = _SPARK_DISPLAY_MATH_RE.sub(
+            lambda m: "\n" * m.group(0).count("\n"),
+            masked_urls,
+        )
+        inline_spans = _SPARK_INLINE_MATH_RE.findall(no_display)
+        inline_cnt = len(inline_spans)
+        heavy_cnt = sum(
+            1
+            for span in inline_spans
+            if len(span) > SPARK_HEAVY_INLINE_MAX_LEN
+            or any(tok in span for tok in SPARK_HEAVY_INLINE_MATH_TOKENS)
+        )
+        if display_cnt > display_budget:
+            errors.append(
+                f"{rm_path}: {guard_label}: "
+                f"{display_cnt} display math blocks exceeds budget {display_budget}"
+            )
+        if heavy_cnt > heavy_inline_budget:
+            errors.append(
+                f"{rm_path}: {guard_label}: "
+                f"{heavy_cnt} heavy inline math spans exceeds budget {heavy_inline_budget}"
+            )
+        if (display_cnt > 0 or inline_cnt > 0) and not _has_relative_learning_link(cleaned, rm_path):
+            errors.append(
+                f"{rm_path}: {guard_label}: "
+                f"found {display_cnt} display and {inline_cnt} inline math formula(s) "
+                "without a relative link into learning/"
+            )
+    return errors
+
+
+def check_spark_math_intuition_guards(
+    lesson_paths: Path | str | Sequence[Path | str] | None = None,
+    *,
+    display_budget: int = SPARK_LESSON_DISPLAY_MATH_BUDGET,
+    heavy_inline_budget: int = SPARK_LESSON_HEAVY_INLINE_BUDGET,
+) -> list[str]:
+    """Enforce Spark ML lesson README formula budgets and relative learning/ links."""
+    return _check_lesson_readmes_math_intuition(
+        _resolve_spark_lesson_readmes(lesson_paths),
+        guard_label="Spark ML math intuition guard violation",
+        display_budget=display_budget,
+        heavy_inline_budget=heavy_inline_budget,
+    )
+
+
+def check_adk_math_intuition_guards(
+    lesson_readmes: Sequence[Path],
+    *,
+    display_budget: int = SPARK_LESSON_DISPLAY_MATH_BUDGET,
+    heavy_inline_budget: int = SPARK_LESSON_HEAVY_INLINE_BUDGET,
+) -> list[str]:
+    """Enforce generalized intuition-first math budgets on ADK lesson README.md files."""
+    return _check_lesson_readmes_math_intuition(
+        lesson_readmes,
+        guard_label="ADK math intuition guard violation",
+        display_budget=display_budget,
+        heavy_inline_budget=heavy_inline_budget,
+    )
+
+
+ADK_REQUIRED_COPYRIGHT_LINE = (
+    "Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)"
+)
+ADK_OFFLINE_BRANCH_TOKENS: tuple[str, ...] = (
+    "ADK_OFFLINE",
+    "--offline",
+    "ScriptedLlm",
+    "adk_lab.offline",
+    "adk_lab.fakes",
+    "offline_llm",
+)
+ADK_CITATION_MARKER_RE = re.compile(r"(?<!\\)\[(\d{3,4}(?:\s*,\s*\d{3,4})*)\](?!\(|:)")
+ADK_MD_LINK_PAIR_RE = re.compile(
+    r"(?<!!)\[([^\[\]\n]+)\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\s*\)"
+)
+ADK_HTTP_URL_RE = re.compile(r"https?://[^\s\)\]'\"<>`,;|]+")
+ADK_ALLOWED_ROOT_LABELS: frozenset[str] = frozenset(
+    {
+        "adk",
+        "adk.dev",
+        "https://adk.dev",
+        "https://adk.dev/",
+        "google adk",
+        "adk docs",
+        "adk documentation",
+        "adk home",
+        "adk overview",
+        "google adk docs",
+        "google adk documentation",
+        "official adk docs",
+        "official adk documentation",
+        "agent development kit",
+        "agent development kit (adk)",
+        "adk 2.x",
+        "adk 2.x docs",
+        "adk 2.x documentation",
+        "adk docs home",
+    }
+)
+ADK_NATIVE_DIALOG_RE = re.compile(
+    r"(?<![A-Za-z0-9_$.])(?:(?:window|globalThis|top)\.)?(?:alert|confirm|prompt)\s*\("
+)
+ADK_WEB_SELF_DIALOG_RE = re.compile(
+    r"(?<![A-Za-z0-9_$.])self\.(?:alert|confirm|prompt)\s*\("
+)
+ADK_SAFE_BIND_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
+ADK_AGENTCLI_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "deprecated positional deploy target (use --deployment-target)",
+        re.compile(r"\bagents-cli\s+deploy\s+(?:agent-runtime|cloudrun|cloud-run)\b"),
+    ),
+    (
+        "fabricated --registration-mode flag (use --registration-type)",
+        re.compile(r"--registration-mode\b"),
+    ),
+    (
+        "fabricated --agent-card flag (use --agent-card-url)",
+        re.compile(r"--agent-card\b(?!-url)"),
+    ),
+    (
+        "deprecated --trace_to_cloud flag (use --otel_to_cloud)",
+        re.compile(r"--trace_to_cloud\b"),
+    ),
+    (
+        "broken sample repo reference 'anthropics/anthropic-tools'",
+        re.compile(r"anthropics/anthropic-tools"),
+    ),
+)
+ADK_AGENTCLI_BAD_SQL_RE = re.compile(r"\bagent_runs\b")
+ADK_AGENTCLI_LEGACY_EVAL_KEYS: frozenset[str] = frozenset(
+    {"trajectory_match", "semantic_similarity"}
+)
+ADK_PLACEHOLDER_PROJECTS: frozenset[str] = frozenset(
+    {
+        "",
+        "your_project_id",
+        "your-project-id",
+        "your-gcp-project-id",
+        "your-project",
+        "my-project",
+        "my-project-id",
+        "my-gcp-project-id",
+        "project-id",
+        "example-project",
+        "todo",
+        "changeme",
+    }
+)
+ADK_SPANNER_OPTIONAL_LESSON = "l04_5_spanner_operational_data_and_vector_search"
+ADK_REQUIRED_LESSON_SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Why This Matters", ("why this matters",)),
+    ("Learning Objectives", ("learning objectives",)),
+    ("Intuition First", ("intuition first",)),
+    ("Architecture", ("architecture",)),
+    ("What Changed", ("what changed",)),
+    ("Code Walkthrough", ("code walkthrough",)),
+    ("Run It", ("run it",)),
+    ("Break-It", ("break-it", "break it")),
+    ("Exercise", ("exercise",)),
+    ("Builds On", ("builds on",)),
+    ("Official Documentation", ("official documentation",)),
+    ("Go Deeper", ("go deeper",)),
+    ("License", ("license",)),
+)
+
+
+def _iter_adk_lesson_dirs(wdir: Path) -> list[Path]:
+    """Return sorted curriculum lesson directories `mNN_slug/lNN_M_slug` under `wdir`."""
+    if not wdir.is_dir():
+        return []
+    return sorted(
+        ldir
+        for mod_d in sorted(wdir.iterdir(), key=lambda p: p.name)
+        if mod_d.is_dir() and ADK_CURRICULUM_MODULE_RE.match(mod_d.name)
+        for ldir in sorted(mod_d.iterdir(), key=lambda p: p.name)
+        if ldir.is_dir() and ADK_LESSON_DIR_RE.match(ldir.name)
+    )
+
+
+def _docstring_line_ranges(tree: ast.AST) -> list[tuple[int, int]]:
+    """Return `[(start_lineno, end_lineno), ...]` for module/class/function docstrings."""
+    ranges: list[tuple[int, int]] = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str)
+        ):
+            doc_node = node.body[0]
+            start = getattr(doc_node, "lineno", 0)
+            end = getattr(doc_node, "end_lineno", start) or start
+            ranges.append((start, end))
+    return ranges
+
+
+def count_python_logical_lines(source: str) -> int:
+    """Count Python logical statement lines via `tokenize.NEWLINE`, excluding docstrings."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return sum(1 for ln in source.splitlines() if ln.strip() and not ln.lstrip().startswith("#"))
+
+    doc_ranges = _docstring_line_ranges(tree)
+
+    def _in_docstring(lineno: int) -> bool:
+        return any(start <= lineno <= end for start, end in doc_ranges)
+
+    logical_lines = 0
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.NEWLINE and not _in_docstring(tok.start[0]):
+                logical_lines += 1
+    except tokenize.TokenError:
+        return sum(1 for ln in source.splitlines() if ln.strip() and not ln.lstrip().startswith("#"))
+    return logical_lines
+
+
+def _extract_h2_sections(md_text: str) -> list[tuple[str, str]]:
+    """Return `[(heading_text, section_body), ...]` for top-level `## ` headings outside code fences."""
+    sections: list[tuple[str, str]] = []
+    current_heading: str | None = None
+    buf: list[str] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+
+    for line in md_text.splitlines():
+        stripped = line.rstrip("\r\n")
+        if not in_fence:
+            m_open = _SPARK_FENCE_OPEN_RE.match(stripped)
+            if m_open and ("`" not in m_open.group(2) if m_open.group(1)[0] == "`" else True):
+                in_fence = True
+                fence_char = m_open.group(1)[0]
+                fence_len = len(m_open.group(1))
+                if current_heading is not None:
+                    buf.append(line)
+                continue
+            if stripped.startswith("## ") and not stripped.startswith("### "):
+                if current_heading is not None:
+                    sections.append((current_heading, "\n".join(buf)))
+                current_heading = stripped[3:].strip()
+                buf = []
+                continue
+            if current_heading is not None:
+                buf.append(line)
+        else:
+            if re.match(rf"^[ \t]*{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", stripped):
+                in_fence = False
+            if current_heading is not None:
+                buf.append(line)
+
+    if current_heading is not None:
+        sections.append((current_heading, "\n".join(buf)))
+    return sections
+
+
+def _check_adk_hubs_and_structure(wname: str, wdir: Path) -> list[str]:
+    """ADK Gold Standard Check 1: Reference Hubs, Marp slides, Instructor Guide, and module READMEs."""
+    errors: list[str] = []
+    profile = ADK_WORKSHOP_PROFILES[wname]
+    hubs: dict[str, int] = profile["hubs"]  # type: ignore[assignment]
+    min_modules: int = profile["min_modules"]  # type: ignore[assignment]
+
+    for hub_name, min_count in hubs.items():
+        hub_dir = wdir / hub_name
+        if not hub_dir.is_dir():
+            errors.append(f"{hub_dir}: Missing required Reference Hub directory '{hub_name}/'")
+            continue
+        siblings = sorted(p for p in hub_dir.glob("*.md") if p.name != "README.md")
+        if len(siblings) < min_count:
+            errors.append(
+                f"{hub_dir}: Expected >={min_count} non-README markdown files in '{hub_name}/', found {len(siblings)}"
+            )
+        index_md = hub_dir / "README.md"
+        if not index_md.is_file():
+            errors.append(f"{index_md}: Missing hub index README.md in '{hub_name}/'")
+        else:
+            idx_text = index_md.read_text(encoding="utf-8")
+            for sib in siblings:
+                if sib.name not in idx_text:
+                    errors.append(f"{index_md}: Hub index README.md does not link sibling '{sib.name}'")
+
+        if hub_name == "lectures":
+            for sib in siblings:
+                cnt = len(sib.read_text(encoding="utf-8").splitlines())
+                if cnt < 450:
+                    errors.append(f"{sib}: Lecture depth violation ({cnt} < 450 lines)")
+        elif hub_name == "architectures":
+            overview_files = [p for p in siblings if p.name.startswith("00_")]
+            if not overview_files:
+                errors.append(f"{hub_dir}: Expected at least one '00_*.md' overview architecture (>=150 lines)")
+            for sib in siblings:
+                cnt = len(sib.read_text(encoding="utf-8").splitlines())
+                min_lines = 150 if sib.name.startswith("00_") else 140
+                if cnt < min_lines:
+                    errors.append(f"{sib}: Architecture depth violation ({cnt} < {min_lines} lines)")
+        elif hub_name == "cheatsheets":
+            for sib in siblings:
+                cnt = len(sib.read_text(encoding="utf-8").splitlines())
+                if cnt < 120:
+                    errors.append(f"{sib}: Cheatsheet depth violation ({cnt} < 120 lines)")
+        elif hub_name == "slides":
+            for sib in siblings:
+                raw = sib.read_text(encoding="utf-8")
+                lines = raw.splitlines()
+                if len(lines) < 140:
+                    errors.append(f"{sib}: Slide deck depth violation ({len(lines)} < 140 lines)")
+                fm_end_idx = -1
+                if lines and lines[0].strip() == "---":
+                    for i in range(1, len(lines)):
+                        if lines[i].strip() == "---":
+                            fm_end_idx = i
+                            break
+                if fm_end_idx == -1:
+                    errors.append(f"{sib}: Missing Marp YAML frontmatter ('--- ... ---')")
+                else:
+                    fm_text = "\n".join(lines[1:fm_end_idx])
+                    for req_key, pat in (
+                        ("marp: true", r"(?m)^\s*marp\s*:\s*true\s*$"),
+                        ("theme: default", r"(?m)^\s*theme\s*:\s*default\s*$"),
+                        ("paginate: true", r"(?m)^\s*paginate\s*:\s*true\s*$"),
+                    ):
+                        if not re.search(pat, fm_text):
+                            errors.append(f"{sib}: Marp frontmatter missing '{req_key}'")
+                    body_no_fences = _strip_fenced_code_blocks("\n".join(lines[fm_end_idx + 1 :]))
+                    slide_count = 1 + sum(
+                        1 for ln in body_no_fences.splitlines() if ln.strip() == "---"
+                    )
+                    if slide_count < 10:
+                        errors.append(f"{sib}: Marp slide deck has {slide_count} slides (< 10 minimum)")
+
+    ref_readme = wdir / "references" / "README.md"
+    if not ref_readme.is_file() or not ref_readme.read_text(encoding="utf-8").strip():
+        errors.append(f"{ref_readme}: Missing or empty references/README.md")
+
+    instructor_guide = wdir / "INSTRUCTOR_GUIDE.md"
+    if not instructor_guide.is_file():
+        errors.append(f"{instructor_guide}: Missing INSTRUCTOR_GUIDE.md")
+    else:
+        ig_lines = len(instructor_guide.read_text(encoding="utf-8").splitlines())
+        if ig_lines < 220:
+            errors.append(f"{instructor_guide}: INSTRUCTOR_GUIDE.md depth violation ({ig_lines} < 220 lines)")
+
+    mod_dirs = sorted(
+        d for d in wdir.iterdir() if d.is_dir() and ADK_CURRICULUM_MODULE_RE.match(d.name)
+    )
+    if len(mod_dirs) < min_modules:
+        errors.append(
+            f"{wdir}: Expected >={min_modules} curriculum module directories (mNN_slug), found {len(mod_dirs)}"
+        )
+    for mod_d in mod_dirs:
+        mod_rm = mod_d / "README.md"
+        if not mod_rm.is_file():
+            errors.append(f"{mod_rm}: Missing module README.md")
+        else:
+            cnt = len(mod_rm.read_text(encoding="utf-8").splitlines())
+            if cnt < 100:
+                errors.append(f"{mod_rm}: Module README.md depth violation ({cnt} < 100 lines)")
+    return errors
+
+
+def check_adk_folder_names(wname: str, wdir: Path) -> list[str]:
+    """ADK Gold Standard Check 2: Enforce valid Python-identifier `mNN_slug/lNN_M_slug` folder names."""
+    errors: list[str] = []
+    legacy_top = {s.split("/", 1)[0] for s in ADK_LEGACY_STUB_DIRS.get(wname, ())}
+    allowed_top = ADK_ALLOWED_TOP_LEVEL_DIRS | EXCLUDED_WORKSHOP_DIRS | legacy_top
+
+    for child in sorted(wdir.iterdir(), key=lambda p: p.name):
+        if not child.is_dir():
+            continue
+        if child.name in allowed_top:
+            continue
+        if not ADK_MODULE_DIR_RE.match(child.name) or not child.name.isidentifier():
+            errors.append(
+                f"{child}: Invalid ADK module directory name '{child.name}'; "
+                "must match ^m\\d{2}_[a-z0-9_]+$ and be a valid Python identifier"
+            )
+            continue
+        if ADK_CURRICULUM_MODULE_RE.match(child.name):
+            for sub in sorted(child.iterdir(), key=lambda p: p.name):
+                if not sub.is_dir() or sub.name in EXCLUDED_WORKSHOP_DIRS:
+                    continue
+                if not ADK_LESSON_DIR_RE.match(sub.name) or not sub.name.isidentifier():
+                    errors.append(
+                        f"{sub}: Invalid ADK lesson directory name '{sub.name}'; "
+                        "must match ^l\\d{2}_\\d+_[a-z0-9_]+$ and be a valid Python identifier"
+                    )
+    return errors
+
+
+def _check_agent_py_simplicity(agent_py: Path, *, max_logical_lines: int) -> list[str]:
+    errors: list[str] = []
+    src = agent_py.read_text(encoding="utf-8")
+    try:
+        tree = ast.parse(src, filename=str(agent_py))
+    except SyntaxError as exc:
+        return [f"{agent_py}: SyntaxError: {exc}"]
+
+    logical_lines = count_python_logical_lines(src)
+    if logical_lines > max_logical_lines:
+        errors.append(
+            f"{agent_py}: Simplicity budget violation ({logical_lines} logical lines > {max_logical_lines} max)"
+        )
+
+    doc_nodes: set[int] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str)
+        ):
+            doc_nodes.add(id(node.body[0].value))
+
+    try_types: tuple[type[ast.AST], ...] = (
+        (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+    )
+    for node in ast.walk(tree):
+        lineno = getattr(node, "lineno", 1)
+        if isinstance(node, try_types):
+            errors.append(
+                f"{agent_py}:{lineno}: Prohibited try/except block inside lesson agent.py "
+                "(keep agent.py declarative and simple)"
+            )
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if any(tok in alias.name for tok in ("adk_lab.offline", "adk_lab.fakes", "offline_llm")):
+                    errors.append(
+                        f"{agent_py}:{lineno}: Prohibited offline import '{alias.name}' inside agent.py"
+                    )
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if any(tok in mod for tok in ("adk_lab.offline", "adk_lab.fakes", "offline_llm")):
+                errors.append(
+                    f"{agent_py}:{lineno}: Prohibited offline import from '{mod}' inside agent.py"
+                )
+            for alias in node.names:
+                if alias.name == "ScriptedLlm":
+                    errors.append(
+                        f"{agent_py}:{lineno}: Prohibited offline symbol 'ScriptedLlm' inside agent.py"
+                    )
+                elif mod == "adk_lab" and alias.name in {"offline", "fakes"}:
+                    errors.append(
+                        f"{agent_py}:{lineno}: Prohibited offline import 'adk_lab.{alias.name}' inside agent.py"
+                    )
+        elif isinstance(node, ast.Name) and node.id in {"ScriptedLlm", "offline_llm"}:
+            errors.append(
+                f"{agent_py}:{lineno}: Prohibited offline reference '{node.id}' inside agent.py"
+            )
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_nodes:
+            for tok in ADK_OFFLINE_BRANCH_TOKENS:
+                if tok in node.value:
+                    errors.append(
+                        f"{agent_py}:{lineno}: Prohibited offline branching token {tok!r} inside agent.py"
+                    )
+                    break
+    return errors
+
+
+def _init_imports_agent(init_py: Path) -> bool:
+    try:
+        tree = ast.parse(init_py.read_text(encoding="utf-8"), filename=str(init_py))
+    except (OSError, UnicodeDecodeError, SyntaxError):
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.module == "agent" or (node.module and node.module.endswith(".agent")):
+                return True
+            if any(alias.name == "agent" for alias in node.names):
+                return True
+        elif isinstance(node, ast.Import):
+            if any(alias.name == "agent" or alias.name.endswith(".agent") for alias in node.names):
+                return True
+    return False
+
+
+def check_adk_bundles_and_simplicity(
+    wname: str,
+    wdir: Path,
+    lesson_dirs: Sequence[Path],
+) -> list[str]:
+    """ADK Gold Standard Check 3: Bundle completeness, agent.py simplicity budget, and lesson README sections."""
+    errors: list[str] = []
+    profile = ADK_WORKSHOP_PROFILES[wname]
+    prof_kind: str = profile["profile"]  # type: ignore[assignment]
+    min_lessons: int = profile["min_lessons"]  # type: ignore[assignment]
+    capstones: frozenset[str] = profile["capstones"]  # type: ignore[assignment]
+
+    if len(lesson_dirs) < min_lessons:
+        errors.append(
+            f"{wdir}: Expected >={min_lessons} lesson directories in {wname}, found {len(lesson_dirs)}"
+        )
+
+    if prof_kind == "agentcli":
+        ref_app = wdir / "reference_app"
+        if not ref_app.is_dir():
+            errors.append(f"{ref_app}: Missing required reference_app/ directory in {wname}")
+        else:
+            ref_agents = [
+                p
+                for p in ref_app.rglob("agent.py")
+                if not _is_excluded_workshop_path(p)
+            ]
+            if not ref_agents:
+                errors.append(f"{ref_app}: Expected at least one agent.py under reference_app/")
+
+    for ldir in lesson_dirs:
+        if prof_kind == "standard":
+            required_files = [
+                "__init__.py",
+                "agent.py",
+                "demo.py",
+                "exercise.py",
+                "solution.py",
+                "offline_script.json",
+                "README.md",
+            ]
+        else:
+            required_files = [
+                "demo.py",
+                "exercise.py",
+                "solution.py",
+                "offline_script.json",
+                "README.md",
+            ]
+            if (ldir / "agent.py").is_file():
+                errors.append(
+                    f"{ldir / 'agent.py'}: Per-lesson agent.py is prohibited in google-adk-agentcli "
+                    "(lessons drive reference_app/)"
+                )
+
+        if ldir.name in capstones:
+            required_files.append("grade.py")
+
+        for fname in required_files:
+            if not (ldir / fname).is_file():
+                errors.append(f"{ldir / fname}: Missing required lesson bundle file '{fname}'")
+
+        if prof_kind == "standard":
+            init_py = ldir / "__init__.py"
+            if init_py.is_file() and not _init_imports_agent(init_py):
+                errors.append(f"{init_py}: Lesson __init__.py must import 'agent' (e.g. 'from . import agent')")
+            agent_py = ldir / "agent.py"
+            if agent_py.is_file():
+                max_lines = 150 if ldir.name in capstones else 60
+                errors.extend(_check_agent_py_simplicity(agent_py, max_logical_lines=max_lines))
+
+        rm_path = ldir / "README.md"
+        if rm_path.is_file():
+            rm_text = rm_path.read_text(encoding="utf-8")
+            line_cnt = len(rm_text.splitlines())
+            if line_cnt < 150:
+                errors.append(f"{rm_path}: Lesson README depth violation ({line_cnt} < 150 lines)")
+            headings_lower = [h.lower() for h, _ in _extract_h2_sections(rm_text)]
+            for label, variants in ADK_REQUIRED_LESSON_SECTIONS:
+                if not any(any(v in h for v in variants) for h in headings_lower):
+                    errors.append(f"{rm_path}: Missing required lesson section '## {label}'")
+            has_cost = any("cost" in h for h in headings_lower)
+            has_cleanup = any("cleanup" in h for h in headings_lower)
+            if not (has_cost and has_cleanup):
+                errors.append(f"{rm_path}: Missing required lesson section covering 'Cost' and 'Cleanup'")
+
+    return errors
+
+
+def check_adk_license_headers(
+    wdir: Path,
+    tracked_paths: Sequence[Path],
+    lesson_dirs: Sequence[Path],
+) -> list[str]:
+    """ADK Gold Standard Check 4: Enforce 100% Eri Santos Apache-2.0 headers and README License sections."""
+    errors: list[str] = []
+    for p in tracked_paths:
+        if p.suffix != ".py" or _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        lines = p.read_text(encoding="utf-8").splitlines()
+        head20 = "\n".join(lines[:20])
+        head25 = "\n".join(lines[:25])
+        if ADK_REQUIRED_COPYRIGHT_LINE not in head20:
+            errors.append(
+                f"{p}:1: Missing required Eri Santos copyright line in first 20 lines "
+                f"({ADK_REQUIRED_COPYRIGHT_LINE!r})"
+            )
+        if "Apache-2.0" not in head25 and "Apache License, Version 2.0" not in head25:
+            errors.append(
+                f"{p}:1: Missing 'Apache-2.0' or 'Apache License, Version 2.0' in first 25 lines"
+            )
+
+    readme_targets = [wdir / "README.md", *(ldir / "README.md" for ldir in lesson_dirs)]
+    for rm in readme_targets:
+        if not rm.is_file():
+            errors.append(f"{rm}: Missing README.md for License section check")
+            continue
+        sections = _extract_h2_sections(rm.read_text(encoding="utf-8"))
+        lic_bodies = [body for h, body in sections if "license" in h.lower()]
+        if not lic_bodies:
+            errors.append(f"{rm}: Missing '## License' section")
+        else:
+            combined_lic = "\n".join(lic_bodies).lower()
+            if "eri santos" not in combined_lic or "apache" not in combined_lic:
+                errors.append(f"{rm}: '## License' section must mention both 'Eri Santos' and 'Apache'")
+    return errors
+
+
+def _extract_literal_strings(node: ast.AST) -> list[str]:
+    parts: list[str] = []
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        parts.append(node.value)
+    elif isinstance(node, ast.JoinedStr):
+        for val in node.values:
+            if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                parts.append(val.value)
+            else:
+                parts.extend(_extract_literal_strings(val))
+    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        parts.extend(_extract_literal_strings(node.left))
+        parts.extend(_extract_literal_strings(node.right))
+    return parts
+
+
+def _extract_fallback_strings(expr: ast.AST | None) -> list[str]:
+    """Extract literal strings from return/assignment expressions including dicts, lists, and calls."""
+    if expr is None:
+        return []
+    if isinstance(expr, ast.Dict):
+        out: list[str] = []
+        for val in expr.values:
+            out.extend(_extract_fallback_strings(val))
+        return out
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
+        out = []
+        for elt in expr.elts:
+            out.extend(_extract_fallback_strings(elt))
+        return out
+    if isinstance(expr, ast.Call):
+        out = []
+        for arg in expr.args:
+            out.extend(_extract_fallback_strings(arg))
+        for kw in expr.keywords:
+            out.extend(_extract_fallback_strings(kw.value))
+        return out
+    return _extract_literal_strings(expr)
+
+
+def check_adk_python_ast(
+    source: str,
+    source_ref: str,
+    *,
+    is_lesson_file: bool = False,
+) -> list[str]:
+    """ADK Gold Standard Check 5: Anti-fake, sys.path, and uncalled `is_final_response` AST lint."""
+    errors: list[str] = []
+    try:
+        tree = ast.parse(source, filename=source_ref)
+    except SyntaxError as exc:
+        return [f"{source_ref}: SyntaxError: {exc}"]
+
+    parent_map: dict[ast.AST, ast.AST] = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            parent_map[child] = parent
+
+    sys_aliases: set[str] = {"sys"}
+    sys_path_aliases: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "sys":
+                    sys_aliases.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.module == "sys":
+            for alias in node.names:
+                if alias.name == "path":
+                    sys_path_aliases.add(alias.asname or alias.name)
+
+    def _is_log_or_print_call(call: ast.Call) -> bool:
+        if isinstance(call.func, ast.Name) and call.func.id == "print":
+            return True
+        if (
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr in {"debug", "info", "warning", "warn", "error", "critical", "exception", "log"}
+        ):
+            if isinstance(call.func.value, ast.Name) and (
+                "log" in call.func.value.id.lower() or call.func.value.id == "logging"
+            ):
+                return True
+            if isinstance(call.func.value, ast.Attribute) and "log" in call.func.value.attr.lower():
+                return True
+        return False
+
+    for node in ast.walk(tree):
+        lineno = getattr(node, "lineno", 1)
+
+        # (a) has_api_key = True
+        if isinstance(node, ast.Assign):
+            if isinstance(node.value, ast.Constant) and node.value.value is True:
+                for tgt in node.targets:
+                    if (isinstance(tgt, ast.Name) and tgt.id.lower() == "has_api_key") or (
+                        isinstance(tgt, ast.Attribute) and tgt.attr.lower() == "has_api_key"
+                    ):
+                        errors.append(
+                            f"{source_ref}:{lineno}: Prohibited anti-fake pattern 'has_api_key = True'"
+                        )
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.value, ast.Constant)
+            and node.value.value is True
+        ):
+            tgt = node.target
+            if (isinstance(tgt, ast.Name) and tgt.id.lower() == "has_api_key") or (
+                isinstance(tgt, ast.Attribute) and tgt.attr.lower() == "has_api_key"
+            ):
+                errors.append(
+                    f"{source_ref}:{lineno}: Prohibited anti-fake pattern 'has_api_key = True'"
+                )
+
+        # (b) Simulated fallback messages or return/assignment payloads inside except handlers
+        if isinstance(node, ast.ExceptHandler):
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call) and _is_log_or_print_call(sub):
+                    chunks: list[str] = []
+                    for arg in sub.args:
+                        chunks.extend(_extract_literal_strings(arg))
+                    for kw in sub.keywords:
+                        chunks.extend(_extract_literal_strings(kw.value))
+                    if "simulat" in " ".join(chunks).lower():
+                        sub_line = getattr(sub, "lineno", lineno)
+                        errors.append(
+                            f"{source_ref}:{sub_line}: Prohibited simulated fallback inside except handler"
+                        )
+                elif isinstance(sub, (ast.Return, ast.Assign, ast.AnnAssign)) and sub.value is not None:
+                    chunks = _extract_fallback_strings(sub.value)
+                    if "simulat" in " ".join(chunks).lower():
+                        sub_line = getattr(sub, "lineno", lineno)
+                        errors.append(
+                            f"{source_ref}:{sub_line}: Prohibited simulated fallback inside except handler"
+                        )
+
+        # (c) Fake/Mock/Simulated class definitions inside lesson files
+        if (
+            is_lesson_file
+            and isinstance(node, ast.ClassDef)
+            and node.name.startswith(("Simulated", "Fake", "Mock"))
+        ):
+            errors.append(
+                f"{source_ref}:{lineno}: Prohibited fake/simulated class '{node.name}' in lesson file "
+                "(use adk_lab.fakes under --offline instead)"
+            )
+
+        # (d) sys.path.insert / sys.path.append inside lesson files
+        if (
+            is_lesson_file
+            and isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"insert", "append"}
+        ):
+            val = node.func.value
+            is_sys_path = (
+                isinstance(val, ast.Attribute)
+                and val.attr == "path"
+                and isinstance(val.value, ast.Name)
+                and val.value.id in sys_aliases
+            ) or (isinstance(val, ast.Name) and val.id in sys_path_aliases)
+            if is_sys_path:
+                errors.append(
+                    f"{source_ref}:{lineno}: Prohibited 'sys.path.{node.func.attr}' in lesson file "
+                    "(import installed 'adk_lab' package instead)"
+                )
+
+        # (e) Uncalled is_final_response attribute read
+        if isinstance(node, ast.Attribute) and node.attr == "is_final_response":
+            parent = parent_map.get(node)
+            is_called = isinstance(parent, ast.Call) and parent.func is node
+            is_callable_arg = (
+                isinstance(parent, ast.Call)
+                and isinstance(parent.func, ast.Name)
+                and parent.func.id == "callable"
+                and node in parent.args
+            )
+            if not is_called and not is_callable_arg:
+                errors.append(
+                    f"{source_ref}:{lineno}: Uncalled 'is_final_response' attribute; "
+                    "call event.is_final_response() instead"
+                )
+
+    return list(dict.fromkeys(errors))
+
+
+def check_adk_citation_markers(md_text: str, source_ref: str) -> list[str]:
+    """ADK Gold Standard Check 6: Reject stray `[NNN]` / `[NNNN]` citation markers in ADK prose."""
+    cleaned = _strip_code_and_escaped_dollars(md_text)
+    masked_urls = _SPARK_LINK_DEST_MASK_RE.sub(
+        lambda m: "](" + "U" * len(m.group(1)) + ")",
+        cleaned,
+    )
+    no_display = _SPARK_DISPLAY_MATH_RE.sub(
+        lambda m: "\n" * m.group(0).count("\n"),
+        masked_urls,
+    )
+    no_math = _SPARK_INLINE_MATH_RE.sub(
+        lambda m: "\n" * m.group(0).count("\n"),
+        no_display,
+    )
+    errors: list[str] = []
+    for lineno, line in enumerate(no_math.splitlines(), 1):
+        for m in ADK_CITATION_MARKER_RE.finditer(line):
+            errors.append(
+                f"{source_ref}:{lineno}: Prohibited raw citation marker {m.group(0)!r} in ADK Markdown prose"
+            )
+    return errors
+
+
+def _check_adk_snippets_and_links(
+    wdir: Path,
+    tracked_paths: Sequence[Path],
+    lesson_dirs: Sequence[Path],
+) -> list[str]:
+    """ADK Gold Standard Check 7: Verify lesson README snippets and Markdown link-text alignment."""
+    errors: list[str] = []
+    for ldir in lesson_dirs:
+        errors.extend(check_adk_snippets.check_lesson_dir(ldir, workshop_dir=wdir))
+
+    for p in tracked_paths:
+        if p.suffix != ".md" or _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        raw = p.read_text(encoding="utf-8")
+        no_fences = _strip_fenced_code_blocks(raw)
+        no_comments = _SPARK_HTML_COMMENT_RE.sub(
+            lambda m: "\n" * m.group(0).count("\n"),
+            no_fences,
+        )
+        for lineno, line in enumerate(no_comments.splitlines(), 1):
+            for m in ADK_MD_LINK_PAIR_RE.finditer(line):
+                # Skip matches inside an odd-parity inline backtick span.
+                if line[: m.start()].count("`") % 2 == 1:
+                    continue
+                label_raw = m.group(1).strip()
+                label_clean = label_raw.strip("`").strip()
+                dest = m.group(2).strip().strip("<>")
+                if label_clean.startswith(("http://", "https://")):
+                    dest_no_frag = dest.split("#", 1)[0].rstrip("/")
+                    if label_clean.rstrip("/") != dest_no_frag and label_clean.rstrip("/") != dest.rstrip("/"):
+                        errors.append(
+                            f"{p}:{lineno}: Link-text URL mismatch: label {label_clean!r} points to {dest!r}"
+                        )
+                if dest.rstrip("/") == "https://adk.dev":
+                    lbl_norm = re.sub(r"\s+", " ", label_clean.strip("*_ ")).lower()
+                    if lbl_norm not in ADK_ALLOWED_ROOT_LABELS:
+                        errors.append(
+                            f"{p}:{lineno}: Specific topic label {label_clean!r} links to root 'https://adk.dev/'; "
+                            "use a verified deep link"
+                        )
+    return errors
+
+
+def _check_adk_url_manifest(wdir: Path, tracked_paths: Sequence[Path]) -> list[str]:
+    """ADK Gold Standard Check 9: Verify 100% `data/adk_docs_urls.json` coverage in docs and references."""
+    manifest_path = wdir / "data" / "adk_docs_urls.json"
+    if not manifest_path.is_file():
+        return [f"{manifest_path}: Missing ADK documentation URL manifest"]
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"{manifest_path}: Invalid JSON in URL manifest: {exc}"]
+
+    urls = payload.get("urls") if isinstance(payload, dict) else None
+    if not isinstance(urls, list) or not urls or not all(isinstance(u, str) for u in urls):
+        return [f"{manifest_path}: Manifest must contain a non-empty 'urls' list of strings"]
+
+    def _collect_urls(paths: Sequence[Path]) -> tuple[set[str], set[str]]:
+        exact: set[str] = set()
+        no_frag: set[str] = set()
+        for p in paths:
+            if not p.is_file():
+                continue
+            txt = p.read_text(encoding="utf-8")
+            for raw_u in ADK_HTTP_URL_RE.findall(txt):
+                cleaned = raw_u.rstrip(".,;:")
+                exact.add(cleaned)
+                exact.add(cleaned.rstrip("/"))
+                base = cleaned.split("#", 1)[0]
+                no_frag.add(base)
+                no_frag.add(base.rstrip("/"))
+        return exact, no_frag
+
+    md_files = [p for p in tracked_paths if p.suffix == ".md" and not _is_excluded_workshop_path(p)]
+    all_exact, all_no_frag = _collect_urls(md_files)
+    ref_readme = wdir / "references" / "README.md"
+    ref_exact, ref_no_frag = _collect_urls([ref_readme])
+
+    def _is_covered(u: str, exact_set: set[str], no_frag_set: set[str]) -> bool:
+        if "#" in u:
+            return u in exact_set or u.rstrip("/") in exact_set
+        return u in exact_set or u.rstrip("/") in exact_set or u in no_frag_set or u.rstrip("/") in no_frag_set
+
+    errors: list[str] = []
+    missing_ws = [u for u in urls if not _is_covered(u, all_exact, all_no_frag)]
+    if missing_ws:
+        errors.append(
+            f"{manifest_path}: Missing {len(missing_ws)}/{len(urls)} manifest URL(s) in workshop .md files: "
+            f"{missing_ws[:5]}"
+        )
+    missing_ref = [u for u in urls if not _is_covered(u, ref_exact, ref_no_frag)]
+    if missing_ref:
+        errors.append(
+            f"{ref_readme}: Missing {len(missing_ref)}/{len(urls)} manifest URL(s) in references/README.md: "
+            f"{missing_ref[:5]}"
+        )
+    return errors
+
+
+_ADK_AGENT_LOADER_PROBE = r"""
+import json
+import sys
+from google.adk.cli.utils._nested_agent_loader import NestedAgentLoader
+from google.adk.cli.utils.agent_loader import AgentLoader
+
+cfg = json.loads(sys.stdin.read())
+errors = []
+profile = cfg["profile"]
+wdir = cfg["wdir"]
+
+if profile == "agentcli":
+    ref_dir = cfg["reference_app_dir"]
+    loader = NestedAgentLoader(ref_dir)
+    listed = list(loader.list_agents())
+    if not listed:
+        errors.append(f"{ref_dir}: NestedAgentLoader discovered 0 agents in reference_app/")
+    for agent_name in listed:
+        try:
+            loader.load_agent(agent_name)
+        except Exception as exc:
+            errors.append(f"{ref_dir}: NestedAgentLoader failed loading '{agent_name}': {exc}")
+else:
+    loader = NestedAgentLoader(wdir)
+    listed = list(loader.list_agents())
+    listed_norm = {a.replace("/", ".") for a in listed}
+    forbidden = set(cfg["forbidden_prefixes"])
+    for item in listed:
+        head = item.replace("/", ".").split(".", 1)[0]
+        if head in forbidden:
+            errors.append(f"{wdir}: NestedAgentLoader leaked non-lesson directory '{item}'")
+    for item in cfg["lessons"]:
+        mod_name = item["mod"]
+        lesson_name = item["lesson"]
+        mod_dir = item["mod_dir"]
+        dotted = f"{mod_name}.{lesson_name}"
+        if dotted not in listed_norm:
+            errors.append(f"{wdir}: NestedAgentLoader did not discover expected lesson '{dotted}'")
+            continue
+        try:
+            loader.load_agent(dotted)
+        except Exception as exc:
+            errors.append(f"{wdir}: NestedAgentLoader failed loading '{dotted}': {exc}")
+        try:
+            flat_loader = AgentLoader(mod_dir)
+            flat_loader.load_agent(lesson_name)
+        except Exception as exc:
+            errors.append(f"{mod_dir}: AgentLoader failed loading '{lesson_name}': {exc}")
+
+print(json.dumps({"errors": errors}))
+"""
+
+
+def check_adk_agent_loader(
+    wname: str,
+    wdir: Path,
+    lesson_dirs: Sequence[Path],
+    *,
+    python_bin: str | None = None,
+) -> list[str]:
+    """ADK Gold Standard Check 10: Verify ADK 2.15 `NestedAgentLoader` and `AgentLoader` discovery."""
+    profile = ADK_WORKSHOP_PROFILES[wname]
+    prof_kind: str = profile["profile"]  # type: ignore[assignment]
+    py_exe = python_bin or run_workshop_scripts.resolve_workshop_python(wdir)
+    forbidden_prefixes = sorted(
+        (ADK_ALLOWED_TOP_LEVEL_DIRS - {"reference_app"})
+        | {s.split("/", 1)[0] for s in ADK_LEGACY_STUB_DIRS.get(wname, ())}
+    )
+    payload = {
+        "profile": prof_kind,
+        "wdir": str(wdir),
+        "reference_app_dir": str(wdir / "reference_app"),
+        "forbidden_prefixes": forbidden_prefixes,
+        "lessons": [
+            {"mod": ldir.parent.name, "lesson": ldir.name, "mod_dir": str(ldir.parent)}
+            for ldir in lesson_dirs
+        ],
+    }
+    env = os.environ.copy()
+    env["ADK_OFFLINE"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["MPLBACKEND"] = "Agg"
+    try:
+        res = subprocess.run(  # noqa: S603, RUF100
+            [py_exe, "-c", _ADK_AGENT_LOADER_PROBE],
+            input=json.dumps(payload),
+            cwd=wdir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return [f"{wdir}: ADK AgentLoader verification timed out after 120s"]
+
+    if res.returncode != 0:
+        detail = ((res.stderr or "") + "\n" + (res.stdout or "")).strip()[-600:]
+        return [f"{wdir}: ADK AgentLoader probe failed (rc={res.returncode}): {detail}"]
+
+    try:
+        out_lines = [ln for ln in (res.stdout or "").splitlines() if ln.strip()]
+        parsed = json.loads(out_lines[-1]) if out_lines else {}
+        return [str(e) for e in parsed.get("errors", [])]
+    except json.JSONDecodeError as exc:
+        return [f"{wdir}: ADK AgentLoader probe returned invalid JSON: {exc}"]
+
+
+def check_adk_moved_stubs(wname: str, wdir: Path) -> list[str]:
+    """ADK Gold Standard Check 11: Verify legacy folders are clean moved-to `README.md` stubs."""
+    errors: list[str] = []
+    for rel_stub in ADK_LEGACY_STUB_DIRS.get(wname, ()):
+        stub_dir = wdir / rel_stub
+        if not stub_dir.is_dir():
+            errors.append(f"{stub_dir}: Missing required moved-to stub directory '{rel_stub}'")
+            continue
+        rel_files = sorted(
+            p.relative_to(stub_dir).as_posix()
+            for p in stub_dir.rglob("*")
+            if p.is_file() and not _is_excluded_workshop_path(p)
+        )
+        if rel_files != ["README.md"]:
+            errors.append(
+                f"{stub_dir}: Moved-to stub directory must contain only ['README.md'], found {rel_files}"
+            )
+            continue
+        rm = stub_dir / "README.md"
+        cleaned = _strip_code_and_escaped_dollars(rm.read_text(encoding="utf-8"))
+        raw_targets = [m.group(1) for m in _SPARK_MD_LINK_TARGET_RE.finditer(cleaned)]
+        raw_targets.extend(m.group(1) for m in _SPARK_HTML_HREF_RE.finditer(cleaned))
+        has_valid_rel_link = False
+        for raw in raw_targets:
+            target = raw.strip().strip("<>")
+            if not target or target.startswith(_NON_RELATIVE_LINK_PREFIXES):
+                continue
+            path_only = urllib.parse.unquote(target.split("#", 1)[0].split("?", 1)[0]).strip()
+            if path_only and (stub_dir / path_only).resolve().exists():
+                has_valid_rel_link = True
+                break
+        if not has_valid_rel_link:
+            errors.append(
+                f"{rm}: Moved-to stub README.md must contain >=1 relative Markdown link resolving on disk"
+            )
+    return errors
+
+
+def _extract_bind_host_expr(expr: ast.AST | None) -> tuple[str | None, str]:
+    """Resolve literal or env-fallback (`os.getenv` / `os.environ.get` / `or`) bind host strings."""
+    if expr is None:
+        return None, ""
+    norm, disp = _extract_ast_str_prefix(expr, allow_join=True)
+    if norm is not None and not disp.endswith("..."):
+        return norm, disp
+    if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.Or) and expr.values:
+        return _extract_bind_host_expr(expr.values[-1])
+    if isinstance(expr, ast.Call):
+        fn = expr.func
+        is_getenv = (
+            (
+                isinstance(fn, ast.Attribute)
+                and fn.attr == "getenv"
+                and isinstance(fn.value, ast.Name)
+                and fn.value.id == "os"
+            )
+            or (isinstance(fn, ast.Name) and fn.id == "getenv")
+            or (
+                isinstance(fn, ast.Attribute)
+                and fn.attr == "get"
+                and (
+                    (isinstance(fn.value, ast.Attribute) and fn.value.attr == "environ")
+                    or (isinstance(fn.value, ast.Name) and fn.value.id == "environ")
+                )
+            )
+        )
+        if is_getenv:
+            default_expr: ast.AST | None = None
+            if len(expr.args) >= 2:
+                default_expr = expr.args[1]
+            else:
+                for kw in expr.keywords:
+                    if kw.arg == "default":
+                        default_expr = kw.value
+                        break
+            if default_expr is not None:
+                return _extract_bind_host_expr(default_expr)
+    return None, ""
+
+
+def check_adk_web_app_safety(wname: str, wdir: Path) -> list[str]:
+    """ADK Gold Standard Check 12: Enforce web app presence, test presence, zero native dialogs, and loopback host."""
+    profile = ADK_WORKSHOP_PROFILES[wname]
+    web_app_rel = profile["web_app_dir"]
+    if not web_app_rel:
+        return []
+    errors: list[str] = []
+    app_dir = wdir / str(web_app_rel)
+    if not app_dir.is_dir():
+        return [f"{app_dir}: Missing required web app directory '{web_app_rel}/'"]
+
+    py_files = [p for p in sorted(app_dir.rglob("*.py")) if not _is_excluded_workshop_path(p)]
+    if not py_files:
+        errors.append(f"{app_dir}: Expected >=1 Python file inside '{web_app_rel}/'")
+
+    web_test = wdir / str(profile["web_app_test"])
+    if not web_test.is_file():
+        errors.append(f"{web_test}: Missing required web app test file '{profile['web_app_test']}'")
+
+    scan_exts = {".py", ".html", ".htm", ".js", ".mjs", ".ts", ".jsx", ".tsx", ".css"}
+    for fpath in sorted(app_dir.rglob("*")):
+        if not fpath.is_file() or fpath.suffix.lower() not in scan_exts or _is_excluded_workshop_path(fpath):
+            continue
+        try:
+            text = fpath.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            stripped = line.lstrip()
+            if stripped.startswith("//") or (fpath.suffix.lower() == ".py" and stripped.startswith("#")):
+                continue
+            m_dlg = ADK_NATIVE_DIALOG_RE.search(line)
+            if m_dlg is None and fpath.suffix.lower() != ".py":
+                m_dlg = ADK_WEB_SELF_DIALOG_RE.search(line)
+            if m_dlg:
+                errors.append(
+                    f"{fpath}:{lineno}: Prohibited native browser dialog ({m_dlg.group(0)!r}); "
+                    "use inline status banners or custom dialogs"
+                )
+        if fpath.suffix.lower() == ".py":
+            try:
+                tree = ast.parse(text, filename=str(fpath))
+            except SyntaxError as exc:
+                errors.append(f"{fpath}: SyntaxError: {exc}")
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    lineno = getattr(node, "lineno", 1)
+                    kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+                    if "host" in kw_map:
+                        h_norm, h_disp = _extract_bind_host_expr(kw_map["host"])
+                        if h_norm is not None and not h_disp.endswith("...") and h_norm not in ADK_SAFE_BIND_HOSTS:
+                            errors.append(
+                                f"{fpath}:{lineno}: Prohibited web server bind host={h_disp!r}; "
+                                "bind '127.0.0.1' or 'localhost'"
+                            )
+                    if (
+                        isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "add_argument"
+                        and "default" in kw_map
+                    ):
+                        arg_strs = [_extract_ast_str_prefix(a)[0] for a in node.args]
+                        if "--host" in arg_strs:
+                            d_norm, d_disp = _extract_bind_host_expr(kw_map["default"])
+                            if (
+                                d_norm is not None
+                                and not d_disp.endswith("...")
+                                and d_norm not in ADK_SAFE_BIND_HOSTS
+                            ):
+                                errors.append(
+                                    f"{fpath}:{lineno}: Prohibited '--host' default={d_disp!r}; "
+                                    "default to '127.0.0.1'"
+                                )
+    return errors
+
+
+def _json_contains_legacy_eval_keys(obj: object) -> list[str]:
+    found: list[str] = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(k, str) and k in ADK_AGENTCLI_LEGACY_EVAL_KEYS:
+                found.append(k)
+            found.extend(_json_contains_legacy_eval_keys(v))
+    elif isinstance(obj, list):
+        for item in obj:
+            found.extend(_json_contains_legacy_eval_keys(item))
+    elif isinstance(obj, str) and obj in ADK_AGENTCLI_LEGACY_EVAL_KEYS:
+        found.append(obj)
+    return sorted(set(found))
+
+
+def check_agentcli_cli_and_eval_schema(
+    wdir: Path,
+    tracked_paths: Sequence[Path],
+) -> list[str]:
+    """ADK Gold Standard Check 13: Enforce verified `agents-cli` flags, SQL table names, and eval JSON schemas."""
+    errors: list[str] = []
+    for p in tracked_paths:
+        if _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        try:
+            rel = p.relative_to(wdir).as_posix()
+        except ValueError:
+            rel = p.as_posix()
+        if rel.startswith(("modules/", "tests/")) or "/tests/" in f"/{rel}":
+            continue
+        if p.suffix.lower() not in {".py", ".md", ".sh", ".yaml", ".yml", ".json", ".sql", ".txt"}:
+            continue
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for desc, pat in ADK_AGENTCLI_FORBIDDEN_PATTERNS:
+                if pat.search(line):
+                    errors.append(f"{p}:{lineno}: Prohibited agentcli pattern: {desc}")
+            if p.suffix.lower() == ".sql" and ADK_AGENTCLI_BAD_SQL_RE.search(line):
+                errors.append(
+                    f"{p}:{lineno}: Fictional BigQuery table 'agent_runs' in SQL; use 'agent_events'"
+                )
+
+    eval_json_files: list[Path] = []
+    search_roots = [
+        wdir / "reference_app" / "tests" / "eval",
+        wdir / "data",
+        *(d for d in sorted(wdir.iterdir()) if d.is_dir() and d.name.startswith("m02_")),
+    ]
+    seen_eval: set[Path] = set()
+    for root in search_roots:
+        if not root.is_dir():
+            continue
+        for jp in sorted(root.rglob("*eval*.json")):
+            if (
+                jp.is_file()
+                and jp.name not in {"offline_script.json", "adk_docs_urls.json"}
+                and not _is_excluded_workshop_path(jp)
+                and jp not in seen_eval
+            ):
+                seen_eval.add(jp)
+                eval_json_files.append(jp)
+
+    if not eval_json_files:
+        errors.append(
+            f"{wdir}: Expected >=1 eval dataset JSON (*eval*.json) under reference_app/tests/eval/, m02_*/, or data/"
+        )
+        return errors
+
+    has_valid_eval_cases = False
+    has_valid_metrics_to_run = False
+    for jp in eval_json_files:
+        try:
+            data = json.loads(jp.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{jp}: Invalid JSON in eval dataset: {exc}")
+            continue
+        if not isinstance(data, dict):
+            errors.append(f"{jp}: Eval JSON top-level value must be a JSON object")
+            continue
+        bad_keys = _json_contains_legacy_eval_keys(data)
+        if bad_keys:
+            errors.append(f"{jp}: Prohibited legacy eval metric key(s): {bad_keys}")
+
+        is_config_only = "config" in jp.name.lower()
+        if "eval_cases" in data or not is_config_only:
+            cases = data.get("eval_cases")
+            if isinstance(cases, list) and len(cases) > 0 and all(isinstance(c, dict) for c in cases):
+                has_valid_eval_cases = True
+            else:
+                errors.append(
+                    f"{jp}: Eval dataset JSON must define a non-empty 'eval_cases' list of objects"
+                )
+        if "metrics_to_run" in data:
+            metrics = data.get("metrics_to_run")
+            if isinstance(metrics, list) and len(metrics) > 0 and all(isinstance(m, str) and m.strip() for m in metrics):
+                has_valid_metrics_to_run = True
+            else:
+                errors.append(
+                    f"{jp}: 'metrics_to_run' must be a non-empty list of metric name strings"
+                )
+
+    if not has_valid_eval_cases:
+        errors.append(f"{wdir}: No valid 'eval_cases' dataset found across eval JSON files")
+    if not has_valid_metrics_to_run:
+        errors.append(f"{wdir}: No valid 'metrics_to_run' configuration found across eval JSON files")
+    return errors
+
+
+def check_adk_gold_standard(
+    wname: str,
+    wdir: Path,
+    tracked_paths: Sequence[Path],
+    *,
+    run_agent_loader: bool = True,
+) -> list[str]:
+    """Run all 13 ADK gold-standard structural, hygiene, AST, snippet, loader, and web-safety checks."""
+    if wname not in ADK_WORKSHOP_PROFILES:
+        return [f"{wdir}: Unknown ADK workshop profile '{wname}'"]
+
+    errors: list[str] = []
+    lesson_dirs = _iter_adk_lesson_dirs(wdir)
+    lesson_readmes = [ldir / "README.md" for ldir in lesson_dirs if (ldir / "README.md").is_file()]
+    lesson_dir_set = {ldir.resolve() for ldir in lesson_dirs}
+
+    # Check 1: Reference Hubs, slides, Instructor Guide, module READMEs
+    errors.extend(_check_adk_hubs_and_structure(wname, wdir))
+    # Check 2: Naming invariant (mNN_slug/lNN_M_slug valid Python identifiers)
+    errors.extend(check_adk_folder_names(wname, wdir))
+    # Check 3: Bundle completeness, agent.py simplicity budget, lesson README depth & sections
+    errors.extend(check_adk_bundles_and_simplicity(wname, wdir, lesson_dirs))
+    # Check 4: 100% Eri Santos Apache-2.0 headers + README License sections
+    errors.extend(check_adk_license_headers(wdir, tracked_paths, lesson_dirs))
+
+    # Check 5: Anti-fake & correctness AST lint on non-test .py files + lesson README Python blocks
+    for p in tracked_paths:
+        if p.suffix != ".py" or _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        try:
+            rel_posix = p.relative_to(wdir).as_posix()
+        except ValueError:
+            rel_posix = p.as_posix()
+        if rel_posix.startswith("tests/") or "/tests/" in f"/{rel_posix}":
+            continue
+        is_lesson = any(anc in lesson_dir_set for anc in p.resolve().parents)
+        errors.extend(
+            check_adk_python_ast(
+                p.read_text(encoding="utf-8"),
+                str(p),
+                is_lesson_file=is_lesson,
+            )
+        )
+
+    # Check 6: ADK-scoped raw citation markers [NNN] / [NNNN]
+    for p in tracked_paths:
+        if p.suffix == ".md" and not _is_excluded_workshop_path(p) and p.is_file():
+            errors.extend(check_adk_citation_markers(p.read_text(encoding="utf-8"), str(p)))
+
+    # Check 7: Lesson README snippet accuracy + Markdown link-text alignment
+    errors.extend(_check_adk_snippets_and_links(wdir, tracked_paths, lesson_dirs))
+    # Check 8: Generalized intuition-first math guard
+    errors.extend(check_adk_math_intuition_guards(lesson_readmes))
+    # Check 9: 100% data/adk_docs_urls.json manifest coverage
+    errors.extend(_check_adk_url_manifest(wdir, tracked_paths))
+    # Check 10: ADK 2.15 NestedAgentLoader & AgentLoader discovery
+    if run_agent_loader:
+        errors.extend(check_adk_agent_loader(wname, wdir, lesson_dirs))
+    # Check 11: Legacy moved-to stub folders
+    errors.extend(check_adk_moved_stubs(wname, wdir))
+    # Check 12: Web app (studio/ and console/) safety scan
+    errors.extend(check_adk_web_app_safety(wname, wdir))
+    # Check 13: Agentcli CLI flags & eval dataset schema
+    if wname == "google-adk-agentcli":
+        errors.extend(check_agentcli_cli_and_eval_schema(wdir, tracked_paths))
+
+    return errors
+
+
+def _mask_project_id(proj: str) -> str:
+    if len(proj) > 5:
+        return f"{proj[:3]}***{proj[-2:]}"
+    return "***"
+
+
+def run_adk_live_smoke(
+    wname: str,
+    wdir: Path,
+    *,
+    timeout_sec: int = 600,
+) -> tuple[bool, list[dict[str, object]]]:
+    """Run serialized live-GCP smoke targets listed in `wdir/tests/live_smoke.txt`."""
+    smoke_file = wdir / "tests" / "live_smoke.txt"
+    if not smoke_file.is_file():
+        print(f"  [FAIL] Missing live smoke manifest: {smoke_file}", file=sys.stderr)
+        return False, []
+
+    entries = [
+        ln.strip()
+        for ln in smoke_file.read_text(encoding="utf-8").splitlines()
+        if ln.strip() and not ln.lstrip().startswith("#")
+    ]
+    if not entries:
+        print(f"  [FAIL] Live smoke manifest is empty: {smoke_file}", file=sys.stderr)
+        return False, []
+
+    include_spanner = os.environ.get("ADK_LIVE_INCLUDE_SPANNER", "").strip() == "1"
+    resolved_scripts: list[Path] = []
+    wdir_resolved = wdir.resolve()
+    for entry in entries:
+        if ADK_SPANNER_OPTIONAL_LESSON in entry and not include_spanner:
+            print(
+                f"  [FAIL] Optional Spanner lesson '{ADK_SPANNER_OPTIONAL_LESSON}' is excluded from "
+                "live_smoke.txt by default (set ADK_LIVE_INCLUDE_SPANNER=1 to override)",
+                file=sys.stderr,
+            )
+            return False, []
+        rel_path = Path(entry)
+        if rel_path.is_absolute():
+            print(f"  [FAIL] Absolute path prohibited in live_smoke.txt: {entry!r}", file=sys.stderr)
+            return False, []
+        candidate = (wdir_resolved / rel_path).resolve()
+        if wdir_resolved not in candidate.parents and candidate != wdir_resolved:
+            print(f"  [FAIL] live_smoke.txt entry escapes workshop root: {entry!r}", file=sys.stderr)
+            return False, []
+        if candidate.is_dir():
+            candidate = candidate / "demo.py"
+        elif candidate.suffix != ".py":
+            print(f"  [FAIL] live_smoke.txt entry must resolve to a directory or .py file: {entry!r}", file=sys.stderr)
+            return False, []
+        if not candidate.is_file():
+            print(f"  [FAIL] live_smoke.txt target does not exist: {candidate}", file=sys.stderr)
+            return False, []
+        resolved_scripts.append(candidate)
+
+    proj = os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
+    if proj.lower() in ADK_PLACEHOLDER_PROJECTS:
+        print(
+            "  [FAIL] GOOGLE_CLOUD_PROJECT must be set to a real GCP project ID for --live-gcp smoke tests",
+            file=sys.stderr,
+        )
+        return False, []
+    location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1").strip() or "us-central1"
+    masked_proj = _mask_project_id(proj)
+
+    env = os.environ.copy()
+    env.pop("ADK_OFFLINE", None)
+    env["GOOGLE_CLOUD_PROJECT"] = proj
+    env["GOOGLE_CLOUD_LOCATION"] = location
+    env["GOOGLE_GENAI_USE_ENTERPRISE"] = "TRUE"
+    env["GOOGLE_GENAI_USE_VERTEXAI"] = "TRUE"
+    env["ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS"] = "false"
+    env["MPLBACKEND"] = "Agg"
+    if not env.get("ADK_LAB_LEDGER_PATH", "").strip():
+        env["ADK_LAB_LEDGER_PATH"] = str(wdir_resolved / ".adk_lab_state.json")
+
+    py_bin = run_workshop_scripts.resolve_workshop_python(wdir)
+    results: list[dict[str, object]] = []
+    all_passed = True
+
+    print(f"  [LIVE] Running {len(resolved_scripts)} serialized smoke target(s) for {wname} (project={masked_proj}, location={location})")
+    for script_path in resolved_scripts:
+        rel_script = script_path.relative_to(wdir_resolved).as_posix()
+        cmd = [py_bin, "-W", "default::DeprecationWarning", str(script_path)]
+        try:
+            res = subprocess.run(  # noqa: S603, RUF100
+                cmd,
+                cwd=script_path.parent,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+                check=False,
+            )
+            passed = res.returncode == 0
+            combined = ((res.stderr or "") + "\n" + (res.stdout or "")).replace(proj, masked_proj)
+            results.append(
+                {
+                    "script": rel_script,
+                    "status": "PASS" if passed else "FAIL",
+                    "returncode": res.returncode,
+                    "output_tail": combined[-1200:] if not passed else "",
+                }
+            )
+            if not passed:
+                all_passed = False
+                print(f"  [FAIL] Live smoke failed for {rel_script} (rc={res.returncode}):\n{combined[-1200:]}", file=sys.stderr)
+        except subprocess.TimeoutExpired:
+            all_passed = False
+            results.append(
+                {
+                    "script": rel_script,
+                    "status": "TIMEOUT",
+                    "returncode": -1,
+                    "output_tail": f"Timed out after {timeout_sec}s",
+                }
+            )
+            print(f"  [FAIL] Live smoke timed out for {rel_script} after {timeout_sec}s", file=sys.stderr)
+
+    return all_passed, results
+
 
 
 def verify_single_workshop(
@@ -589,6 +2552,7 @@ def verify_single_workshop(
     strict_docs: bool = False,
     workers: int = 8,
     live_gcp: bool = False,
+    force_adk_gold_standard: bool = False,
 ) -> bool:
     wname = workshop.removeprefix("workshops/").strip("/")
     wdir = REPO_ROOT / "workshops" / wname
@@ -611,12 +2575,16 @@ def verify_single_workshop(
         if (REPO_ROOT / f).exists() and not _is_excluded_workshop_path(Path(f))
     ]
 
-    # 1. Retired model & static governance guards (Personal Copyright, Internal .goog, Prose URL Tally)
-    retired = check_retired_models.load_retired_models()
+    is_adk_gold = is_adk_gold_standard(wname, force=force_adk_gold_standard)
+
+    # 1. Retired model & static governance guards (Personal Copyright, Internal .goog, Project Hygiene, Prose URL Tally)
+    retired = check_retired_models.load_retired_models(include_display_names=is_adk_gold)
     retired_hits = 0
     for p in tracked_paths:
         if p.suffix in check_retired_models.TEXT_EXTENSIONS or p.name.startswith(".env"):
-            for lineno, model_id, line in check_retired_models.scan_file(p, retired):
+            for lineno, model_id, line in check_retired_models.scan_file(
+                p, retired, case_insensitive=is_adk_gold
+            ):
                 print(f"  [FAIL] Retired model {model_id} in {p}:{lineno}: {line}", file=sys.stderr)
                 retired_hits += 1
     if retired_hits:
@@ -626,7 +2594,11 @@ def verify_single_workshop(
     workshops_index_md = REPO_ROOT / "workshops" / "README.md"
     if workshops_index_md.is_file():
         guard_targets.append(workshops_index_md)
-    guard_errors = check_workshop_static_guards(guard_targets)
+    strict_runtime = (not wname.startswith("google-adk-")) or is_adk_gold
+    guard_errors = check_workshop_static_guards(
+        guard_targets,
+        strict_runtime_hygiene=strict_runtime,
+    )
     if guard_errors:
         for e in guard_errors[:20]:
             print(f"  [FAIL] {e}", file=sys.stderr)
@@ -771,6 +2743,12 @@ def verify_single_workshop(
                 print(f"  [FAIL] Lesson README depth violation: {item}", file=sys.stderr)
             return False
 
+        math_guard_errors = check_spark_math_intuition_guards(lesson_dirs)
+        if math_guard_errors:
+            for e in math_guard_errors[:20]:
+                print(f"  [FAIL] {e}", file=sys.stderr)
+            return False
+
         manifest_path = wdir / "data" / "spark_ml_docs_urls.json"
         if not manifest_path.is_file():
             manifest_path = REPO_ROOT / "docs" / "url-manifests" / "spark-ml-docs-urls.json"
@@ -817,7 +2795,21 @@ def verify_single_workshop(
             return False
         print(
             f"[PASS] 4. Verified Reference Hubs, {len(lesson_dirs)} deep lesson READMEs (>=150 lines), "
+            f"Spark ML math intuition guard (<={SPARK_LESSON_DISPLAY_MATH_BUDGET} display, "
+            f"<={SPARK_LESSON_HEAVY_INLINE_BUDGET} heavy inline, learning/ links), "
             f"100% ({len(spark_manifest['urls'])}/{len(spark_manifest['urls'])}) Spark ML URLs, and 0 local[*] AST violations."
+        )
+    elif is_adk_gold:
+        adk_errors = check_adk_gold_standard(wname, wdir, tracked_paths)
+        if adk_errors:
+            for e in adk_errors[:25]:
+                print(f"  [FAIL] {e}", file=sys.stderr)
+            return False
+        adk_lessons = _iter_adk_lesson_dirs(wdir)
+        print(
+            f"[PASS] 4. Verified ADK gold-standard hubs, {len(adk_lessons)} lessons, "
+            "naming, simplicity budget, Eri Santos headers, anti-fake AST, snippets, "
+            "manifest coverage, AgentLoader, moved-to stubs, and web-app safety."
         )
     else:
         readme_count = sum(1 for p in tracked_paths if p.name == "README.md")
@@ -873,6 +2865,13 @@ def verify_single_workshop(
                 f"[PASS] 6. Offline-verified {len(items)} cloud scripts (AST/bytecode) and offline pytest suite "
                 "(pass --live-gcp for live GCP execution)."
             )
+        elif wname.startswith("google-adk-") and live_gcp:
+            live_ok, live_results = run_adk_live_smoke(wname, wdir, timeout_sec=600)
+            if not live_ok:
+                return False
+            print(
+                f"[PASS] 6. Executed {len(live_results)} serialized live-GCP ADK smoke script(s) (FAIL=0)."
+            )
         else:
             timeout_sec = 1200 if wname == "apache-spark-ml" else 180
             rep = run_workshop_scripts.run_workshop(wname, workers=workers, timeout_sec=timeout_sec)
@@ -883,27 +2882,43 @@ def verify_single_workshop(
                         print(f"  [FAIL] {r['script']}:\n{r['output_tail']}", file=sys.stderr)
                 return False
             if wname.startswith("google-adk-"):
-                allowlisted_depr = {
-                    "sequential_agent_00",
-                    "parallel_agent_00_googlesearch_outputkey",
-                    "loop_agent_00_deprecated",
-                }
+                use_gold_depr = is_adk_gold_standard(
+                    "google-adk-intermediate",
+                    force=(force_adk_gold_standard if wname == "google-adk-intermediate" else False),
+                )
+                if wname != "google-adk-intermediate":
+                    allowlisted_depr: frozenset[str] = frozenset()
+                elif use_gold_depr:
+                    allowlisted_depr = GOLD_INTERMEDIATE_DEPR_PATHS
+                else:
+                    allowlisted_depr = LEGACY_INTERMEDIATE_DEPR_FOLDERS
+
                 seen_allowlisted: set[str] = set()
                 for r in rep["results"]:
-                    lesson_folder = Path(r["script"]).parent.name
+                    script_p = Path(r["script"])
+                    if wname == "google-adk-intermediate" and use_gold_depr:
+                        try:
+                            lesson_key = script_p.parent.relative_to(Path("workshops") / wname).as_posix()
+                        except ValueError:
+                            lesson_key = script_p.parent.as_posix()
+                    else:
+                        lesson_key = script_p.parent.name
                     wf_deprs = [
                         d
                         for d in r["deprecation_warnings"]
-                        if any(k in d for k in ("SequentialAgent", "ParallelAgent", "LoopAgent"))
+                        if any(
+                            k in d
+                            for k in ("SequentialAgent", "ParallelAgent", "LoopAgent", "VertexAiCodeExecutor")
+                        )
                     ]
                     if wf_deprs:
-                        if lesson_folder not in allowlisted_depr:
+                        if lesson_key not in allowlisted_depr:
                             print(
-                                f"  [FAIL] Unexpected workflow-agent DeprecationWarning in {r['script']}: {wf_deprs}",
+                                f"  [FAIL] Unexpected workflow/executor DeprecationWarning in {r['script']}: {wf_deprs}",
                                 file=sys.stderr,
                             )
                             return False
-                        seen_allowlisted.add(lesson_folder)
+                        seen_allowlisted.add(lesson_key)
                 if wname == "google-adk-intermediate" and seen_allowlisted != allowlisted_depr:
                     missing_depr = allowlisted_depr - seen_allowlisted
                     print(
@@ -926,6 +2941,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--skip-scripts", action="store_true", help="Skip executing Python scripts")
     parser.add_argument("--strict-docs", action="store_true", help="Enforce strict Markdown and relative link checks")
     parser.add_argument("--live-gcp", action="store_true", help="Execute live GCP scripts for cloud-native workshops")
+    parser.add_argument(
+        "--force-adk-gold-standard",
+        action="store_true",
+        help="Force ADK gold-standard verification checks even when ADK_GOLD_STANDARD flag is False",
+    )
     parser.add_argument("--workers", type=int, default=4, help="Parallel worker count for script execution")
     args = parser.parse_args(argv)
 
@@ -938,6 +2958,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             strict_docs=args.strict_docs,
             workers=args.workers,
             live_gcp=args.live_gcp,
+            force_adk_gold_standard=args.force_adk_gold_standard,
         )
         if not ok:
             all_ok = False

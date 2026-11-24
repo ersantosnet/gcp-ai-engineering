@@ -1,0 +1,24 @@
+# Sanitized Terraform Variable Template for workshops/google-adk-intermediate/infra
+# Copy to `terraform.tfvars` (gitignored) and fill in your values before running `terraform apply`.
+
+project_id              = "my-project-id"
+region                  = "us-central1"
+bq_location             = "US"
+manage_shared_datasets  = true
+active_principal_member = ""
+
+# Optional Cloud Billing budget alert (disabled by default)
+enable_budget_alert = false
+billing_account     = ""
+budget_amount_usd   = 25
+
+# Allow terraform destroy to delete non-empty workshop storage
+force_destroy_storage = true
+
+# Event-driven & data-governance workshop resources (lightweight / free-tier safe)
+pubsub_topic_id                 = "adk-thelook-pipeline-alerts"
+pubsub_subscription_id          = "adk-thelook-pipeline-alerts-sub"
+eventarc_bus_id                 = "adk-thelook-triage-bus"
+dlp_template_id                 = "adk-thelook-pii-deid"
+enable_knowledge_catalog_aspect = true
+aspect_type_id                  = "adk-data-sensitivity"

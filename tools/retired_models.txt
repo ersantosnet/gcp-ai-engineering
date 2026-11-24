@@ -4,3 +4,23 @@ gemini-1.0-
 gemini-1.5-
 gemini-2.0-
 gemini-2.5-
+gemini-3.6-
+gemini-live-2.5-
+
+# Case-insensitive retired display names (enabled via --include-display-names and ADK gold-standard Gate 1)
+display:Gemini 1.0 Pro
+display:Gemini 1.0 Ultra
+display:Gemini 1.0
+display:Gemini 1.5 Pro
+display:Gemini 1.5 Flash
+display:Gemini 1.5
+display:Gemini 2.0 Pro
+display:Gemini 2.0 Flash-Lite
+display:Gemini 2.0 Flash
+display:Gemini 2.0
+display:Gemini 2.5 Pro
+display:Gemini 2.5 Flash-Lite
+display:Gemini 2.5 Flash
+display:Gemini 2.5
+display:Gemini 3.6 Flash
+display:Gemini 3.6

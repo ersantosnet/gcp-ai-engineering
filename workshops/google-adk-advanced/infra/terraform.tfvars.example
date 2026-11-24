@@ -1,0 +1,27 @@
+# Sanitized Terraform Variable Template for workshops/google-adk-advanced/infra
+# Copy to `terraform.tfvars` (gitignored) and fill in your values before running `terraform apply`.
+
+project_id              = "my-project-id"
+region                  = "us-central1"
+bq_location             = "US"
+manage_shared_datasets  = true
+active_principal_member = ""
+
+# Optional Cloud Billing budget alert (disabled by default)
+enable_budget_alert = false
+billing_account     = ""
+budget_amount_usd   = 25
+
+# Allow terraform destroy to delete non-empty workshop storage
+force_destroy_storage = true
+
+# Default lightweight workshop resources
+placeholder_secret_id          = "adk-thelook-demo-secret"
+ambient_pubsub_topic_id        = "adk-thelook-ambient-events"
+ambient_pubsub_subscription_id = "adk-thelook-ambient-events-sub"
+
+# Optional Spanner operational store (strictly disabled by default and off live_smoke.txt)
+enable_spanner         = false
+spanner_use_free_trial = true
+spanner_instance_id    = "adk-thelook-ops"
+spanner_database_id    = "thelook_orders"
