@@ -47,8 +47,8 @@ COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/pytho
 COPY --from=builder /usr/local/bin /usr/local/bin
 
 # Copy application source code
+# Inject runtime configuration and secrets via Cloud Run environment variables or Secret Manager (never bake .env files into the container image)
 COPY agent.py ./agent.py
-COPY .env ./.env
 
 # Enforce secure ownership and switch to non-root user
 RUN chown -R appuser:appgroup /app
@@ -56,9 +56,9 @@ USER appuser
 
 EXPOSE 8080
 
-# Healthcheck for Cloud Run probes
+# Healthcheck probe using a non-reserved Cloud Run path
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')" || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')" || exit 1
 
 # Start ADK Web / FastAPI server
 CMD ["uvicorn", "agent:app", "--host", "0.0.0.0", "--port", "8080"]
