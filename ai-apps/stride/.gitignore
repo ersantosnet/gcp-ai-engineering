@@ -1,0 +1,31 @@
+# Environment & credentials (zero-secrets hygiene)
+.env
+.env.*
+!.env.example
+*service_account*.json
+*credentials*.json
+*.key
+*.pem
+*secret*.txt
+
+# Python, uv & test caches
+.venv/
+uv.lock
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Local SQLite databases (including WAL and SHM sidecar files)
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Node helpers
+node_modules/
