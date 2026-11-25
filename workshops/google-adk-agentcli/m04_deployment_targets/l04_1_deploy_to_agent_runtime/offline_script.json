@@ -1,0 +1,20 @@
+{
+  "lesson": "l04_1_deploy_to_agent_runtime",
+  "description": "Deterministic Stage 4 TheLook revenue query executed through a temporary copy of reference_app/ before Agent Runtime deployment.",
+  "turns": [
+    {
+      "function_call": {
+        "name": "query_thelook_revenue_by_category",
+        "args": {"limit": 3}
+      }
+    },
+    {
+      "text": "[offline] Agent Runtime pre-deploy verification succeeded for TheLook Analyst. Top completed revenue categories: Outerwear & Coats ($184,250.00), Jeans ($128,410.50), and Sweaters ($94,120.25). Deployment target: agent_runtime (ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false)."
+    }
+  ],
+  "expect": {
+    "tools_called": ["query_thelook_revenue_by_category"],
+    "final_contains": ["Outerwear", "agent_runtime"],
+    "min_events": 3
+  }
+}

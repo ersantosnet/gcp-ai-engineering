@@ -1,0 +1,33 @@
+{
+  "lesson": "l02_2_eval_compare_and_synthesize",
+  "turns": [
+    {
+      "user": "Compare baseline vs candidate eval runs and stage synthesized N+1 trace.",
+      "response": "Compared baseline=0.75 vs candidate=1.00 (delta=+0.25, status=PROMOTE_ELIGIBLE)."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "0.75",
+      "1.00",
+      "+0.25",
+      "PROMOTE_ELIGIBLE"
+    ],
+    "state_keys": [
+      "baseline_kpi_score",
+      "candidate_kpi_score",
+      "measured_delta",
+      "cli_compare_delta",
+      "gate_status",
+      "staged_uri"
+    ],
+    "state_equals": {
+      "baseline_kpi_score": 0.75,
+      "candidate_kpi_score": 1.0,
+      "measured_delta": 0.25,
+      "cli_compare_delta": "+0.25",
+      "gate_status": "PROMOTE_ELIGIBLE"
+    },
+    "min_events": 1
+  }
+}

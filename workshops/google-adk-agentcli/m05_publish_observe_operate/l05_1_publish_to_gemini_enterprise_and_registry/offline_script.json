@@ -1,0 +1,14 @@
+{
+  "lesson": "l05_1_publish_to_gemini_enterprise_and_registry",
+  "description": "Deterministic R5 dry-run validation of agents-cli 1.15.0 publish gemini (ADK and A2A modes) and Agent Registry fleet inventory.",
+  "turns": [
+    {
+      "text": "[offline] Dry-run publish validation complete for agents-cli 1.15.0: verified primary `agents-cli publish gemini --gemini-app-id` (and hidden alias `publish gemini-enterprise`) across --registration-type adk and a2a (--agent-card-url) with roles/run.invoker and Agent Registry annotations. R5 safe default enforced: zero live catalog mutations."
+    }
+  ],
+  "expect": {
+    "final_contains": ["publish gemini", "--gemini-app-id", "Agent Registry"],
+    "state_keys": ["adk_publish_command", "a2a_publish_command", "dry_run_only"],
+    "min_events": 1
+  }
+}

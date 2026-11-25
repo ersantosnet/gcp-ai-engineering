@@ -1,0 +1,43 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+
+name: PR Checks (Offline Lint & Integration Smoke)
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    env:
+      ADK_OFFLINE: "1"
+      ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS: "false"
+      GEMINI_MODEL: "gemini-3.8-flash"
+      GEMINI_MODEL_LOCATION: "global"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate via keyless Workload Identity Federation (optional dry-run check)
+        if: ${{ vars.WIF_PROVIDER != '' && vars.CICD_RUNNER_SA != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.CICD_RUNNER_SA }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: uv sync --dev
+
+      - name: Run code quality checks
+        run: uv run ruff check app tests
+
+      - name: Run offline integration tests
+        run: uv run pytest tests/integration/test_agent.py -q

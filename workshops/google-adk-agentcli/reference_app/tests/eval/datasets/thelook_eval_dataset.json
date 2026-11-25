@@ -1,0 +1,92 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "thelook_top_categories",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "What are the top 3 product categories by completed revenue in TheLook?"
+          }
+        ]
+      },
+      "context": "TheLook e-commerce BigQuery public dataset completed-order revenue rankings: 1. Outerwear & Coats, 2. Jeans, 3. Sweaters.",
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "The top 3 completed revenue categories are Outerwear & Coats, Jeans, and Sweaters."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "thelook_return_standard",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Can a customer return a 120 USD order delivered 12 days ago?"
+          }
+        ]
+      },
+      "context": "TheLook return policy: orders delivered within 30 days are ELIGIBLE; orders within 30 days above 500 USD require NEEDS_SUPERVISOR_APPROVAL; orders past 30 days are INELIGIBLE_WINDOW_EXPIRED.",
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Status is ELIGIBLE because 12 days is within the 30-day policy window and 120 USD is below the 500 USD supervisor threshold."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "thelook_return_high_value",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Can a customer return a 620 USD order delivered 10 days ago?"
+          }
+        ]
+      },
+      "context": "TheLook return policy: orders delivered within 30 days are eligible, and any order exceeding 500 USD requires NEEDS_SUPERVISOR_APPROVAL.",
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Status is NEEDS_SUPERVISOR_APPROVAL because the order is eligible within 30 days but exceeds the 500 USD supervisor threshold."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "thelook_followup_return_window",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "A customer bought a 210 USD coat 45 days ago. Is it eligible for return?"
+          }
+        ]
+      },
+      "context": "TheLook return policy: orders delivered more than 30 days ago return status INELIGIBLE_WINDOW_EXPIRED regardless of order amount.",
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Status is INELIGIBLE_WINDOW_EXPIRED because 45 days exceeds the 30-day return window."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

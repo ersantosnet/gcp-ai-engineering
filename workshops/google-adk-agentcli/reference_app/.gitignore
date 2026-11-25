@@ -1,0 +1,26 @@
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+*.tfvars
+!*.tfvars.example
+
+# Python & tooling caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+uv.lock
+
+# ADK & Terraform runtime state
+.adk/
+.google-agents-cli/
+.adk_lab_state.json*
+*.db
+*.sqlite3
+.terraform/
+*.tfstate
+*.tfstate.*
+artifacts/

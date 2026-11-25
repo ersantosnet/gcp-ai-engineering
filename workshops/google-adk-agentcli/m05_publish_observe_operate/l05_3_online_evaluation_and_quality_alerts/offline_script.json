@@ -1,0 +1,14 @@
+{
+  "lesson": "l05_3_online_evaluation_and_quality_alerts",
+  "description": "Deterministic Stage 4 online evaluation sampling, Cloud Monitoring drift alert, and loss-cluster analysis.",
+  "turns": [
+    {
+      "text": "[offline] Online evaluation monitor triggered drift alert on aiplatform.googleapis.com/online_evaluator/scores (rolling MULTI_TURN_TASK_SUCCESS=0.74 < 0.85 threshold at 5% sampling). Top failure cluster: missing_partition_filter (3 turns). Recommended command: agents-cli eval analyze --metric multi_turn_task_success --top-k 5 --output-format json."
+    }
+  ],
+  "expect": {
+    "final_contains": ["online_evaluator/scores", "missing_partition_filter"],
+    "state_keys": ["drift_alert_triggered", "top_cluster", "alert_policy_metric"],
+    "min_events": 1
+  }
+}

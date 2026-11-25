@@ -1,0 +1,182 @@
+[
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "6F81-5844-456A", "description": "Vertex AI"},
+    "sku": {"id": "G38F-IN-STD", "description": "Gemini 3.8 Flash Input Tokens (Standard PayGo, global)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-analyst"},
+      {"key": "target", "value": "agent_runtime"}
+    ],
+    "resource": {"name": "thelook-analyst", "global_name": "//aiplatform.googleapis.com/projects/my-project-id/locations/us-central1/reasoningEngines/re-thelook-01"},
+    "usage": {"amount": 2400000, "unit": "tokens"},
+    "cost": 1.80,
+    "credits": [],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "6F81-5844-456A", "description": "Vertex AI"},
+    "sku": {"id": "G38F-IN-CACHE", "description": "Gemini 3.8 Flash Cached Input Tokens (90% Discount, global)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-analyst"},
+      {"key": "target", "value": "agent_runtime"}
+    ],
+    "resource": {"name": "thelook-analyst", "global_name": "//aiplatform.googleapis.com/projects/my-project-id/locations/us-central1/reasoningEngines/re-thelook-01"},
+    "usage": {"amount": 4000000, "unit": "tokens"},
+    "cost": 0.30,
+    "credits": [],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "6F81-5844-456A", "description": "Vertex AI"},
+    "sku": {"id": "G38F-OUT-STD", "description": "Gemini 3.8 Flash Output Tokens (Standard PayGo, global)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-analyst"},
+      {"key": "target", "value": "agent_runtime"}
+    ],
+    "resource": {"name": "thelook-analyst", "global_name": "//aiplatform.googleapis.com/projects/my-project-id/locations/us-central1/reasoningEngines/re-thelook-01"},
+    "usage": {"amount": 480000, "unit": "tokens"},
+    "cost": 1.80,
+    "credits": [],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "AE01-8891-110C", "description": "Vertex AI Agent Platform"},
+    "sku": {"id": "AE-VCPU-ACTIVE", "description": "Agent Runtime Active Compute ($0.085/vCPU-hr)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-analyst"},
+      {"key": "target", "value": "agent_runtime"}
+    ],
+    "resource": {"name": "thelook-analyst", "global_name": "//aiplatform.googleapis.com/projects/my-project-id/locations/us-central1/reasoningEngines/re-thelook-01"},
+    "usage": {"amount": 18.0, "unit": "vCPU-hour"},
+    "cost": 1.53,
+    "credits": [],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "AE01-8891-110C", "description": "Vertex AI Agent Platform"},
+    "sku": {"id": "AE-MEM-ACTIVE", "description": "Agent Runtime Active Memory ($0.009/GiB-hr)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-analyst"},
+      {"key": "target", "value": "agent_runtime"}
+    ],
+    "resource": {"name": "thelook-analyst", "global_name": "//aiplatform.googleapis.com/projects/my-project-id/locations/us-central1/reasoningEngines/re-thelook-01"},
+    "usage": {"amount": 72.0, "unit": "GiB-hour"},
+    "cost": 0.648,
+    "credits": [],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "AE01-8891-110C", "description": "Vertex AI Agent Platform"},
+    "sku": {"id": "AE-STORAGE-PERSIST", "description": "Agent Sessions and Memory Bank Storage ($0.30/GiB-month)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-analyst"},
+      {"key": "target", "value": "agent_runtime"}
+    ],
+    "resource": {"name": "thelook-analyst-sessions", "global_name": "//aiplatform.googleapis.com/projects/my-project-id/locations/us-central1/reasoningEngines/re-thelook-01/sessions"},
+    "usage": {"amount": 1.5, "unit": "GiB-month"},
+    "cost": 0.45,
+    "credits": [],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "152E-C115-5142", "description": "Cloud Run"},
+    "sku": {"id": "CR-CPU-US-CENTRAL1", "description": "Cloud Run Request-Based CPU and Memory (us-central1)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-analyst"},
+      {"key": "target", "value": "cloud_run"}
+    ],
+    "resource": {"name": "thelook-analyst", "global_name": "//run.googleapis.com/projects/my-project-id/locations/us-central1/services/thelook-analyst"},
+    "usage": {"amount": 14400.0, "unit": "vCPU-second"},
+    "cost": 0.92,
+    "credits": [
+      {"name": "Cloud Run Free Tier Credit", "amount": -0.22, "type": "FREE_TIER"}
+    ],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "24E6-581D-38E5", "description": "BigQuery"},
+    "sku": {"id": "BQ-ANALYSIS-EVENTS", "description": "BigQuery Agent Analytics Query and Storage (agent_events)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-ops-monitor"},
+      {"key": "target", "value": "bigquery"}
+    ],
+    "resource": {"name": "agent_events", "global_name": "//bigquery.googleapis.com/projects/my-project-id/datasets/agent_analytics/tables/agent_events"},
+    "usage": {"amount": 0.08, "unit": "tebibytes"},
+    "cost": 0.50,
+    "credits": [],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "6F81-5844-456A", "description": "Vertex AI"},
+    "sku": {"id": "G35FL-FLEX", "description": "Gemini 3.5 Flash-Lite AutoRater Tokens (Flex PayGo, global)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [
+      {"key": "workshop", "value": "google-adk"},
+      {"key": "agent", "value": "thelook-eval-runner"},
+      {"key": "target", "value": "agent_runtime"}
+    ],
+    "resource": {"name": "thelook-eval-runner", "global_name": "//aiplatform.googleapis.com/projects/my-project-id/locations/global/publishers/google/models/gemini-3.5-flash-lite"},
+    "usage": {"amount": 3200000, "unit": "tokens"},
+    "cost": 1.60,
+    "credits": [
+      {"name": "Flex PayGo 50% Shared Tier Discount", "amount": -0.80, "type": "DISCOUNT"}
+    ],
+    "currency": "USD"
+  },
+  {
+    "billing_account_id": "000000-000000-000000",
+    "service": {"id": "6F81-5844-456A", "description": "Vertex AI"},
+    "sku": {"id": "G4A-UNLABELED", "description": "Gemini 4 Argon Ad-Hoc Prototyping Tokens (Unlabeled Request)"},
+    "usage_start_time": "2026-11-23T00:00:00Z",
+    "usage_end_time": "2026-11-24T00:00:00Z",
+    "project": {"id": "my-project-id", "name": "adk-workshop-sandbox"},
+    "labels": [],
+    "resource": {"name": "ad-hoc-notebook", "global_name": "//aiplatform.googleapis.com/projects/my-project-id/locations/global/publishers/google/models/gemini-4-argon"},
+    "usage": {"amount": 120000, "unit": "tokens"},
+    "cost": 1.12,
+    "credits": [],
+    "currency": "USD"
+  }
+]

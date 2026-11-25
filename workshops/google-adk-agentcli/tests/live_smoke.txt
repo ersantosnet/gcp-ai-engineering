@@ -1,0 +1,9 @@
+# Curated live-GCP smoke targets for workshops/google-adk-agentcli
+# Executed serially by: python3 tools/verify_workshop.py google-adk-agentcli --live-gcp
+# Excludes l04_3 (Preview GKE Autopilot cluster) and l05_1 (Gemini Enterprise catalog publish).
+m01_spec_driven_scaffolding/l01_1_skills_and_environment/demo.py
+m02_quality_flywheel/l02_1_eval_datasets_and_metrics/demo.py
+m04_deployment_targets/l04_1_deploy_to_agent_runtime/demo.py
+m04_deployment_targets/l04_2_deploy_to_cloud_run_with_triggers/demo.py
+m05_publish_observe_operate/l05_2_observability_trace_and_bigquery_analytics/demo.py
+m05_publish_observe_operate/l05_5_capstone_production_ops_console/demo.py

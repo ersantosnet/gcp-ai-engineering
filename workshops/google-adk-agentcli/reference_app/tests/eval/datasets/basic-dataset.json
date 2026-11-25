@@ -1,0 +1,70 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "thelook_val_revenue_leaders",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Which three product categories generate the highest completed revenue in TheLook?"
+          }
+        ]
+      },
+      "context": "TheLook completed-order revenue leaders in bigquery-public-data.thelook_ecommerce are Outerwear & Coats, Jeans, and Sweaters.",
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Outerwear & Coats, Jeans, and Sweaters lead completed revenue in TheLook."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "thelook_val_return_boundary_30d",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Is a 250 USD sweater order delivered exactly 30 days ago eligible for return?"
+          }
+        ]
+      },
+      "context": "TheLook return policy: deliveries up to and including 30 days are ELIGIBLE when order_total_usd <= 500.",
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Status is ELIGIBLE because 30 days is within the 30-day return window and 250 USD does not exceed 500 USD."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "thelook_val_return_supervisor_510",
+      "prompt": {
+        "role": "user",
+        "parts": [
+          {
+            "text": "Check return eligibility for a 510 USD outerwear order delivered 5 days ago."
+          }
+        ]
+      },
+      "context": "TheLook return policy: orders within 30 days above 500 USD return NEEDS_SUPERVISOR_APPROVAL.",
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Status is NEEDS_SUPERVISOR_APPROVAL because 5 days is within 30 days and 510 USD exceeds the 500 USD threshold."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

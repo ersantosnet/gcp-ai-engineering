@@ -1,0 +1,21 @@
+{
+  "lesson": "l05_2_observability_trace_and_bigquery_analytics",
+  "description": "Deterministic Stage 4 observability turn attaching AutoTracingPlugin and TelemetryConfig over a temp copy of reference_app/.",
+  "turns": [
+    {
+      "function_call": {
+        "name": "query_thelook_revenue_by_category",
+        "args": {"limit": 3}
+      }
+    },
+    {
+      "text": "[offline] Telemetry verified for TheLook Analyst: --otel_to_cloud enabled with ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false, AutoTracingPlugin active, and BigQuery agent_events SQL validated with APPROX_QUANTILES. Top category: Outerwear & Coats ($184,250.00)."
+    }
+  ],
+  "expect": {
+    "tools_called": ["query_thelook_revenue_by_category"],
+    "final_contains": ["agent_events", "APPROX_QUANTILES"],
+    "state_keys": ["bq_table", "cloud_trace_url", "capture_spans"],
+    "min_events": 3
+  }
+}

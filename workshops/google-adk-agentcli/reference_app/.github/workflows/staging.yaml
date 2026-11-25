@@ -1,0 +1,53 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+
+name: Staging Deploy & Quality Gate
+
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-and-evaluate-staging:
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_GENAI_USE_ENTERPRISE: "TRUE"
+      GOOGLE_GENAI_USE_VERTEXAI: "TRUE"
+      GOOGLE_CLOUD_PROJECT: ${{ vars.STAGING_PROJECT_ID }}
+      GOOGLE_CLOUD_LOCATION: "global"
+      GOOGLE_CLOUD_REGION: "us-central1"
+      GEMINI_MODEL: "gemini-3.8-flash"
+      GEMINI_MODEL_LOCATION: "global"
+      ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.CICD_RUNNER_SA }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Deploy candidate to Agent Runtime (Staging)
+        run: >
+          uv run agents-cli deploy
+          --deployment-target agent_runtime
+          --agent-identity
+          --env-vars GEMINI_MODEL=gemini-3.8-flash,GEMINI_MODEL_LOCATION=global,ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false
+
+      - name: Run automated evaluation gate (agents-cli 1.15.0 --fail-under)
+        run: >
+          uv run agents-cli eval run
+          --dataset tests/eval/datasets/thelook_eval_dataset.json
+          --config tests/eval/eval_config.yaml
+          --qps 5.0
+          --fail-under FINAL_RESPONSE_QUALITY=0.80
+          --fail-under TOOL_USE_QUALITY=0.80

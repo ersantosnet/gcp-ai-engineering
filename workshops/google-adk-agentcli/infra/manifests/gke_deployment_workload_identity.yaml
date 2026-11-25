@@ -1,0 +1,120 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+#
+# Dry-run GKE Autopilot Deployment + Workload Identity + Agent Registry Manifest
+# Safe Default (R5): Validated offline; GKE Autopilot stays disabled by default (`enable_gke_autopilot = false`).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: thelook-analyst-ksa
+  namespace: default
+  annotations:
+    iam.gke.io/gcp-service-account: adk-agentcli-rt@my-project-id.iam.gserviceaccount.com
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thelook-analyst
+  namespace: default
+  labels:
+    app: thelook-analyst
+    workshop: google-adk
+    target: gke
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: thelook-analyst
+  template:
+    metadata:
+      labels:
+        app: thelook-analyst
+        workshop: google-adk
+    spec:
+      serviceAccountName: thelook-analyst-ksa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: thelook-analyst
+          image: us-central1-docker.pkg.dev/my-project-id/google-adk-agentcli/thelook-analyst:v1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: GOOGLE_GENAI_USE_ENTERPRISE
+              value: "TRUE"
+            - name: GOOGLE_GENAI_USE_VERTEXAI
+              value: "TRUE"
+            - name: GOOGLE_CLOUD_PROJECT
+              value: "my-project-id"
+            - name: GOOGLE_CLOUD_LOCATION
+              value: "global"
+            - name: GOOGLE_CLOUD_REGION
+              value: "us-central1"
+            - name: GEMINI_MODEL
+              value: "gemini-3.8-flash"
+            - name: ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS
+              value: "false"
+            - name: OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT
+              value: "NO_CONTENT"
+            - name: OTEL_TO_CLOUD
+              value: "true"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+              ephemeral-storage: "1Gi"
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+              ephemeral-storage: "2Gi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: thelook-analyst-svc
+  namespace: default
+  annotations:
+    registry.gke.io/functional-type: "AGENT"
+  labels:
+    app: thelook-analyst
+    workshop: google-adk
+spec:
+  type: ClusterIP
+  selector:
+    app: thelook-analyst
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      protocol: TCP

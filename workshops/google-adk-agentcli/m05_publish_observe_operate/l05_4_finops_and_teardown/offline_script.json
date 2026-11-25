@@ -1,0 +1,14 @@
+{
+  "lesson": "l05_4_finops_and_teardown",
+  "description": "Deterministic Stage 4 FinOps cost attribution over synthetic Detailed JSON and Preview FOCUS CSV billing exports plus teardown verification.",
+  "turns": [
+    {
+      "text": "[offline] FinOps rollup verified across synthetic Detailed JSON and Preview FOCUS CSV exports: total net spend $9.648 USD across 4 buckets including unattributed ($1.12 USD). Flex PayGo on global cuts gemini-3.8-flash spend by 50%, and 10-category teardown dry-run reports 0 active resources."
+    }
+  ],
+  "expect": {
+    "final_contains": ["unattributed", "FOCUS"],
+    "state_keys": ["total_detailed_usd", "total_focus_usd", "unattributed_usd", "teardown_remaining_active"],
+    "min_events": 1
+  }
+}

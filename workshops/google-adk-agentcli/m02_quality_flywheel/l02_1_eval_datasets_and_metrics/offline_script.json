@@ -1,0 +1,61 @@
+{
+  "lesson": "l02_1_eval_datasets_and_metrics",
+  "turns": [
+    {
+      "function_call": {
+        "name": "query_thelook_revenue_by_category",
+        "args": {
+          "limit": 3
+        }
+      }
+    },
+    {
+      "text": "[offline] Top 3 completed revenue categories are Outerwear & Coats, Jeans, and Sweaters."
+    },
+    {
+      "function_call": {
+        "name": "check_thelook_return_policy",
+        "args": {
+          "order_total_usd": 120.0,
+          "days_since_delivery": 12
+        }
+      }
+    },
+    {
+      "text": "[offline] Status is ELIGIBLE because 12 days is within the 30-day window and 120 USD is under the 500 USD threshold."
+    },
+    {
+      "function_call": {
+        "name": "check_thelook_return_policy",
+        "args": {
+          "order_total_usd": 620.0,
+          "days_since_delivery": 10
+        }
+      }
+    },
+    {
+      "text": "[offline] Status is NEEDS_SUPERVISOR_APPROVAL because 620 USD exceeds the 500 USD supervisor threshold."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "query_thelook_revenue_by_category",
+      "check_thelook_return_policy"
+    ],
+    "final_contains": [
+      "NEEDS_SUPERVISOR_APPROVAL"
+    ],
+    "state_keys": [
+      "eval_cases_count",
+      "shape_a_evaluated",
+      "ootb_metrics_verified",
+      "measured_mean_kpi_score"
+    ],
+    "state_equals": {
+      "eval_cases_count": 4,
+      "shape_a_evaluated": 3,
+      "ootb_metrics_verified": 17
+    },
+    "min_events": 9
+  }
+}

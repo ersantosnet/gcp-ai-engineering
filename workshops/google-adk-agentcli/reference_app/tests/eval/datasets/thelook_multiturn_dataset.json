@@ -1,0 +1,124 @@
+{
+  "eval_cases": [
+    {
+      "eval_case_id": "thelook_mt_coat_return_expired",
+      "agent_data": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "List the top 3 product categories by completed revenue in TheLook."
+                    }
+                  ]
+                }
+              },
+              {
+                "author": "thelook_analyst",
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": "The top 3 completed revenue categories are Outerwear & Coats, Jeans, and Sweaters."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "turn_index": 1,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "A customer bought a 210 USD coat 45 days ago. Is it eligible for return?"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Status is INELIGIBLE_WINDOW_EXPIRED because 45 days exceeds the 30-day return window."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "eval_case_id": "thelook_mt_high_value_escalation",
+      "agent_data": {
+        "turns": [
+          {
+            "turn_index": 0,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "Can a customer return a 120 USD jeans order delivered 12 days ago?"
+                    }
+                  ]
+                }
+              },
+              {
+                "author": "thelook_analyst",
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": "Status is ELIGIBLE because 12 days is within the 30-day window and 120 USD is below 500 USD."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "turn_index": 1,
+            "events": [
+              {
+                "author": "user",
+                "content": {
+                  "role": "user",
+                  "parts": [
+                    {
+                      "text": "What if they also want to return a 640 USD outerwear order delivered 9 days ago?"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "reference": {
+        "response": {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Status is NEEDS_SUPERVISOR_APPROVAL because 9 days is within 30 days and 640 USD exceeds the 500 USD threshold."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

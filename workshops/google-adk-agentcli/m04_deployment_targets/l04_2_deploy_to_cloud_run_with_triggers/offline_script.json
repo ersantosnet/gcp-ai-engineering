@@ -1,0 +1,21 @@
+{
+  "lesson": "l04_2_deploy_to_cloud_run_with_triggers",
+  "description": "Deterministic Stage 4 Cloud Run ASGI, SSE streaming, and Pub/Sub OIDC push verification over a temporary copy of reference_app/.",
+  "turns": [
+    {
+      "function_call": {
+        "name": "query_thelook_revenue_by_category",
+        "args": {"limit": 3}
+      }
+    },
+    {
+      "text": "[offline] Cloud Run FastAPI ASGI verification complete: GET /health returned 200, SSE /chat streamed Outerwear & Coats ($184,250.00), and Pub/Sub OIDC push trigger succeeded with IAP enabled."
+    }
+  ],
+  "expect": {
+    "tools_called": ["query_thelook_revenue_by_category"],
+    "final_contains": ["Cloud Run", "/health"],
+    "state_keys": ["health_status", "sse_events_received", "pubsub_trigger_status"],
+    "min_events": 3
+  }
+}

@@ -1,0 +1,89 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+#
+# Preview GKE Agent Gateway CRDs (networking.gke.io/v1) — Dry-Run Validation Manifest
+# Limits enforced:
+# - Ingress gateway accepts at most 1 CONTENT_AUTHZ extension binding (Model Armor XOR Semantic Governance).
+# - Egress gateway accepts up to 4 custom authz policies evaluated in no guaranteed order.
+# - Model Armor producer extensions MUST use a regional endpoint (modelarmor.<region>.rep.googleapis.com).
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: thelook-agent-gateway
+  namespace: default
+  labels:
+    workshop: google-adk
+    stage: preview
+spec:
+  gatewayClassName: gke-l7-regional-external-managed
+  listeners:
+    - name: https
+      protocol: HTTP
+      port: 80
+---
+apiVersion: networking.gke.io/v1
+kind: GCPAgentGateway
+metadata:
+  name: thelook-agent-gateway-profile
+  namespace: default
+  labels:
+    workshop: google-adk
+    stage: preview
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: thelook-agent-gateway
+  governedAccessPath: CLIENT_TO_AGENT
+  protocol: MCP_AND_A2A
+  egressPolicies:
+    - name: allow-thelook-bigquery-readonly
+      action: ALLOW
+      destination: bigquery.googleapis.com
+---
+apiVersion: networking.gke.io/v1
+kind: GCPAuthzPolicy
+metadata:
+  name: thelook-mcp-tool-rbac
+  namespace: default
+  labels:
+    workshop: google-adk
+    stage: preview
+spec:
+  targetRef:
+    group: networking.gke.io
+    kind: GCPAgentGateway
+    name: thelook-agent-gateway-profile
+  action: ALLOW
+  rules:
+    - from:
+        principals:
+          - "principal://iam.googleapis.com/projects/my-project-id/locations/global/workloadIdentityPools/my-project-id.svc.id.goog/subject/ns/default/sa/thelook-analyst-ksa"
+      to:
+        mcpMethods:
+          - "tools/list"
+          - "tools/call"
+        mcpTools:
+          - "query_thelook_revenue_by_category"
+          - "check_thelook_return_policy"
+---
+apiVersion: networking.gke.io/v1
+kind: GCPExtensionBinding
+metadata:
+  name: thelook-model-armor-ingress-binding
+  namespace: default
+  labels:
+    workshop: google-adk
+    stage: preview
+spec:
+  targetRef:
+    group: networking.gke.io
+    kind: GCPAgentGateway
+    name: thelook-agent-gateway-profile
+  direction: INGRESS
+  extensionType: CONTENT_AUTHZ
+  processingMode: FULL_DUPLEX_STREAMED
+  producerExtension: "modelarmor.us-central1.rep.googleapis.com"
+  templateRef: "projects/my-project-id/locations/us-central1/templates/thelook-gateway-armor-v1"
+  failOpen: false

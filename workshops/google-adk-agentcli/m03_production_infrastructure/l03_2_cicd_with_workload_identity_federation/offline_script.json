@@ -1,0 +1,31 @@
+{
+  "lesson": "l03_2_cicd_with_workload_identity_federation",
+  "turns": [
+    {
+      "user": "Audit keyless WIF Terraform and 3-stage GitHub Actions CI/CD workflows.",
+      "response": "Audited keyless WIF Terraform and 3/3 GitHub Actions workflows (0 errors, 0 static SA keys)."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "0 errors",
+      "0 static SA keys",
+      "3/3 GitHub Actions"
+    ],
+    "state_keys": [
+      "wif_terraform_valid",
+      "workflows_audited",
+      "static_keys_found",
+      "prod_approval_gate_verified",
+      "plan_mode_default"
+    ],
+    "state_equals": {
+      "wif_terraform_valid": true,
+      "workflows_audited": 3,
+      "static_keys_found": 0,
+      "prod_approval_gate_verified": true,
+      "plan_mode_default": true
+    },
+    "min_events": 1
+  }
+}

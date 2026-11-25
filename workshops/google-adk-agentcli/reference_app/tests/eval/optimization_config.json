@@ -1,0 +1,16 @@
+{
+  "train_dataset": "tests/eval/datasets/thelook_eval_dataset.json",
+  "validation_dataset": "tests/eval/datasets/basic-dataset.json",
+  "eval_config": {
+    "criteria": {
+      "final_response_match_v2": 0.8
+    }
+  },
+  "optimizer_config": {
+    "optimizer_model": "gemini-3.8-flash",
+    "max_metric_calls": 12,
+    "reflection_minibatch_size": 2
+  },
+  "log_level": "WARNING",
+  "print_detailed_results": false
+}

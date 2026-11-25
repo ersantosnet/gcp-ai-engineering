@@ -1,0 +1,39 @@
+{
+  "lesson": "l01_2_spec_and_scaffold_prototype",
+  "turns": [
+    {
+      "function_call": {
+        "name": "query_thelook_revenue_by_category",
+        "args": {
+          "limit": 3
+        }
+      }
+    },
+    {
+      "text": "[offline] Top 3 TheLook categories by completed revenue (50 MB byte cap): Outerwear & Coats (184250.00 USD, 1420 orders), Jeans (128410.50 USD, 1190 orders), and Sweaters (94120.25 USD, 980 orders)."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "query_thelook_revenue_by_category"
+    ],
+    "final_contains": [
+      "Outerwear & Coats",
+      "Jeans",
+      "Sweaters"
+    ],
+    "state_keys": [
+      "spec_valid",
+      "manifest_name",
+      "deployment_target",
+      "guidance_file"
+    ],
+    "state_equals": {
+      "spec_valid": true,
+      "manifest_name": "thelook-analyst",
+      "deployment_target": "agent_runtime",
+      "guidance_file": "AGENT_GUIDANCE.md"
+    },
+    "min_events": 3
+  }
+}

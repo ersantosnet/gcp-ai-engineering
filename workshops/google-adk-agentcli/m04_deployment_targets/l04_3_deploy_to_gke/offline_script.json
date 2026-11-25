@@ -1,0 +1,14 @@
+{
+  "lesson": "l04_3_deploy_to_gke",
+  "description": "Deterministic dry-run validation of GKE Autopilot Workload Identity and Preview GKE Agent Gateway manifests without provisioning a live cluster.",
+  "turns": [
+    {
+      "text": "[offline] Validated GKE Autopilot Workload Identity Deployment (/health probes, ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false) and Preview networking.gke.io/v1 manifests (GCPAgentGateway, GCPAuthzPolicy, GCPExtensionBinding -> modelarmor.us-central1.rep.googleapis.com). R5 safe default confirmed: enable_gke_autopilot = false (zero live cluster provisioned)."
+    }
+  ],
+  "expect": {
+    "final_contains": ["GCPAgentGateway", "enable_gke_autopilot"],
+    "state_keys": ["enable_gke_autopilot_default_false", "validated_crd_kinds", "rollback_command"],
+    "min_events": 1
+  }
+}

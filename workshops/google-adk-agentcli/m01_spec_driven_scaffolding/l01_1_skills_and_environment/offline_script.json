@@ -1,0 +1,27 @@
+{
+  "lesson": "l01_1_skills_and_environment",
+  "turns": [
+    {
+      "user": "Verify local agents-cli 1.15.0 environment and open Agent Skill.",
+      "response": "Validated skill `thelook-kpi-analyst`, manifest_valid=True, cli_version='agents-cli, version 1.15.0'."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "thelook-kpi-analyst",
+      "manifest_valid=True"
+    ],
+    "state_keys": [
+      "skill_name",
+      "manifest_valid",
+      "cli_version",
+      "acli_version"
+    ],
+    "state_equals": {
+      "skill_name": "thelook-kpi-analyst",
+      "manifest_valid": true,
+      "acli_version": "1.15.0"
+    },
+    "min_events": 1
+  }
+}

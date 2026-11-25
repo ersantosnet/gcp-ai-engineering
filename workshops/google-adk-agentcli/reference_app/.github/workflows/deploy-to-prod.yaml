@@ -1,0 +1,49 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+
+name: Deploy to Production (Manual Approval Gate)
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_target:
+        description: "Deployment target (agent_runtime or cloud_run)"
+        required: true
+        default: "agent_runtime"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      GOOGLE_GENAI_USE_ENTERPRISE: "TRUE"
+      GOOGLE_GENAI_USE_VERTEXAI: "TRUE"
+      GOOGLE_CLOUD_PROJECT: ${{ vars.PROD_PROJECT_ID }}
+      GOOGLE_CLOUD_LOCATION: "global"
+      GOOGLE_CLOUD_REGION: "us-central1"
+      GEMINI_MODEL: "gemini-3.8-flash"
+      GEMINI_MODEL_LOCATION: "global"
+      ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.CICD_RUNNER_SA }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Deploy approved release to Production
+        run: >
+          uv run agents-cli deploy
+          --deployment-target ${{ inputs.deployment_target }}
+          --agent-identity
+          --env-vars GEMINI_MODEL=gemini-3.8-flash,GEMINI_MODEL_LOCATION=global,ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false

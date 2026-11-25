@@ -90,7 +90,7 @@ ADK_GOLD_STANDARD: dict[str, bool] = {
     "google-adk-basics": True,
     "google-adk-intermediate": True,
     "google-adk-advanced": True,
-    "google-adk-agentcli": False,
+    "google-adk-agentcli": True,
 }
 
 ADK_MODULE_DIR_RE = re.compile(r"^m\d{2}_[a-z0-9_]+$")

@@ -1,0 +1,21 @@
+{
+  "lesson": "l05_5_capstone_production_ops_console",
+  "description": "Deterministic Stage 4 Capstone verification uniting reference_app/, multi-target hygiene, observability, FinOps, Ops Console (:8087), and 100/100 grader.",
+  "turns": [
+    {
+      "function_call": {
+        "name": "query_thelook_revenue_by_category",
+        "args": {"limit": 3}
+      }
+    },
+    {
+      "text": "[offline] Stage 4 Production Capstone verified: reference_app/ loaded cleanly, Ops Console on 127.0.0.1:8087 returned HTTP 200 across all 11 routes (0 native dialogs), FinOps unattributed spend captured, and grade.py scored 100/100."
+    }
+  ],
+  "expect": {
+    "tools_called": ["query_thelook_revenue_by_category"],
+    "final_contains": ["127.0.0.1:8087", "100/100"],
+    "state_keys": ["capstone_score", "console_all_routes_ok", "teardown_remaining_active"],
+    "min_events": 3
+  }
+}

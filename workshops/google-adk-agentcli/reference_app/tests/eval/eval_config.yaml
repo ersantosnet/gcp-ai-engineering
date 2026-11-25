@@ -1,0 +1,25 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+
+metrics_to_run:
+  - FINAL_RESPONSE_QUALITY
+  - TOOL_USE_QUALITY
+  - GROUNDING
+  - MULTI_TURN_TASK_SUCCESS
+  - thelook_kpi_accuracy
+
+thresholds:
+  FINAL_RESPONSE_QUALITY: 0.8
+  TOOL_USE_QUALITY: 0.8
+  GROUNDING: 0.8
+  MULTI_TURN_TASK_SUCCESS: 0.8
+  thelook_kpi_accuracy: 0.8
+
+custom_metrics:
+  - name: thelook_kpi_accuracy
+    custom_function_file: metrics.py
+  - name: agent_turn_count
+    custom_function: |
+      def evaluate(instance):
+          turns = (instance.get("agent_data") or {}).get("turns", [])
+          return {"score": len(turns)}

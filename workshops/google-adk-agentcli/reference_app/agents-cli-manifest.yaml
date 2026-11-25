@@ -1,0 +1,20 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+
+name: "thelook-analyst"
+acli_version: "1.15.0"
+agent_directory: "app"
+region: "us-central1"
+base_template: "adk"
+generated_at: "2026-11-24T00:00:00+00:00"
+language: "python"
+create_params:
+  deployment_target: "agent_runtime"
+  session_type: "agent_platform_sessions"
+  cicd_runner: "github_actions"
+  cloud_run_identity_default: "agent_identity"
+  agent_runtime_identity_default: "agent_identity"
+  root_agent_name: "thelook_analyst"
+  is_a2a: true
+  bq_analytics: true
+  agent_guidance_filename: "AGENT_GUIDANCE.md"

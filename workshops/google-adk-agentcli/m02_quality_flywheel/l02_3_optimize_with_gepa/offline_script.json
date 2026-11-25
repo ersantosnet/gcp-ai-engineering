@@ -1,0 +1,33 @@
+{
+  "lesson": "l02_3_optimize_with_gepa",
+  "turns": [
+    {
+      "user": "Inspect GEPA prompt-only vs skill-aware configs under strict budget caps.",
+      "response": "Configured GEPA with optimizer_model='gemini-3.8-flash', skill_instructions:thelook-kpi-analyst, score 0.75 -> 1.00."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "gemini-3.8-flash",
+      "skill_instructions:thelook-kpi-analyst",
+      "0.75 -> 1.00"
+    ],
+    "state_keys": [
+      "prompt_optimizer_model",
+      "full_optimizer_model",
+      "max_metric_calls",
+      "prompt_only_keys",
+      "skill_aware_keys",
+      "baseline_score",
+      "refined_score"
+    ],
+    "state_equals": {
+      "prompt_optimizer_model": "gemini-3.8-flash",
+      "full_optimizer_model": "gemini-3.8-flash",
+      "max_metric_calls": 12,
+      "baseline_score": 0.75,
+      "refined_score": 1.0
+    },
+    "min_events": 1
+  }
+}

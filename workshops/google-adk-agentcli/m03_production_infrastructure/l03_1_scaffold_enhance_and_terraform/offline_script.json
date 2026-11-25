@@ -1,0 +1,29 @@
+{
+  "lesson": "l03_1_scaffold_enhance_and_terraform",
+  "turns": [
+    {
+      "user": "Audit scaffold enhance dry-run, container hygiene, and single-project Terraform.",
+      "response": "Audited Dockerfile, .dockerignore, and single-project Terraform (0 errors); scaffold_upgrade_dry_run=True; bootstrap_dry_run=True."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "0 errors",
+      "scaffold_upgrade_dry_run=True",
+      "bootstrap_dry_run=True"
+    ],
+    "state_keys": [
+      "container_hygiene_ok",
+      "terraform_audit_ok",
+      "scaffold_upgrade_dry_run_ok",
+      "bootstrap_dry_run_ok"
+    ],
+    "state_equals": {
+      "container_hygiene_ok": true,
+      "terraform_audit_ok": true,
+      "scaffold_upgrade_dry_run_ok": true,
+      "bootstrap_dry_run_ok": true
+    },
+    "min_events": 1
+  }
+}

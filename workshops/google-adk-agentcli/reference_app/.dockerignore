@@ -1,0 +1,36 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+
+# Secrets & local environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+
+# Python caches & virtualenvs
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local ADK, git, lock, and state files
+.git/
+.gitignore
+.adk/
+.google-agents-cli/
+.adk_lab_state.json*
+*.db
+*.sqlite3
+uv.lock
+
+# Non-runtime repo directories
+artifacts/
+deployment/
+tests/
+.github/
