@@ -903,6 +903,7 @@ def test_gate6_deprecation_allowlist_and_live_gcp_smoke(
         }
 
     # Legacy mode (ADK_GOLD_STANDARD False): allows legacy 3 folders
+    monkeypatch.setitem(verify_workshop.ADK_GOLD_STANDARD, "google-adk-intermediate", False)
     legacy_rep = _make_report(
         [
             ("workshops/google-adk-intermediate/sequential_agent_00/agent_noweb.py", ["SequentialAgent deprecated"]),

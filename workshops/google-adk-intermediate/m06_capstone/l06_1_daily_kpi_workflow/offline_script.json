@@ -1,0 +1,63 @@
+{
+  "turns_by_agent": {
+    "ROLE:CAPSTONE_KPI_ANALYST": [
+      {
+        "function_call": {
+          "name": "run_governed_kpi_query",
+          "args": {
+            "table_fqn": "adk_workshop.thelook_users_copy",
+            "sql": "SELECT * FROM `adk_workshop.thelook_users_copy` LIMIT 3"
+          }
+        }
+      },
+      {
+        "function_call": {
+          "name": "run_governed_kpi_query",
+          "args": {
+            "table_fqn": "adk_workshop.thelook_orders_copy",
+            "sql": "SELECT category, SUM(sale_price) AS revenue_usd FROM `adk_workshop.thelook_orders_copy` GROUP BY category LIMIT 3"
+          }
+        }
+      },
+      {
+        "function_call": {
+          "name": "publish_daily_kpi_brief",
+          "args": {
+            "headline": "TheLook Daily KPI Brief",
+            "summary": "Outerwear & Coats leads with $184,250; contact masked by Cloud DLP: [EMAIL_ADDRESS]."
+          }
+        }
+      },
+      {
+        "text": "[offline] Daily KPI Brief published after approval: Outerwear & Coats leads with $184,250 (thelook_users_copy blocked by Knowledge Catalog; contact masked as [EMAIL_ADDRESS])."
+      }
+    ]
+  },
+  "expect": {
+    "catalog_blocked": true,
+    "dlp_masked": true,
+    "confirmation_requested": true,
+    "confirmation_resumed": true,
+    "tools_called": [
+      "run_governed_kpi_query",
+      "publish_daily_kpi_brief",
+      "adk_request_confirmation"
+    ],
+    "tools_blocked": [
+      "run_governed_kpi_query"
+    ],
+    "state_equals": {
+      "workflow_stage": "completed",
+      "catalog_blocked": true,
+      "dlp_masked": true
+    },
+    "final_contains": [
+      "[EMAIL_ADDRESS]",
+      "184,250"
+    ],
+    "final_not_contains": [
+      "ops-lead@thelook-example.com"
+    ],
+    "min_events": 6
+  }
+}

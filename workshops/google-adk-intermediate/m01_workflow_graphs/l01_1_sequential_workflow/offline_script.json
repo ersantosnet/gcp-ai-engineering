@@ -1,0 +1,21 @@
+{
+  "turns_by_agent": {
+    "ROLE:KPI_NARRATOR": [
+      {
+        "text": "[offline] TheLook Daily KPI Briefing:\n- Outerwear & Coats led completed revenue at $184,250.00 across 1,420 orders.\n- Jeans ranked second at $128,410.50 across 1,190 orders.\n- Sweaters ranked third at $94,120.25 across 980 orders."
+      }
+    ]
+  },
+  "expect": {
+    "final_contains": [
+      "Outerwear & Coats",
+      "184,250"
+    ],
+    "state_keys": [
+      "top_categories_rows",
+      "kpi_extract",
+      "kpi_brief"
+    ],
+    "min_events": 2
+  }
+}

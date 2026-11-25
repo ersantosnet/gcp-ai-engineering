@@ -1,0 +1,34 @@
+{
+  "turns_by_agent": {
+    "ROLE:TRIAGE_COORD": [
+      {
+        "transfer_to_agent": "bigquery_kpi_specialist"
+      }
+    ],
+    "ROLE:BQ_SPECIALIST": [
+      {
+        "function_call": {
+          "name": "query_thelook_revenue",
+          "args": {
+            "limit": 3
+          }
+        }
+      },
+      {
+        "text": "[offline] Top 3 TheLook product categories by completed revenue: Outerwear & Coats ($184,250.00), Jeans ($128,410.50), and Sweaters ($94,120.25)."
+      }
+    ]
+  },
+  "expect": {
+    "transferred_to": "bigquery_kpi_specialist",
+    "tools_called": [
+      "transfer_to_agent",
+      "query_thelook_revenue"
+    ],
+    "final_contains": [
+      "Outerwear & Coats",
+      "184,250"
+    ],
+    "min_events": 3
+  }
+}

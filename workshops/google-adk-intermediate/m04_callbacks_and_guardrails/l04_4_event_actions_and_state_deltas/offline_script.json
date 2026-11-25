@@ -1,0 +1,34 @@
+{
+  "turns_by_agent": {
+    "ROLE:EVENT_ACTIONS_ANALYST": [
+      {
+        "function_call": {
+          "name": "fetch_raw_kpi_snapshot",
+          "args": {
+            "category": "Outerwear & Coats"
+          }
+        }
+      },
+      {
+        "text": "[offline] Confirmed: session state holds the raw KPI snapshot for Outerwear & Coats (raw_snapshot_delivered=True) committed via state_delta after skip_summarization."
+      }
+    ]
+  },
+  "expect": {
+    "tools_called": [
+      "fetch_raw_kpi_snapshot"
+    ],
+    "state_keys": [
+      "last_kpi_category",
+      "raw_snapshot_delivered"
+    ],
+    "state_equals": {
+      "last_kpi_category": "Outerwear & Coats",
+      "raw_snapshot_delivered": true
+    },
+    "final_contains": [
+      "Outerwear & Coats"
+    ],
+    "min_events": 3
+  }
+}

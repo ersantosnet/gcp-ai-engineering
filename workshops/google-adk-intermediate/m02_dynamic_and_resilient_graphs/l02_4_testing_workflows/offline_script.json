@@ -1,0 +1,26 @@
+{
+  "turns_by_agent": {
+    "ROLE:INCIDENT_BRIEF": [
+      {
+        "text": "[offline] ALERT brief: return spike detected on Outerwear & Coats; escalate to fulfillment."
+      }
+    ],
+    "ROLE:ROUTINE_BRIEF": [
+      {
+        "text": "[offline] ROUTINE brief: TheLook KPIs are within normal operating bands."
+      }
+    ]
+  },
+  "expect": {
+    "route_taken": "alert",
+    "state_equals": {
+      "audit_logged": true,
+      "triage_route": "alert",
+      "final_route": "alert"
+    },
+    "final_contains": [
+      "ALERT brief"
+    ],
+    "min_events": 3
+  }
+}

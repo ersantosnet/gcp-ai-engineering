@@ -1,0 +1,15 @@
+{
+  "turns": [],
+  "expect": {
+    "max_parallel_workers": 2,
+    "state_keys": [
+      "category_results",
+      "peak_parallel_workers"
+    ],
+    "final_contains": [
+      "Outerwear & Coats",
+      "Accessories"
+    ],
+    "min_events": 1
+  }
+}

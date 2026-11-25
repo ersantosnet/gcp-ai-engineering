@@ -1,0 +1,56 @@
+{
+  "turns_by_agent": {
+    "ROLE:ANALYTICS_MANAGER": [
+      {
+        "function_call": {
+          "name": "sql_audit_worker",
+          "args": {
+            "sql": "SELECT * FROM `bigquery-public-data.thelook_ecommerce.order_items` CROSS JOIN `bigquery-public-data.thelook_ecommerce.products`",
+            "max_mb": 50
+          }
+        }
+      },
+      {
+        "text": "[offline] SQL Audit Report: REJECTED (238.4 MB > 50 MB). Replace CROSS JOIN with an explicit JOIN on product_id and add LIMIT."
+      }
+    ],
+    "ROLE:SQL_AUDIT_WORKER": [
+      {
+        "function_call": {
+          "name": "check_sql_dry_run",
+          "args": {
+            "sql": "SELECT * FROM `bigquery-public-data.thelook_ecommerce.order_items` CROSS JOIN `bigquery-public-data.thelook_ecommerce.products`"
+          }
+        }
+      },
+      {
+        "function_call": {
+          "name": "finish_task",
+          "args": {
+            "approved": false,
+            "estimated_mb": 238.4,
+            "issues": [
+              "Unbounded CROSS JOIN exceeds 50 MB dry-run cap"
+            ],
+            "recommendation": "Join on product_id and add LIMIT 100."
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "tools_called": [
+      "sql_audit_worker",
+      "check_sql_dry_run",
+      "finish_task"
+    ],
+    "tools_not_called": [
+      "transfer_to_agent"
+    ],
+    "final_contains": [
+      "REJECTED",
+      "product_id"
+    ],
+    "min_events": 4
+  }
+}

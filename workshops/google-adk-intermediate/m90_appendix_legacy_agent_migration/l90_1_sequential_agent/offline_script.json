@@ -1,0 +1,26 @@
+{
+  "turns_by_agent": {
+    "ROLE:CATEGORY_FINDER": [
+      {
+        "text": "Outerwear & Coats"
+      }
+    ],
+    "ROLE:CATEGORY_BRIEF": [
+      {
+        "text": "[offline] Outerwear & Coats leads TheLook quarterly revenue via high average order value and steady seasonal demand."
+      }
+    ]
+  },
+  "expect": {
+    "state_keys": [
+      "top_category"
+    ],
+    "state_equals": {
+      "top_category": "Outerwear & Coats"
+    },
+    "final_contains": [
+      "Outerwear & Coats"
+    ],
+    "min_events": 2
+  }
+}

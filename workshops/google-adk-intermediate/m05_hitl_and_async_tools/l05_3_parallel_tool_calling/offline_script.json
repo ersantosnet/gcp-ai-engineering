@@ -1,0 +1,43 @@
+{
+  "turns_by_agent": {
+    "ROLE:PARALLEL_BRIEF_ANALYST": [
+      {
+        "function_calls": [
+          {
+            "name": "fetch_bq_category_revenue",
+            "args": {
+              "category": "Outerwear & Coats"
+            }
+          },
+          {
+            "name": "fetch_gcs_analytics_sla",
+            "args": {
+              "blob_name": "policies/thelook_analytics_sla.md"
+            }
+          },
+          {
+            "name": "fetch_monitoring_bq_latency",
+            "args": {
+              "metric_type": "bigquery.googleapis.com/query/execution_times"
+            }
+          }
+        ]
+      },
+      {
+        "text": "[offline] Operational Brief — Outerwear & Coats revenue: $184,250; Analytics SLA cap: maximum_bytes_billed <= 100 MB with zero raw PII; BigQuery p95 execution latency: 620 ms."
+      }
+    ]
+  },
+  "expect": {
+    "tools_called": [
+      "fetch_bq_category_revenue",
+      "fetch_gcs_analytics_sla",
+      "fetch_monitoring_bq_latency"
+    ],
+    "final_contains": [
+      "184,250",
+      "100 MB"
+    ],
+    "min_events": 3
+  }
+}

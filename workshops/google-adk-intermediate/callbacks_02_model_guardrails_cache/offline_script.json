@@ -1,5 +1,0 @@
-{
-  "lesson": "callbacks_02_model_guardrails_cache",
-  "call_tools": true,
-  "final_response": "[ScriptedLlm Offline Verification] Completed callbacks_02_model_guardrails_cache workflow and tool execution."
-}

@@ -1,0 +1,54 @@
+{
+  "turns_by_agent": {
+    "ROLE:EVENT_TRIAGE_AGENT": [
+      {
+        "function_call": {
+          "name": "pull_messages",
+          "args": {
+            "subscription_name": "adk-thelook-pipeline-alerts-sub",
+            "max_messages": 5
+          }
+        }
+      },
+      {
+        "function_call": {
+          "name": "acknowledge_messages",
+          "args": {
+            "subscription_name": "adk-thelook-pipeline-alerts-sub",
+            "ack_ids": [
+              "offline-ack-1"
+            ]
+          }
+        }
+      },
+      {
+        "function_call": {
+          "name": "publish_triage_decision",
+          "args": {
+            "alert_id": "ALT-402",
+            "severity": "CRITICAL",
+            "action": "page_analytics_oncall",
+            "summary": "28.5% order drop detected on thelook_orders_copy."
+          }
+        }
+      },
+      {
+        "text": "[offline] Triaged alert ALT-402 (CRITICAL), acknowledged Pub/Sub message offline-ack-1, and published CloudEvent to Eventarc bus adk-thelook-triage-bus."
+      }
+    ]
+  },
+  "expect": {
+    "tools_called": [
+      "pull_messages",
+      "acknowledge_messages",
+      "publish_triage_decision"
+    ],
+    "pubsub_acked": true,
+    "eventarc_published": true,
+    "final_contains": [
+      "ALT-402",
+      "Eventarc"
+    ],
+    "min_events": 7
+  }
+}

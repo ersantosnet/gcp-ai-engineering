@@ -1,0 +1,24 @@
+{
+  "turns_by_agent": {
+    "ROLE:LIFECYCLE_ANALYST": [
+      {
+        "text": "[offline] Rising return rates compress TheLook gross margin by reducing net recognized revenue and adding reverse-logistics restocking costs."
+      }
+    ]
+  },
+  "expect": {
+    "final_contains": [
+      "return rates",
+      "gross margin"
+    ],
+    "state_keys": [
+      "turn_start_time",
+      "last_run_duration_sec",
+      "lifecycle_log_count"
+    ],
+    "state_equals": {
+      "lifecycle_log_count": 1
+    },
+    "min_events": 1
+  }
+}

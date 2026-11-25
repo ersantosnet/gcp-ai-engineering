@@ -1,0 +1,39 @@
+{
+  "turns_by_agent": {
+    "ROLE:RESILIENT_ANALYST": [
+      {
+        "function_call": {
+          "name": "fetch_category_kpi",
+          "args": {
+            "category": "coats"
+          }
+        }
+      },
+      {
+        "function_call": {
+          "name": "fetch_category_kpi",
+          "args": {
+            "category": "Outerwear & Coats"
+          }
+        }
+      },
+      {
+        "text": "[offline] Recovered after node RetryConfig (2 attempts) and ReflectAndRetryToolPlugin tool retry: Outerwear & Coats generated $184,250.00."
+      }
+    ]
+  },
+  "expect": {
+    "route_taken": "ok",
+    "tools_called": [
+      "fetch_category_kpi"
+    ],
+    "state_equals": {
+      "extract_attempts": 2
+    },
+    "final_contains": [
+      "Outerwear & Coats",
+      "184,250"
+    ],
+    "min_events": 4
+  }
+}

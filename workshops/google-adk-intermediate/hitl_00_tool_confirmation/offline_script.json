@@ -1,5 +1,0 @@
-{
-  "lesson": "hitl_00_tool_confirmation",
-  "call_tools": false,
-  "final_response": "[ScriptedLlm Offline Verification] Completed hitl_00_tool_confirmation workflow and tool execution."
-}

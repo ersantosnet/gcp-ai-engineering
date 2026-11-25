@@ -1,0 +1,47 @@
+{
+  "turns_by_agent": {
+    "ROLE:CATALOG_GUARD_ANALYST": [
+      {
+        "function_call": {
+          "name": "preview_workshop_table",
+          "args": {
+            "table_fqn": "adk_workshop.thelook_users_copy",
+            "limit": 3
+          }
+        }
+      },
+      {
+        "text": "[offline] Knowledge Catalog blocked adk_workshop.thelook_users_copy because its sensitivity aspect marks it CONFIDENTIAL_PII."
+      },
+      {
+        "function_call": {
+          "name": "preview_workshop_table",
+          "args": {
+            "table_fqn": "adk_workshop.thelook_orders_copy",
+            "limit": 3
+          }
+        }
+      },
+      {
+        "text": "[offline] Previewed adk_workshop.thelook_orders_copy (INTERNAL): 3 order rows returned (orders 1001, 1002, 1003)."
+      }
+    ]
+  },
+  "expect": {
+    "catalog_blocked": true,
+    "tools_called": [
+      "preview_workshop_table"
+    ],
+    "tools_blocked": [
+      "preview_workshop_table"
+    ],
+    "state_equals": {
+      "catalog_blocked": true
+    },
+    "final_contains": [
+      "thelook_orders_copy",
+      "INTERNAL"
+    ],
+    "min_events": 4
+  }
+}

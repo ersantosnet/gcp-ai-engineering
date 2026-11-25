@@ -1,0 +1,35 @@
+{
+  "turns_by_agent": {
+    "ROLE:SQL_DRAFTER": [
+      {
+        "text": "SELECT category, SUM(sale_price) AS revenue FROM order_items GROUP BY category"
+      }
+    ],
+    "ROLE:SQL_CRITIC": [
+      {
+        "text": "SELECT category, SUM(sale_price) AS revenue FROM order_items GROUP BY category LIMIT 5"
+      },
+      {
+        "function_call": {
+          "name": "exit_loop",
+          "args": {}
+        }
+      },
+      {
+        "text": "[offline] Approved SQL query with LIMIT 5; LoopAgent exited cleanly via exit_loop before max_iterations=4."
+      }
+    ]
+  },
+  "expect": {
+    "tools_called": [
+      "exit_loop"
+    ],
+    "state_keys": [
+      "sql_draft"
+    ],
+    "final_contains": [
+      "LIMIT 5"
+    ],
+    "min_events": 4
+  }
+}

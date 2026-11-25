@@ -1,0 +1,41 @@
+{
+  "turns_by_agent": {
+    "ROLE:HITL_ANALYST": [
+      {
+        "function_call": {
+          "name": "run_cost_guarded_query",
+          "args": {
+            "sql": "SELECT status, COUNT(*) AS orders FROM `bigquery-public-data.thelook_ecommerce.orders` GROUP BY status LIMIT 5"
+          }
+        }
+      },
+      {
+        "text": "[offline] Lightweight query (10.49 MB <= 50 MB threshold) executed immediately with 0 confirmation pauses."
+      },
+      {
+        "function_call": {
+          "name": "run_cost_guarded_query",
+          "args": {
+            "sql": "SELECT * FROM `bigquery-public-data.thelook_ecommerce.order_items` CROSS JOIN `bigquery-public-data.thelook_ecommerce.products` LIMIT 3"
+          }
+        }
+      },
+      {
+        "text": "[offline] Heavy scan query (250 MB > 50 MB threshold) was approved by the operator and executed cleanly."
+      }
+    ]
+  },
+  "expect": {
+    "confirmation_requested": true,
+    "confirmation_resumed": true,
+    "tools_called": [
+      "run_cost_guarded_query",
+      "adk_request_confirmation"
+    ],
+    "final_contains": [
+      "approved",
+      "250"
+    ],
+    "min_events": 6
+  }
+}

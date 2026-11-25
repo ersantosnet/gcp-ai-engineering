@@ -1,5 +1,0 @@
-{
-  "lesson": "loop_agent_00_deprecated",
-  "call_tools": true,
-  "final_response": "The design is good: Event-driven microservices with Cloud Spanner and Pub/Sub."
-}

@@ -1,0 +1,46 @@
+{
+  "turns_by_agent": {
+    "ROLE:HYBRID_ORCH": [
+      {
+        "function_call": {
+          "name": "thelook_kpi_workflow",
+          "args": {
+            "category": "Outerwear & Coats"
+          }
+        }
+      },
+      {
+        "function_call": {
+          "name": "kpi_glossary_specialist",
+          "args": {
+            "request": "Define return rate"
+          }
+        }
+      },
+      {
+        "text": "[offline] Outerwear & Coats generated $184,250.00 across 1,420 orders; return rate equals returned order items divided by total shipped order items."
+      }
+    ],
+    "ROLE:WF_WRITER": [
+      {
+        "text": "[offline] Workflow summary: Outerwear & Coats generated $184,250.00 across 1,420 completed orders."
+      }
+    ],
+    "ROLE:GLOSSARY": [
+      {
+        "text": "[offline] Return rate equals returned order items divided by total shipped order items."
+      }
+    ]
+  },
+  "expect": {
+    "tools_called": [
+      "thelook_kpi_workflow",
+      "kpi_glossary_specialist"
+    ],
+    "final_contains": [
+      "184,250",
+      "return rate"
+    ],
+    "min_events": 5
+  }
+}

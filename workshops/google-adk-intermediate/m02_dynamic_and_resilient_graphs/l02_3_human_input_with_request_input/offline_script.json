@@ -1,0 +1,18 @@
+{
+  "turns": [],
+  "expect": {
+    "route_taken": "approved",
+    "tools_called": [
+      "adk_request_input"
+    ],
+    "state_equals": {
+      "backfill_approved": true,
+      "approved_max_mb": 150,
+      "backfill_status": "executed"
+    },
+    "final_contains": [
+      "150 MB"
+    ],
+    "min_events": 2
+  }
+}

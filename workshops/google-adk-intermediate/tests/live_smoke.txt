@@ -1,0 +1,12 @@
+# Curated live-GCP smoke targets for workshops/google-adk-intermediate
+# Executed serially by: python3 tools/verify_workshop.py google-adk-intermediate --live-gcp
+m01_workflow_graphs/l01_1_sequential_workflow/demo.py
+m01_workflow_graphs/l01_3_parallel_fan_out_and_join/demo.py
+m01_workflow_graphs/l01_5_loops_and_self_correction/demo.py
+m03_multi_agent_delegation/l03_1_llm_routing_with_transfer/demo.py
+m04_callbacks_and_guardrails/l04_1_agent_lifecycle_callbacks/demo.py
+m04_callbacks_and_guardrails/l04_2_tool_guardrails/demo.py
+m04_callbacks_and_guardrails/l04_5_metadata_first_guardrails_with_knowledge_catalog/demo.py
+m05_hitl_and_async_tools/l05_1_tool_confirmation_with_resume/demo.py
+m05_hitl_and_async_tools/l05_4_event_tools_pubsub_and_eventarc/demo.py
+m06_capstone/l06_1_daily_kpi_workflow/demo.py

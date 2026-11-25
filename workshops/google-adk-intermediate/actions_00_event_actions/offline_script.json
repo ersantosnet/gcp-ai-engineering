@@ -1,5 +1,0 @@
-{
-  "lesson": "actions_00_event_actions",
-  "call_tools": true,
-  "final_response": "[tool_context.actions.skip_summarization = True activated]\\n[LLM summarization round bypassed \u2014 raw structured dict emitted directly]:\\n{\\n  'cluster_id': 'PROD-US-EAST',\\n  'active_nodes': 64,\\n  'cpu_load_pct': 28.4,\\n  'memory_free_gib': 512.0,\\n  'network_io_mbps': 1250.0,\\n  'health_status': 'OPTIMAL'\\n}"
-}

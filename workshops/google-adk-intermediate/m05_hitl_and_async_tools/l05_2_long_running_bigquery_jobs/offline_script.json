@@ -1,0 +1,34 @@
+{
+  "turns_by_agent": {
+    "ROLE:ASYNC_BQ_ANALYST": [
+      {
+        "function_call": {
+          "name": "start_bigquery_kpi_job",
+          "args": {
+            "sql": "SELECT p.category, SUM(oi.sale_price) AS revenue_usd FROM `bigquery-public-data.thelook_ecommerce.order_items` oi JOIN `bigquery-public-data.thelook_ecommerce.products` p ON oi.product_id = p.id GROUP BY p.category LIMIT 3"
+          }
+        }
+      },
+      {
+        "text": "[offline] BigQuery job bqjob-thelook-offline-001 queued (status=pending); waiting for completion."
+      },
+      {
+        "text": "[offline] BigQuery job bqjob-thelook-offline-001 finished: Outerwear & Coats leads with $184,250 across 1,420 orders."
+      }
+    ]
+  },
+  "expect": {
+    "long_running_resumed": true,
+    "tools_called": [
+      "start_bigquery_kpi_job"
+    ],
+    "state_keys": [
+      "active_bq_job_id"
+    ],
+    "final_contains": [
+      "184,250",
+      "bqjob-thelook-offline-001"
+    ],
+    "min_events": 5
+  }
+}

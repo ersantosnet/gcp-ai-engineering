@@ -1,0 +1,26 @@
+{
+  "turns_by_agent": {
+    "ROLE:REGION_DRAFTER": [
+      {
+        "text": "[offline] US 7d Outerwear & Coats led completed sales with $184,250.00 across 1,420 orders."
+      }
+    ]
+  },
+  "expect": {
+    "final_contains": [
+      "[US | 7d]",
+      "Outerwear & Coats"
+    ],
+    "state_keys": [
+      "target_region",
+      "metric_window",
+      "kpi_draft",
+      "final_brief"
+    ],
+    "state_equals": {
+      "target_region": "US",
+      "metric_window": "7d"
+    },
+    "min_events": 3
+  }
+}

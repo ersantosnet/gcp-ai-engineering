@@ -1,0 +1,31 @@
+{
+  "turns_by_agent": {
+    "ROLE:SQL_DRAFTER": [
+      {
+        "text": "SELECT * FROM `bigquery-public-data.thelook_ecommerce.order_items` CROSS JOIN `bigquery-public-data.thelook_ecommerce.products`"
+      }
+    ],
+    "ROLE:SQL_REFINER": [
+      {
+        "text": "SELECT p.category, SUM(oi.sale_price) AS revenue FROM `bigquery-public-data.thelook_ecommerce.order_items` oi JOIN `bigquery-public-data.thelook_ecommerce.products` p ON oi.product_id = p.id GROUP BY p.category LIMIT 5"
+      }
+    ]
+  },
+  "expect": {
+    "route_taken": "approved",
+    "state_equals": {
+      "loop_attempts": 2,
+      "critic_feedback": "PASS"
+    },
+    "state_keys": [
+      "current_sql",
+      "estimated_bytes",
+      "loop_attempts"
+    ],
+    "final_contains": [
+      "approved after 2",
+      "GROUP BY"
+    ],
+    "min_events": 4
+  }
+}

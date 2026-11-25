@@ -1,5 +1,0 @@
-{
-  "lesson": "callbacks_00_lifecycle",
-  "call_tools": true,
-  "final_response": "The Principle of Least Privilege (PoLP) requires that users and programs are granted only the minimum necessary permissions required to perform their explicit function, thereby minimizing the blast radius of any potential security breach."
-}

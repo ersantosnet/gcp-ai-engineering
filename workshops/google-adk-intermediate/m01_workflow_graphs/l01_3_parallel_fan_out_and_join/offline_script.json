@@ -1,0 +1,75 @@
+{
+  "turns_by_agent": {
+    "ROLE:REV_BRANCH": [
+      {
+        "function_call": {
+          "name": "query_thelook_slice",
+          "args": {
+            "slice_name": "revenue"
+          }
+        }
+      },
+      {
+        "json": {
+          "slice_name": "revenue",
+          "headline_metric": "$184,250 Outerwear & Coats",
+          "status": "healthy"
+        }
+      }
+    ],
+    "ROLE:RET_BRANCH": [
+      {
+        "function_call": {
+          "name": "query_thelook_slice",
+          "args": {
+            "slice_name": "returns"
+          }
+        }
+      },
+      {
+        "json": {
+          "slice_name": "returns",
+          "headline_metric": "33.3% returned sample",
+          "status": "watch"
+        }
+      }
+    ],
+    "ROLE:CHAN_BRANCH": [
+      {
+        "function_call": {
+          "name": "query_thelook_slice",
+          "args": {
+            "slice_name": "channels"
+          }
+        }
+      },
+      {
+        "json": {
+          "slice_name": "channels",
+          "headline_metric": "Search top channel",
+          "status": "healthy"
+        }
+      }
+    ],
+    "ROLE:KPI_SYNTH": [
+      {
+        "text": "[offline] Executive KPI Synthesis:\n- Revenue: $184,250 Outerwear & Coats (healthy)\n- Returns: 33.3% returned sample (watch)\n- Channels: Search top channel (healthy)"
+      }
+    ]
+  },
+  "expect": {
+    "final_contains": [
+      "184,250",
+      "Search"
+    ],
+    "tools_called": [
+      "query_thelook_slice"
+    ],
+    "state_keys": [
+      "revenue_metric",
+      "returns_metric",
+      "channel_metric"
+    ],
+    "min_events": 5
+  }
+}

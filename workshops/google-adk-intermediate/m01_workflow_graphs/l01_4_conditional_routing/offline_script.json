@@ -1,0 +1,30 @@
+{
+  "turns_by_agent": {
+    "ROLE:CRIT_PAGER": [
+      {
+        "text": "[offline] CRITICAL Pager Alert: Outerwear & Coats revenue dropped 42%. Trigger immediate BigQuery checkout funnel audit."
+      }
+    ],
+    "ROLE:WARN_DIGEST": [
+      {
+        "text": "[offline] WARNING Digest: TheLook category variance exceeded 10%; queued for analyst morning review."
+      }
+    ],
+    "ROLE:STEADY_STATE": [
+      {
+        "text": "[offline] Steady State Confirmed: TheLook KPIs are within normal operating bands (handled via DEFAULT_ROUTE)."
+      }
+    ]
+  },
+  "expect": {
+    "route_taken": "critical",
+    "final_contains": [
+      "CRITICAL",
+      "Outerwear"
+    ],
+    "state_equals": {
+      "anomaly_severity": "critical"
+    },
+    "min_events": 2
+  }
+}

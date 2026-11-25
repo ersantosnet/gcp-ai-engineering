@@ -1,5 +1,0 @@
-{
-  "lesson": "routing_00_transfer_to_agent",
-  "call_tools": true,
-  "final_response": "[ScriptedLlm Offline Verification] Completed routing_00_transfer_to_agent workflow and tool execution."
-}

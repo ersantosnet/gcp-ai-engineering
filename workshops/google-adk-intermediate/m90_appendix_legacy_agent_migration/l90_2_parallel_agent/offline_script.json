@@ -1,0 +1,30 @@
+{
+  "turns_by_agent": {
+    "ROLE:REVENUE_BRANCH": [
+      {
+        "text": "[offline] Outerwear & Coats generated $184,250 in completed revenue."
+      }
+    ],
+    "ROLE:RETURNS_BRANCH": [
+      {
+        "text": "[offline] Accessories recorded an 11.2% return rate."
+      }
+    ],
+    "ROLE:MERGER": [
+      {
+        "text": "[offline] Executive Brief: Outerwear & Coats leads revenue ($184,250) while Accessories leads returns (11.2%)."
+      }
+    ]
+  },
+  "expect": {
+    "state_keys": [
+      "revenue_summary",
+      "returns_summary"
+    ],
+    "final_contains": [
+      "Outerwear & Coats",
+      "Accessories"
+    ],
+    "min_events": 3
+  }
+}

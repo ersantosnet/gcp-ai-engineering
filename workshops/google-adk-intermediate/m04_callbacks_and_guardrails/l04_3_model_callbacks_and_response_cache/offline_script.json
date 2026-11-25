@@ -1,0 +1,25 @@
+{
+  "turns_by_agent": {
+    "ROLE:MODEL_CB_ANALYST": [
+      {
+        "text": "[offline] Outerwear & Coats led TheLook order volume with 1,420 completed orders and $184,250 in revenue."
+      }
+    ]
+  },
+  "expect": {
+    "final_contains": [
+      "Outerwear & Coats",
+      "100 MB"
+    ],
+    "state_keys": [
+      "local_cache_hits",
+      "local_cache_misses",
+      "last_token_metrics"
+    ],
+    "state_equals": {
+      "local_cache_hits": 1,
+      "local_cache_misses": 1
+    },
+    "min_events": 2
+  }
+}

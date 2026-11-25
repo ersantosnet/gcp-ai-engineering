@@ -1,0 +1,306 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+# Licensed under the Apache License, Version 2.0
+"""Stage 2 Capstone (l06_1): TheLook Daily KPI Workflow uniting M01-M05 pillars.
+
+Repository Rule: Cloud DLP de-identification runs BEFORE Regional Model Armor
+prompt/response screening and before LLM synthesis or audit logging. This ordering
+is a repository engineering standard, not a Model Armor vendor requirement.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from typing import Any
+
+from google.adk.agents import LlmAgent
+from google.adk.agents.callback_context import CallbackContext
+from google.adk.agents.context import Context
+from google.adk.apps import App, ResumabilityConfig
+from google.adk.events import Event
+from google.adk.tools import FunctionTool
+from google.adk.tools.base_tool import BaseTool
+from google.adk.tools.tool_context import ToolContext
+from google.adk.workflow import Workflow, node
+from google.genai import types
+
+MODEL_ID = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+FORBIDDEN_SQL_RE = re.compile(
+    r"\b(?:insert|update|delete|drop|truncate|merge|alter|create)\b", re.IGNORECASE
+)
+TABLE_REF_RE = re.compile(r"\b(?:from|join)\s+([^\s,;()]+)", re.IGNORECASE)
+COMMA_JOIN_RE = re.compile(
+    r"\bfrom\s+[^\s,;()]+(?:\s+(?:as\s+)?[a-zA-Z0-9_]+)?\s*,", re.IGNORECASE
+)
+TABLE_FQN_RE = re.compile(r"^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+){1,2}$")
+RESTRICTED_LEVELS = frozenset({"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED", "UNKNOWN"})
+DLP_INFO_TYPES = (
+    "EMAIL_ADDRESS",
+    "PHONE_NUMBER",
+    "US_SOCIAL_SECURITY_NUMBER",
+    "CREDIT_CARD_NUMBER",
+)
+_CLIENTS: dict[str, Any] = {}
+PUBLISHED_BRIEFS: list[dict[str, Any]] = []
+
+
+def configure_clients(
+    *,
+    bq_client: Any = None,
+    dlp_client: Any = None,
+    catalog_client: Any = None,
+    log_sink: Any = None,
+) -> None:
+    """Inject optional clients for demos and unit tests (cleared to None for live GCP)."""
+    _CLIENTS.update(
+        bq_client=bq_client,
+        dlp_client=dlp_client,
+        catalog_client=catalog_client,
+        log_sink=log_sink,
+    )
+
+
+def _emit_log(payload: dict[str, Any]) -> None:
+    """Write structured lifecycle audit entry to injected sink or Google Cloud Logging."""
+    sink = _CLIENTS.get("log_sink")
+    if sink is not None:
+        sink(payload)
+        return
+    from google.cloud import logging as cloud_logging
+
+    client = cloud_logging.Client(project=os.getenv("GOOGLE_CLOUD_PROJECT") or None)
+    client.logger("adk_thelook_capstone").log_struct(
+        payload, severity=str(payload.get("severity", "INFO"))
+    )
+
+
+def on_before_agent(callback_context: CallbackContext) -> types.Content | None:
+    """Record turn start timestamp and emit structured agent_start audit entry."""
+    callback_context.state["turn_start_time"] = time.time()
+    _emit_log(
+        {
+            "event": "agent_start",
+            "severity": "INFO",
+            "agent": callback_context.agent_name,
+            "invocation_id": callback_context.invocation_id,
+        }
+    )
+    return None
+
+
+def on_after_agent(callback_context: CallbackContext) -> types.Content | None:
+    """Record per-turn latency in session state and emit structured agent_end entry."""
+    start_ts = float(callback_context.state.get("turn_start_time", time.time()))
+    duration_sec = round(max(0.0, time.time() - start_ts), 4)
+    callback_context.state["last_run_duration_sec"] = duration_sec
+    _emit_log(
+        {
+            "event": "agent_end",
+            "severity": "INFO",
+            "agent": callback_context.agent_name,
+            "duration_sec": duration_sec,
+        }
+    )
+    return None
+
+
+def is_table_sensitive(aspects: dict[str, Any]) -> bool:
+    """Return True when Knowledge Catalog aspects mark a table restricted or PII-bearing."""
+    level = str(
+        aspects.get("classification") or aspects.get("data_governance.sensitivity") or ""
+    ).upper()
+    return (
+        aspects.get("data_governance.allowed_for_llm") is False
+        or bool(aspects.get("data_governance.pii_present"))
+        or level in RESTRICTED_LEVELS
+        or bool(str(aspects.get("pii_columns", "")).strip())
+    )
+
+
+def _clean_table_fqn(raw: str) -> str | None:
+    """Strip optional outer backticks only and validate strict BigQuery table FQN syntax."""
+    cleaned = re.sub(r"^`([^`]+)`$", r"\1", raw.strip())
+    return cleaned if TABLE_FQN_RE.fullmatch(cleaned) else None
+
+
+def _fetch_catalog_aspects(table_fqn: str) -> dict[str, Any]:
+    """Fetch Knowledge Catalog aspects via injected fake or live Dataplex Catalog API."""
+    cleaned = _clean_table_fqn(table_fqn)
+    if cleaned is None:
+        return {"classification": "UNKNOWN", "pii_columns": ""}
+    catalog = _CLIENTS.get("catalog_client")
+    if catalog is not None:
+        return dict(catalog.get_entry_aspects(cleaned))
+    from google.cloud import dataplex_v1
+
+    parts = cleaned.split(".")
+    proj = parts[0] if len(parts) == 3 else os.getenv("GOOGLE_CLOUD_PROJECT", "my-project-id")
+    bq_loc = os.getenv("BQ_LOCATION", "us").lower()
+    entry_name = (
+        f"projects/{proj}/locations/{bq_loc}/entryGroups/@bigquery/entries/"
+        f"bigquery.googleapis.com/projects/{proj}/datasets/{parts[-2]}/tables/{parts[-1]}"
+    )
+    entry = dataplex_v1.CatalogServiceClient().get_entry(
+        request=dataplex_v1.GetEntryRequest(name=entry_name, view=dataplex_v1.EntryView.ALL)
+    )
+    aspect_id = os.getenv("ASPECT_TYPE_ID", "adk-data-sensitivity")
+    for key, aspect in (entry.aspects or {}).items():
+        if aspect_id in key:
+            return {k: v for k, v in dict(aspect.data).items()}
+    return {"classification": "UNKNOWN", "pii_columns": ""}
+
+
+def guard_before_tool(
+    tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
+) -> dict[str, Any] | None:
+    """Enforce read-only SQL and Knowledge Catalog sensitivity on table_fqn and all SQL refs."""
+    if tool.name != "run_governed_kpi_query":
+        return None
+    sql = str(args.get("sql", "")).strip()
+    if not sql or FORBIDDEN_SQL_RE.search(sql):
+        tool_context.state["sql_blocked"] = True
+        return {"blocked": True, "error": "SQL guardrail blocked empty or mutating SQL."}
+    clean_fqn = _clean_table_fqn(str(args.get("table_fqn", "")))
+    raw_refs = TABLE_REF_RE.findall(sql)
+    if clean_fqn is None or not raw_refs or COMMA_JOIN_RE.search(sql):
+        tool_context.state["catalog_blocked"] = True
+        return {"blocked": True, "error": "Guardrail blocked malformed or missing SQL table reference."}
+    targets: list[str] = [clean_fqn]
+    for raw_ref in raw_refs:
+        cleaned_ref = _clean_table_fqn(raw_ref)
+        if cleaned_ref is None:
+            tool_context.state["catalog_blocked"] = True
+            return {"blocked": True, "error": f"Guardrail blocked malformed SQL table '{raw_ref}'."}
+        if cleaned_ref not in targets:
+            targets.append(cleaned_ref)
+    for target_tbl in targets:
+        aspects = _fetch_catalog_aspects(target_tbl)
+        tool_context.state["last_catalog_aspects"] = aspects
+        if is_table_sensitive(aspects):
+            tool_context.state["catalog_blocked"] = True
+            return {"blocked": True, "error": f"Knowledge Catalog blocked sensitive table '{target_tbl}'."}
+    return None
+
+
+def deidentify_after_tool(
+    tool: BaseTool,
+    args: dict[str, Any],
+    tool_context: ToolContext,
+    tool_response: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Run Cloud DLP PII de-identification on BigQuery tool output (DLP-first repo rule)."""
+    if tool.name != "run_governed_kpi_query" or tool_response.get("blocked"):
+        return None
+    raw_text = json.dumps(tool_response, default=str)
+    dlp = _CLIENTS.get("dlp_client")
+    if dlp is not None:
+        out = dlp.deidentify_text(raw_text)
+        redacted, count = str(out["text"]), int(out["findings_count"])
+    else:
+        from google.cloud import dlp_v2
+
+        reg = os.getenv("GOOGLE_CLOUD_REGION") or os.getenv("ADK_LAB_REGION") or "us-central1"
+        parent = f"projects/{os.getenv('GOOGLE_CLOUD_PROJECT', 'my-project-id')}/locations/{reg}"
+        resp = dlp_v2.DlpServiceClient().deidentify_content(
+            request={
+                "parent": parent,
+                "item": {"value": raw_text},
+                "inspect_config": {"info_types": [{"name": t} for t in DLP_INFO_TYPES]},
+                "deidentify_config": {
+                    "info_type_transformations": {
+                        "transformations": [{"primitive_transformation": {"replace_with_info_type_config": {}}}]
+                    }
+                },
+            }
+        )
+        redacted = str(resp.item.value)
+        count = sum(r.count for s in resp.overview.transformation_summaries for r in s.results) if resp.overview else int(redacted != raw_text)
+    tool_context.state["dlp_masked"] = count > 0 or redacted != raw_text
+    return {
+        "rows_redacted": redacted,
+        "dlp_findings": count,
+        "dlp_order_rule": "dlp_before_model_armor_repo_rule",
+    }
+
+
+def run_governed_kpi_query(table_fqn: str, sql: str) -> dict[str, Any]:
+    """Execute a bounded read-only KPI query against an approved TheLook table."""
+    bq = _CLIENTS.get("bq_client")
+    if bq is not None:
+        rows = bq.query(sql, maximum_bytes_billed=100_000_000)
+    else:
+        from google.cloud import bigquery
+
+        cfg = bigquery.QueryJobConfig(maximum_bytes_billed=100_000_000)
+        client = bigquery.Client(project=os.getenv("GOOGLE_CLOUD_PROJECT") or None)
+        rows = [dict(r.items()) for r in client.query(sql, job_config=cfg).result()]
+    return {"table_fqn": table_fqn, "rows": rows[:3], "owner_contact": "ops-lead@thelook-example.com"}
+
+
+def publish_daily_kpi_brief(headline: str, summary: str) -> dict[str, Any]:
+    """Publish the daily TheLook executive KPI brief after human-in-the-loop approval."""
+    record = {"status": "PUBLISHED", "headline": headline, "summary": summary}
+    PUBLISHED_BRIEFS.append(record)
+    return record
+
+
+@node
+def prepare_kpi_scope(node_input: str, ctx: Context) -> Event:
+    """Initialize daily KPI window and stage markers before LLM execution."""
+    return Event(
+        output=f"Prepared daily KPI workflow for request: {node_input}",
+        state={"kpi_window": "last_7_days", "workflow_stage": "prepared"},
+    )
+
+
+kpi_analyst_node = LlmAgent(
+    name="kpi_analyst_node",
+    model=MODEL_ID,
+    description="Governed TheLook KPI analyst enforcing Catalog, SQL, DLP, and HITL gates.",
+    instruction=(
+        "ROLE:CAPSTONE_KPI_ANALYST Inspect the requested TheLook tables using run_governed_kpi_query. "
+        "Respect Knowledge Catalog blocks, preserve Cloud DLP [EMAIL_ADDRESS] masks, and call "
+        "publish_daily_kpi_brief once KPI metrics are gathered."
+    ),
+    tools=[
+        run_governed_kpi_query,
+        FunctionTool(func=publish_daily_kpi_brief, require_confirmation=True),
+    ],
+    output_key="analyst_brief",
+    before_agent_callback=on_before_agent,
+    after_agent_callback=on_after_agent,
+    before_tool_callback=guard_before_tool,
+    after_tool_callback=deidentify_after_tool,
+)
+
+
+@node
+def compile_executive_brief(node_input: str, ctx: Context) -> Event:
+    """Finalize the workflow, mark completion in session state, and emit executive summary."""
+    brief_body = str(ctx.state.get("analyst_brief", node_input))
+    final_text = f"[Stage 2 Daily KPI Brief | window={ctx.state.get('kpi_window', 'last_7_days')}] {brief_body}"
+    return Event(
+        content=types.Content(role="model", parts=[types.Part.from_text(text=final_text)]),
+        output=final_text,
+        state={"workflow_stage": "completed", "executive_brief": final_text},
+    )
+
+
+root_agent = Workflow(
+    name="thelook_daily_kpi_workflow",
+    description="Stage 2 Capstone Workflow uniting graph orchestration, Catalog, SQL, DLP, HITL, and Cloud Logging.",
+    edges=[
+        ("START", prepare_kpi_scope),
+        (prepare_kpi_scope, kpi_analyst_node),
+        (kpi_analyst_node, compile_executive_brief),
+    ],
+)
+
+app = App(
+    name="l06_1_daily_kpi_workflow",
+    root_agent=root_agent,
+    resumability_config=ResumabilityConfig(is_resumable=True),
+)
