@@ -1,0 +1,35 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "get_thelook_product",
+        "args": {
+          "product_id": "SKU-201"
+        }
+      }
+    },
+    {
+      "function_call": {
+        "name": "check_fulfillment_stock",
+        "args": {
+          "product_id": "SKU-201",
+          "region": "us-central1"
+        }
+      }
+    },
+    {
+      "text": "[offline] SKU-201 (Outerwear & Coats, NorthTrail, $129.50) has 342 units available in us-central1 (reorder point: 75)."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "SKU-201",
+      "Outerwear"
+    ],
+    "tools_called": [
+      "get_thelook_product",
+      "check_fulfillment_stock"
+    ],
+    "min_events": 4
+  }
+}

@@ -1,0 +1,35 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+# Agent Registry service & binding manifest (GA v1) for TheLook Governed Data Agent
+apiVersion: agentregistry.googleapis.com/v1
+kind: AgentRegistryBindingBundle
+metadata:
+  name: thelook-registry-bindings
+  location: us-central1
+  project: my-project-id
+services:
+  - name: projects/my-project-id/locations/us-central1/services/thelook-kpi-mcp
+    displayName: TheLook KPI MCP Server
+    urn: urn:mcp:my-project-id:us-central1:thelook-kpi-mcp
+    cloudRunAutoRegistration:
+      command: >-
+        gcloud run deploy thelook-kpi-mcp
+        --region=us-central1
+        --functional-type=mcp-server
+        --no-allow-unauthenticated
+    gkeAutoRegistration:
+      annotations:
+        registry.gke.io/functional-type: "MCP_SERVER"
+  - name: projects/my-project-id/locations/us-central1/services/thelook-governed-agent
+    displayName: TheLook Governed Data Agent
+    urn: urn:agent:my-project-id:us-central1:thelook-governed-agent
+bindings:
+  - name: projects/my-project-id/locations/us-central1/bindings/thelook-agent-to-kpi-mcp
+    source:
+      identifier: urn:agent:my-project-id:us-central1:thelook-governed-agent
+    target:
+      identifier: urn:mcp:my-project-id:us-central1:thelook-kpi-mcp
+    authProviderBinding:
+      authProvider: projects/my-project-id/locations/us-central1/authProviders/gcp-agent-identity
+      scopes:
+        - https://www.googleapis.com/auth/bigquery.readonly

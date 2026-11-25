@@ -1,0 +1,33 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "render_thelook_kpi_widget",
+        "args": {
+          "category": "Outerwear & Coats"
+        }
+      }
+    },
+    {
+      "text": "[offline] Rendered MCP AppBridge KPI widget `thelook-kpi-outerwear-coats` (ui://thelook/kpi-card): Outerwear & Coats achieved $184,250.00 revenue across 1,420 orders (44.5% margin)."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "render_thelook_kpi_widget"
+    ],
+    "state_keys": [
+      "last_rendered_widget_id",
+      "rendered_widget_count"
+    ],
+    "state_equals": {
+      "last_rendered_widget_id": "thelook-kpi-outerwear-coats",
+      "rendered_widget_count": 1
+    },
+    "final_contains": [
+      "ui://thelook/kpi-card",
+      "Outerwear & Coats"
+    ],
+    "min_events": 2
+  }
+}

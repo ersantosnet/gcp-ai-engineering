@@ -1,0 +1,42 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "list_skills",
+        "args": {}
+      }
+    },
+    {
+      "function_call": {
+        "name": "load_skill",
+        "args": {
+          "skill_name": "thelook-kpi-playbook"
+        }
+      }
+    },
+    {
+      "function_call": {
+        "name": "load_skill_resource",
+        "args": {
+          "skill_name": "thelook-kpi-playbook",
+          "file_path": "references/margin_thresholds.md"
+        }
+      }
+    },
+    {
+      "text": "[offline] Loaded `thelook-kpi-playbook` and `references/margin_thresholds.md`: Outerwear & Coats gross margin target is 46.5% with a 42.0% escalation floor."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "thelook-kpi-playbook",
+      "margin"
+    ],
+    "tools_called": [
+      "list_skills",
+      "load_skill",
+      "load_skill_resource"
+    ],
+    "min_events": 4
+  }
+}

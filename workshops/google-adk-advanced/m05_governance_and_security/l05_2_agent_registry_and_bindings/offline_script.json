@@ -1,0 +1,36 @@
+{
+  "turns": [
+    {
+      "function_calls": [
+        {
+          "name": "inspect_registry_binding",
+          "args": {
+            "source_urn": "urn:agent:my-project-id:us-central1:thelook-governed-agent",
+            "target_urn": "urn:mcp:my-project-id:us-central1:thelook-kpi-mcp"
+          }
+        },
+        {
+          "name": "resolve_registered_mcp_server",
+          "args": {
+            "mcp_server_name": "projects/my-project-id/locations/us-central1/mcpServers/thelook-kpi-mcp"
+          }
+        }
+      ]
+    },
+    {
+      "text": "[offline] Validated Agent Registry URN binding (urn:agent -> urn:mcp) and resolved thelook-kpi-mcp with Cloud Run --functional-type=mcp-server and GKE MCP_SERVER auto-registration."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "inspect_registry_binding",
+      "resolve_registered_mcp_server"
+    ],
+    "final_contains": [
+      "urn:agent",
+      "urn:mcp",
+      "thelook-kpi-mcp"
+    ],
+    "min_events": 2
+  }
+}

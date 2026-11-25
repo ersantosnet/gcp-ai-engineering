@@ -1,0 +1,25 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+# Opt-in reference manifest for Stage 3 Capstone Agent Runtime with AGENT_IDENTITY + Agent Gateway.
+# Kept as .tf.example so default `terraform validate` stays portable across google-beta provider versions.
+
+resource "google_vertex_ai_reasoning_engine" "thelook_governed_capstone" {
+  provider     = google-beta
+  project      = var.project_id
+  region       = var.region
+  display_name = "thelook-governed-data-agent"
+  description  = "ADK Advanced Stage 3 capstone with creation-time Agent Identity and Agent Gateway."
+
+  spec {
+    identity_type = "AGENT_IDENTITY"
+
+    agent_gateway_config {
+      client_to_agent_config {
+        agent_gateway = "projects/${var.project_id}/locations/${var.region}/agentGateways/thelook-ingress-gw"
+      }
+      agent_to_anywhere_config {
+        agent_gateway = "projects/${var.project_id}/locations/${var.region}/agentGateways/thelook-egress-gw"
+      }
+    }
+  }
+}

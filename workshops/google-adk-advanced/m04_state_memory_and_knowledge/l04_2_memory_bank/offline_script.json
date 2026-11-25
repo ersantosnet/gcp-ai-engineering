@@ -1,0 +1,33 @@
+{
+  "turns": [
+    {
+      "text": "[offline] Recorded Q4 TheLook decision: Outerwear & Coats margin floor is 42% and free shipping threshold is $75."
+    },
+    {
+      "function_call": {
+        "name": "load_memory",
+        "args": {
+          "query": "Outerwear Coats margin floor shipping threshold"
+        }
+      }
+    },
+    {
+      "text": "[offline] Recalled from Memory Bank in Session 2: Outerwear & Coats margin floor is 42% and the free shipping threshold is $75."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "load_memory"
+    ],
+    "final_contains": [
+      "42%",
+      "$75"
+    ],
+    "state_keys": [
+      "indexed_session_id",
+      "recall_session_id",
+      "memories_found"
+    ],
+    "min_events": 3
+  }
+}

@@ -1,9 +1,0 @@
-{
-  "lesson": "security_00_model_armor",
-  "call_tools": false,
-  "turns": [
-    {
-      "text": "Our standard enterprise password rotation policy requires 16-character passphrases or hardware FIDO2 security keys."
-    }
-  ]
-}

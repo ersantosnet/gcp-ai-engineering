@@ -89,7 +89,7 @@ SPARK_HEAVY_INLINE_MATH_TOKENS: tuple[str, ...] = (
 ADK_GOLD_STANDARD: dict[str, bool] = {
     "google-adk-basics": True,
     "google-adk-intermediate": True,
-    "google-adk-advanced": False,
+    "google-adk-advanced": True,
     "google-adk-agentcli": False,
 }
 

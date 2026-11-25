@@ -1,0 +1,30 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "export_thelook_cohort",
+        "args": {
+          "dataset_table": "adk_workshop.thelook_orders_copy",
+          "row_limit": 25000
+        }
+      }
+    },
+    {
+      "text": "[offline] Approved export of 25,000 rows from adk_workshop.thelook_orders_copy billed to cost_center FIN-09."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "FIN-09",
+      "25,000"
+    ],
+    "tools_called": [
+      "export_thelook_cohort"
+    ],
+    "confirmation_requested": true,
+    "confirmation_resumed": true,
+    "state_equals": {
+      "last_export_status": "EXPORTED"
+    }
+  }
+}

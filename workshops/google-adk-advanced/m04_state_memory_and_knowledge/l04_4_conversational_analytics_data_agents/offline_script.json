@@ -1,0 +1,26 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "ask_data_agent",
+        "args": {
+          "question": "Top 3 TheLook revenue categories"
+        }
+      }
+    },
+    {
+      "text": "[offline] Top 3 TheLook revenue categories via Data Agent: Outerwear & Coats ($184,250.00), Jeans ($128,410.50), and Sweaters ($94,120.25)."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "ask_data_agent"
+    ],
+    "final_contains": [
+      "Outerwear & Coats",
+      "Jeans",
+      "Sweaters"
+    ],
+    "min_events": 2
+  }
+}

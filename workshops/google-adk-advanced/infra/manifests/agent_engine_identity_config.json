@@ -1,0 +1,26 @@
+{
+  "display_name": "thelook-governed-data-agent",
+  "description": "Stage 3 capstone Agent Runtime deployment with creation-time Agent Identity and Agent Gateway bindings.",
+  "identity_type": "AGENT_IDENTITY",
+  "region": "us-central1",
+  "spiffe_principal_template": "principal://agents.global.org-ORG_ID.system.id.goog/resources/aiplatform/projects/PROJECT_NUMBER/locations/us-central1/reasoningEngines/ENGINE_ID",
+  "required_iam_roles": [
+    "roles/aiplatform.agentDefaultAccess",
+    "roles/bigquery.jobUser",
+    "roles/modelarmor.user",
+    "roles/dlp.user",
+    "roles/secretmanager.secretAccessor"
+  ],
+  "agent_gateway_config": {
+    "client_to_agent_config": {
+      "agent_gateway": "projects/my-project-id/locations/us-central1/agentGateways/thelook-ingress-gw"
+    },
+    "agent_to_anywhere_config": {
+      "agent_gateway": "projects/my-project-id/locations/us-central1/agentGateways/thelook-egress-gw"
+    }
+  },
+  "notes": [
+    "identity_type=AGENT_IDENTITY MUST be set at engine creation time and cannot be added retroactively.",
+    "Zero static service account JSON key files are permitted."
+  ]
+}

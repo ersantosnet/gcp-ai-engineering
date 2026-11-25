@@ -1,0 +1,34 @@
+{
+  "turns_by_agent": {
+    "[TIER:LITE]": [
+      {
+        "text": "ESCALATE_FLASH"
+      }
+    ],
+    "[TIER:FLASH]": [
+      {
+        "text": "ESCALATE_PRO"
+      }
+    ],
+    "[TIER:PRO]": [
+      {
+        "text": "[offline] Pro-tier TheLook cohort LTV elasticity report: Outerwear & Coats (+18.4% repeat LTV) outperforms Jeans (+9.2%) across Q1-Q4 cohorts."
+      }
+    ]
+  },
+  "expect": {
+    "final_contains": [
+      "Outerwear",
+      "LTV"
+    ],
+    "state_equals": {
+      "selected_tier": "pro",
+      "cascade_trace": [
+        "lite",
+        "flash",
+        "pro"
+      ]
+    },
+    "min_events": 2
+  }
+}

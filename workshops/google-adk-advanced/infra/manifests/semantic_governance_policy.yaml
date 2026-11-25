@@ -1,0 +1,20 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+# Preview Semantic Governance Policy (Natural-Language Constraints ONLY — never CEL)
+apiVersion: aiplatform.googleapis.com/v1beta1
+kind: SemanticGovernancePolicy
+metadata:
+  name: projects/my-project-id/locations/us-central1/semanticGovernancePolicies/thelook-readonly-nlc
+  stage: PREVIEW
+spec:
+  constraintLanguage: NATURAL_LANGUAGE_ONLY
+  enforcementMode: DRY_RUN
+  naturalLanguageConstraint: >-
+    Allow read-only analytical tool calls against TheLook e-commerce inventory,
+    order revenue, and return policy resources. Deny any tool call that attempts
+    to mutate tables, issue refunds at or above 500 USD without explicit
+    supervisor confirmation, or export unmasked customer email addresses, phone
+    numbers, or government identifiers.
+  rolloutGuidance:
+    - Start every new semantic governance policy in DRY_RUN mode and review Cloud Audit Logs before enforcing DENY.
+    - Use IAM Unified Access Policies (not Semantic Governance) when deterministic CEL expressions are required.

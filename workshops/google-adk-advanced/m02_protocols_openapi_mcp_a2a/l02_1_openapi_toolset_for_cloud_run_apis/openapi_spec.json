@@ -1,0 +1,94 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TheLook Cloud Run Inventory & Fulfillment API",
+    "version": "1.0.0",
+    "description": "Internal read-only REST service providing TheLook SKU catalog and regional fulfillment stock."
+  },
+  "servers": [
+    {
+      "url": "https://thelook-inventory.example.com"
+    }
+  ],
+  "paths": {
+    "/v1/products/{product_id}": {
+      "get": {
+        "operationId": "get_thelook_product",
+        "summary": "Fetch TheLook product metadata by SKU identifier.",
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "TheLook product SKU (for example SKU-201)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TheLook product record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "product_id": { "type": "string" },
+                    "category": { "type": "string" },
+                    "brand": { "type": "string" },
+                    "retail_price_usd": { "type": "number" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/fulfillment/stock": {
+      "get": {
+        "operationId": "check_fulfillment_stock",
+        "summary": "Check regional warehouse inventory for a TheLook SKU.",
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "TheLook product SKU."
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cloud Run fulfillment region (for example us-central1)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Regional stock count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "product_id": { "type": "string" },
+                    "region": { "type": "string" },
+                    "units_available": { "type": "integer" },
+                    "reorder_point": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

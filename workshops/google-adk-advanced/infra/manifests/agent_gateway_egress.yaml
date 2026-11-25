@@ -1,0 +1,31 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+# Preview Agent Gateway — AGENT_TO_ANYWHERE Egress Manifest
+# Contract: Up to 4 custom authz policies via ext_proc FULL_DUPLEX_STREAMED,
+# evaluated in no guaranteed order; requires AGENT_IDENTITY.
+apiVersion: networkservices.googleapis.com/v1beta1
+kind: AgentGateway
+metadata:
+  name: projects/my-project-id/locations/us-central1/agentGateways/thelook-egress-gw
+  stage: PREVIEW
+spec:
+  governedAccessPath: AGENT_TO_ANYWHERE
+  identityTypeRequirement: AGENT_IDENTITY
+  cloudRunGovernedDeployFlags:
+    - --ambient-networking
+    - --vpc-egress=all
+    - --functional-type=agent
+    - --identity-type=agent-identity
+  extProcMode: FULL_DUPLEX_STREAMED
+  customAuthzPolicies:
+    - name: thelook-egress-model-armor
+      extensionType: MODEL_ARMOR_EXT_PROC
+      endpoint: modelarmor.us-central1.rep.googleapis.com
+      template: projects/my-project-id/locations/us-central1/templates/adk-thelook-armor-v1
+    - name: thelook-egress-semantic-governance
+      extensionType: SEMANTIC_GOVERNANCE_NLC
+      policyRef: projects/my-project-id/locations/us-central1/semanticGovernancePolicies/thelook-readonly-nlc
+      enforcementMode: DRY_RUN
+  constraints:
+    maxCustomAuthzPolicies: 4
+    evaluationOrderGuaranteed: false

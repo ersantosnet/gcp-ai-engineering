@@ -1,0 +1,42 @@
+{
+  "turns": [
+    {
+      "function_calls": [
+        {
+          "name": "validate_gateway_policy_set",
+          "args": {
+            "access_path": "AGENT_TO_ANYWHERE",
+            "authz_policies": [
+              "thelook-egress-model-armor",
+              "thelook-egress-semantic-governance"
+            ],
+            "identity_type": "AGENT_IDENTITY"
+          }
+        },
+        {
+          "name": "evaluate_nlc_dry_run",
+          "args": {
+            "tool_name": "query_thelook_orders",
+            "args_summary": "SELECT category, SUM(sale_price) FROM order_items GROUP BY category",
+            "nlc_constraint": "Allow read-only analytical queries against TheLook e-commerce tables."
+          }
+        }
+      ]
+    },
+    {
+      "text": "[offline] Validated AGENT_TO_ANYWHERE egress gateway (2/4 unordered ext_proc policies, AGENT_IDENTITY satisfied) and recorded DRY_RUN NLC ALLOW decision."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "validate_gateway_policy_set",
+      "evaluate_nlc_dry_run"
+    ],
+    "final_contains": [
+      "AGENT_TO_ANYWHERE",
+      "AGENT_IDENTITY",
+      "DRY_RUN"
+    ],
+    "min_events": 2
+  }
+}

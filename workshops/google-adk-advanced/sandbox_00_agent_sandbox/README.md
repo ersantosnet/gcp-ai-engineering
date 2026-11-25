@@ -1,32 +1,12 @@
-# 🛡️ Lesson: Isolated Code & Action Execution (`Agent Sandbox`)
+# Moved: `sandbox_00_agent_sandbox`
 
-> ⏱️ **Estimated Time:** 30 mins | 📊 **Level:** Advanced | 💰 **Cost:** Free Tier (Offline Plan) / Vertex AI Agent Sandbox
+This lesson has moved into the modular `google-adk-advanced` curriculum around the TheLook analyst Stage 3 scenario.
 
-## 💡 Why This Matters
+- **New location:** [`m03_context_engineering_and_extensibility/l03_4_agent_sandbox_code_execution/`](../m03_context_engineering_and_extensibility/l03_4_agent_sandbox_code_execution/README.md)
+- **Module overview:** [`m03_context_engineering_and_extensibility/`](../m03_context_engineering_and_extensibility/README.md)
+- **Workshop home:** [`google-adk-advanced`](../README.md)
 
-Never execute LLM-generated code, shell commands, or browser automation directly on the host process (`UnsafeLocalCodeExecutor`). Google Cloud's **Gemini Enterprise Agent Platform Sandbox** provides hardware-isolated microVMs and ephemeral containers across three specialized profiles:
-1. **`PYTHON_DATA_SCIENCE` (`VertexAiCodeExecutor`):** Stateful Python kernel with `numpy`, `pandas`, `scikit-learn`, and `matplotlib` with network egress disabled by default.
-2. **`SHELL`:** Ephemeral Linux container restricted by VPC Service Controls for CLI diagnostics.
-3. **`COMPUTER_USE`:** Isolated headless browser environment (`1280x800` viewport) for UI action loops.
+## License
 
-## 🌟 Architecture & Flow
-
-```mermaid
-flowchart LR
-    Agent["SandboxedExecutionAgent"] --> Gate["Sandbox Dispatcher"]
-    Gate --> Py["PYTHON_DATA_SCIENCE<br/>(MicroVM / No Egress)"]
-    Gate --> Sh["SHELL<br/>(VPC-SC Restricted)"]
-    Gate --> CU["COMPUTER_USE<br/>(Headless Browser)"]
-```
-
-## 🚀 How to Run
-
-```bash
-cd workshops/google-adk-advanced/sandbox_00_agent_sandbox
-uv run python agent_noweb.py --offline
-```
-
-## 📚 Official Documentation & References
-
-- [Gemini Enterprise Agent Platform — Agent Sandbox Overview](https://docs.cloud.google.com/agent-builder/agent-engine/code-execution/overview)
-- [Google ADK Code Execution Tools](https://adk.dev/tools/google-cloud/code-execution/)
+Licensed under the Apache License, Version 2.0 (`Apache-2.0`).
+Copyright 2026 [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/).

@@ -1,0 +1,53 @@
+{
+  "turns": [
+    {
+      "function_calls": [
+        {
+          "name": "save_analyst_filter",
+          "args": {
+            "key": "region",
+            "value": "US"
+          }
+        },
+        {
+          "name": "save_analyst_filter",
+          "args": {
+            "key": "category",
+            "value": "Outerwear & Coats"
+          }
+        }
+      ]
+    },
+    {
+      "text": "[offline] Saved durable user-scoped filters: region=US and category=Outerwear & Coats."
+    },
+    {
+      "function_call": {
+        "name": "get_analyst_filters",
+        "args": {}
+      }
+    },
+    {
+      "text": "[offline] Rehydrated saved TheLook filters after reconnect: region=US, category=Outerwear & Coats."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "save_analyst_filter",
+      "get_analyst_filters"
+    ],
+    "state_keys": [
+      "user:filter_region",
+      "user:filter_category"
+    ],
+    "state_equals": {
+      "user:filter_region": "US",
+      "user:filter_category": "Outerwear & Coats"
+    },
+    "final_contains": [
+      "US",
+      "Outerwear & Coats"
+    ],
+    "min_events": 4
+  }
+}

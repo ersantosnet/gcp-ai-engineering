@@ -1,0 +1,23 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "get_thelook_extract_sample",
+        "args": {}
+      }
+    },
+    {
+      "text": "[offline] [preview-dry-run] TheLook extract analyzed: Outerwear & Coats median order=$129.50, Jeans=$74.00 (AgentEngineSandboxCodeExecutor + CloudRunSandboxCodeExecutor verified)."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "Outerwear",
+      "AgentEngineSandboxCodeExecutor"
+    ],
+    "tools_called": [
+      "get_thelook_extract_sample"
+    ],
+    "min_events": 3
+  }
+}

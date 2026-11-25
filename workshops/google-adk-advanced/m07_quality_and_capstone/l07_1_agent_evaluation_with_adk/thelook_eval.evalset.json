@@ -1,0 +1,85 @@
+{
+  "eval_set_id": "thelook_advanced_eval_v1",
+  "name": "TheLook Advanced Agent Evaluation Set",
+  "description": "Two deterministic evaluation cases covering TheLook category KPIs and return approval thresholds.",
+  "eval_cases": [
+    {
+      "eval_id": "case_kpi_outerwear",
+      "conversation": [
+        {
+          "invocation_id": "inv_kpi_01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "What are the revenue and order counts for Outerwear & Coats in TheLook?"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "[offline] Outerwear & Coats generated $184,250.00 across 1,420 orders in TheLook."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "get_thelook_category_kpis",
+                "args": {
+                  "category": "Outerwear & Coats"
+                }
+              }
+            ],
+            "intermediate_responses": []
+          }
+        }
+      ],
+      "session_input": {
+        "app_name": "l07_1_agent_evaluation_with_adk",
+        "user_id": "eval_runner"
+      }
+    },
+    {
+      "eval_id": "case_return_approval",
+      "conversation": [
+        {
+          "invocation_id": "inv_ret_01",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Does a $650.00 refund require supervisor approval under TheLook policy?"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "[offline] Under Policy TL-RET-2026, a $650.00 refund exceeds the $500.00 threshold and requires supervisor approval."
+              }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "check_return_threshold",
+                "args": {
+                  "amount_usd": 650.0
+                }
+              }
+            ],
+            "intermediate_responses": []
+          }
+        }
+      ],
+      "session_input": {
+        "app_name": "l07_1_agent_evaluation_with_adk",
+        "user_id": "eval_runner"
+      }
+    }
+  ]
+}

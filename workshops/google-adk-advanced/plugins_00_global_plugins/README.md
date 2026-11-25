@@ -1,38 +1,12 @@
-# 🔌 Lesson: Application-Wide Governance with Global Plugins (`BasePlugin`)
+# Moved: `plugins_00_global_plugins`
 
-> ⏱️ **Estimated Time:** 30 mins | 📊 **Level:** Advanced | 💰 **Cost:** Free Tier / Vertex AI
+This lesson has moved into the modular `google-adk-advanced` curriculum around the TheLook analyst Stage 3 scenario.
 
-## 💡 Why This Matters
+- **New location:** [`m03_context_engineering_and_extensibility/l03_2_plugins_and_bigquery_agent_analytics/`](../m03_context_engineering_and_extensibility/l03_2_plugins_and_bigquery_agent_analytics/README.md)
+- **Module overview:** [`m03_context_engineering_and_extensibility/`](../m03_context_engineering_and_extensibility/README.md)
+- **Workshop home:** [`google-adk-advanced`](../README.md)
 
-While per-agent callbacks (`before_model_callback`, `before_tool_callback`) work well for single agents, enterprise multi-agent applications require **cross-cutting policies** that automatically apply to *every* agent, sub-agent, and tool in the `App`. ADK's **`BasePlugin`** architecture lets you register global interceptors once on `App(plugins=[...])`.
+## License
 
-## 🎯 Learning Objectives
-
-1. **Author Custom `BasePlugin` Classes:** Implement `before_model_callback`, `after_model_callback`, and `after_tool_callback` to collect unified telemetry and enforce guardrails across all agents.
-2. **Compose Built-In ADK Plugins:** Attach `GlobalInstructionPlugin`, `ContextFilterPlugin(num_invocations_to_keep=...)`, and `SaveFilesAsArtifactsPlugin` to an `App`.
-
-## 🌟 Architecture & Flow
-
-```mermaid
-flowchart LR
-    User(["User Request"]) --> Runner["Runner(app=App(plugins=[...]))"]
-    subgraph Plugins["Global App Plugin Chain"]
-        P1["GlobalInstructionPlugin"]
-        P2["ContextFilterPlugin"]
-        P3["SaveFilesAsArtifactsPlugin"]
-        P4["TelemetryAuditPlugin (Custom BasePlugin)"]
-    end
-    Runner --> Plugins --> Agent["FinOpsGovernanceAgent + Sub-Agents"]
-```
-
-## 🚀 How to Run
-
-```bash
-cd workshops/google-adk-advanced/plugins_00_global_plugins
-uv run python agent_noweb.py --offline
-```
-
-## 📚 Official Documentation & References
-
-- [Google ADK Plugins Guide](https://adk.dev/plugins/)
-- [Google ADK Context Filter & Compaction](https://adk.dev/context/)
+Licensed under the Apache License, Version 2.0 (`Apache-2.0`).
+Copyright 2026 [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/).

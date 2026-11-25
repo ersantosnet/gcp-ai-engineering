@@ -2,13 +2,17 @@
 # Licensed under the Apache License, Version 2.0
 
 provider "google" {
-  project = var.project_id
-  region  = var.region
+  project               = var.project_id
+  region                = var.region
+  user_project_override = true
+  billing_project       = var.project_id
 }
 
 provider "google-beta" {
-  project = var.project_id
-  region  = var.region
+  project               = var.project_id
+  region                = var.region
+  user_project_override = true
+  billing_project       = var.project_id
 }
 
 module "base" {
@@ -46,6 +50,7 @@ module "base" {
     "roles/secretmanager.secretAccessor",
     "roles/pubsub.publisher",
     "roles/pubsub.subscriber",
+    "roles/eventarc.publisher",
   ])
 }
 
@@ -83,6 +88,67 @@ resource "google_pubsub_subscription" "ambient_events_sub" {
   labels                     = module.base.common_labels
 }
 
+resource "google_eventarc_message_bus" "ambient_events" {
+  project        = var.project_id
+  location       = var.region
+  message_bus_id = var.eventarc_bus_id
+  display_name   = "ADK Advanced Ambient Events Bus"
+  labels         = module.base.common_labels
+
+  depends_on = [module.base]
+}
+
+resource "google_data_loss_prevention_inspect_template" "thelook_pii" {
+  parent       = "projects/${var.project_id}/locations/${var.region}"
+  template_id  = var.dlp_inspect_template_id
+  display_name = "ADK Advanced TheLook PII Inspect Template"
+  description  = "Inspects emails, phone numbers, SSNs, and payment cards for SDP and DLP-first guardrails."
+
+  inspect_config {
+    info_types {
+      name = "EMAIL_ADDRESS"
+    }
+    info_types {
+      name = "PHONE_NUMBER"
+    }
+    info_types {
+      name = "US_SOCIAL_SECURITY_NUMBER"
+    }
+    info_types {
+      name = "CREDIT_CARD_NUMBER"
+    }
+  }
+
+  depends_on = [module.base]
+}
+
+resource "google_data_loss_prevention_deidentify_template" "thelook_pii" {
+  parent       = "projects/${var.project_id}/locations/${var.region}"
+  template_id  = var.dlp_deidentify_template_id
+  display_name = "ADK Advanced TheLook PII De-Identification Template"
+  description  = "Replaces detected PII infoTypes with [INFO_TYPE] tokens before Regional Model Armor screening."
+
+  deidentify_config {
+    info_type_transformations {
+      transformations {
+        primitive_transformation {
+          replace_with_info_type_config = true
+        }
+      }
+    }
+  }
+
+  depends_on = [module.base]
+}
+
+resource "google_storage_bucket_object" "thelook_policies" {
+  for_each     = fileset("${path.module}/../data/thelook_policies", "*.md")
+  name         = "rag_policies/${each.value}"
+  bucket       = module.base.artifacts_bucket_name
+  source       = "${path.module}/../data/thelook_policies/${each.value}"
+  content_type = "text/markdown"
+}
+
 # Optional Spanner instance for l04_5_spanner_operational_data_and_vector_search (D10).
 # Disabled by default and excluded from tests/live_smoke.txt.
 resource "google_spanner_instance" "thelook_ops" {
@@ -108,7 +174,8 @@ resource "google_spanner_database" "thelook_orders" {
   deletion_protection = false
 }
 
-# Phase 3 extension slots (added in Milestone M3 once Preview/beta provider schemas are verified):
-# - Regional Model Armor templates via modelarmor.<REGION>.rep.googleapis.com (NEVER global floor settings)
-# - Preview Agent Gateway & Semantic Governance NLC manifests in infra/manifests/
-# - Optional capstone google_vertex_ai_reasoning_engine (google-beta) with AGENT_IDENTITY + agent_gateway_config
+# Governance safety note:
+# - Regional Model Armor templates (modelarmor.<REGION>.rep.googleapis.com) are created per-lesson
+#   with teardown ledger tracking; project-wide Model Armor floor settings are NEVER mutated here.
+# - Preview Agent Identity, Agent Registry, Agent Gateway, Semantic Governance NLC, and opt-in
+#   google_vertex_ai_reasoning_engine examples live under infra/manifests/.

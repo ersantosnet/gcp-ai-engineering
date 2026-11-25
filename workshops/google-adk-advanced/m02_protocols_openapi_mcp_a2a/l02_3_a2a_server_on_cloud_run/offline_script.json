@@ -1,0 +1,26 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "convert_thelook_revenue",
+        "args": {
+          "amount_usd": 184250.0,
+          "target_currency": "EUR"
+        }
+      }
+    },
+    {
+      "text": "[offline] TheLook Outerwear & Coats revenue ($184,250.00 USD) converts to 169,510.00 EUR via A2A specialist."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "169,510",
+      "EUR"
+    ],
+    "tools_called": [
+      "convert_thelook_revenue"
+    ],
+    "min_events": 3
+  }
+}

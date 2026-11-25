@@ -1,5 +1,0 @@
-{
-  "lesson": "agent_platform_00_gemini_enterprise",
-  "call_tools": true,
-  "final_response": "[ScriptedLlm Offline Verification] Completed agent_platform_00_gemini_enterprise workflow and tool execution."
-}

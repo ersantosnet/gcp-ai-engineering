@@ -1,0 +1,26 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "search_local_thelook_policies",
+        "args": {
+          "query": "return window supervisor approval refund 500"
+        }
+      }
+    },
+    {
+      "text": "[offline] Per Policy TL-RET-2026 (thelook_return_policy.md), unworn items may be returned within 30 calendar days of delivery, and refunds at or above $500 require explicit supervisor confirmation."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "search_local_thelook_policies"
+    ],
+    "final_contains": [
+      "30",
+      "$500",
+      "TL-RET-2026"
+    ],
+    "min_events": 2
+  }
+}

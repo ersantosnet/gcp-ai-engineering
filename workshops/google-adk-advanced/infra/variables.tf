@@ -106,3 +106,21 @@ variable "spanner_database_id" {
   type        = string
   default     = "thelook_orders"
 }
+
+variable "eventarc_bus_id" {
+  description = "Eventarc message bus ID for ambient agent CloudEvents."
+  type        = string
+  default     = "adk-thelook-ambient-bus"
+}
+
+variable "dlp_inspect_template_id" {
+  description = "Cloud DLP inspect template ID for TheLook PII inspection."
+  type        = string
+  default     = "adk-thelook-pii-inspect"
+}
+
+variable "dlp_deidentify_template_id" {
+  description = "Cloud DLP de-identify template ID used before Regional Model Armor screening."
+  type        = string
+  default     = "adk-advanced-pii-deid"
+}

@@ -1,0 +1,22 @@
+{
+  "turns": [
+    {
+      "text": "[offline] TheLook Policy Rule TL-001 requires filtering `status = 'Complete'` and benchmarking Outerwear & Coats against the 46.5% gross margin target."
+    },
+    {
+      "text": "[offline] TheLook enforces a 30-day return SLA window and benchmarks Jeans gross margin against 41.0%."
+    },
+    {
+      "text": "[offline] TheLook Policy Rule TL-200 mandates masking customer email and PII prior to analyst escalation."
+    },
+    {
+      "text": "[offline] Compacted summary: TheLook requires Complete-status revenue filtering, 46.5% Outerwear & Coats / 41.0% Jeans margin targets, 30-day return SLAs, and mandatory PII masking."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "TheLook"
+    ],
+    "min_events": 3
+  }
+}

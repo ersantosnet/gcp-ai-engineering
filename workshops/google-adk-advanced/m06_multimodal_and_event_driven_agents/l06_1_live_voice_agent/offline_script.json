@@ -1,0 +1,17 @@
+{
+  "live_responses": [
+    "[offline] Live voice update for TheLook: Outerwear & Coats reached $184,250.00 across 1,420 orders with a 44.5% gross margin."
+  ],
+  "expect": {
+    "final_contains": [
+      "Outerwear & Coats",
+      "$184,250.00"
+    ],
+    "state_keys": [
+      "wav_chunks_streamed",
+      "live_model",
+      "live_region"
+    ],
+    "min_events": 1
+  }
+}

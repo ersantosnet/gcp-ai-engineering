@@ -1,0 +1,17 @@
+{
+  "turns": [
+    {
+      "text": "SCHEMA_BACKFILL"
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "APPROVE",
+      "backfill"
+    ],
+    "state_equals": {
+      "backfill_decision": "APPROVE"
+    },
+    "min_events": 2
+  }
+}

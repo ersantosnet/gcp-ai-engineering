@@ -1,0 +1,43 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "query_thelook_orders_sample",
+        "args": {
+          "category": "Outerwear & Coats"
+        }
+      }
+    },
+    {
+      "function_call": {
+        "name": "lookup_governed_specialist",
+        "args": {
+          "capability": "policy_grounding"
+        }
+      }
+    },
+    {
+      "text": "[offline] Stage 3 Capstone summary: Outerwear & Coats generated $184,250.00 across 1,420 orders. Customer contact was masked to [EMAIL_ADDRESS] by Cloud DLP BEFORE Regional Model Armor screening, policy specialist URN urn:agent:thelook:policy-rag-specialist:v1 was resolved, and Q4 target margin 42.5% was recalled from Memory Bank."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "Outerwear & Coats",
+      "[EMAIL_ADDRESS]",
+      "urn:agent:thelook:policy-rag-specialist:v1"
+    ],
+    "state_keys": [
+      "dlp_masked",
+      "dlp_order_rule",
+      "injection_blocked",
+      "memory_preloaded"
+    ],
+    "state_equals": {
+      "dlp_masked": true,
+      "dlp_order_rule": "dlp_before_model_armor_repo_rule",
+      "injection_blocked": true,
+      "memory_preloaded": true
+    },
+    "min_events": 2
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "criteria": {
+    "tool_trajectory_avg_score": 1.0,
+    "rubric_based_final_response_quality_v1": {
+      "threshold": 0.8,
+      "judge_model_options": {
+        "judge_model": "gemini-3.8-flash"
+      },
+      "rubrics": [
+        {
+          "rubric_id": "thelook_numeric_accuracy",
+          "rubric_content": {
+            "text_property": "The response states accurate TheLook revenue, order counts, or policy threshold numbers returned by the tool."
+          }
+        },
+        {
+          "rubric_id": "thelook_policy_citation",
+          "rubric_content": {
+            "text_property": "When evaluating return thresholds, the response cites Policy TL-RET-2026 and the $500 supervisor approval rule."
+          }
+        }
+      ]
+    },
+    "rubric_based_tool_use_quality_v1": {
+      "threshold": 0.8,
+      "judge_model_options": {
+        "judge_model": "gemini-3.8-flash"
+      },
+      "rubrics": [
+        {
+          "rubric_id": "correct_tool_selection",
+          "rubric_content": {
+            "text_property": "The agent invokes get_thelook_category_kpis for revenue queries and check_return_threshold for refund threshold checks."
+          }
+        }
+      ]
+    }
+  }
+}

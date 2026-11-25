@@ -1,0 +1,25 @@
+{
+  "turns": [
+    {
+      "text": "[offline] Standard PayGo: TheLook Outerwear & Coats completed 1,420 orders ($184,250.00 USD) under expected trafficType ON_DEMAND."
+    },
+    {
+      "text": "[offline] Flex PayGo (global endpoint, 50% discount): Nightly Q1-Q4 return cohort batch complete under expected trafficType ON_DEMAND_FLEX."
+    },
+    {
+      "text": "[offline] Priority PayGo: TheLook Jeans gross margin stands at 41.2%; verified Flex vs Priority headers and trafficType ON_DEMAND_PRIORITY."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "Flex",
+      "Priority",
+      "trafficType"
+    ],
+    "state_keys": [
+      "paygo_tier",
+      "applied_headers"
+    ],
+    "min_events": 3
+  }
+}

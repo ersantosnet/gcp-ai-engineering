@@ -47,12 +47,14 @@ PLACEHOLDER_PROJECTS = frozenset(
 
 PLANNED_RESOURCES: tuple[str, ...] = (
     "Enable base + advanced Google Cloud APIs (Vertex AI, Model Armor, Cloud DLP, Secret Manager, Pub/Sub, Eventarc, Cloud Run, Agent Registry, Network Services/Security)",
-    "Create Org-Policy-compliant GCS artifacts bucket (<project>-adk-advanced, UBLA + PAP enforced + 7-day lifecycle)",
+    "Create Org-Policy-compliant GCS artifacts bucket (<project>-adk-advanced, UBLA + PAP enforced + 7-day lifecycle) and upload data/thelook_policies/*.md to rag_policies/",
     "Create BigQuery datasets adk_workshop and agent_analytics with 7-day default table expiration",
     "Create Artifact Registry Docker repository google-adk-advanced",
     "Create keyless least-privilege runtime service account adk-advanced-rt (zero JSON keys)",
     "Create Secret Manager placeholder secret adk-thelook-demo-secret",
-    "Create Pub/Sub topic adk-thelook-ambient-events and subscription adk-thelook-ambient-events-sub",
+    "Create Pub/Sub topic adk-thelook-ambient-events, subscription adk-thelook-ambient-events-sub, and Eventarc bus adk-thelook-ambient-bus",
+    "Create Cloud DLP inspect (adk-thelook-pii-inspect) and de-identify (adk-advanced-pii-deid) templates in regional location",
+    "Manage regional Model Armor templates per lesson via modelarmor.<REGION>.rep.googleapis.com (NEVER global floor settings) and validate Preview manifests in infra/manifests/",
 )
 
 OPTIONAL_TOGGLES_DISABLED: tuple[str, ...] = (
@@ -81,23 +83,40 @@ def _mask_project_id(project_id: str) -> str:
     return f"{clean[:3]}***{clean[-2:]}"
 
 
+def _is_regional_location(value: str) -> bool:
+    cleaned = value.strip()
+    return bool(cleaned) and cleaned.lower() != "global" and not _is_placeholder_project(cleaned)
+
+
 def _resolve_project_and_region(project_arg: str, region_arg: str) -> tuple[str, str]:
     project_id = project_arg.strip() or os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
-    region = region_arg.strip() or os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip()
+    region = region_arg.strip()
+    if not region:
+        for env_key in ("GOOGLE_CLOUD_REGION", "ADK_LAB_REGION", "GOOGLE_CLOUD_LOCATION"):
+            candidate = os.environ.get(env_key, "").strip()
+            if _is_regional_location(candidate):
+                region = candidate
+                break
     if not project_id or not region:
         env_file = WORKSHOP_DIR / ".env"
         if env_file.is_file():
+            env_vals: dict[str, str] = {}
             for line in env_file.read_text(encoding="utf-8").splitlines():
                 stripped = line.strip()
                 if not stripped or stripped.startswith("#") or "=" not in stripped:
                     continue
                 key, raw_val = stripped.removeprefix("export ").split("=", 1)
-                key = key.strip()
-                val = raw_val.strip().strip('"').strip("'")
-                if key == "GOOGLE_CLOUD_PROJECT" and not project_id and not _is_placeholder_project(val):
-                    project_id = val
-                elif key == "GOOGLE_CLOUD_LOCATION" and not region and val and not _is_placeholder_project(val):
-                    region = val
+                env_vals[key.strip()] = raw_val.strip().strip('"').strip("'")
+            if not project_id:
+                cand_proj = env_vals.get("GOOGLE_CLOUD_PROJECT", "")
+                if not _is_placeholder_project(cand_proj):
+                    project_id = cand_proj
+            if not region:
+                for env_key in ("GOOGLE_CLOUD_REGION", "ADK_LAB_REGION", "GOOGLE_CLOUD_LOCATION"):
+                    candidate = env_vals.get(env_key, "")
+                    if _is_regional_location(candidate):
+                        region = candidate
+                        break
     return project_id or "my-project-id", region or "us-central1"
 
 
@@ -121,7 +140,9 @@ def _run_preflight(project_id: str, region: str, *, check_live_apis: bool = Fals
     merged_env = {
         **os.environ,
         "GOOGLE_CLOUD_PROJECT": project_id,
-        "GOOGLE_CLOUD_LOCATION": region,
+        "GOOGLE_CLOUD_REGION": region,
+        "ADK_LAB_REGION": region,
+        "GOOGLE_CLOUD_LOCATION": os.environ.get("GOOGLE_CLOUD_LOCATION", "").strip() or region,
         "GOOGLE_GENAI_USE_ENTERPRISE": "TRUE",
         "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
     }
@@ -137,7 +158,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f"Bootstrap GCP infrastructure for {WORKSHOP_SLUG}.")
     parser.add_argument("--project-id", default="", help="Target GCP project ID (defaults to GOOGLE_CLOUD_PROJECT).")
     parser.add_argument(
-        "--region", default="", help="Target GCP region (defaults to GOOGLE_CLOUD_LOCATION or us-central1)."
+        "--region",
+        default="",
+        help="Target GCP region (defaults to GOOGLE_CLOUD_REGION, ADK_LAB_REGION, non-global GOOGLE_CLOUD_LOCATION, or us-central1).",
     )
     parser.add_argument("--dry-run", action="store_true", help="Print planned bootstrap steps without cloud calls.")
     parser.add_argument("--apply", action="store_true", help="Run preflight and terraform init/apply.")

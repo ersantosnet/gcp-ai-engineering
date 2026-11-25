@@ -19,6 +19,9 @@ force_destroy_storage = true
 placeholder_secret_id          = "adk-thelook-demo-secret"
 ambient_pubsub_topic_id        = "adk-thelook-ambient-events"
 ambient_pubsub_subscription_id = "adk-thelook-ambient-events-sub"
+eventarc_bus_id                = "adk-thelook-ambient-bus"
+dlp_inspect_template_id        = "adk-thelook-pii-inspect"
+dlp_deidentify_template_id     = "adk-advanced-pii-deid"
 
 # Optional Spanner operational store (strictly disabled by default and off live_smoke.txt)
 enable_spanner         = false

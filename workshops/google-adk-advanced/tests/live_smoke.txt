@@ -1,0 +1,15 @@
+# Curated live GCP smoke list for workshops/google-adk-advanced/ (target: us-central1)
+# Safe defaults (D10 & R5):
+# - Optional Cloud Spanner operational/vector lesson (Module 04, Lesson 5) is EXCLUDED.
+# - Model Armor l05_4 tests regional templates ONLY; project-wide floor settings are NEVER mutated.
+# - Preview Agent Gateway (l05_3) stays on labeled dry-run unless explicitly allowlisted.
+m01_advanced_agents_and_durable_orchestration/l01_1_custom_base_agent_model_cascade/demo.py
+m03_context_engineering_and_extensibility/l03_1_context_caching_and_compaction/demo.py
+m03_context_engineering_and_extensibility/l03_2_plugins_and_bigquery_agent_analytics/demo.py
+m03_context_engineering_and_extensibility/l03_4_agent_sandbox_code_execution/demo.py
+m03_context_engineering_and_extensibility/l03_5_consumption_tiers_and_model_routing/demo.py
+m04_state_memory_and_knowledge/l04_1_agent_runtime_sessions/demo.py
+m04_state_memory_and_knowledge/l04_2_memory_bank/demo.py
+m05_governance_and_security/l05_4_model_armor_defense_in_depth/demo.py
+m06_multimodal_and_event_driven_agents/l06_3_ambient_agents_pubsub_eventarc/demo.py
+m07_quality_and_capstone/l07_2_capstone_governed_data_agent/demo.py

@@ -1,0 +1,25 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "lookup_thelook_order",
+        "args": {
+          "order_id": "ORD-1003"
+        }
+      }
+    },
+    {
+      "text": "[offline] Order ORD-1003 (Returned, 3 items, $248.75) triaged and exposed via MCP server thelook_order_analyst."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "ORD-1003",
+      "thelook_order_analyst"
+    ],
+    "tools_called": [
+      "lookup_thelook_order"
+    ],
+    "min_events": 3
+  }
+}

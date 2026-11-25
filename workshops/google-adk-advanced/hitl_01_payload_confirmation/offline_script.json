@@ -1,5 +1,0 @@
-{
-  "lesson": "hitl_01_payload_confirmation",
-  "call_tools": false,
-  "final_response": "Wire Transfer Execution Report:\\n  - Status: SUCCESS\\n  - Reference ID: WIRE-99281\\n  - Amount: $5,000.00 USD\\n  - Recipient: ACCT-CORP-4421\\n  - Security Verification: PIN '1234' confirmed by authorized operator."
-}

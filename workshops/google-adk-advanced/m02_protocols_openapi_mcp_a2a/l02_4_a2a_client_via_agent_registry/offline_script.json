@@ -1,0 +1,15 @@
+{
+  "turns": [
+    {
+      "text": "[offline] Delegated USD->EUR conversion via Agent Registry URN urn:agent:thelook-fx-specialist: $184,250.00 USD = 169,510.00 EUR."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "Agent Registry",
+      "169,510",
+      "EUR"
+    ],
+    "min_events": 1
+  }
+}

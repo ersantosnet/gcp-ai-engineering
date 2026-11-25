@@ -60,3 +60,23 @@ output "spanner_database_name" {
   description = "Optional Spanner database name (empty when enable_spanner = false)."
   value       = var.enable_spanner ? google_spanner_database.thelook_orders[0].name : ""
 }
+
+output "eventarc_message_bus_name" {
+  description = "Eventarc message bus resource ID for ambient agent CloudEvents."
+  value       = google_eventarc_message_bus.ambient_events.id
+}
+
+output "dlp_inspect_template_name" {
+  description = "Cloud DLP inspect template resource ID."
+  value       = google_data_loss_prevention_inspect_template.thelook_pii.id
+}
+
+output "dlp_deidentify_template_name" {
+  description = "Cloud DLP de-identify template resource ID (used before Regional Model Armor)."
+  value       = google_data_loss_prevention_deidentify_template.thelook_pii.id
+}
+
+output "rag_policies_gcs_prefix" {
+  description = "GCS prefix holding synthetic TheLook policy markdown files for Vertex AI RAG Engine."
+  value       = "gs://${module.base.artifacts_bucket_name}/rag_policies/"
+}

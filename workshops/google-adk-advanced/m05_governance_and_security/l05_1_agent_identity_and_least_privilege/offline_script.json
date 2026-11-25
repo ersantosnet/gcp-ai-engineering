@@ -1,0 +1,37 @@
+{
+  "turns": [
+    {
+      "function_calls": [
+        {
+          "name": "describe_agent_identity_config",
+          "args": {
+            "project_id": "my-project-id",
+            "location": "us-central1",
+            "engine_id": "ENGINE_ID"
+          }
+        },
+        {
+          "name": "fetch_thelook_partner_secret",
+          "args": {
+            "secret_id": "adk-thelook-demo-secret"
+          }
+        }
+      ]
+    },
+    {
+      "text": "[offline] Creation-time AGENT_IDENTITY verified with SPIFFE principal template, GcpAuthProviderScheme, least-privilege IAM roles, and lazy Secret Manager metadata for adk-thelook-demo-secret."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "describe_agent_identity_config",
+      "fetch_thelook_partner_secret"
+    ],
+    "final_contains": [
+      "AGENT_IDENTITY",
+      "SPIFFE",
+      "adk-thelook-demo-secret"
+    ],
+    "min_events": 2
+  }
+}

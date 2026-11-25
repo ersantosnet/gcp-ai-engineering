@@ -1,5 +1,0 @@
-{
-  "lesson": "a2a_01_client",
-  "call_tools": false,
-  "final_response": "[Local Coordinator delegated query to RemoteCurrencyAgent via A2A protocol]\\n[Remote A2A HTTP Request: POST http://localhost:8001/run]\\n500 US Dollars is currently approximately 392.50 British Pounds (GBP) at an estimated exchange rate of 1 USD = 0.785 GBP."
-}

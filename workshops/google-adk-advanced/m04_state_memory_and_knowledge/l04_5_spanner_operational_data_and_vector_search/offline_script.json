@@ -1,0 +1,36 @@
+{
+  "turns": [
+    {
+      "function_calls": [
+        {
+          "name": "spanner_execute_sql",
+          "args": {
+            "sql": "SELECT order_id, status, total_usd FROM orders WHERE status = 'SHIPPED'"
+          }
+        },
+        {
+          "name": "spanner_vector_store_similarity_search",
+          "args": {
+            "query": "insulated winter parka outerwear",
+            "top_k": 2
+          }
+        }
+      ]
+    },
+    {
+      "text": "[offline] Operational Spanner check: ORD-9002 is SHIPPED ($74.00). Top semantic product matches via gemini-embedding-2 cosine search: Insulated Winter Parka and Merino Wool Scarf."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "spanner_execute_sql",
+      "spanner_vector_store_similarity_search"
+    ],
+    "final_contains": [
+      "ORD-9002",
+      "Insulated Winter Parka",
+      "Merino Wool Scarf"
+    ],
+    "min_events": 2
+  }
+}

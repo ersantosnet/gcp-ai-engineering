@@ -1,0 +1,59 @@
+{
+  "routes": {
+    "Outerwear & Coats": {
+      "first_turn": {
+        "function_call": {
+          "name": "get_thelook_category_kpis",
+          "args": {
+            "category": "Outerwear & Coats"
+          }
+        }
+      },
+      "after_tool": {
+        "text": "[offline] Outerwear & Coats generated $184,250.00 across 1,420 orders in TheLook."
+      }
+    },
+    "$650.00": {
+      "first_turn": {
+        "function_call": {
+          "name": "check_return_threshold",
+          "args": {
+            "amount_usd": 650.0
+          }
+        }
+      },
+      "after_tool": {
+        "text": "[offline] Under Policy TL-RET-2026, a $650.00 refund exceeds the $500.00 threshold and requires supervisor approval."
+      }
+    }
+  },
+  "turns": [
+    {
+      "function_call": {
+        "name": "get_thelook_category_kpis",
+        "args": {
+          "category": "Outerwear & Coats"
+        }
+      }
+    },
+    {
+      "text": "[offline] Outerwear & Coats generated $184,250.00 across 1,420 orders in TheLook."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "AgentEvaluator.evaluate_eval_set PASSED",
+      "2 cases x 2 runs"
+    ],
+    "state_keys": [
+      "eval_cases_passed",
+      "num_runs",
+      "evaluator"
+    ],
+    "state_equals": {
+      "eval_cases_passed": 2,
+      "num_runs": 2
+    },
+    "min_events": 1
+  }
+}

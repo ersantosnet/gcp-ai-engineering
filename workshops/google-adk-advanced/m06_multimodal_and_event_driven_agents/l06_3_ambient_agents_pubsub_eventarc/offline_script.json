@@ -1,0 +1,61 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "record_thelook_event_audit",
+        "args": {
+          "event_type": "thelook.inventory.spike",
+          "resource_uri": "gs://thelook/batches/q4.parquet",
+          "summary": "Outerwear stock below 15% from Pub/Sub trigger"
+        }
+      }
+    },
+    {
+      "text": "[offline] Recorded idempotent Pub/Sub ambient event audit for Outerwear inventory spike."
+    },
+    {
+      "function_call": {
+        "name": "record_thelook_event_audit",
+        "args": {
+          "event_type": "google.cloud.storage.object.v1.finalized",
+          "resource_uri": "gs://thelook/batches/q4.parquet",
+          "summary": "Eventarc GCS batch arrival triaged"
+        }
+      }
+    },
+    {
+      "text": "[offline] Recorded idempotent Eventarc ambient event audit for GCS batch arrival."
+    },
+    {
+      "function_call": {
+        "name": "record_thelook_event_audit",
+        "args": {
+          "event_type": "thelook.inventory.spike",
+          "resource_uri": "gs://thelook/batches/q4.parquet",
+          "summary": "Outerwear stock below 15% inspection pass"
+        }
+      }
+    },
+    {
+      "text": "[offline] Ambient trigger audit complete: Pub/Sub 200, Eventarc 200, unauthenticated 401 verified."
+    }
+  ],
+  "expect": {
+    "tools_called": [
+      "record_thelook_event_audit"
+    ],
+    "pubsub_acked": true,
+    "eventarc_published": true,
+    "state_keys": [
+      "ambient_audit",
+      "trigger_delivery",
+      "trigger_http_checks"
+    ],
+    "final_contains": [
+      "Pub/Sub",
+      "Eventarc",
+      "401"
+    ],
+    "min_events": 2
+  }
+}

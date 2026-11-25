@@ -1,0 +1,25 @@
+{
+  "turns": [
+    {
+      "function_call": {
+        "name": "get_category_margin_kpi",
+        "args": {
+          "category": "Outerwear & Coats"
+        }
+      }
+    },
+    {
+      "text": "[offline] Outerwear & Coats gross margin is 46.8% ($184,250.00 USD); logged to agent_events schema."
+    }
+  ],
+  "expect": {
+    "final_contains": [
+      "Outerwear",
+      "USD"
+    ],
+    "tools_called": [
+      "get_category_margin_kpi"
+    ],
+    "min_events": 3
+  }
+}

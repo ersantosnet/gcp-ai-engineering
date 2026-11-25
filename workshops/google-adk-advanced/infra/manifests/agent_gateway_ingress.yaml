@@ -1,0 +1,25 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# Licensed under the Apache License, Version 2.0
+# Preview Agent Gateway — CLIENT_TO_AGENT Ingress Manifest
+# Contract: At most 1 CONTENT_AUTHZ policy is allowed on an ingress gateway
+# (Model Armor and Semantic Governance cannot share an ingress gateway).
+apiVersion: networkservices.googleapis.com/v1beta1
+kind: AgentGateway
+metadata:
+  name: projects/my-project-id/locations/us-central1/agentGateways/thelook-ingress-gw
+  stage: PREVIEW
+spec:
+  governedAccessPath: CLIENT_TO_AGENT
+  identityTypeRequirement: AGENT_IDENTITY
+  protocols:
+    - MCP
+    - A2A
+  contentAuthzPolicies:
+    - name: thelook-ingress-model-armor
+      policyType: CONTENT_AUTHZ
+      provider: MODEL_ARMOR
+      endpoint: modelarmor.us-central1.rep.googleapis.com
+      template: projects/my-project-id/locations/us-central1/templates/adk-thelook-armor-v1
+  constraints:
+    maxContentAuthzPolicies: 1
+    modelArmorAndSemanticCanShareIngress: false
