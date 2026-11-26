@@ -32,7 +32,7 @@ gcp-ai-engineering/
 │   ├── 19-dataset-engineering-and-synthetic-data/ # FineWeb curation, additive rubric distillation, Cosmopedia/Evol-Instruct, 13-gram decontam & DPO debiasing
 │   ├── 20-multimodal-ai/                    # ViT patchify/CLIP, LLaVA VLM connector, XY-cut document layout, STFT/Mel/CTC speech & ColPali MaxSim
 │   └── capstones/                           # 4 cross-folder capstones (nano-ChatGPT, Support Copilot, Ask this repo, BigQuery Analytics)
-├── workshops/                               # 11 workshops (188 5-runtime standardized .ipynb notebooks across 7 tracks + 4 ADK packages)
+├── workshops/                               # 11 workshops (188 5-runtime standardized .ipynb notebooks across 7 tracks + 4 pure-Python Google ADK 2.15 workshops [90 lessons] + google-adk-shared)
 │   ├── ai-native-harness-engineering/       # 6-Module, 24-Lesson AI-Native Architecture, SKILL.md, Antigravity Harness & MCP Curriculum (25 notebooks)
 │   ├── agent-platform-mlops/                # 6-Module, 24-Sub-Module Traditional MLOps on Gemini Enterprise Agent Platform Curriculum (25 notebooks)
 │   ├── apache-spark-ml/                     # 7-Module, 25-Lesson Cloud-Native Apache Spark 4.x & Open Lakehouse AI Engineering Curriculum (26 notebooks)
@@ -40,10 +40,12 @@ gcp-ai-engineering/
 │   ├── bigquery-graph/                      # 5-Module, 20-Sub-Module BigQuery Graph (ISO GQL, Semantic Measures & GraphRAG) Curriculum (21 notebooks)
 │   ├── machine-learning/                    # 8-Module, 34-Lesson Applied Scikit-Learn 1.9 Curriculum (34 notebooks)
 │   ├── model-armor/                         # 6-Module, 24-Lesson Google Cloud Model Armor Security & Governance Curriculum (25 notebooks)
-│   ├── google-adk-basics/                   # Foundational Google ADK agents, state, & tools
-│   ├── google-adk-intermediate/             # Sequential, Parallel, Loop workflows, callbacks & memory
-│   ├── google-adk-advanced/                 # Custom BaseAgent, MCP servers, context engineering & evals
-│   └── google-adk-agentcli/                 # Agent CLI production scaffolding & deployment
+├── workshops/                               # 11 workshops (188 5-runtime standardized .ipynb notebooks across 7 tracks + 4 pure-Python Google ADK 2.15 workshops [90 lessons] + google-adk-shared)
+│   ├── google-adk-shared/                   # Shared adk_lab package (preflight, ScriptedLlm, fakes, pricing, ledger, teardown) & base Terraform module
+│   ├── google-adk-basics/                   # Stage 1 (6 Modules, 23 Lessons): Vertex AI agents, contracts, BigQuery/MCP tools, Firestore/GCS & first deploy
+│   ├── google-adk-intermediate/             # Stage 2 (6 Modules + Appendix, 25 Lessons): ADK 2.15 Workflow graphs, delegation, DLP/Catalog guardrails & HITL
+│   ├── google-adk-advanced/                 # Stage 3 (7 Modules, 26 Lessons): Durable graphs, A2A/MCP servers, Agent Platform governance, Model Armor & Studio (:8086)
+│   └── google-adk-agentcli/                 # Stage 4 (5 Modules, 16 Lessons): reference_app/, agents-cli 1.15 lifecycle, GEPA eval, WIF CI/CD, FinOps & Ops Console (:8087)
 ├── articles/                                # Applied AI Engineering essays & talk companions (articles/README.md)
 │   ├── 01-golden-circle-for-ai/             # "The Golden Circle for AI, by Eri Santos": WHY-first context engineering, AGENTS.md, 30-min talk
 │   └── 02-collaborative-adversarial-planning/ # "Collaborative Adversarial Planning for AI": multi-agent plan review (CAP), ledger, Antigravity recipe, DIY orchestrator

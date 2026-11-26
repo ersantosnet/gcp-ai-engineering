@@ -456,13 +456,20 @@ def evaluate_expectations(
             saw_lro = bool(meta["long_running_resumed"])
         else:
             lro_pause_idx: dict[str, int] = {}
+            lro_pause_author: dict[str, str] = {}
             for idx, ev in enumerate(events):
+                ev_author = str(getattr(ev, "author", "") or "").strip()
                 for tid in getattr(ev, "long_running_tool_ids", None) or ():
-                    lro_pause_idx.setdefault(str(tid), idx)
+                    tid_s = str(tid)
+                    if tid_s not in lro_pause_idx:
+                        lro_pause_idx[tid_s] = idx
+                        if ev_author:
+                            lro_pause_author[tid_s] = ev_author
 
             saw_lro = False
             if lro_pause_idx:
                 for idx, ev in enumerate(events):
+                    ev_author = str(getattr(ev, "author", "") or "").strip()
                     content = getattr(ev, "content", None)
                     for part in getattr(content, "parts", None) or ():
                         fr = getattr(part, "function_response", None)
@@ -470,6 +477,9 @@ def evaluate_expectations(
                             continue
                         fr_id = str(getattr(fr, "id", "") or "")
                         if fr_id not in lro_pause_idx or idx <= lro_pause_idx[fr_id]:
+                            continue
+                        pause_author = lro_pause_author.get(fr_id, "")
+                        if pause_author and ev_author and ev_author == pause_author:
                             continue
                         payload = getattr(fr, "response", None)
                         status_val = (

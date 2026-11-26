@@ -441,3 +441,55 @@ def test_l03_4_env_precedence_and_bootstrap_regional_fallback(
     assert '"region": "europe-west4"' in p_boot_eu.stdout
 
 
+def test_l06_4_grade_rejects_fake_load_artifacts_and_deploy_region_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """l06_4 grader rejects stub load_artifacts functions and l06_{3,4} honor cfg.resource_region."""
+    from adk_lab.config import AdkLabConfig
+
+    m06 = WORKSHOP_DIR / "m06_config_testing_and_first_deploy"
+    l06_4_dir = m06 / "l06_4_capstone_thelook_analyst"
+    repo_root = WORKSHOP_DIR.parent.parent
+
+    # Verify resolve_deploy_region falls back to cfg.resource_region when GOOGLE_CLOUD_REGION is unset
+    import importlib
+
+    monkeypatch.delenv("GOOGLE_CLOUD_REGION", raising=False)
+    monkeypatch.syspath_prepend(str(WORKSHOP_DIR))
+    eu_cfg = AdkLabConfig(location="global", resource_region="europe-west4")
+    for mod_name in (
+        "m06_config_testing_and_first_deploy.l06_3_first_deploy_to_agent_runtime.demo",
+        "m06_config_testing_and_first_deploy.l06_4_capstone_thelook_analyst.demo",
+    ):
+        demo_mod = importlib.import_module(mod_name)
+        assert demo_mod.resolve_deploy_region(eu_cfg) == "europe-west4"
+
+    # Mutant swapping built-in LoadArtifactsTool for a fake Python function must fail R3 (80/100, rc=1)
+    mutant_file = tmp_path / "mutant_fake_load_artifacts_tool.py"
+    mutant_file.write_text(
+        "import importlib.util\n"
+        "from google.adk.apps import App\n"
+        "from google.adk.tools.load_artifacts_tool import LoadArtifactsTool\n"
+        f"_SOL = {str(l06_4_dir / 'solution.py')!r}\n"
+        "def load_artifacts(artifact_names):\n"
+        "    return {'status': 'fake', 'loaded': artifact_names}\n"
+        "def build_capstone_stage1(cfg, *, offline=True):\n"
+        "    spec = importlib.util.spec_from_file_location('_sol_wrap_l06_4', _SOL)\n"
+        "    mod = importlib.util.module_from_spec(spec)\n"
+        "    spec.loader.exec_module(mod)\n"
+        "    res = mod.build_capstone_stage1(cfg, offline=offline)\n"
+        "    orig_app = res['app']\n"
+        "    fake_tools = [load_artifacts if isinstance(t, LoadArtifactsTool) else t for t in orig_app.root_agent.tools]\n"
+        "    fake_agent = orig_app.root_agent.model_copy(update={'tools': fake_tools})\n"
+        "    res['app'] = App(name=orig_app.name, root_agent=fake_agent, plugins=list(orig_app.plugins or []))\n"
+        "    return res\n",
+        encoding="utf-8",
+    )
+    p_mut = _run_python(l06_4_dir / "grade.py", "--offline", "--target", str(mutant_file), cwd=repo_root)
+    assert p_mut.returncode == 1, f"Fake load_artifacts stub MUST fail R3:\n{p_mut.stdout}\n{p_mut.stderr}"
+    assert "80 / 100" in p_mut.stdout
+    assert "LoadArtifactsTool" in p_mut.stdout
+
+
+

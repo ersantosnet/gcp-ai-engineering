@@ -13,9 +13,10 @@ def evaluate_catalog_gate(table_fqn: str, aspects: Mapping[str, Any]) -> dict[st
     """Return an allow/block governance decision from Knowledge Catalog aspects.
 
     Requirements:
-      1. Block when `allowed_for_llm` is `False`, `pii_present` is `True`,
-         `classification`/`data_governance.sensitivity` is in
-         `{"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED"}`, or `pii_columns` is non-empty.
+      1. Fail closed whenever `aspects` is not a mapping, `data_governance.allowed_for_llm`
+         is explicitly disallowed (`False` / `"false"`), `data_governance.pii_present` is truthy,
+         `classification`/`data_governance.sensitivity` is missing or not in
+         `{"PUBLIC", "INTERNAL"}`, or `pii_columns` is non-empty (treating `None`/`""`/`[]` as empty).
       2. Return `{"table_fqn": table_fqn, "allowed": bool, "reason": str}`.
     """
     raise NotImplementedError("TODO: Implement evaluate_catalog_gate(table_fqn, aspects).")

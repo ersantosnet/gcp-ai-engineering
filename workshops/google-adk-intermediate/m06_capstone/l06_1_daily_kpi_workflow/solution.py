@@ -39,7 +39,7 @@ _FORBIDDEN_SQL_RE = re.compile(
 def check_catalog_policy(table_fqn: str, aspects: Mapping[str, Any]) -> bool:
     """Return True when Knowledge Catalog aspects allow querying `table_fqn`."""
     _ = table_fqn
-    return not is_table_sensitive(dict(aspects))
+    return not is_table_sensitive(aspects)
 
 
 def check_readonly_sql(sql: str) -> bool:
@@ -59,9 +59,12 @@ def mask_with_dlp(payload: Mapping[str, Any], dlp_client: Any) -> dict[str, Any]
     }
 
 
-async def run_resumable_capstone_cycle(offline: bool = True) -> dict[str, Any]:
+async def run_resumable_capstone_cycle(
+    offline: bool = True,
+    cfg: AdkLabConfig | None = None,
+) -> dict[str, Any]:
     """Execute the full Stage 2 resumable Workflow through Turn 1 pause and Turn 2 approval."""
-    cfg = AdkLabConfig.from_env()
+    cfg = cfg or AdkLabConfig.from_env(workshop_root=LESSON_DIR.parent.parent)
     cfg.apply_warning_free_env()
     audit_logs: list[dict[str, Any]] = []
     PUBLISHED_BRIEFS.clear()
@@ -162,9 +165,10 @@ def main() -> int:
     parser.add_argument("--offline", action="store_true")
     args, _ = parser.parse_known_args()
     offline = bool(args.offline or is_offline_mode())
+    cfg: AdkLabConfig | None = None
     if not offline:
         try:
-            verify_gcp_preflight(
+            cfg = verify_gcp_preflight(
                 required_apis=(
                     "aiplatform.googleapis.com",
                     "bigquery.googleapis.com",
@@ -180,7 +184,7 @@ def main() -> int:
                 print(exc.hint, file=sys.stderr)
             return exc.exit_code
     with offline_mode_context(offline):
-        out = asyncio.run(run_resumable_capstone_cycle(offline=offline))
+        out = asyncio.run(run_resumable_capstone_cycle(offline=offline, cfg=cfg))
     assert out["confirmation_requested"] is True
     assert out["published_before_confirm"] == 0
     assert out["confirmation_resumed"] is True

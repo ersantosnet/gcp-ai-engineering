@@ -196,6 +196,26 @@ def test_sanitizer_masks_sensitive_values_and_preserves_public_projects() -> Non
     assert nested["proj"] == "acm***01"
     assert nested["items"] == ["[REDACTED_TOKEN]"]
 
+    glued_raw = (
+        f"prefix{api_key} token_{gh_pat} "
+        f"http://{internal_go} https://{internal_bug} https://{internal_cl} "
+        "https://example.com/go/public-doc https://aiplatform.googleapis.com/v1/a/b/123456"
+    )
+    glued_cleaned = sanitize_text(glued_raw)
+    assert api_key not in glued_cleaned
+    assert gh_pat not in glued_cleaned
+    assert internal_go not in glued_cleaned
+    assert internal_bug not in glued_cleaned
+    assert internal_cl not in glued_cleaned
+    assert "http://" + "go/" not in glued_cleaned
+    assert "https://" + "b/" not in glued_cleaned
+    assert "https://" + "c" + "l/" not in glued_cleaned
+    assert "[REDACTED_API_KEY]" in glued_cleaned
+    assert "[REDACTED_TOKEN]" in glued_cleaned
+    assert glued_cleaned.count("[REDACTED_INTERNAL_LINK]") == 3
+    assert "https://example.com/go/public-doc" in glued_cleaned
+    assert "https://aiplatform.googleapis.com/v1/a/b/123456" in glued_cleaned
+
 
 def test_from_env_explicit_environ_ignores_cwd_dotenv(
     tmp_path: Path,

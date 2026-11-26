@@ -63,7 +63,7 @@ flowchart LR
 ```diff
 --- m05_hitl_and_async_tools/l05_4_event_tools_pubsub_and_eventarc/agent.py
 +++ m06_capstone/l06_1_daily_kpi_workflow/agent.py
-@@ -1,66 +1,303 @@
+@@ -1,66 +1,314 @@
 -"""Lesson l05_4: Event-driven alert triage with PubSubToolset and EventarcToolset."""
 +"""Stage 2 Capstone (l06_1): TheLook Daily KPI Workflow uniting M01-M05 pillars.
 +
@@ -78,6 +78,7 @@ flowchart LR
  import os
 +import re
 +import time
++from collections.abc import Mapping
 +from typing import Any
  
  from google.adk.agents import LlmAgent
@@ -131,7 +132,7 @@ flowchart LR
 +    r"\bfrom\s+[^\s,;()]+(?:\s+(?:as\s+)?[a-zA-Z0-9_]+)?\s*,", re.IGNORECASE
 +)
 +TABLE_FQN_RE = re.compile(r"^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+){1,2}$")
-+RESTRICTED_LEVELS = frozenset({"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED", "UNKNOWN"})
++APPROVED_LEVELS = frozenset({"PUBLIC", "INTERNAL"})
 +DLP_INFO_TYPES = (
 +    "EMAIL_ADDRESS",
 +    "PHONE_NUMBER",
@@ -202,16 +203,26 @@ flowchart LR
 +    return None
 +
 +
-+def is_table_sensitive(aspects: dict[str, Any]) -> bool:
++def is_table_sensitive(aspects: Mapping[str, Any]) -> bool:
 +    """Return True when Knowledge Catalog aspects mark a table restricted or PII-bearing."""
-+    level = str(
-+        aspects.get("classification") or aspects.get("data_governance.sensitivity") or ""
-+    ).upper()
 +    return (
-+        aspects.get("data_governance.allowed_for_llm") is False
++        not isinstance(aspects, Mapping)
++        or any(
++            v is not True and not (isinstance(v, str) and v.strip().lower() == "true")
++            for v in (aspects.get("data_governance.allowed_for_llm"),)
++            if v is not None
++        )
 +        or bool(aspects.get("data_governance.pii_present"))
-+        or level in RESTRICTED_LEVELS
-+        or bool(str(aspects.get("pii_columns", "")).strip())
++        or not any(
++            v is not None
++            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
++        )
++        or any(
++            not isinstance(v, str) or v.strip().upper() not in APPROVED_LEVELS
++            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
++            if v is not None
++        )
++        or bool(str(aspects.get("pii_columns") or "").strip())
 +    )
 +
 +

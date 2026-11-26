@@ -75,7 +75,7 @@ async def _run_offline_smoke() -> tuple[list[str], str]:
             return {"status": "ok", "entries": catalog.search_entries(prompt)}
 
         def execute_sql(query: str) -> dict[str, Any]:
-            return {"status": "ok", "rows": bq.query(query, maximum_bytes_billed=50 * 1024 * 1024)}
+            return {"status": "ok", "rows": bq.query(query, maximum_bytes_billed=52_428_800)}
 
         agent = LlmAgent(
             name="thelook_bigquery_toolset_agent",
@@ -114,8 +114,9 @@ def run_checks() -> None:
     assert cfg.maximum_bytes_billed == 50 * 1024 * 1024
     assert cfg.max_query_result_rows == 20
 
+    sub_floor_bytes = 5_000_000
     try:
-        BigQueryToolConfig(write_mode=WriteMode.BLOCKED, maximum_bytes_billed=5_000_000)
+        BigQueryToolConfig(write_mode=WriteMode.BLOCKED, maximum_bytes_billed=sub_floor_bytes)
         raise AssertionError("Expected ValidationError for maximum_bytes_billed < 10_485_760.")
     except (ValidationError, ValueError):
         pass

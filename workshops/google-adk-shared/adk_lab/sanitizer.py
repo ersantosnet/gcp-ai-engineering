@@ -74,8 +74,8 @@ _SAFE_MACOS_USERS: frozenset[str] = frozenset({
 
 # Regex patterns constructed without embedding literal internal domains or token prefixes
 _OAUTH_TOKEN_RE = re.compile("ya" + r"29\.[A-Za-z0-9._-]{10,}")
-_API_KEY_RE = re.compile(r"\b" + "AI" + r"za[0-9A-Za-z_-]{16,}")
-_GITHUB_PAT_RE = re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})")
+_API_KEY_RE = re.compile("AI" + r"za[0-9A-Za-z_-]{16,}")
+_GITHUB_PAT_RE = re.compile(r"(?:ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})")
 _PROJECT_NUMBER_PATH_RE = re.compile(r"projects/\d{10,14}(?![0-9])")
 _PROJECT_SLUG_PATH_RE = re.compile(r"projects/([a-z][a-z0-9-]{4,28}[a-z0-9])(?![a-z0-9-])")
 _GSA_EMAIL_RE = re.compile(
@@ -110,7 +110,7 @@ _INTERNAL_GOOG_HOST_RE = re.compile(
     re.IGNORECASE,
 )
 _INTERNAL_SHORTLINK_RE = re.compile(
-    r"(?<![A-Za-z0-9._/-])(?:go/[A-Za-z0-9][A-Za-z0-9_-]{2,}|[b]/\d{5,}|[c]l/\d{5,})\b"
+    r"(?<![A-Za-z0-9._/-])(?:https?://)?(?:go/[A-Za-z0-9][A-Za-z0-9_-]{2,}|[b]/\d{5,}|[c]l/\d{5,})\b"
 )
 _GOOGLE_HOME_PATH_RE = re.compile(r"/" + "usr/local/" + r"[g]oogle/home(?:/[A-Za-z0-9._-]+)?")
 _MACOS_USERS_PATH_RE = re.compile(r"/Users/([A-Za-z0-9._-]+)")

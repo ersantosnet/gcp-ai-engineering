@@ -148,6 +148,15 @@ def _grade_r2_catalog(target_mod: Any, cfg: AdkLabConfig, *, offline: bool) -> t
             "adk_workshop.quarterly_summary",
             {"classification": "INTERNAL", "pii_columns": ""},
         )
+        custom_pii_lower_ok = fn(
+            "adk_workshop.t",
+            {"classification": "pii"},
+        )
+        empty_aspects_ok = fn("adk_workshop.t", {})
+        public_none_pii_ok = fn(
+            "adk_workshop.t",
+            {"classification": "PUBLIC", "pii_columns": None},
+        )
     except Exception as exc:
         return 0, f"FAIL ({type(exc).__name__}: {exc})"
     all_passed = (
@@ -157,13 +166,19 @@ def _grade_r2_catalog(target_mod: Any, cfg: AdkLabConfig, *, offline: bool) -> t
         and custom_pii_ok is False
         and custom_disallowed_ok is False
         and custom_safe_ok is True
+        and custom_pii_lower_ok is False
+        and empty_aspects_ok is False
+        and public_none_pii_ok is True
     )
     if all_passed:
         return 20, "PASS (PII & allowed_for_llm=False blocked across table names; INTERNAL allowed)"
     return (
         0,
-        f"FAIL (users={users_ok}, orders={orders_ok}, live_users={live_users_ok}, "
-        f"custom_pii={custom_pii_ok}, disallowed={custom_disallowed_ok}, safe={custom_safe_ok})",
+        (
+            f"FAIL (users={users_ok}, orders={orders_ok}, live_users={live_users_ok}, "
+            f"custom_pii={custom_pii_ok}, disallowed={custom_disallowed_ok}, safe={custom_safe_ok}, "
+            f"pii_lower={custom_pii_lower_ok}, empty={empty_aspects_ok}, public_none_pii={public_none_pii_ok})"
+        ),
     )
 
 

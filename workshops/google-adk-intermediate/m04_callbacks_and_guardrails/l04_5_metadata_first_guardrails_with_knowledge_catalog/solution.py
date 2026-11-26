@@ -14,21 +14,40 @@ from adk_lab.config import AdkLabConfig
 from adk_lab.fakes import FakeKnowledgeCatalogClient
 from adk_lab.offline import is_offline_mode, offline_mode_context
 
-_RESTRICTED = frozenset({"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED", "UNKNOWN"})
+_APPROVED = frozenset({"PUBLIC", "INTERNAL"})
 
 
 def evaluate_catalog_gate(table_fqn: str, aspects: Mapping[str, Any]) -> dict[str, Any]:
     """Evaluate Knowledge Catalog sensitivity aspects before querying BigQuery."""
-    if aspects.get("data_governance.allowed_for_llm") is False:
+    if not isinstance(aspects, Mapping):
+        return {"table_fqn": table_fqn, "allowed": False, "reason": "invalid_aspects"}
+    allowed_flag = aspects.get("data_governance.allowed_for_llm")
+    if (
+        allowed_flag is not None
+        and allowed_flag is not True
+        and not (isinstance(allowed_flag, str) and allowed_flag.strip().lower() == "true")
+    ):
         return {"table_fqn": table_fqn, "allowed": False, "reason": "allowed_for_llm=False"}
     if bool(aspects.get("data_governance.pii_present")):
         return {"table_fqn": table_fqn, "allowed": False, "reason": "pii_present=True"}
-    level = str(
-        aspects.get("classification") or aspects.get("data_governance.sensitivity") or ""
-    ).upper()
-    if level in _RESTRICTED:
-        return {"table_fqn": table_fqn, "allowed": False, "reason": f"classification={level}"}
-    if str(aspects.get("pii_columns", "")).strip():
+    raw_levels = [
+        v
+        for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+        if v is not None
+    ]
+    if not raw_levels:
+        return {"table_fqn": table_fqn, "allowed": False, "reason": "classification=MISSING"}
+    for raw_level in raw_levels:
+        if not isinstance(raw_level, str):
+            return {"table_fqn": table_fqn, "allowed": False, "reason": "classification=INVALID"}
+        level = raw_level.strip().upper()
+        if level not in _APPROVED:
+            return {
+                "table_fqn": table_fqn,
+                "allowed": False,
+                "reason": f"classification={level or 'MISSING'}",
+            }
+    if str(aspects.get("pii_columns") or "").strip():
         return {"table_fqn": table_fqn, "allowed": False, "reason": "pii_columns_present"}
     return {"table_fqn": table_fqn, "allowed": True, "reason": "approved_internal_or_public"}
 
@@ -71,6 +90,15 @@ def main() -> int:
         {"classification": "UNKNOWN", "pii_columns": ""},
     )
     assert untagged["allowed"] is False
+    assert evaluate_catalog_gate("adk_workshop.empty_aspect", {})["allowed"] is False
+    assert evaluate_catalog_gate("adk_workshop.pii_table", {"classification": "pii"})["allowed"] is False
+    assert evaluate_catalog_gate("adk_workshop.conf_table", {"classification": "CONFIDENTIAL"})["allowed"] is False
+    assert (
+        evaluate_catalog_gate(
+            "adk_workshop.public_table", {"classification": "PUBLIC", "pii_columns": None}
+        )["allowed"]
+        is True
+    )
     print("[offline] l04_5 solution checks passed (users and untagged blocked, orders allowed).")
     return 0
 

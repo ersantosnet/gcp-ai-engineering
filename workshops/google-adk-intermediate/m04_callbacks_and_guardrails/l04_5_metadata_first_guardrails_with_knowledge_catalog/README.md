@@ -17,7 +17,7 @@ Scanning rows *after* BigQuery executes (post-hoc DLP) is an essential safety ne
 
 ### Why Copied TheLook Tables Are Required
 
-- **What it does:** Before `preview_workshop_table` runs SQL, `enforce_catalog_sensitivity` validates the table identifier and reads the target table's Knowledge Catalog entry aspects. If the identifier is malformed or the aspect flags restricted or untagged data (`allowed_for_llm=False`, `pii_present=True`, `classification in {"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED", "UNKNOWN"}`, or non-empty `pii_columns`), the callback returns a blocked dictionary and BigQuery is never called.
+- **What it does:** Before `preview_workshop_table` runs SQL, `enforce_catalog_sensitivity` validates the table identifier and reads the target table's Knowledge Catalog entry aspects. If the identifier is malformed or the aspect flags restricted or untagged data (`allowed_for_llm` explicitly disallowed, `pii_present=True`, `classification` missing or not in `APPROVED_LEVELS = {"PUBLIC", "INTERNAL"}`, or non-empty `pii_columns`), the callback returns a blocked dictionary and BigQuery is never called.
 - **Why you care:** External public datasets under `bigquery-public-data.thelook_ecommerce` are read-only assets owned by Google, so you cannot attach your project's custom `adk-data-sensitivity` aspect type to them. Running `infra/seed_thelook.py --apply` copies two tiny 500-row slices (`thelook_orders_copy` tagged `INTERNAL`, `thelook_users_copy` tagged `RESTRICTED_PII`) into `<project>.adk_workshop` with 7-day expiration so live governance checks run against real project-owned catalog metadata.
 - **Knob to turn:** Update the table's `adk-data-sensitivity` aspect in Knowledge Catalog to govern agent access centrally—no agent code redeploy required.
 - **Python intuition:**
@@ -56,7 +56,7 @@ flowchart LR
 ```diff
 --- m04_callbacks_and_guardrails/l04_4_event_actions_and_state_deltas/agent.py
 +++ m04_callbacks_and_guardrails/l04_5_metadata_first_guardrails_with_knowledge_catalog/agent.py
-@@ -1,58 +1,122 @@
+@@ -1,58 +1,133 @@
 -"""Lesson l04_4: EventActions (skip_summarization, escalate) and atomic state_delta commits."""
 +"""Lesson l04_5: Metadata-first before_tool_callback using Knowledge Catalog aspects."""
  
@@ -64,6 +64,7 @@ flowchart LR
  
  import os
 +import re
++from collections.abc import Mapping
  from typing import Any
  
  from google.adk.agents import LlmAgent
@@ -76,7 +77,7 @@ flowchart LR
 -    "Jeans": {"orders": 1190, "revenue_usd": 128410.5, "return_rate_pct": 6.1},
 -    "Sweaters": {"orders": 980, "revenue_usd": 94120.25, "return_rate_pct": 7.2},
 -}
-+RESTRICTED_LEVELS = frozenset({"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED", "UNKNOWN"})
++APPROVED_LEVELS = frozenset({"PUBLIC", "INTERNAL"})
 +TABLE_FQN_RE = re.compile(r"^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+){1,2}$")
 +_CLIENTS: dict[str, Any] = {}
  
@@ -117,16 +118,26 @@ flowchart LR
 +    return cleaned if TABLE_FQN_RE.fullmatch(cleaned) else None
 +
 +
-+def is_table_sensitive(aspects: dict[str, Any]) -> bool:
++def is_table_sensitive(aspects: Mapping[str, Any]) -> bool:
 +    """Evaluate sensitivity fields across both offline fake aspects and live Dataplex aspects."""
-+    level = str(
-+        aspects.get("classification") or aspects.get("data_governance.sensitivity") or ""
-+    ).upper()
 +    return (
-+        aspects.get("data_governance.allowed_for_llm") is False
++        not isinstance(aspects, Mapping)
++        or any(
++            v is not True and not (isinstance(v, str) and v.strip().lower() == "true")
++            for v in (aspects.get("data_governance.allowed_for_llm"),)
++            if v is not None
++        )
 +        or bool(aspects.get("data_governance.pii_present"))
-+        or level in RESTRICTED_LEVELS
-+        or bool(str(aspects.get("pii_columns", "")).strip())
++        or not any(
++            v is not None
++            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
++        )
++        or any(
++            not isinstance(v, str) or v.strip().upper() not in APPROVED_LEVELS
++            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
++            if v is not None
++        )
++        or bool(str(aspects.get("pii_columns") or "").strip())
 +    )
 +
 +
@@ -224,16 +235,29 @@ flowchart LR
 `is_table_sensitive` evaluates both the live Dataplex aspect template fields (`classification`, `pii_columns`) provisioned by `infra/main.tf` and the offline `FakeKnowledgeCatalogClient` keys:
 
 ```python
-def is_table_sensitive(aspects: dict[str, Any]) -> bool:
+APPROVED_LEVELS = frozenset({"PUBLIC", "INTERNAL"})
+
+
+def is_table_sensitive(aspects: Mapping[str, Any]) -> bool:
     """Evaluate sensitivity fields across both offline fake aspects and live Dataplex aspects."""
-    level = str(
-        aspects.get("classification") or aspects.get("data_governance.sensitivity") or ""
-    ).upper()
     return (
-        aspects.get("data_governance.allowed_for_llm") is False
+        not isinstance(aspects, Mapping)
+        or any(
+            v is not True and not (isinstance(v, str) and v.strip().lower() == "true")
+            for v in (aspects.get("data_governance.allowed_for_llm"),)
+            if v is not None
+        )
         or bool(aspects.get("data_governance.pii_present"))
-        or level in RESTRICTED_LEVELS
-        or bool(str(aspects.get("pii_columns", "")).strip())
+        or not any(
+            v is not None
+            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+        )
+        or any(
+            not isinstance(v, str) or v.strip().upper() not in APPROVED_LEVELS
+            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+            if v is not None
+        )
+        or bool(str(aspects.get("pii_columns") or "").strip())
     )
 ```
 

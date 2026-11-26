@@ -56,11 +56,8 @@ DEPRECATED_DEPLOY_FLAGS = frozenset({
 
 
 def resolve_deploy_region(cfg: AdkLabConfig) -> str:
-    """Resolve regional Agent Runtime deployment target (`us-central1` when inference uses `global`)."""
-    explicit = os.getenv("GOOGLE_CLOUD_REGION", "").strip()
-    if explicit:
-        return explicit
-    return "us-central1" if cfg.location.strip().lower() == "global" else cfg.location
+    """Resolve regional Agent Runtime deployment target (`cfg.resource_region` when inference uses `global`)."""
+    return os.getenv("GOOGLE_CLOUD_REGION", "").strip().lower() or cfg.resource_region
 
 
 def build_deploy_command(cfg: AdkLabConfig, lesson_dir: Path = LESSON_DIR) -> list[str]:

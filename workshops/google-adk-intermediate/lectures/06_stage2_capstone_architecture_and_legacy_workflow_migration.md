@@ -130,6 +130,7 @@ Notice how `agent.py` stays well under the `150`-line capstone simplicity budget
 import os
 import re
 import time
+from collections.abc import Mapping
 from typing import Any
 
 from google.adk.agents import LlmAgent
@@ -141,7 +142,7 @@ from google.adk.tools.tool_context import ToolContext
 from google.adk.workflow import START, Workflow, node
 
 MODEL_ID = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-RESTRICTED_TIERS = frozenset({"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED"})
+APPROVED_LEVELS = frozenset({"PUBLIC", "INTERNAL"})
 FORBIDDEN_SQL_RE = re.compile(
     r"\b(insert|update|delete|drop|truncate|merge|alter|create)\b", re.IGNORECASE
 )
@@ -176,6 +177,29 @@ def on_after_agent(callback_context: CallbackContext) -> None:
     return None
 
 
+def is_table_sensitive(aspects: Mapping[str, Any]) -> bool:
+    """Return True when Knowledge Catalog aspects mark a table restricted or PII-bearing."""
+    return (
+        not isinstance(aspects, Mapping)
+        or any(
+            v is not True and not (isinstance(v, str) and v.strip().lower() == "true")
+            for v in (aspects.get("data_governance.allowed_for_llm"),)
+            if v is not None
+        )
+        or bool(aspects.get("data_governance.pii_present"))
+        or not any(
+            v is not None
+            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+        )
+        or any(
+            not isinstance(v, str) or v.strip().upper() not in APPROVED_LEVELS
+            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+            if v is not None
+        )
+        or bool(str(aspects.get("pii_columns") or "").strip())
+    )
+
+
 def enforce_capstone_before_tool(
     tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
 ) -> dict[str, Any] | None:
@@ -184,8 +208,7 @@ def enforce_capstone_before_tool(
     table_fqn = str(args.get("table_fqn", ""))
     sql = str(args.get("sql", ""))
     aspects = fetch_catalog_aspects(table_fqn)
-    tier = str(aspects.get("classification") or aspects.get("data_governance.sensitivity") or "").upper()
-    if tier in RESTRICTED_TIERS or aspects.get("data_governance.allowed_for_llm") is False:
+    if is_table_sensitive(aspects):
         tool_context.state["catalog_blocked"] = True
         return {"blocked": True, "error": f"Knowledge Catalog blocked '{table_fqn}'."}
     if FORBIDDEN_SQL_RE.search(sql):

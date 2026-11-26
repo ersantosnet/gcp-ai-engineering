@@ -1482,6 +1482,13 @@ def _check_agent_py_simplicity(agent_py: Path, *, max_logical_lines: int) -> lis
         ):
             doc_nodes.add(id(node.body[0].value))
 
+    adk_lab_aliases: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "adk_lab":
+                    adk_lab_aliases.add(alias.asname or alias.name)
+
     try_types: tuple[type[ast.AST], ...] = (
         (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
     )
@@ -1513,6 +1520,15 @@ def _check_agent_py_simplicity(agent_py: Path, *, max_logical_lines: int) -> lis
                     errors.append(
                         f"{agent_py}:{lineno}: Prohibited offline import 'adk_lab.{alias.name}' inside agent.py"
                     )
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in adk_lab_aliases
+            and node.attr in {"offline", "fakes"}
+        ):
+            errors.append(
+                f"{agent_py}:{lineno}: Prohibited offline reference 'adk_lab.{node.attr}' inside agent.py"
+            )
         elif isinstance(node, ast.Name) and node.id in {"ScriptedLlm", "offline_llm"}:
             errors.append(
                 f"{agent_py}:{lineno}: Prohibited offline reference '{node.id}' inside agent.py"
@@ -1694,6 +1710,9 @@ def _extract_fallback_strings(expr: ast.AST | None) -> list[str]:
         return []
     if isinstance(expr, ast.Dict):
         out: list[str] = []
+        for key in expr.keys:
+            if key is not None:
+                out.extend(_extract_fallback_strings(key))
         for val in expr.values:
             out.extend(_extract_fallback_strings(val))
         return out
@@ -1797,7 +1816,13 @@ def check_adk_python_ast(
                         errors.append(
                             f"{source_ref}:{sub_line}: Prohibited simulated fallback inside except handler"
                         )
-                elif isinstance(sub, (ast.Return, ast.Assign, ast.AnnAssign)) and sub.value is not None:
+                elif (
+                    isinstance(
+                        sub,
+                        (ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Yield, ast.YieldFrom),
+                    )
+                    and sub.value is not None
+                ):
                     chunks = _extract_fallback_strings(sub.value)
                     if "simulat" in " ".join(chunks).lower():
                         sub_line = getattr(sub, "lineno", lineno)
@@ -2124,17 +2149,45 @@ def check_adk_moved_stubs(wname: str, wdir: Path) -> list[str]:
     return errors
 
 
-def _extract_bind_host_expr(expr: ast.AST | None) -> tuple[str | None, str]:
-    """Resolve literal or env-fallback (`os.getenv` / `os.environ.get` / `or`) bind host strings."""
+def _extract_bind_host_expr(
+    expr: ast.AST | None,
+    *,
+    bindings: dict[str, ast.AST] | None = None,
+    _seen: frozenset[str] = frozenset(),
+) -> tuple[str | None, str]:
+    """Resolve literal, variable, or env-fallback (`os.getenv` / `os.environ.get` / `or`) bind host strings."""
     if expr is None:
         return None, ""
+    if isinstance(expr, ast.Name) and bindings and expr.id in bindings and expr.id not in _seen:
+        return _extract_bind_host_expr(
+            bindings[expr.id],
+            bindings=bindings,
+            _seen=_seen | {expr.id},
+        )
     norm, disp = _extract_ast_str_prefix(expr, allow_join=True)
     if norm is not None and not disp.endswith("..."):
         return norm, disp
     if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.Or) and expr.values:
-        return _extract_bind_host_expr(expr.values[-1])
+        last_safe: tuple[str | None, str] = (None, "")
+        for idx, operand in enumerate(expr.values):
+            o_norm, o_disp = _extract_bind_host_expr(operand, bindings=bindings, _seen=_seen)
+            if o_norm is None or o_disp.endswith("..."):
+                continue
+            if o_norm == "" and idx < len(expr.values) - 1:
+                continue
+            if o_norm not in ADK_SAFE_BIND_HOSTS:
+                return o_norm, o_disp
+            last_safe = (o_norm, o_disp)
+        return last_safe
     if isinstance(expr, ast.Call):
         fn = expr.func
+        if (
+            isinstance(fn, ast.Attribute)
+            and fn.attr in {"strip", "lstrip", "rstrip", "lower", "upper"}
+            and not expr.args
+            and not expr.keywords
+        ):
+            return _extract_bind_host_expr(fn.value, bindings=bindings, _seen=_seen)
         is_getenv = (
             (
                 isinstance(fn, ast.Attribute)
@@ -2162,8 +2215,79 @@ def _extract_bind_host_expr(expr: ast.AST | None) -> tuple[str | None, str]:
                         default_expr = kw.value
                         break
             if default_expr is not None:
-                return _extract_bind_host_expr(default_expr)
+                return _extract_bind_host_expr(default_expr, bindings=bindings, _seen=_seen)
     return None, ""
+
+
+def _collect_calls_with_bindings(tree: ast.Module) -> list[tuple[ast.Call, dict[str, ast.AST]]]:
+    """Collect `(call_node, visible_bindings)` pairs respecting module and function scopes."""
+    module_bindings: dict[str, ast.AST] = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            module_bindings[stmt.targets[0].id] = stmt.value
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+            module_bindings[stmt.target.id] = stmt.value
+
+    out: list[tuple[ast.Call, dict[str, ast.AST]]] = []
+
+    def _collect_expr_calls(node: ast.AST, scope: dict[str, ast.AST]) -> None:
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Call):
+                out.append((sub, dict(scope)))
+
+    def _walk_block(stmts: Sequence[ast.stmt], scope: dict[str, ast.AST]) -> None:
+        for stmt in stmts:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                fn_scope = dict(scope)
+                for dec in stmt.decorator_list:
+                    _collect_expr_calls(dec, scope)
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    pos_args = list(stmt.args.posonlyargs) + list(stmt.args.args)
+                    n_no_default = len(pos_args) - len(stmt.args.defaults)
+                    for idx, arg in enumerate(pos_args):
+                        if idx >= n_no_default:
+                            default_expr = stmt.args.defaults[idx - n_no_default]
+                            _collect_expr_calls(default_expr, scope)
+                            fn_scope[arg.arg] = default_expr
+                        else:
+                            fn_scope.pop(arg.arg, None)
+                    for arg, kw_def in zip(stmt.args.kwonlyargs, stmt.args.kw_defaults, strict=False):
+                        if kw_def is not None:
+                            _collect_expr_calls(kw_def, scope)
+                            fn_scope[arg.arg] = kw_def
+                        else:
+                            fn_scope.pop(arg.arg, None)
+                _walk_block(stmt.body, fn_scope)
+                continue
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                _collect_expr_calls(stmt.value, scope)
+                scope[stmt.targets[0].id] = stmt.value
+                continue
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                _collect_expr_calls(stmt.value, scope)
+                scope[stmt.target.id] = stmt.value
+                continue
+            for field, value in ast.iter_fields(stmt):
+                if field in {"body", "orelse", "finalbody"} and isinstance(value, list):
+                    _walk_block(value, scope)
+                elif field == "handlers" and isinstance(value, list):
+                    for handler in value:
+                        if isinstance(handler, ast.ExceptHandler):
+                            _walk_block(handler.body, scope)
+                elif field == "cases" and isinstance(value, list):
+                    for case in value:
+                        body = getattr(case, "body", None)
+                        if isinstance(body, list):
+                            _walk_block(body, scope)
+                elif isinstance(value, ast.AST):
+                    _collect_expr_calls(value, scope)
+                elif isinstance(value, list):
+                    for item in value:
+                        if isinstance(item, ast.AST):
+                            _collect_expr_calls(item, scope)
+
+    _walk_block(tree.body, dict(module_bindings))
+    return out
 
 
 def check_adk_web_app_safety(wname: str, wdir: Path) -> list[str]:
@@ -2211,34 +2335,33 @@ def check_adk_web_app_safety(wname: str, wdir: Path) -> list[str]:
             except SyntaxError as exc:
                 errors.append(f"{fpath}: SyntaxError: {exc}")
                 continue
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call):
-                    lineno = getattr(node, "lineno", 1)
-                    kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg}
-                    if "host" in kw_map:
-                        h_norm, h_disp = _extract_bind_host_expr(kw_map["host"])
-                        if h_norm is not None and not h_disp.endswith("...") and h_norm not in ADK_SAFE_BIND_HOSTS:
+            for node, bindings in _collect_calls_with_bindings(tree):
+                lineno = getattr(node, "lineno", 1)
+                kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+                if "host" in kw_map:
+                    h_norm, h_disp = _extract_bind_host_expr(kw_map["host"], bindings=bindings)
+                    if h_norm is not None and not h_disp.endswith("...") and h_norm not in ADK_SAFE_BIND_HOSTS:
+                        errors.append(
+                            f"{fpath}:{lineno}: Prohibited web server bind host={h_disp!r}; "
+                            "bind '127.0.0.1' or 'localhost'"
+                        )
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "add_argument"
+                    and "default" in kw_map
+                ):
+                    arg_strs = [_extract_ast_str_prefix(a)[0] for a in node.args]
+                    if "--host" in arg_strs:
+                        d_norm, d_disp = _extract_bind_host_expr(kw_map["default"], bindings=bindings)
+                        if (
+                            d_norm is not None
+                            and not d_disp.endswith("...")
+                            and d_norm not in ADK_SAFE_BIND_HOSTS
+                        ):
                             errors.append(
-                                f"{fpath}:{lineno}: Prohibited web server bind host={h_disp!r}; "
-                                "bind '127.0.0.1' or 'localhost'"
+                                f"{fpath}:{lineno}: Prohibited '--host' default={d_disp!r}; "
+                                "default to '127.0.0.1'"
                             )
-                    if (
-                        isinstance(node.func, ast.Attribute)
-                        and node.func.attr == "add_argument"
-                        and "default" in kw_map
-                    ):
-                        arg_strs = [_extract_ast_str_prefix(a)[0] for a in node.args]
-                        if "--host" in arg_strs:
-                            d_norm, d_disp = _extract_bind_host_expr(kw_map["default"])
-                            if (
-                                d_norm is not None
-                                and not d_disp.endswith("...")
-                                and d_norm not in ADK_SAFE_BIND_HOSTS
-                            ):
-                                errors.append(
-                                    f"{fpath}:{lineno}: Prohibited '--host' default={d_disp!r}; "
-                                    "default to '127.0.0.1'"
-                                )
     return errors
 
 

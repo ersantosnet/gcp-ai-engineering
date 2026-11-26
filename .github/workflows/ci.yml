@@ -20,6 +20,7 @@ env:
   LOKY_MAX_CPU_COUNT: "1"
   MPLBACKEND: "Agg"
   ADK_OFFLINE: "1"
+  UV_EXCLUDE_NEWER: "2026-11-26T00:00:00Z"
 
 jobs:
   lint-and-guards:
@@ -120,9 +121,9 @@ jobs:
         run: uv run --project tools verify-workshop apache-spark-ml --workers 2
 
   adk-and-mlops:
-    name: Google ADK (4 Workshops) & Agent Platform MLOps
+    name: Agent Platform MLOps Workshop
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
@@ -130,19 +131,50 @@ jobs:
           python-version: "3.12"
       - name: Sync environments
         run: |
-          uv sync --locked --project tools
-          uv sync --locked --project workshops/agent-platform-mlops
-          uv sync --locked --project workshops/google-adk-basics
-          uv sync --locked --project workshops/google-adk-intermediate
-          uv sync --locked --project workshops/google-adk-advanced
-          uv sync --locked --project workshops/google-adk-agentcli
-      - name: Verify MLOps and ADK workshops
+          uv sync --project tools
+          uv sync --project workshops/agent-platform-mlops
+      - name: Verify agent-platform-mlops workshop
+        run: uv run --project tools verify-workshop agent-platform-mlops
+
+  google-adk-gates:
+    name: Google ADK 2.15 Offline Gates (Shared + 4 Workshops)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync tools and ADK environments
         run: |
-          uv run --project tools verify-workshop agent-platform-mlops
-          uv run --project tools verify-workshop google-adk-basics
-          uv run --project tools verify-workshop google-adk-intermediate
-          uv run --project tools verify-workshop google-adk-advanced
-          uv run --project tools verify-workshop google-adk-agentcli
+          uv sync --project tools
+          uv sync --project workshops/google-adk-shared
+          uv sync --project workshops/google-adk-basics
+          uv sync --project workshops/google-adk-intermediate
+          uv sync --project workshops/google-adk-advanced
+          uv sync --project workshops/google-adk-agentcli
+      - name: Verify shared adk_lab test suite (offline)
+        run: uv run --project workshops/google-adk-shared pytest -q workshops/google-adk-shared/tests
+      - name: Check ADK workshops for retired model IDs and display names
+        run: |
+          uv run --project tools python tools/check_retired_models.py --include-display-names \
+            workshops/google-adk-shared \
+            workshops/google-adk-basics \
+            workshops/google-adk-intermediate \
+            workshops/google-adk-advanced \
+            workshops/google-adk-agentcli
+      - name: Verify all 4 Google ADK workshops offline (--strict-docs)
+        run: |
+          uv run --project tools verify-workshop google-adk-basics --strict-docs
+          uv run --project tools verify-workshop google-adk-intermediate --strict-docs
+          uv run --project tools verify-workshop google-adk-advanced --strict-docs
+          uv run --project tools verify-workshop google-adk-agentcli --strict-docs
+      - name: Run ADK workshop pytest suites (AgentLoader, Studio :8086, Ops Console :8087)
+        run: |
+          uv run --project workshops/google-adk-basics pytest -q workshops/google-adk-basics/tests
+          uv run --project workshops/google-adk-intermediate pytest -q workshops/google-adk-intermediate/tests
+          uv run --project workshops/google-adk-advanced pytest -q workshops/google-adk-advanced/tests
+          uv run --project workshops/google-adk-agentcli pytest -q workshops/google-adk-agentcli/tests
 
   security-and-harness:
     name: Model Armor & AI-Native Harness Engineering Workshops

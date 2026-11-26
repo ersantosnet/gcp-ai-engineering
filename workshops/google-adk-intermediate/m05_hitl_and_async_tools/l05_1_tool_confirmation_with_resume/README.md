@@ -62,7 +62,7 @@ sequenceDiagram
 ```diff
 --- m04_callbacks_and_guardrails/l04_5_metadata_first_guardrails_with_knowledge_catalog/agent.py
 +++ m05_hitl_and_async_tools/l05_1_tool_confirmation_with_resume/agent.py
-@@ -1,122 +1,86 @@
+@@ -1,133 +1,86 @@
 -"""Lesson l04_5: Metadata-first before_tool_callback using Knowledge Catalog aspects."""
 +"""Lesson l05_1: Dynamic and static HITL tool confirmation with two-turn resume."""
  
@@ -70,6 +70,7 @@ sequenceDiagram
  
  import os
 -import re
+-from collections.abc import Mapping
  from typing import Any
  
  from google.adk.agents import LlmAgent
@@ -79,7 +80,7 @@ sequenceDiagram
 +from google.adk.tools import FunctionTool
  
  MODEL_ID = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
--RESTRICTED_LEVELS = frozenset({"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED", "UNKNOWN"})
+-APPROVED_LEVELS = frozenset({"PUBLIC", "INTERNAL"})
 -TABLE_FQN_RE = re.compile(r"^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+){1,2}$")
 +BYTE_CONFIRM_THRESHOLD = 50_000_000
  _CLIENTS: dict[str, Any] = {}
@@ -110,16 +111,26 @@ sequenceDiagram
 +    return int(client.query(sql, job_config=cfg).total_bytes_processed or 0)
  
  
--def is_table_sensitive(aspects: dict[str, Any]) -> bool:
+-def is_table_sensitive(aspects: Mapping[str, Any]) -> bool:
 -    """Evaluate sensitivity fields across both offline fake aspects and live Dataplex aspects."""
--    level = str(
--        aspects.get("classification") or aspects.get("data_governance.sensitivity") or ""
--    ).upper()
 -    return (
--        aspects.get("data_governance.allowed_for_llm") is False
+-        not isinstance(aspects, Mapping)
+-        or any(
+-            v is not True and not (isinstance(v, str) and v.strip().lower() == "true")
+-            for v in (aspects.get("data_governance.allowed_for_llm"),)
+-            if v is not None
+-        )
 -        or bool(aspects.get("data_governance.pii_present"))
--        or level in RESTRICTED_LEVELS
--        or bool(str(aspects.get("pii_columns", "")).strip())
+-        or not any(
+-            v is not None
+-            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+-        )
+-        or any(
+-            not isinstance(v, str) or v.strip().upper() not in APPROVED_LEVELS
+-            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+-            if v is not None
+-        )
+-        or bool(str(aspects.get("pii_columns") or "").strip())
 -    )
 +def exceeds_byte_threshold(sql: str) -> bool:
 +    """Dynamic `require_confirmation` predicate firing when scan exceeds 50 MB."""

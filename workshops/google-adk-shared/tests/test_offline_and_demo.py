@@ -621,6 +621,53 @@ def test_evaluate_expectations_long_running_resumed_synthetic_events() -> None:
         extra={"long_running_resumed": False},
     )
 
+    authored_pause = SimpleNamespace(author="agent_a", long_running_tool_ids={"lro-2"}, content=None)
+    agent_initial_resp = SimpleNamespace(
+        author="agent_a",
+        long_running_tool_ids=None,
+        content=SimpleNamespace(
+            parts=[
+                SimpleNamespace(
+                    function_response=SimpleNamespace(
+                        id="lro-2",
+                        name="start_job",
+                        response={"ticket": "op-42"},
+                    )
+                )
+            ]
+        ),
+    )
+    user_resume_resp = SimpleNamespace(
+        author="user",
+        long_running_tool_ids=None,
+        content=SimpleNamespace(
+            parts=[
+                SimpleNamespace(
+                    function_response=SimpleNamespace(
+                        id="lro-2",
+                        name="start_job",
+                        response={"ticket": "op-42", "rows": 5},
+                    )
+                )
+            ]
+        ),
+    )
+    assert evaluate_expectations(
+        {"long_running_resumed": True},
+        events=[authored_pause, agent_initial_resp],
+        final_text="",
+        state={},
+    )
+    assert (
+        evaluate_expectations(
+            {"long_running_resumed": True},
+            events=[authored_pause, agent_initial_resp, user_resume_resp],
+            final_text="",
+            state={},
+        )
+        == []
+    )
+
 
 def test_patch_agent_models_walks_node_tool_workflow_parallel_worker_and_sub_nodes() -> None:
     from google.adk.workflow import START, Workflow, node

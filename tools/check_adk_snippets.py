@@ -204,24 +204,510 @@ def _has_forbidden_tool_module_key_in_obj(obj: object) -> bool:
     return False
 
 
+_YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>](?:[+-]\d*|\d+[+-]?)?$")
+_YAML_FLOW_STOP_CHARS: frozenset[str] = frozenset(",[]{}")
+
+
+def _strip_yaml_comment(text: str) -> str:
+    """Strip a trailing `#...` YAML comment outside single/double quotes in O(n)."""
+    quote: str | None = None
+    just_closed_quote = False
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote == '"':
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                quote = None
+                just_closed_quote = True
+            i += 1
+            continue
+        if quote == "'":
+            if ch == "'":
+                if i + 1 < n and text[i + 1] == "'":
+                    i += 2
+                    continue
+                quote = None
+                just_closed_quote = True
+            i += 1
+            continue
+        if ch in ('"', "'") and (i == 0 or text[i - 1] in " \t[{,:"):
+            quote = ch
+            just_closed_quote = False
+            i += 1
+            continue
+        if ch == "#" and (i == 0 or just_closed_quote or text[i - 1] in " \t]}"):
+            return text[:i].rstrip(" \t")
+        just_closed_quote = False
+        i += 1
+    return text.rstrip(" \t")
+
+
+def _strip_yaml_node_props(text: str) -> str:
+    """Strip leading YAML `&anchor` / `!tag` node properties from a value prefix."""
+    cur = text.lstrip(" \t")
+    while cur.startswith(("&", "!")):
+        i = 0
+        n = len(cur)
+        while i < n and cur[i] not in " \t,[]{}":
+            i += 1
+        if i == n or cur[i] not in " \t":
+            break
+        cur = cur[i:].lstrip(" \t")
+    return cur
+
+
+def _is_yaml_seq_dash(text: str) -> bool:
+    return text == "-" or text.startswith(("- ", "-\t"))
+
+
+def _scan_yaml_quoted_scalar(text: str, start: int) -> tuple[str, int] | None:
+    """Scan a single-line YAML single- or double-quoted scalar starting at `start`."""
+    quote = text[start]
+    chars: list[str] = []
+    i = start + 1
+    n = len(text)
+    if quote == '"':
+        while i < n:
+            ch = text[i]
+            if ch == "\\" and i + 1 < n:
+                chars.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                return "".join(chars), i + 1
+            chars.append(ch)
+            i += 1
+        return None
+    while i < n:
+        ch = text[i]
+        if ch == "'":
+            if i + 1 < n and text[i + 1] == "'":
+                chars.append("'")
+                i += 2
+                continue
+            return "".join(chars), i + 1
+        chars.append(ch)
+        i += 1
+    return None
+
+
+def _parse_yaml_block_key(text: str) -> tuple[str, str] | None:
+    """Parse a YAML block mapping `key: rhs` (unquoted or quoted) in O(n)."""
+    cleaned = _strip_yaml_comment(text)
+    if not cleaned:
+        return None
+    n = len(cleaned)
+    if cleaned[0] in ('"', "'"):
+        scanned = _scan_yaml_quoted_scalar(cleaned, 0)
+        if scanned is None:
+            return None
+        key, i = scanned
+        while i < n and cleaned[i] in " \t":
+            i += 1
+        if i >= n or cleaned[i] != ":" or (i + 1 < n and cleaned[i + 1] not in " \t"):
+            return None
+        return key, cleaned[i + 1 :].strip()
+    if cleaned[0] in "[{-":
+        return None
+    for i, ch in enumerate(cleaned):
+        if ch in _YAML_FLOW_STOP_CHARS:
+            return None
+        if ch == ":" and (i + 1 == n or cleaned[i + 1] in " \t"):
+            key = cleaned[:i].strip()
+            return (key, cleaned[i + 1 :].strip()) if key else None
+    return None
+
+
+class _YamlFlowToolsScanner:
+    """Linear-time O(n) YAML flow-collection scanner for `tools[].module` keys."""
+
+    def __init__(self) -> None:
+        self.stack: list[list[object]] = []
+        self.expect_tools_list: bool = False
+        self.expect_tool_item: bool = False
+        self.pending_key: tuple[str, int] | None = None
+        self.in_quote: str | None = None
+        self.quote_buf: list[str] = []
+        self.quote_line: int = 0
+
+    @property
+    def active(self) -> bool:
+        return (
+            bool(self.stack)
+            or self.expect_tools_list
+            or self.expect_tool_item
+            or self.in_quote is not None
+        )
+
+    def _record_scalar(self, scalar: str, line_idx: int) -> None:
+        if self.stack and self.stack[-1][0] in ("dict", "tool_dict") and self.stack[-1][1]:
+            self.pending_key = (scalar, line_idx)
+        else:
+            self.expect_tools_list = False
+
+    def feed(self, text: str, line_idx: int) -> int | None:
+        """Scan one flow segment at `line_idx`; return 0-based line index on forbidden `module:`."""
+        i = 0
+        n = len(text)
+        just_closed_quote = False
+
+        while i < n:
+            if self.in_quote == '"':
+                ch = text[i]
+                if ch == "\\":
+                    if i + 1 < n:
+                        self.quote_buf.append(text[i + 1])
+                        i += 2
+                    else:
+                        i += 1
+                    continue
+                if ch == '"':
+                    self.in_quote = None
+                    scalar = "".join(self.quote_buf)
+                    self.quote_buf = []
+                    self._record_scalar(scalar, self.quote_line)
+                    just_closed_quote = True
+                    i += 1
+                    continue
+                self.quote_buf.append(ch)
+                i += 1
+                continue
+
+            if self.in_quote == "'":
+                ch = text[i]
+                if ch == "'":
+                    if i + 1 < n and text[i + 1] == "'":
+                        self.quote_buf.append("'")
+                        i += 2
+                        continue
+                    self.in_quote = None
+                    scalar = "".join(self.quote_buf)
+                    self.quote_buf = []
+                    self._record_scalar(scalar, self.quote_line)
+                    just_closed_quote = True
+                    i += 1
+                    continue
+                self.quote_buf.append(ch)
+                i += 1
+                continue
+
+            ch = text[i]
+            if ch in " \t":
+                just_closed_quote = False
+                i += 1
+                continue
+            if ch == "#" and (i == 0 or just_closed_quote or text[i - 1] in " \t]}"):
+                break
+            just_closed_quote = False
+
+            if ch == "[":
+                kind = "tools_list" if self.expect_tools_list else "list"
+                self.expect_tools_list = False
+                self.expect_tool_item = False
+                self.pending_key = None
+                self.stack.append([kind, False])
+                i += 1
+                continue
+
+            if ch == "{":
+                if self.expect_tool_item or (self.stack and self.stack[-1][0] == "tools_list"):
+                    kind = "tool_dict"
+                else:
+                    kind = "dict"
+                self.expect_tools_list = False
+                self.expect_tool_item = False
+                self.pending_key = None
+                self.stack.append([kind, True])
+                i += 1
+                continue
+
+            if ch in "]}":
+                self.expect_tools_list = False
+                self.expect_tool_item = False
+                self.pending_key = None
+                if self.stack:
+                    self.stack.pop()
+                i += 1
+                if not self.stack:
+                    break
+                continue
+
+            if ch == ",":
+                self.expect_tools_list = False
+                self.pending_key = None
+                if self.stack and self.stack[-1][0] in ("dict", "tool_dict"):
+                    self.stack[-1][1] = True
+                i += 1
+                continue
+
+            if ch == ":":
+                if self.stack and self.stack[-1][0] in ("dict", "tool_dict"):
+                    if self.pending_key is not None:
+                        key_name, key_line = self.pending_key
+                        if self.stack[-1][0] == "tool_dict" and key_name == "module":
+                            return key_line
+                        if key_name == "tools":
+                            self.expect_tools_list = True
+                        self.pending_key = None
+                    self.stack[-1][1] = False
+                i += 1
+                continue
+
+            if ch in ('"', "'"):
+                self.in_quote = ch
+                self.quote_buf = []
+                self.quote_line = line_idx
+                i += 1
+                continue
+
+            if ch in ("&", "!"):
+                while i < n and text[i] not in " \t,[]{}":
+                    i += 1
+                continue
+
+            start = i
+            while i < n:
+                c = text[i]
+                if c in _YAML_FLOW_STOP_CHARS:
+                    break
+                if c == "#" and i > start and text[i - 1] in " \t":
+                    break
+                if c == ":" and (
+                    i + 1 == n or text[i + 1] in " \t" or text[i + 1] in _YAML_FLOW_STOP_CHARS
+                ):
+                    break
+                i += 1
+            self._record_scalar(text[start:i].strip(), line_idx)
+        return None
+
+
 def _find_forbidden_tool_module_line(block_code: str) -> int | None:
     """Return 0-based line offset if `module:` appears under a `tools:` YAML block."""
+    scanner = _YamlFlowToolsScanner()
     in_tools = False
-    tools_indent = -1
+    tools_key_col = -1
+    seq_indent: int | None = None
+    item_key_col: int | None = None
+    block_scalar_indent: int | None = None
+
+    def _enter_flow(
+        flow_text: str,
+        line_idx: int,
+        *,
+        tools_list: bool = False,
+        tool_item: bool = False,
+    ) -> int | None:
+        scanner.expect_tools_list = tools_list
+        scanner.expect_tool_item = tool_item
+        hit = scanner.feed(flow_text, line_idx)
+        if hit is not None:
+            return hit
+        if not scanner.stack:
+            scanner.expect_tools_list = False
+            scanner.expect_tool_item = False
+        return None
+
+    def _handle_tool_seq_item(
+        indent: int, stripped: str, line_idx: int
+    ) -> tuple[int | None, int | None, int | None]:
+        rest = stripped[1:]
+        if not rest.strip() or rest.lstrip(" \t").startswith("#"):
+            return None, None, None
+        after_dash_ws = len(rest) - len(rest.lstrip(" \t"))
+        item_text = rest.lstrip(" \t")
+        if _is_yaml_seq_dash(item_text):
+            return None, -1, None
+        item_val = _strip_yaml_node_props(_strip_yaml_comment(item_text))
+        if item_val.startswith("{"):
+            return _enter_flow(item_val, line_idx, tool_item=True), -1, None
+        if item_val.startswith("["):
+            return _enter_flow(item_val, line_idx), -1, None
+        if _YAML_BLOCK_SCALAR_RE.match(item_val):
+            return None, -1, indent
+        new_key_col = indent + 1 + after_dash_ws
+        parsed = _parse_yaml_block_key(item_text)
+        if parsed is not None:
+            key, rhs = parsed
+            if key == "module":
+                return line_idx, new_key_col, None
+            rhs_val = _strip_yaml_node_props(rhs)
+            if _YAML_BLOCK_SCALAR_RE.match(rhs_val):
+                return None, new_key_col, indent
+            if rhs_val.startswith(("[", "{")):
+                hit = _enter_flow(rhs_val, line_idx, tools_list=(key == "tools"))
+                return hit, new_key_col, None
+        return None, new_key_col, None
+
     for idx, line in enumerate(block_code.splitlines()):
         stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+        if not stripped:
             continue
         indent = len(line) - len(line.lstrip(" "))
-        if re.match(r"^(?:-\s*)?tools\s*:", stripped):
-            in_tools = True
-            tools_indent = indent
-            continue
-        if in_tools:
-            if indent <= tools_indent and not stripped.startswith("-"):
+
+        if block_scalar_indent is not None:
+            if indent > block_scalar_indent:
+                continue
+            block_scalar_indent = None
+
+        if scanner.active:
+            if indent == 0 and stripped in ("---", "..."):
+                scanner = _YamlFlowToolsScanner()
                 in_tools = False
-            elif re.match(r"^(?:-\s*)?module\s*:", stripped):
-                return idx
+                seq_indent = None
+                item_key_col = None
+                continue
+            hit = scanner.feed(line, idx)
+            if hit is not None:
+                return hit
+            continue
+
+        if stripped.startswith("#"):
+            continue
+
+        if indent == 0 and (stripped in ("---", "...") or stripped.startswith(("--- ", "---\t"))):
+            in_tools = False
+            seq_indent = None
+            item_key_col = None
+            if stripped.startswith(("--- ", "---\t")):
+                doc_rhs = _strip_yaml_node_props(_strip_yaml_comment(stripped[3:].strip()))
+                if doc_rhs.startswith(("[", "{")):
+                    hit = _enter_flow(doc_rhs, idx)
+                    if hit is not None:
+                        return hit
+            continue
+
+        if in_tools:
+            if seq_indent is None:
+                if indent >= tools_key_col and _is_yaml_seq_dash(stripped):
+                    seq_indent = indent
+                    hit, item_key_col, block_scalar_indent = _handle_tool_seq_item(indent, stripped, idx)
+                    if hit is not None:
+                        return hit
+                    continue
+                if indent > tools_key_col:
+                    val_stripped = _strip_yaml_node_props(_strip_yaml_comment(stripped))
+                    in_tools = False
+                    if val_stripped.startswith("["):
+                        hit = _enter_flow(val_stripped, idx, tools_list=True)
+                        if hit is not None:
+                            return hit
+                        continue
+                else:
+                    in_tools = False
+            elif indent < seq_indent or (indent == seq_indent and not _is_yaml_seq_dash(stripped)):
+                in_tools = False
+                seq_indent = None
+                item_key_col = None
+            elif indent == seq_indent:
+                hit, item_key_col, block_scalar_indent = _handle_tool_seq_item(indent, stripped, idx)
+                if hit is not None:
+                    return hit
+                continue
+            else:
+                if item_key_col is None:
+                    val_stripped = _strip_yaml_node_props(_strip_yaml_comment(stripped))
+                    if _is_yaml_seq_dash(stripped):
+                        item_key_col = -1
+                        continue
+                    if val_stripped.startswith("{"):
+                        hit = _enter_flow(val_stripped, idx, tool_item=True)
+                        if hit is not None:
+                            return hit
+                        item_key_col = -1
+                        continue
+                    if val_stripped.startswith("["):
+                        hit = _enter_flow(val_stripped, idx)
+                        if hit is not None:
+                            return hit
+                        item_key_col = -1
+                        continue
+                    if _YAML_BLOCK_SCALAR_RE.match(val_stripped):
+                        block_scalar_indent = indent
+                        item_key_col = -1
+                        continue
+                    item_key_col = indent
+
+                if indent == item_key_col:
+                    parsed = _parse_yaml_block_key(stripped)
+                    if parsed is not None:
+                        key, rhs = parsed
+                        if key == "module":
+                            return idx
+                        rhs_val = _strip_yaml_node_props(rhs)
+                        if _YAML_BLOCK_SCALAR_RE.match(rhs_val):
+                            block_scalar_indent = indent
+                        elif rhs_val.startswith(("[", "{")):
+                            hit = _enter_flow(rhs_val, idx, tools_list=(key == "tools"))
+                            if hit is not None:
+                                return hit
+                else:
+                    cand = stripped[1:].lstrip(" \t") if _is_yaml_seq_dash(stripped) else stripped
+                    cand_val = _strip_yaml_node_props(_strip_yaml_comment(cand))
+                    if cand_val.startswith(("[", "{")):
+                        hit = _enter_flow(cand_val, idx)
+                        if hit is not None:
+                            return hit
+                    else:
+                        parsed = _parse_yaml_block_key(cand)
+                        if parsed is not None:
+                            key, rhs = parsed
+                            rhs_val = _strip_yaml_node_props(rhs)
+                            if _YAML_BLOCK_SCALAR_RE.match(rhs_val):
+                                block_scalar_indent = indent
+                            elif rhs_val.startswith(("[", "{")):
+                                hit = _enter_flow(rhs_val, idx, tools_list=(key == "tools"))
+                                if hit is not None:
+                                    return hit
+                continue
+
+        line_text = stripped
+        key_col = indent
+        if _is_yaml_seq_dash(line_text):
+            rest = line_text[1:]
+            after_dash_ws = len(rest) - len(rest.lstrip(" \t"))
+            line_text = rest.lstrip(" \t")
+            key_col = indent + 1 + after_dash_ws
+            if not line_text or line_text.startswith("#"):
+                continue
+
+        val_start = _strip_yaml_node_props(_strip_yaml_comment(line_text))
+        if val_start.startswith(("[", "{")):
+            hit = _enter_flow(val_start, idx)
+            if hit is not None:
+                return hit
+            continue
+
+        parsed = _parse_yaml_block_key(line_text)
+        if parsed is None:
+            continue
+        key, rhs = parsed
+        rhs_val = _strip_yaml_node_props(rhs)
+        if _YAML_BLOCK_SCALAR_RE.match(rhs_val):
+            block_scalar_indent = indent
+            continue
+        if key == "tools":
+            if not rhs_val:
+                in_tools = True
+                tools_key_col = key_col
+                seq_indent = None
+                item_key_col = None
+            elif rhs_val.startswith("["):
+                hit = _enter_flow(rhs_val, idx, tools_list=True)
+                if hit is not None:
+                    return hit
+            elif rhs_val.startswith("{"):
+                hit = _enter_flow(rhs_val, idx, tools_list=False)
+                if hit is not None:
+                    return hit
+        elif rhs_val.startswith(("[", "{")):
+            hit = _enter_flow(rhs_val, idx)
+            if hit is not None:
+                return hit
+
     return None
 
 

@@ -34,8 +34,8 @@ def export_category_json(category: str, tool_context: ToolContext) -> dict[str, 
     }
 
 
-async def _verify_solution(offline: bool) -> None:
-    cfg = AdkLabConfig.from_env()
+async def _verify_solution(offline: bool, cfg: AdkLabConfig | None = None) -> None:
+    cfg = cfg or AdkLabConfig.from_env(workshop_root=Path(__file__).resolve().parents[2])
     cfg.apply_warning_free_env()
     agent = LlmAgent(
         name="thelook_solution_actions_agent",
@@ -97,9 +97,10 @@ def main() -> int:
     parser.add_argument("--offline", action="store_true")
     args, _ = parser.parse_known_args()
     offline = bool(args.offline or is_offline_mode())
+    cfg: AdkLabConfig | None = None
     if not offline:
         try:
-            verify_gcp_preflight(
+            cfg = verify_gcp_preflight(
                 required_apis=("aiplatform.googleapis.com",),
                 workshop_root=Path(__file__).resolve().parents[2],
             )
@@ -109,7 +110,7 @@ def main() -> int:
                 print(exc.hint, file=sys.stderr)
             return exc.exit_code
     with offline_mode_context(offline):
-        asyncio.run(_verify_solution(offline=offline))
+        asyncio.run(_verify_solution(offline=offline, cfg=cfg))
     return 0
 
 

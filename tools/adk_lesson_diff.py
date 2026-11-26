@@ -215,21 +215,55 @@ def _extract_existing_diff(readme_text: str) -> tuple[str | None, int | None]:
     return m.group(1).strip(), lineno
 
 
+def _validate_diff_markers(readme_text: str) -> tuple[str | None, int | None]:
+    """Validate anchored diff marker counts and ordering; return `(error_msg, 1-based lineno)`."""
+    start_count = readme_text.count(DIFF_START_MARKER)
+    end_count = readme_text.count(DIFF_END_MARKER)
+    if start_count == 0 and end_count == 0:
+        return None, None
+    if start_count > 1:
+        first_start = readme_text.find(DIFF_START_MARKER)
+        dup_start = readme_text.find(DIFF_START_MARKER, first_start + len(DIFF_START_MARKER))
+        line_ref = readme_text.count("\n", 0, dup_start) + 1
+        return f"Duplicate {DIFF_START_MARKER!r} marker ({start_count} occurrences)", line_ref
+    if end_count > 1:
+        first_end = readme_text.find(DIFF_END_MARKER)
+        dup_end = readme_text.find(DIFF_END_MARKER, first_end + len(DIFF_END_MARKER))
+        line_ref = readme_text.count("\n", 0, dup_end) + 1
+        return f"Duplicate {DIFF_END_MARKER!r} marker ({end_count} occurrences)", line_ref
+    start_idx = readme_text.find(DIFF_START_MARKER)
+    end_idx = readme_text.find(DIFF_END_MARKER)
+    if start_count == 1 and end_count == 0:
+        line_ref = readme_text.count("\n", 0, start_idx) + 1
+        return (
+            f"Unclosed {DIFF_START_MARKER!r} marker without matching {DIFF_END_MARKER!r}",
+            line_ref,
+        )
+    if start_count == 0 and end_count == 1:
+        line_ref = readme_text.count("\n", 0, end_idx) + 1
+        return (
+            f"Unexpected {DIFF_END_MARKER!r} marker without matching {DIFF_START_MARKER!r}",
+            line_ref,
+        )
+    if end_idx < start_idx:
+        line_ref = readme_text.count("\n", 0, end_idx) + 1
+        return (
+            f"Unclosed {DIFF_START_MARKER!r} marker (matching {DIFF_END_MARKER!r} appears before it)",
+            line_ref,
+        )
+    return None, None
+
+
 def _update_readme_with_diff(readme_text: str, diff_text: str) -> str | None:
     """Return updated README text with anchored diff block, or None if `## What Changed` is missing."""
+    marker_err, _ = _validate_diff_markers(readme_text)
+    if marker_err is not None:
+        raise ValueError(marker_err)
     rendered = _render_anchored_block(diff_text)
     start_idx = readme_text.find(DIFF_START_MARKER)
     if start_idx != -1:
         end_idx = readme_text.find(DIFF_END_MARKER, start_idx + len(DIFF_START_MARKER))
-        if end_idx == -1:
-            raise ValueError(
-                f"Unclosed {DIFF_START_MARKER!r} marker without matching {DIFF_END_MARKER!r}"
-            )
         return readme_text[:start_idx] + rendered + readme_text[end_idx + len(DIFF_END_MARKER) :]
-    if DIFF_END_MARKER in readme_text:
-        raise ValueError(
-            f"Unexpected {DIFF_END_MARKER!r} marker without matching {DIFF_START_MARKER!r}"
-        )
 
     sec = _find_what_changed_section(readme_text)
     if sec is None:
@@ -283,21 +317,9 @@ def check_workshop_diffs(wdir: Path, *, lesson_filter: str | None = None) -> lis
             errors.append(f"{readme_path}:1: Missing lesson README.md")
             continue
         readme_text = readme_path.read_text(encoding="utf-8")
-        start_idx = readme_text.find(DIFF_START_MARKER)
-        if start_idx != -1 and readme_text.find(DIFF_END_MARKER, start_idx + len(DIFF_START_MARKER)) == -1:
-            line_ref = readme_text.count("\n", 0, start_idx) + 1
-            errors.append(
-                f"{readme_path}:{line_ref}: Unclosed {DIFF_START_MARKER!r} marker without matching "
-                f"{DIFF_END_MARKER!r}"
-            )
-            continue
-        if start_idx == -1 and DIFF_END_MARKER in readme_text:
-            end_idx = readme_text.find(DIFF_END_MARKER)
-            line_ref = readme_text.count("\n", 0, end_idx) + 1
-            errors.append(
-                f"{readme_path}:{line_ref}: Unexpected {DIFF_END_MARKER!r} marker without matching "
-                f"{DIFF_START_MARKER!r}"
-            )
+        marker_err, marker_line = _validate_diff_markers(readme_text)
+        if marker_err is not None:
+            errors.append(f"{readme_path}:{marker_line or 1}: {marker_err}")
             continue
         expected = _normalize_diff_payload(
             compute_agent_diff(lesson_dir / "agent.py", baseline, workshop_dir=wdir)

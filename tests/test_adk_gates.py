@@ -1396,4 +1396,151 @@ def test_adk_scaffolder_profile_regressions(tmp_path: Path) -> None:
     assert "--verify-apis" in help_out
 
 
+def test_track4_tools_edge_case_hardening(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify M5 Track 4 hardening across check_adk_snippets, adk_lesson_diff, and verify_workshop."""
+    # Note 2: inline & multi-line flow/block YAML tools[].module caught with and without PyYAML; safe YAML allowed
+    bad_yaml_cases = (
+        ("inline_flow_basic", "name: analyst\ntools: [{name: search, module: my_pkg.tools}]\n", 1),
+        ("inline_nested_brackets", "tools: [{args: [1, 2], module: bad}]\n", 0),
+        ("inline_deep_brackets", "tools: [{args: {nested: [1, [2, 3]]}, module: bad}]\n", 0),
+        ("inline_double_quoted_key", 'tools: [{"module": "bad"}]\n', 0),
+        ("inline_double_quoted_nospace", 'tools: [{"module":"bad"}]\n', 0),
+        ("inline_single_quoted_key", "tools: [{'module': 'bad'}]\n", 0),
+        ("inline_hash_in_quoted_val", 'tools: [{name: "foo#bar", "module": "bad"}]\n', 0),
+        ("inline_escaped_quote_val", 'tools: [{name: "a\\"b#c", "module": "bad"}]\n', 0),
+        ("block_double_quoted_dash", 'tools:\n  - "module": bad\n', 1),
+        ("block_single_quoted_dash", "tools:\n  - 'module': bad\n", 1),
+        ("block_double_quoted_indented", 'tools:\n  - name: lookup\n    "module": bad\n', 2),
+        ("block_single_quoted_indented", "tools:\n  - name: lookup\n    'module': bad\n", 2),
+        ("block_flow_item_nested_quoted", 'tools:\n  - {args: [1, 2], "module": "bad"}\n', 1),
+        ("multiline_flow_quoted", 'tools: [\n  {"module": "bad"}\n]\n', 1),
+        ("multiline_flow_nested_quoted", 'tools: [\n  {args: [1, 2], "module": "bad"}\n]\n', 1),
+        (
+            "multiline_flow_split_object_quoted",
+            'tools: [\n  {\n    name: search,\n    "module": "bad"\n  }\n]\n',
+            3,
+        ),
+    )
+    safe_yaml_cases = (
+        ("inline_valid_load_artifacts", "name: analyst\ntools: [{name: load_artifacts}]\n"),
+        ("inline_comment_after_list", "tools: [{name: load_artifacts}]  # not module: foo\n"),
+        ("inline_comment_empty_list", "tools: []  # module: bad\n"),
+        ("inline_quoted_val_module", 'tools: [{name: load_artifacts, description: "see module: foo"}]\n'),
+        ("inline_quoted_val_brace_module", 'tools: [{name: load_artifacts, note: "{module: fake}"}]\n'),
+        ("inline_hyphenated_key", "tools: [{my-module: foo}]\n"),
+        ("inline_nested_args_module", "tools: [{name: load_artifacts, args: {module: analytics}}]\n"),
+        ("block_comment_module", "tools:\n  - name: load_artifacts  # module: bad\n"),
+        ("block_comment_brace_module", "tools:\n  - name: load_artifacts  # {module: bad}\n"),
+        (
+            "block_quoted_val_brace_module",
+            'tools:\n  - name: load_artifacts\n    description: "Do not use {module: foo}"\n',
+        ),
+        ("block_nested_args_module", "tools:\n  - name: lookup\n    args:\n      module: analytics\n"),
+        ("block_scalar_module_text", "tools:\n  - name: lookup\n    description: |\n      module: not_a_key\n"),
+        (
+            "sibling_dash_after_closed_flow",
+            "agents:\n  - name: a\n    tools: [{name: load_artifacts}]\n  - module: unrelated\n",
+        ),
+        ("mcp_mapping_tools", "tools:\n  top_categories:\n    kind: bigquery-sql\n    module: analytics\n"),
+    )
+    ldir = tmp_path / "l01_1_flow"
+    ldir.mkdir()
+    for force_no_yaml in (False, True):
+        with monkeypatch.context() as mp:
+            if force_no_yaml:
+                mp.setattr(check_adk_snippets, "yaml", None)
+            for label, snippet, expected_line in bad_yaml_cases:
+                assert check_adk_snippets._find_forbidden_tool_module_line(snippet) == expected_line, (
+                    label,
+                    force_no_yaml,
+                )
+                (ldir / "README.md").write_text(f"# Lesson\n\n```yaml\n{snippet}```\n", encoding="utf-8")
+                flow_errs = check_adk_snippets.check_lesson_dir(ldir)
+                assert any("Forbidden YAML 'module:' key" in e for e in flow_errs), (label, force_no_yaml, flow_errs)
+            for label, snippet in safe_yaml_cases:
+                assert check_adk_snippets._find_forbidden_tool_module_line(snippet) is None, (label, force_no_yaml)
+                (ldir / "README.md").write_text(f"# Lesson\n\n```yaml\n{snippet}```\n", encoding="utf-8")
+                assert check_adk_snippets.check_lesson_dir(ldir) == [], (label, force_no_yaml)
+
+    # Note 3: duplicate start/end markers after valid pair rejected in both --check and --write
+    dup_ws = tmp_path / "dup_diff_ws"
+    dup_l1 = dup_ws / "m01_demo" / "l01_1_hello"
+    dup_l1.mkdir(parents=True)
+    (dup_l1 / "agent.py").write_text(ERI_HEADER + "root_agent = 1\n", encoding="utf-8")
+    (dup_l1 / "README.md").write_text("# L1\n\n## What Changed\n\nInitial.\n", encoding="utf-8")
+    assert adk_lesson_diff.main(["--workshop", str(dup_ws), "--write"]) == 0
+    valid_readme = (dup_l1 / "README.md").read_text(encoding="utf-8")
+    assert adk_lesson_diff.main(["--workshop", str(dup_ws), "--check"]) == 0
+
+    for label, stray in (
+        ("dup_start", f"\n{adk_lesson_diff.DIFF_START_MARKER}\n"),
+        ("dup_end", f"\n{adk_lesson_diff.DIFF_END_MARKER}\n"),
+    ):
+        (dup_l1 / "README.md").write_text(valid_readme + stray, encoding="utf-8")
+        errs = adk_lesson_diff.check_workshop_diffs(dup_ws)
+        assert any("Duplicate" in e for e in errs), (label, errs)
+        assert adk_lesson_diff.main(["--workshop", str(dup_ws), "--write"]) == 1
+
+    (dup_l1 / "README.md").write_text(valid_readme, encoding="utf-8")
+    assert adk_lesson_diff.main(["--workshop", str(dup_ws), "--check"]) == 0
+
+    # Note 4: dict-key simulated, yield, augassign in except + import adk_lab attribute access in agent.py
+    for src in (
+        "def f():\n    try:\n        return 1\n    except Exception:\n        return {'simulated': True}\n",
+        "def f():\n    try:\n        yield 1\n    except Exception:\n        yield '[Simulated]'\n",
+        "def f():\n    out = ''\n    try:\n        out += 'ok'\n    except Exception:\n        out += '[Simulated]'\n",
+    ):
+        ast_errs = verify_workshop.check_adk_python_ast(src, "exotic.py", is_lesson_file=True)
+        assert any("simulated fallback inside except handler" in e for e in ast_errs), (src, ast_errs)
+
+    clean_exotic = (
+        "def f():\n    out = ''\n    try:\n        yield 'ok'\n    except Exception as exc:\n"
+        "        raise RuntimeError('Simulation requires --offline') from exc\n"
+    )
+    assert verify_workshop.check_adk_python_ast(clean_exotic, "clean.py", is_lesson_file=True) == []
+
+    agent_bad_attr = tmp_path / "agent_bad_attr.py"
+    agent_bad_attr.write_text(
+        ERI_HEADER + "import adk_lab as lab\nx = lab.offline\ny = lab.fakes\n",
+        encoding="utf-8",
+    )
+    attr_errs = verify_workshop._check_agent_py_simplicity(agent_bad_attr, max_logical_lines=60)
+    assert any("adk_lab.offline" in e for e in attr_errs), attr_errs
+    assert any("adk_lab.fakes" in e for e in attr_errs), attr_errs
+
+    agent_ok_attr = tmp_path / "agent_ok_attr.py"
+    agent_ok_attr.write_text(ERI_HEADER + "import adk_lab\nx = adk_lab.config\n", encoding="utf-8")
+    assert verify_workshop._check_agent_py_simplicity(agent_ok_attr, max_logical_lines=60) == []
+
+    # Note 1: local/module var host bindings and BoolOp(Or) left-unsafe vs safe bindings
+    wdir_web, _ = _make_gold_adk_workshop(
+        tmp_path / "web_note1", monkeypatch, slug="google-adk-advanced", include_web_app=True
+    )
+    app_py = wdir_web / "studio" / "app.py"
+    for bad_body in (
+        'import os\ndef serve():\n    host = os.getenv("HOST", "0.0.0.0")\n    uvicorn.run(app, host=host)\n',
+        'import os\ndef serve():\n    host = os.environ.get("HOST") or "0.0.0.0"\n    uvicorn.run(app, host=host)\n',
+        'BAD_HOST = "0.0.0.0"\ndef serve():\n    uvicorn.run(app, host=BAD_HOST)\n',
+        'def serve():\n    uvicorn.run(app, host="0.0.0.0" or "127.0.0.1")\n',
+        'BAD_DEF = "0.0.0.0"\nparser.add_argument("--host", default=BAD_DEF)\n',
+    ):
+        app_py.write_text(ERI_HEADER + bad_body, encoding="utf-8")
+        web_errs = verify_workshop.check_adk_web_app_safety("google-adk-advanced", wdir_web)
+        assert any("0.0.0.0" in e for e in web_errs), (bad_body, web_errs)
+
+    app_py.write_text(
+        ERI_HEADER
+        + 'import os\nSTUDIO_HOST = "127.0.0.1"\n'
+        + 'def serve():\n'
+        + '    h = os.getenv("HOST", "").strip() or STUDIO_HOST\n'
+        + '    parser.add_argument("--host", default=STUDIO_HOST)\n'
+        + '    uvicorn.run(app, host=h, port=8086)\n',
+        encoding="utf-8",
+    )
+    assert verify_workshop.check_adk_web_app_safety("google-adk-advanced", wdir_web) == []
+
+
 load_tests = make_unittest_loader(__file__)

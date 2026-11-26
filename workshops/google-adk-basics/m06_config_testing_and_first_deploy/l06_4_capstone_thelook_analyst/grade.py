@@ -41,6 +41,7 @@ from google.adk.integrations.bigquery.config import BigQueryToolConfig, WriteMod
 from google.adk.plugins import SaveFilesAsArtifactsPlugin
 from google.adk.runners import InMemoryRunner
 from google.adk.sessions import InMemorySessionService
+from google.adk.tools.load_artifacts_tool import LoadArtifactsTool
 from google.genai import types
 from pydantic import ValidationError
 
@@ -437,12 +438,19 @@ def grade_r3_artifacts_and_plugin(
         isinstance(p, SaveFilesAsArtifactsPlugin) for p in app_obj.plugins
     ):
         issues.append("Target App missing SaveFilesAsArtifactsPlugin")
+    elif not any(
+        isinstance(t, LoadArtifactsTool) for t in (getattr(app_obj.root_agent, "tools", None) or [])
+    ):
+        issues.append(
+            "Target root_agent must register ADK's built-in LoadArtifactsTool (`load_artifacts`)"
+        )
     if "load_artifacts" not in probe_tools:
         issues.append(f"Grader probe did not execute load_artifacts (called={sorted(probe_tools)})")
     load_resps = [r for r in probe["tool_responses"] if r.get("name") == "load_artifacts"]
     if not load_resps or not any(
-        BRIEF_FILENAME in str(r.get("response", ""))
-        and not (isinstance(r.get("response"), dict) and "error" in r["response"])
+        isinstance(r.get("response"), dict)
+        and "error" not in r["response"]
+        and BRIEF_FILENAME in (r["response"].get("artifact_names") or ())
         for r in load_resps
     ):
         issues.append(f"Grader probe load_artifacts response did not load {BRIEF_FILENAME}")

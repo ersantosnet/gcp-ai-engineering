@@ -27,11 +27,35 @@ Every callback attribute on `LlmAgent` accepts either a single callable or a `li
 Public BigQuery datasets (`bigquery-public-data.thelook_ecommerce`) cannot hold project-owned aspects, so `infra/bootstrap.py` copies two 500-row slices into `adk_workshop` (`thelook_orders_copy` tagged `INTERNAL`; `thelook_users_copy` tagged `RESTRICTED_PII`, 7-day table expiration) with the `adk-data-sensitivity` Knowledge Catalog aspect type (`location = "global"`).
 
 ```python
+from collections.abc import Mapping
 from typing import Any
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.tool_context import ToolContext
 
-RESTRICTED_TIERS = frozenset({"RESTRICTED_PII", "CONFIDENTIAL_PII", "RESTRICTED"})
+APPROVED_LEVELS = frozenset({"PUBLIC", "INTERNAL"})
+
+
+def is_table_sensitive(aspects: Mapping[str, Any]) -> bool:
+    """Fail closed unless aspects explicitly approve PUBLIC or INTERNAL with no PII."""
+    return (
+        not isinstance(aspects, Mapping)
+        or any(
+            v is not True and not (isinstance(v, str) and v.strip().lower() == "true")
+            for v in (aspects.get("data_governance.allowed_for_llm"),)
+            if v is not None
+        )
+        or bool(aspects.get("data_governance.pii_present"))
+        or not any(
+            v is not None
+            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+        )
+        or any(
+            not isinstance(v, str) or v.strip().upper() not in APPROVED_LEVELS
+            for v in (aspects.get("classification"), aspects.get("data_governance.sensitivity"))
+            if v is not None
+        )
+        or bool(str(aspects.get("pii_columns") or "").strip())
+    )
 
 
 def enforce_catalog_sensitivity(
@@ -42,8 +66,7 @@ def enforce_catalog_sensitivity(
     table_fqn = str(args.get("table_fqn", ""))
     aspects = fetch_knowledge_catalog_aspects(table_fqn)
     tool_context.state["last_catalog_aspects"] = aspects
-    tier = str(aspects.get("classification", "")).upper()
-    if tier in RESTRICTED_TIERS or bool(str(aspects.get("pii_columns", "")).strip()):
+    if is_table_sensitive(aspects):
         tool_context.state["catalog_blocked"] = True
         return {
             "blocked": True,

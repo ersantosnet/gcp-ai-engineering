@@ -228,6 +228,8 @@ def test_live_teardown_fails_closed_on_missing_or_placeholder_project_and_unsafe
     )
     assert res_empty["deleted"] == []
     assert len(res_empty["errors"]) == 2
+    assert res_empty["remaining_active"] == 2
+    assert res_empty["remaining_failed"] == 2
     entries = list_resources(active_only=False, ledger_path=ledger_path)
     assert all(e["status"] == "FAILED" for e in entries)
 
@@ -240,6 +242,8 @@ def test_live_teardown_fails_closed_on_missing_or_placeholder_project_and_unsafe
         _destroy_single_resource("gcs_prefix", "gs://my-real-bucket/", {}, valid_cfg)
     with pytest.raises(ValueError, match="empty prefix"):
         _destroy_single_resource("gcs_prefix", "gs://my-real-bucket///", {}, valid_cfg)
+    with pytest.raises(ValueError, match="Invalid BigQuery table identifier"):
+        _destroy_single_resource("bq_table", ":adk_workshop.t1", {}, valid_cfg)
     with pytest.raises(ValueError, match="prior_floor_setting"):
         _destroy_single_resource(
             "model_armor_floor_setting",
@@ -247,6 +251,19 @@ def test_live_teardown_fails_closed_on_missing_or_placeholder_project_and_unsafe
             {},
             valid_cfg,
         )
+    assert teardown_mod._is_benign_teardown_error(ValueError("gs://my-bucket-404/")) is False
+    assert (
+        teardown_mod._is_benign_teardown_error(
+            RuntimeError("DELETE .../reasoningEngines/4041234567890123456 returned HTTP 500")
+        )
+        is False
+    )
+    assert (
+        teardown_mod._is_benign_teardown_error(
+            RuntimeError("DELETE .../reasoningEngines/123 returned HTTP 404: missing")
+        )
+        is True
+    )
 
 
 def test_live_teardown_rest_routing_and_combined_owner_workshop_cli(
@@ -411,3 +428,127 @@ def test_live_teardown_rest_routing_and_combined_owner_workshop_cli(
     assert "planned_or_deleted=1" in out
     assert "adk_workshop.t1" in out
     assert "adk_workshop.t2" not in out
+
+
+def test_teardown_identifier_validation_and_benign_error_classification(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Validate bq_table/sibling whitespace rejection before auth and strict HTTP benign errors."""
+
+    def _forbid_auth() -> Any:
+        raise AssertionError("_authorized_session must not be called for invalid identifiers")
+
+    monkeypatch.setattr(teardown_mod, "_authorized_session", _forbid_auth)
+    valid_cfg = AdkLabConfig(project_id="acme-live-demo-01", location="us-central1")
+
+    invalid_bq_ids = (
+        "",
+        "   ",
+        "``",
+        "`proj.ds.tbl",
+        "` proj.ds.tbl `",
+        ":adk_workshop.t1",
+        " :ds.tbl",
+        "proj: .tbl",
+        "proj:ds. ",
+        " : . ",
+        "proj: ds .tbl",
+        "proj:ds.t bl",
+        "pr oj:ds.tbl",
+        "proj::ds.tbl",
+        "proj:ds.tbl:extra",
+        "proj. .tbl",
+        "proj. ds .tbl",
+        "proj.d s.tbl",
+        "proj.\t.tbl",
+        "proj.\n.tbl",
+        " .ds.tbl",
+        "proj.ds. ",
+        " ds .tbl",
+        "ds. tbl ",
+        "proj..tbl",
+        "...",
+        " . . ",
+        "proj/bad.ds.tbl",
+    )
+    for bad_bq in invalid_bq_ids:
+        with pytest.raises(ValueError, match="Invalid BigQuery table identifier"):
+            _destroy_single_resource("bq_table", bad_bq, {}, valid_cfg)
+
+    for bad_gcs in (
+        "gs://my-real-bucket/   ",
+        "gs://my-real-bucket/ / ",
+        "gs://my bucket/runs/demo/",
+        "gs://gs://my-real-bucket/runs/",
+    ):
+        with pytest.raises(ValueError):
+            _destroy_single_resource("gcs_prefix", bad_gcs, {}, valid_cfg)
+
+    for bad_fs in (
+        "   ",
+        "///",
+        " / ",
+        "adk_sessions/ ",
+        "adk_sessions/ /doc1",
+        "adk_sessions//doc1",
+        "projects/acme-live-demo-01/databases/(default)/documents/",
+        "projects/acme-live-demo-01/databases/(default)/documents/ ",
+    ):
+        with pytest.raises(ValueError):
+            _destroy_single_resource("firestore_session_doc", bad_fs, {}, valid_cfg)
+
+    for kind, bad_id in (
+        ("agent_runtime_engine", "   "),
+        ("agent_runtime_engine", "projects/acme-live-demo-01/locations/ /reasoningEngines/eng-1"),
+        ("model_armor_template", "projects/acme-live-demo-01/locations/ /templates/tpl-1"),
+        ("cloud_run_service", "thelook-svc?force=true"),
+    ):
+        with pytest.raises(ValueError):
+            _destroy_single_resource(kind, bad_id, {}, valid_cfg)
+
+    # Valid bq_table formats (colon, colon-free 2/3-part, outer padding, matched backticks)
+    deleted_urls: list[str] = []
+
+    class _FakeResp:
+        status_code = 200
+        text = ""
+
+    class _FakeSession:
+        def delete(self, url: str, **_kwargs: Any) -> _FakeResp:
+            deleted_urls.append(url)
+            return _FakeResp()
+
+    monkeypatch.setattr(teardown_mod, "_authorized_session", lambda: _FakeSession())
+    valid_bq_cases = (
+        ("proj.ds.tbl", "/projects/proj/datasets/ds/tables/tbl"),
+        ("proj:ds.tbl", "/projects/proj/datasets/ds/tables/tbl"),
+        ("ds.tbl", "/projects/acme-live-demo-01/datasets/ds/tables/tbl"),
+        (" `proj.ds.tbl` ", "/projects/proj/datasets/ds/tables/tbl"),
+        (" `proj:ds.tbl` ", "/projects/proj/datasets/ds/tables/tbl"),
+    )
+    for raw_id, expected_suffix in valid_bq_cases:
+        deleted_urls.clear()
+        assert _destroy_single_resource("bq_table", raw_id, {}, valid_cfg) == "DELETED"
+        assert len(deleted_urls) == 1
+        assert deleted_urls[0].endswith(expected_suffix)
+        assert "%20" not in deleted_urls[0]
+
+    # Caveat 2: explicit non-404 status codes / HTTP status text must never classify as benign
+    class _StatusErr(RuntimeError):
+        def __init__(self, msg: str, *, code: Any = None, status_code: Any = None) -> None:
+            super().__init__(msg)
+            if code is not None:
+                self.code = code
+            if status_code is not None:
+                self.status_code = status_code
+
+    assert teardown_mod._is_benign_teardown_error(_StatusErr("not found", status_code=500)) is False
+    assert teardown_mod._is_benign_teardown_error(_StatusErr("not found", code=403)) is False
+    assert (
+        teardown_mod._is_benign_teardown_error(
+            RuntimeError("DELETE .../tables/t1 returned HTTP 500: upstream not found")
+        )
+        is False
+    )
+    assert teardown_mod._is_benign_teardown_error(_StatusErr("missing", status_code=404)) is True
+    assert teardown_mod._is_benign_teardown_error(RuntimeError("resource not found")) is True

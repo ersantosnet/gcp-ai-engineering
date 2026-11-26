@@ -101,12 +101,30 @@ def describe_teardown_action(kind: str, resource_id: str, metadata: dict[str, An
     return f"Skip unsupported resource kind `{kind}` (`{resource_id}`)"
 
 
+_HTTP_STATUS_RE = re.compile(r"\bhttp\s+(\d{3})\b")
+
+
 def _is_benign_teardown_error(exc: Exception) -> bool:
+    if isinstance(exc, (ValueError, TypeError)):
+        return False
+    resp = getattr(exc, "response", None)
+    for val in (
+        getattr(exc, "code", None),
+        getattr(exc, "status_code", None),
+        getattr(resp, "status_code", None),
+    ):
+        if isinstance(val, int) and not isinstance(val, bool):
+            if val == 404:
+                return True
+            if 100 <= val <= 599:
+                return False
     msg = str(exc).lower()
+    http_match = _HTTP_STATUS_RE.search(msg)
+    if http_match is not None:
+        return int(http_match.group(1)) == 404
     return any(
         token in msg
         for token in (
-            "404",
             "not found",
             "already deleted",
             "does not exist",
@@ -137,6 +155,39 @@ def _rest_delete(session: Any, url: str, *, project_id: str, params: dict[str, A
 _RESOURCE_LOCATION_RE = re.compile(r"/locations/([^/]+)(?:/|$)")
 
 
+def _has_unsafe_id_chars(value: str) -> bool:
+    """Return True if `value` contains whitespace, ASCII control chars, `?`, or `#`."""
+    return any(
+        ch.isspace() or ord(ch) < 32 or ord(ch) == 127 or ch in {"?", "#"}
+        for ch in value
+    )
+
+
+def _resolve_gcp_resource_name(
+    kind: str,
+    resource_id: str,
+    *,
+    fallback_prefix: str | None = None,
+    exact_fallback: str | None = None,
+) -> str:
+    """Validate and normalize a GCP REST resource name before issuing teardown calls."""
+    cleaned = resource_id.strip()
+    if not cleaned or _has_unsafe_id_chars(cleaned):
+        raise ValueError(f"Invalid {kind} resource identifier `{resource_id}`.")
+    if cleaned.startswith("projects/"):
+        segments = cleaned.split("/")
+        if len(segments) < 4 or any(not seg or seg in {".", ".."} for seg in segments):
+            raise ValueError(f"Invalid {kind} resource identifier `{resource_id}`.")
+        return cleaned
+    if "/" in cleaned or cleaned in {".", ".."}:
+        raise ValueError(f"Invalid {kind} resource identifier `{resource_id}`.")
+    if exact_fallback is not None:
+        return exact_fallback
+    if fallback_prefix is None:
+        raise ValueError(f"Invalid {kind} resource identifier `{resource_id}`.")
+    return f"{fallback_prefix}/{quote(cleaned, safe='')}"
+
+
 def _resolve_resource_location(
     resource_id: str,
     metadata: Mapping[str, Any],
@@ -145,10 +196,19 @@ def _resolve_resource_location(
     """Extract `/locations/<loc>/` from `resource_id` when present, else metadata/config."""
     match = _RESOURCE_LOCATION_RE.search(resource_id)
     if match:
-        return match.group(1).strip()
-    return str(
-        metadata.get("location") or metadata.get("region") or cfg.location or "us-central1"
-    ).strip()
+        extracted = match.group(1).strip()
+        if extracted and not _has_unsafe_id_chars(extracted):
+            return extracted
+    for candidate in (
+        metadata.get("location"),
+        metadata.get("region"),
+        cfg.location,
+        "us-central1",
+    ):
+        cleaned = str(candidate or "").strip()
+        if cleaned and not _has_unsafe_id_chars(cleaned):
+            return cleaned
+    return "us-central1"
 
 
 def _aiplatform_host(location: str) -> str:
@@ -207,12 +267,12 @@ def _destroy_single_resource(
     location = _resolve_resource_location(resource_id, metadata, cfg)
 
     if kind == "agent_runtime_engine":
-        session = _authorized_session()
-        engine_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/locations/{location}/reasoningEngines/{resource_id}"
+        engine_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/locations/{location}/reasoningEngines",
         )
+        session = _authorized_session()
         _purge_agent_runtime_storage(
             session,
             project_id=project_id,
@@ -229,12 +289,12 @@ def _destroy_single_resource(
         return "DELETED"
 
     if kind == "cloud_run_service":
-        session = _authorized_session()
-        svc_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/locations/{location}/services/{resource_id}"
+        svc_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/locations/{location}/services",
         )
+        session = _authorized_session()
         _rest_delete(
             session,
             f"https://run.googleapis.com/v2/{svc_name}",
@@ -243,42 +303,42 @@ def _destroy_single_resource(
         return "DELETED"
 
     if kind == "pubsub_subscription":
-        session = _authorized_session()
-        sub_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/subscriptions/{resource_id}"
+        sub_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/subscriptions",
         )
+        session = _authorized_session()
         _rest_delete(session, f"https://pubsub.googleapis.com/v1/{sub_name}", project_id=project_id)
         return "DELETED"
 
     if kind == "pubsub_topic":
-        session = _authorized_session()
-        topic_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/topics/{resource_id}"
+        topic_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/topics",
         )
+        session = _authorized_session()
         _rest_delete(session, f"https://pubsub.googleapis.com/v1/{topic_name}", project_id=project_id)
         return "DELETED"
 
     if kind == "eventarc_trigger":
-        session = _authorized_session()
-        trig_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/locations/{location}/triggers/{resource_id}"
+        trig_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/locations/{location}/triggers",
         )
+        session = _authorized_session()
         _rest_delete(session, f"https://eventarc.googleapis.com/v1/{trig_name}", project_id=project_id)
         return "DELETED"
 
     if kind == "eventarc_bus":
-        session = _authorized_session()
-        bus_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/locations/{location}/messageBuses/{resource_id}"
+        bus_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/locations/{location}/messageBuses",
         )
+        session = _authorized_session()
         _rest_delete(session, f"https://eventarc.googleapis.com/v1/{bus_name}", project_id=project_id)
         return "DELETED"
 
@@ -289,12 +349,12 @@ def _destroy_single_resource(
                 f"Missing `prior_floor_setting` dict snapshot in ledger metadata for "
                 f"`{resource_id}`; refusing to mark model_armor_floor_setting RESTORED."
             )
-        session = _authorized_session()
-        floor_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/locations/global/floorSetting"
+        floor_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            exact_fallback=f"projects/{project_id}/locations/global/floorSetting",
         )
+        session = _authorized_session()
         resp = session.patch(
             f"https://modelarmor.googleapis.com/v1/{floor_name}",
             headers={"x-goog-user-project": project_id},
@@ -308,12 +368,12 @@ def _destroy_single_resource(
         return "RESTORED"
 
     if kind == "model_armor_template":
-        session = _authorized_session()
-        tpl_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/locations/{location}/templates/{resource_id}"
+        tpl_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/locations/{location}/templates",
         )
+        session = _authorized_session()
         ma_host = (
             "modelarmor.googleapis.com"
             if location == "global"
@@ -327,12 +387,12 @@ def _destroy_single_resource(
         return "DELETED"
 
     if kind == "agent_registry_entry":
-        session = _authorized_session()
-        entry_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/locations/{location}/services/{resource_id}"
+        entry_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/locations/{location}/services",
         )
+        session = _authorized_session()
         _rest_delete(
             session,
             f"https://agentregistry.googleapis.com/v1/{entry_name}",
@@ -341,25 +401,26 @@ def _destroy_single_resource(
         return "DELETED"
 
     if kind == "vertex_context_cache":
-        session = _authorized_session()
-        cache_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/locations/{location}/cachedContents/{resource_id}"
+        cache_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/locations/{location}/cachedContents",
         )
+        session = _authorized_session()
         host = _aiplatform_host(location)
         _rest_delete(session, f"https://{host}/v1/{cache_name}", project_id=project_id)
         return "DELETED"
 
     if kind == "gcs_prefix":
-        cleaned = resource_id.removeprefix("gs://")
+        cleaned = resource_id.strip().removeprefix("gs://")
         if "/" not in cleaned:
             raise ValueError(
                 f"Refusing to delete entire bucket without prefix for gcs_prefix `{resource_id}`."
             )
         bucket_name, prefix = cleaned.split("/", 1)
-        bucket_name = bucket_name.strip()
-        if not bucket_name or not prefix.strip("/"):
+        if not bucket_name or _has_unsafe_id_chars(bucket_name) or ":" in bucket_name:
+            raise ValueError(f"Invalid GCS bucket name in gcs_prefix `{resource_id}`.")
+        if not any(seg.strip() for seg in prefix.split("/")):
             raise ValueError(
                 f"Refusing to delete entire bucket with empty prefix for gcs_prefix `{resource_id}`."
             )
@@ -394,11 +455,15 @@ def _destroy_single_resource(
         return "DELETED"
 
     if kind == "bq_table":
-        cleaned = resource_id.strip().strip("`")
+        cleaned = resource_id.strip()
+        if len(cleaned) >= 2 and cleaned.startswith("`") and cleaned.endswith("`"):
+            cleaned = cleaned[1:-1]
+        if not cleaned or _has_unsafe_id_chars(cleaned) or any(bad in cleaned for bad in ("/", "`")):
+            raise ValueError(f"Invalid BigQuery table identifier `{resource_id}`.")
         if ":" in cleaned:
             bq_proj, rest = cleaned.split(":", 1)
             parts = rest.split(".")
-            if len(parts) != 2 or not all(parts):
+            if not bq_proj or ":" in rest or len(parts) != 2 or not all(parts):
                 raise ValueError(f"Invalid BigQuery table identifier `{resource_id}`.")
             dataset_id, table_id = parts
         else:
@@ -420,18 +485,38 @@ def _destroy_single_resource(
 
     if kind == "firestore_session_doc":
         database = str(metadata.get("database") or "(default)").strip() or "(default)"
-        session = _authorized_session()
-        if resource_id.startswith("projects/") and "/documents/" in resource_id:
+        if _has_unsafe_id_chars(database) or "/" in database:
+            raise ValueError(f"Invalid Firestore database `{database}` for `{resource_id}`.")
+        if not resource_id.strip():
+            raise ValueError(f"Empty Firestore path for `{resource_id}`.")
+        cleaned_fs = resource_id.strip()
+        if cleaned_fs.startswith("projects/") and "/documents/" in cleaned_fs:
+            prefix_part, doc_part = cleaned_fs.split("/documents/", 1)
+            prefix_segs = prefix_part.split("/")
+            doc_segs = doc_part.split("/")
+            if (
+                _has_unsafe_id_chars(cleaned_fs)
+                or len(prefix_segs) < 4
+                or any(not seg or seg in {".", ".."} for seg in prefix_segs)
+                or not doc_part
+                or any(not seg or seg in {".", ".."} for seg in doc_segs)
+            ):
+                raise ValueError(f"Invalid Firestore path for `{resource_id}`.")
+            session = _authorized_session()
             _rest_delete(
                 session,
-                f"https://firestore.googleapis.com/v1/{resource_id}",
+                f"https://firestore.googleapis.com/v1/{cleaned_fs}",
                 project_id=project_id,
             )
             return "DELETED"
-        segments = [seg for seg in resource_id.strip("/").split("/") if seg]
-        if not segments:
-            raise ValueError(f"Empty Firestore path for `{resource_id}`.")
+        segments = resource_id.strip("/").split("/")
+        if not segments or any(
+            not seg or _has_unsafe_id_chars(seg) or seg in {".", ".."}
+            for seg in segments
+        ):
+            raise ValueError(f"Empty or invalid Firestore path for `{resource_id}`.")
         encoded_path = "/".join(quote(seg, safe="") for seg in segments)
+        session = _authorized_session()
         doc_root = (
             f"https://firestore.googleapis.com/v1/projects/{quote(project_id, safe='')}"
             f"/databases/{quote(database, safe='()')}/documents"
@@ -470,12 +555,12 @@ def _destroy_single_resource(
         return "DELETED"
 
     if kind == "spanner_instance":
-        session = _authorized_session()
-        inst_name = (
-            resource_id
-            if resource_id.startswith("projects/")
-            else f"projects/{project_id}/instances/{resource_id}"
+        inst_name = _resolve_gcp_resource_name(
+            kind,
+            resource_id,
+            fallback_prefix=f"projects/{project_id}/instances",
         )
+        session = _authorized_session()
         _rest_delete(session, f"https://spanner.googleapis.com/v1/{inst_name}", project_id=project_id)
         return "DELETED"
 
@@ -593,13 +678,19 @@ def _execute_teardown(
                     {"kind": kind, "resource_id": safe_id, "error": safe_err}
                 )
 
-    remaining = list_resources(
+    post_entries = list_resources(
         owner_tag=owner_tag,
         workshop=workshop,
-        active_only=True,
+        active_only=False,
         ledger_path=resolved_ledger,
     )
+    remaining = [
+        e for e in post_entries if str(e.get("status", "ACTIVE")).upper() in {"ACTIVE", "FAILED"}
+    ]
     summary["remaining_active"] = len(remaining)
+    summary["remaining_failed"] = sum(
+        1 for e in post_entries if str(e.get("status", "")).upper() == "FAILED"
+    )
     return summary
 
 

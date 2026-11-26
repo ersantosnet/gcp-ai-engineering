@@ -14,7 +14,7 @@ import sys
 import warnings
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -108,6 +108,8 @@ def test_l06_1_guard_blocks_confused_deputy_and_malformed_sql() -> None:
             )
             assert allowed is None
             assert agent_mod.is_table_sensitive({"classification": "UNKNOWN", "pii_columns": ""}) is True
+            assert agent_mod.is_table_sensitive({}) is True
+            assert agent_mod.is_table_sensitive({"classification": "   "}) is True
         finally:
             agent_mod.configure_clients()
 
@@ -139,6 +141,8 @@ def test_l04_5_blocks_interior_backtick_injection_and_unknown_classification() -
             assert len(bq.executed_queries) == 0
 
             assert agent_mod.is_table_sensitive({"classification": "UNKNOWN", "pii_columns": ""}) is True
+            assert agent_mod.is_table_sensitive({}) is True
+            assert agent_mod.is_table_sensitive({"classification": "   "}) is True
 
             ctx_ok = SimpleNamespace(state={})
             ok_verdict = agent_mod.enforce_catalog_sensitivity(
@@ -147,6 +151,200 @@ def test_l04_5_blocks_interior_backtick_injection_and_unknown_classification() -
             assert ok_verdict is None
         finally:
             agent_mod.configure_clients()
+
+
+def test_knowledge_catalog_allowlist_and_pii_columns_parity() -> None:
+    """Verify fail-closed allowlist and pii_columns=None parity across l04_5 and l06_1 callables."""
+    l04_5_dir = WORKSHOP_DIR / "m04_callbacks_and_guardrails/l04_5_metadata_first_guardrails_with_knowledge_catalog"
+    l06_1_dir = WORKSHOP_DIR / "m06_capstone/l06_1_daily_kpi_workflow"
+
+    l04_5_agent = _load_module("_test_l04_5_agent_allowlist", l04_5_dir / "agent.py")
+    l04_5_sol = _load_module("_test_l04_5_sol_allowlist", l04_5_dir / "solution.py")
+    l06_1_agent = _load_module("_test_l06_1_agent_allowlist", l06_1_dir / "agent.py")
+
+    prior_agent_mod = sys.modules.get("agent")
+    sys.modules["agent"] = l06_1_agent
+    try:
+        l06_1_sol = _load_module("_test_l06_1_sol_allowlist", l06_1_dir / "solution.py")
+    finally:
+        if prior_agent_mod is None:
+            sys.modules.pop("agent", None)
+        else:
+            sys.modules["agent"] = prior_agent_mod
+
+    expected_allowlist = frozenset({"PUBLIC", "INTERNAL"})
+    assert l04_5_agent.APPROVED_LEVELS == expected_allowlist
+    assert l06_1_agent.APPROVED_LEVELS == expected_allowlist
+    assert l04_5_sol._APPROVED == expected_allowlist
+    assert not any("RESTRICTED" in attr for attr in dir(l04_5_agent))
+    assert not any("RESTRICTED" in attr for attr in dir(l06_1_agent))
+    assert not any("RESTRICTED" in attr for attr in dir(l04_5_sol))
+
+    class _SpoofPublic:
+        def __str__(self) -> str:
+            return "PUBLIC"
+
+    with offline_mode_context(True):
+        fake_catalog = FakeKnowledgeCatalogClient(project="my-project-id")
+        fake_orders = fake_catalog.get_entry_aspects("adk_workshop.thelook_orders_copy")
+        fake_users = fake_catalog.get_entry_aspects("adk_workshop.thelook_users_copy")
+        fake_unknown = fake_catalog.get_entry_aspects("adk_workshop.unlisted_table")
+
+    cases: tuple[tuple[str, Any, bool, str], ...] = (
+        # Non-mapping inputs (4)
+        ("non_mapping_none", None, True, "invalid_aspects"),
+        ("non_mapping_list", [], True, "invalid_aspects"),
+        ("non_mapping_str", "PUBLIC", True, "invalid_aspects"),
+        ("non_mapping_int", 42, True, "invalid_aspects"),
+        # Missing / blank tiers (4)
+        ("empty_dict", {}, True, "classification=MISSING"),
+        ("empty_str", {"classification": ""}, True, "classification=MISSING"),
+        ("whitespace_str", {"classification": "   "}, True, "classification=MISSING"),
+        ("none_tier", {"classification": None}, True, "classification=MISSING"),
+        # Non-string & spoofed tiers (3)
+        ("int_tier", {"classification": 123}, True, "classification=INVALID"),
+        ("bool_false_tier", {"classification": False}, True, "classification=INVALID"),
+        ("spoof_str_obj_tier", {"classification": _SpoofPublic()}, True, "classification=INVALID"),
+        # Unapproved tiers (9)
+        ("lower_pii", {"classification": "pii"}, True, "classification=PII"),
+        ("upper_pii", {"classification": "PII"}, True, "classification=PII"),
+        ("padded_pii", {"classification": " pii "}, True, "classification=PII"),
+        ("confidential", {"classification": "CONFIDENTIAL"}, True, "classification=CONFIDENTIAL"),
+        ("restricted", {"classification": "RESTRICTED"}, True, "classification=RESTRICTED"),
+        ("restricted_pii", {"classification": "RESTRICTED_PII"}, True, "classification=RESTRICTED_PII"),
+        ("confidential_pii", {"classification": "CONFIDENTIAL_PII"}, True, "classification=CONFIDENTIAL_PII"),
+        ("secret", {"classification": "SECRET"}, True, "classification=SECRET"),
+        ("unknown", {"classification": "UNKNOWN"}, True, "classification=UNKNOWN"),
+        # Conflicting dual keys (3)
+        (
+            "dual_false_and_public",
+            {"classification": False, "data_governance.sensitivity": "PUBLIC"},
+            True,
+            "classification=INVALID",
+        ),
+        (
+            "dual_empty_and_internal",
+            {"classification": "", "data_governance.sensitivity": "INTERNAL"},
+            True,
+            "classification=MISSING",
+        ),
+        (
+            "dual_public_and_restricted_pii",
+            {"classification": "PUBLIC", "data_governance.sensitivity": "RESTRICTED_PII"},
+            True,
+            "classification=RESTRICTED_PII",
+        ),
+        # Approved tiers (6)
+        ("public", {"classification": "PUBLIC"}, False, "approved_internal_or_public"),
+        ("internal", {"classification": "INTERNAL"}, False, "approved_internal_or_public"),
+        ("padded_internal", {"classification": " internal "}, False, "approved_internal_or_public"),
+        ("mapping_proxy_public", MappingProxyType({"classification": "PUBLIC"}), False, "approved_internal_or_public"),
+        (
+            "none_cls_internal_sens",
+            {"classification": None, "data_governance.sensitivity": "INTERNAL"},
+            False,
+            "approved_internal_or_public",
+        ),
+        (
+            "both_approved_keys",
+            {"classification": "PUBLIC", "data_governance.sensitivity": "INTERNAL"},
+            False,
+            "approved_internal_or_public",
+        ),
+        # pii_columns clean vs populated (10)
+        ("pii_cols_missing", {"classification": "PUBLIC"}, False, "approved_internal_or_public"),
+        ("pii_cols_none", {"classification": "PUBLIC", "pii_columns": None}, False, "approved_internal_or_public"),
+        ("pii_cols_empty_str", {"classification": "PUBLIC", "pii_columns": ""}, False, "approved_internal_or_public"),
+        ("pii_cols_ws", {"classification": "PUBLIC", "pii_columns": "   "}, False, "approved_internal_or_public"),
+        ("pii_cols_empty_list", {"classification": "PUBLIC", "pii_columns": []}, False, "approved_internal_or_public"),
+        ("pii_cols_zero", {"classification": "PUBLIC", "pii_columns": 0}, False, "approved_internal_or_public"),
+        ("pii_cols_false", {"classification": "PUBLIC", "pii_columns": False}, False, "approved_internal_or_public"),
+        ("pii_cols_email", {"classification": "PUBLIC", "pii_columns": "email"}, True, "pii_columns_present"),
+        ("pii_cols_padded", {"classification": "PUBLIC", "pii_columns": " email "}, True, "pii_columns_present"),
+        ("pii_cols_list", {"classification": "PUBLIC", "pii_columns": ["email"]}, True, "pii_columns_present"),
+        # data_governance.allowed_for_llm & pii_present (10)
+        (
+            "allowed_none",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": None},
+            False,
+            "approved_internal_or_public",
+        ),
+        (
+            "allowed_true_bool",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": True},
+            False,
+            "approved_internal_or_public",
+        ),
+        (
+            "allowed_true_str_lower",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": "true"},
+            False,
+            "approved_internal_or_public",
+        ),
+        (
+            "allowed_true_str_mixed",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": " True "},
+            False,
+            "approved_internal_or_public",
+        ),
+        (
+            "allowed_false_bool",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": False},
+            True,
+            "allowed_for_llm=False",
+        ),
+        (
+            "allowed_false_str",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": "false"},
+            True,
+            "allowed_for_llm=False",
+        ),
+        (
+            "allowed_false_str_padded",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": " FALSE "},
+            True,
+            "allowed_for_llm=False",
+        ),
+        (
+            "allowed_int_zero",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": 0},
+            True,
+            "allowed_for_llm=False",
+        ),
+        (
+            "allowed_int_one",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": 1},
+            True,
+            "allowed_for_llm=False",
+        ),
+        (
+            "allowed_empty_str",
+            {"classification": "INTERNAL", "data_governance.allowed_for_llm": ""},
+            True,
+            "allowed_for_llm=False",
+        ),
+        (
+            "pii_present_true",
+            {"classification": "PUBLIC", "data_governance.pii_present": True},
+            True,
+            "pii_present=True",
+        ),
+        # Offline fake catalog payloads (3)
+        ("fake_orders_copy", fake_orders, False, "approved_internal_or_public"),
+        ("fake_users_copy", fake_users, True, "allowed_for_llm=False"),
+        ("fake_unknown_table", fake_unknown, True, "classification=UNKNOWN"),
+    )
+    assert len(cases) >= 52
+    for label, aspects, want_sens, want_reason in cases:
+        assert l04_5_agent.is_table_sensitive(aspects) is want_sens, (label, "l04_5_agent")
+        assert l06_1_agent.is_table_sensitive(aspects) is want_sens, (label, "l06_1_agent")
+        gate = l04_5_sol.evaluate_catalog_gate("adk_workshop.t", aspects)
+        assert gate["allowed"] is (not want_sens), (label, "l04_5_sol.allowed", gate)
+        assert gate["reason"] == want_reason, (label, "l04_5_sol.reason", gate)
+        assert l06_1_sol.check_catalog_policy("adk_workshop.t", aspects) is (not want_sens), (
+            label,
+            "l06_1_sol",
+        )
 
 
 def test_l04_2_exact_dataset_boundary_blocks_substring_bypasses() -> None:

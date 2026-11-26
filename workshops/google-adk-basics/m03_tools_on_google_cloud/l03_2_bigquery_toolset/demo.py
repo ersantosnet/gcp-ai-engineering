@@ -77,16 +77,17 @@ def break_it(cfg: AdkLabConfig, offline: bool) -> str:
     prefix = "[offline] " if offline else ""
     lines: list[str] = []
 
+    sub_floor_bytes = 5_000_000
     try:
         BigQueryToolConfig(
             write_mode=WriteMode.BLOCKED,
-            maximum_bytes_billed=5_000_000,
+            maximum_bytes_billed=sub_floor_bytes,
         )
         raise AssertionError("Expected ValidationError for maximum_bytes_billed < 10_485_760.")
     except (ValidationError, ValueError) as exc:
         lines.append(
             f"{prefix}Caught BigQueryToolConfig 10 MiB floor error ({type(exc).__name__}): "
-            "maximum_bytes_billed=5_000_000 is rejected because BigQueryToolConfig requires >= 10_485_760 (10 MiB)."
+            f"sub-floor cap ({sub_floor_bytes:_} bytes) is rejected because BigQueryToolConfig requires >= 10_485_760 (10 MiB)."
         )
 
     mutating_sql = "DELETE FROM orders WHERE order_id = 1001"
