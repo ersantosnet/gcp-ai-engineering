@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from google.adk.cli.fast_api import get_fast_api_app
 from google.api_core.exceptions import GoogleAPICallError
-from google.auth.exceptions import DefaultCredentialsError
+from google.auth.exceptions import GoogleAuthError
 from pydantic import BaseModel, Field
 
 if __package__:
@@ -203,7 +203,7 @@ def create_app(*, agents_dir: Path | None = None, offline: bool | None = None) -
     async def api_policies_screen(body: ScreenTurnRequest) -> dict[str, Any]:
         try:
             return await provider.screen_turn(prompt=body.prompt, tool_output=body.tool_output)
-        except (GoogleAPICallError, DefaultCredentialsError) as exc:
+        except (GoogleAPICallError, GoogleAuthError) as exc:
             raise HTTPException(
                 status_code=503,
                 detail=sanitize_text(

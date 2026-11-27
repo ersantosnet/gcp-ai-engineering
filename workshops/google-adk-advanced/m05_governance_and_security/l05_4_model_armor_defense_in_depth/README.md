@@ -89,7 +89,7 @@ flowchart LR
 +from google.genai import types
  
  MODEL_ID = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.8-flash"
--CEL_MARKER_RE = re.compile(r"\b(?:request\.auth|resource\.name|has\(|&&|\|\|)\b")
+-CEL_MARKER_RE = re.compile(r"(?:\brequest\.auth\b|\bresource\.name\b|\bhas\(|&&|\|\|)")
 +MA_REGION = (os.getenv("GOOGLE_CLOUD_REGION") or os.getenv("ADK_LAB_REGION") or "").strip() or "us-central1"
 +DEFAULT_TEMPLATE = (
 +    f"projects/{os.getenv('GOOGLE_CLOUD_PROJECT', '').strip() or 'my-project-id'}"
@@ -225,7 +225,7 @@ flowchart LR
 +            if getattr(getattr(p, "inline_data", None), "data", None)
 +        ):
 +            data, mime = bytes(blob.data), str(getattr(blob, "mime_type", "") or "").lower()
-+            if len(data) > MAX_BYTES or (mime.startswith("image/") and not self._location.startswith(("us", "eu"))):
++            if len(data) > MAX_BYTES or (mime.startswith("image/") and not self._location.lower().startswith(("us", "eu"))):
 +                return LlmResponse(
 +                    content=types.Content(
 +                        role="model",
@@ -247,7 +247,7 @@ flowchart LR
 +        """Gap 2 (Repo Rule): Mask tool output PII in-place BEFORE ModelArmorPlugin screens it."""
 +        redacted, count = _deidentify_with_dlp(json.dumps(result, default=str), self._dlp_client)
 +        tool_context.state["dlp_masked"], tool_context.state["dlp_order_rule"] = (
-+            (count > 0 or "[EMAIL_ADDRESS]" in redacted),
++            (bool(tool_context.state.get("dlp_masked")) or count > 0 or "[EMAIL_ADDRESS]" in redacted),
 +            "dlp_before_model_armor_repo_rule",
 +        )
 +        result.clear()

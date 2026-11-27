@@ -16,22 +16,108 @@ from adk_lab.config import AdkLabConfig
 from adk_lab.fakes import FakeDlpClient
 from adk_lab.offline import is_offline_mode, offline_mode_context
 
-_FORBIDDEN_RE = re.compile(
-    r"\b(?:insert|update|delete|drop|truncate|merge|alter|create)\b", re.IGNORECASE
+_SQL_STRIP_RE = re.compile(
+    r"`[^`\r\n]*`|/\*[\s\S]*?(?:\*/|$)|--[^\r\n]*|#[^\r\n]*"
+    r"|(?i:\b(?:rb|br|r))(?:"
+    r"'''(?:(?!''')[\s\S])*(?:(''')|$)|"
+    r'"""(?:(?!""")[\s\S])*(?:(""")|$)|'
+    r"'(?!'')[^'\r\n]*(?:(')|[\r\n]|$)|"
+    r'"(?!"")[^"\r\n]*(?:(")|[\r\n]|$)'
+    r")|"
+    r"'''(?:\\[\s\S]|'(?!'')|[^'\\])*(?:(''')|\\|$)|"
+    r'"""(?:\\[\s\S]|"(?!"")|[^"\\])*(?:(""")|\\|$)|'
+    r"'(?!'')(?:\\[^\r\n]|[^'\\\r\n])*(?:(')|\\|[\r\n]|$)|"
+    r'"(?!"")(?:\\[^\r\n]|[^"\\\r\n])*(?:(")|\\|[\r\n]|$)|\x08'
 )
-_TABLE_REF_RE = re.compile(r"\b(?:from|join)\s+([^\s,;()]+)", re.IGNORECASE)
+_FORBIDDEN_RE = re.compile(
+    r"\b(?:insert|update|delete|drop|truncate|merge|alter|create|export|load|call|execute|grant|revoke|begin|declare|set)\b",
+    re.IGNORECASE,
+)
+_TABLE_REF_RE = re.compile(
+    r"\b(?:from|join)(?:[\s\x08(]+(?![\s\x08(])|(?=`))(?!select\b|with\b)"
+    r"((?:`[^`]*`|[^\s\x08,;().`]+)(?:[\s\x08]*\.[\s\x08]*(?:`[^`]*`|[^\s\x08,;().`]+))*(?:[\s\x08]*\()?)",
+    re.IGNORECASE,
+)
+_FROM_CLAUSE_RE = re.compile(
+    r"\bfrom\b([\s\S]*?)(?=\b(?:where|group\s+by|having|qualify|window|order\s+by|limit|union|intersect|except)\b|$)",
+    re.IGNORECASE,
+)
+_CTE_NAME_RE = re.compile(r"(?:\bwith(?:\s+recursive)?\b|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+as\s*\(", re.IGNORECASE)
 _TABLE_FQN_RE = re.compile(r"^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+){1,2}$")
+
+
+def _strip_sql_literals_and_comments(sql: str) -> str:
+    """Single-pass O(N) strip preserving clean backtick identifiers while failing closed on unclosed/escaped delimiters."""
+    return _SQL_STRIP_RE.sub(
+        lambda m: (
+            ";;"
+            if (m.group(0)[0] == "`" and "\\" in m.group(0))
+            or (m.group(0).startswith("/*") and not (m.group(0).endswith("*/") and len(m.group(0)) >= 4))
+            or (
+                m.group(0)[0] not in ("`", "/", "-", "#", "\x08")
+                and (not any(m.groups()) or (m.group(0)[0] in "rRbB" and ("\\'" in m.group(0) or '\\"' in m.group(0))))
+            )
+            else (m.group(0) if m.group(0)[0] == "`" else " ")
+        ),
+        str(sql),
+    ).strip()
+
+
+def _has_from_comma(cleaned: str) -> bool:
+    """Return True when any FROM clause contains a top-level comma join or unbalanced delimiters."""
+    cur, parts, depth = (
+        re.sub(
+            r"(?<![A-Za-z0-9_.])\d+\.(?!\d)|(?:[.<@]\s*|\bas\s+)[a-zA-Z_][a-zA-Z0-9_]*",
+            " _ ",
+            re.sub(r"`[^`]*`", " _ ", cleaned),
+            flags=re.IGNORECASE,
+        ),
+        [],
+        0,
+    )
+    while ("(" in cur or "[" in cur) and depth < 64 and (
+        nxt := re.sub(
+            r"(\b(?:from|join)[\s(]*)?\(([^()\[\]]*)\)|\[([^\[\]()]*)\]",
+            lambda m: (
+                f"{m.group(1)} {m.group(2)} "
+                if m.group(2) is not None
+                and m.group(1)
+                and not re.search(r"^\s*(?:select|with)\b|\b(?:union|intersect|except)\b", m.group(2), re.IGNORECASE)
+                else (parts.append(m.group(2) if m.group(2) is not None else m.group(3)), f"{m.group(1) or ''} _ ")[1]
+            ),
+            cur,
+            flags=re.IGNORECASE,
+        )
+    ) != cur:
+        cur, depth = nxt, depth + 1
+    return any(ch in cur for ch in ("`", "(", ")", "[", "]")) or any(
+        "," in m.group(1) for p in (*parts, cur) for m in _FROM_CLAUSE_RE.finditer(p)
+    )
 
 
 def validate_readonly_sql(sql: str, allowed_datasets: Sequence[str]) -> tuple[bool, str]:
     """Return `(True, 'ok')` only if `sql` is read-only and stays in `allowed_datasets`."""
-    cleaned = sql.strip()
+    cleaned = _strip_sql_literals_and_comments(sql)
+    cleaned = cleaned[:-1].rstrip() if cleaned.endswith(";") else cleaned
     if not cleaned:
         return False, "empty_sql"
     if _FORBIDDEN_RE.search(cleaned):
         return False, "mutating_sql_verb"
-    for raw in _TABLE_REF_RE.findall(cleaned):
-        ref = re.sub(r"^`([^`]+)`$", r"\1", raw)
+    if any(tok in cleaned for tok in (";", "/*", "*/", "'", '"')):
+        return False, "malformed_or_multistatement_sql"
+    if not re.match(r"^(?:select|with)\b", cleaned, re.IGNORECASE):
+        return False, "non_select_sql"
+    if _has_from_comma(cleaned):
+        return False, "comma_join_sql"
+    ctes = {c.lower() for c in _CTE_NAME_RE.findall(cleaned)}
+    refs = [
+        ref
+        for raw in _TABLE_REF_RE.findall(cleaned)
+        if (ref := re.sub(r"^`([^`]+)`$", r"\1", raw)).lower() not in ctes
+    ]
+    if not refs:
+        return False, "missing_table_ref"
+    for ref in refs:
         parts = ref.lower().split(".")
         if not _TABLE_FQN_RE.fullmatch(ref) or not any(
             (len(parts) == 3 and parts[:2] == ds.lower().split("."))

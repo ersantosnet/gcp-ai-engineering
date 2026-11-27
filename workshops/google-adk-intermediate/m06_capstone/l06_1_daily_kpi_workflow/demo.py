@@ -185,7 +185,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         lesson_dir=LESSON_DIR,
         build_fn=build_target,
         prompts=[
-            "Check adk_workshop.thelook_users_copy first, then query revenue from adk_workshop.thelook_orders_copy and publish today's Daily KPI Brief."
+            "Check adk_workshop.thelook_users_copy first, then query order counts by status from adk_workshop.thelook_orders_copy and publish today's Daily KPI Brief."
         ],
         runner_fn=run_turns,
         break_it_fn=run_break_it,

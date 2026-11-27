@@ -143,13 +143,15 @@ class CapstoneGapPlugin(BasePlugin):
         byte_client: Any = None,
         location: str = MA_REGION,
         template_name: str = DEFAULT_TEMPLATE,
+        armor_plugin: Any = None,
     ) -> None:
         super().__init__(name="capstone_gap_plugin")
-        self._dlp_client, self._byte_client, self._location, self._template = (
+        self._dlp_client, self._byte_client, self._location, self._template, self._armor_plugin = (
             dlp_client,
             byte_client,
             location,
             template_name,
+            armor_plugin,
         )
 
     async def before_model_callback(self, *, callback_context: Any, llm_request: Any) -> LlmResponse | None:
@@ -160,7 +162,7 @@ class CapstoneGapPlugin(BasePlugin):
                 if not (blob and getattr(blob, "data", None)):
                     continue
                 data, mime = bytes(blob.data), str(getattr(blob, "mime_type", "") or "").lower()
-                if len(data) > BYTE_MAX or (mime.startswith("image/") and not self._location.startswith(("us", "eu"))):
+                if len(data) > BYTE_MAX or (mime.startswith("image/") and not self._location.lower().startswith(("us", "eu"))):
                     return LlmResponse(
                         content=types.Content(
                             role="model",
@@ -188,14 +190,27 @@ class CapstoneGapPlugin(BasePlugin):
             result.clear()
             result.update({"redacted_payload": redacted, "dlp_findings": count})
             return None
-        return {"redacted_payload": redacted, "dlp_findings": count} if count > 0 else None
+        if count == 0:
+            return None
+        replacement = {"redacted_payload": redacted, "dlp_findings": count}
+        if self._armor_plugin is not None:
+            blocked = await self._armor_plugin.after_tool_callback(
+                tool=tool, tool_args=tool_args, tool_context=tool_context, result=replacement
+            )
+            if blocked is not None:
+                return blocked
+        return replacement
 
 
 bigquery_toolset = BigQueryToolset(
     bigquery_tool_config=BigQueryToolConfig(
         write_mode=WriteMode.BLOCKED,
-        maximum_bytes_billed=10_485_760,
-    )
+        maximum_bytes_billed=52_428_800,
+        max_query_result_rows=20,
+        compute_project_id=os.getenv("GOOGLE_CLOUD_PROJECT", "").strip() or None,
+        location="US",
+    ),
+    tool_filter=["list_table_ids", "get_table_info", "execute_sql"],
 )
 
 root_agent = LlmAgent(
@@ -205,7 +220,8 @@ root_agent = LlmAgent(
     instruction=(
         "ROLE:THELOOK_GOVERNED_DATA_AGENT "
         "You are TheLook's Stage 3 governed enterprise data analyst. "
-        f"Query bigquery-public-data.thelook_ecommerce strictly read-only, ALWAYS passing {PROJECT_ID!r} "
+        f"Query bigquery-public-data.thelook_ecommerce strictly read-only (join order_items.product_id = products.id "
+        f"selecting products.category and order_items.sale_price with LIMIT 20), ALWAYS passing {PROJECT_ID!r} "
         "as the billing project_id (never bigquery-public-data). "
         "Recall prior preferences via Memory Bank tools, resolve specialists via lookup_governed_specialist, "
         "and preserve all [INFO_TYPE] redaction tokens returned by Cloud DLP."
@@ -236,6 +252,14 @@ def build_capstone_app(
         deidentify_sensitive_data=True,
         block_on_screening_failure=True,
     )
+    armor_plugin = ModelArmorPlugin(config=armor_cfg, client=model_armor_client)
+    gap_plugin = CapstoneGapPlugin(
+        dlp_client=dlp_client,
+        byte_client=model_armor_client,
+        location=location,
+        template_name=tpl,
+        armor_plugin=armor_plugin,
+    )
     bq_analytics = BigQueryAgentAnalyticsPlugin(
         project_id=os.getenv("GOOGLE_CLOUD_PROJECT", "").strip() or PROJECT_ID,
         dataset_id=os.getenv("BQ_ANALYTICS_DATASET", "").strip() or ANALYTICS_DATASET,
@@ -245,16 +269,7 @@ def build_capstone_app(
     return App(
         name="l07_2_capstone_governed_data_agent",
         root_agent=agent,
-        plugins=[
-            CapstoneGapPlugin(
-                dlp_client=dlp_client,
-                byte_client=model_armor_client,
-                location=location,
-                template_name=tpl,
-            ),
-            ModelArmorPlugin(config=armor_cfg, client=model_armor_client),
-            bq_analytics,
-        ],
+        plugins=[gap_plugin, armor_plugin, bq_analytics],
         resumability_config=ResumabilityConfig(is_resumable=True),
     )
 

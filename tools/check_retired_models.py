@@ -44,6 +44,16 @@ TEXT_EXTENSIONS = {
     ".sh",
     ".txt",
     ".example",
+    ".tf",
+    ".tfvars",
+    ".html",
+    ".htm",
+    ".js",
+    ".mjs",
+    ".ts",
+    ".jsx",
+    ".tsx",
+    ".dockerfile",
 }
 EXCLUDED_DIRS: frozenset[str] = frozenset(
     {
@@ -63,6 +73,26 @@ EXCLUDED_DIRS: frozenset[str] = frozenset(
 
 
 DISPLAY_PREFIX = "display:"
+
+
+def is_dockerfile(path: pathlib.Path) -> bool:
+    """Return True when `path` is a Dockerfile (`Dockerfile`, `Dockerfile.*`, `Dockerfile-*`, or `*.dockerfile`)."""
+    lower = path.name.lower()
+    return (
+        lower == "dockerfile"
+        or lower.startswith(("dockerfile.", "dockerfile-"))
+        or path.suffix.lower() == ".dockerfile"
+    )
+
+
+def is_candidate_file(path: pathlib.Path) -> bool:
+    """Return True when `path` should be scanned for retired Gemini model IDs."""
+    return (
+        path.suffix.lower() in TEXT_EXTENSIONS
+        or path.name.endswith(".env.example")
+        or path.name.startswith(".env")
+        or is_dockerfile(path)
+    )
 
 
 def load_patterns(
@@ -157,7 +187,7 @@ def list_candidate_files(targets: list[str]) -> list[pathlib.Path]:
                     rel_parts = candidate.relative_to(abs_p).parts
                     if any(part in EXCLUDED_DIRS for part in rel_parts):
                         continue
-                    if candidate.suffix in TEXT_EXTENSIONS or candidate.name.endswith(".env.example"):
+                    if is_candidate_file(candidate):
                         files.append(candidate)
             continue
         rel = abs_p.relative_to(repo_resolved)
@@ -171,7 +201,7 @@ def list_candidate_files(targets: list[str]) -> list[pathlib.Path]:
             if item.startswith(".agents/"):
                 continue
             candidate = REPO_ROOT / item
-            if (candidate.suffix in TEXT_EXTENSIONS or candidate.name.endswith(".env.example")) and candidate.is_file():
+            if is_candidate_file(candidate) and candidate.is_file():
                 files.append(candidate)
     return sorted(set(files))
 

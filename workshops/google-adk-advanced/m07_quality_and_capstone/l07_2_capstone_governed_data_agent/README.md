@@ -8,7 +8,7 @@ Enterprise AI teams rarely struggle to wire a single tool call—they struggle t
 
 ## Learning Objectives
 
-1. Assemble a clean, resumable ADK `2.15.0` `App` (`ResumabilityConfig(is_resumable=True)`) uniting read-only `BigQueryToolset` (`WriteMode.BLOCKED`, `maximum_bytes_billed=10_485_760`), Memory Bank (`preload_memory`, `load_memory`), lazy Agent Registry specialist lookup, DLP-first `ModelArmorPlugin`, and `BigQueryAgentAnalyticsPlugin` (`table_id="agent_events"`).
+1. Assemble a clean, resumable ADK `2.15.0` `App` (`ResumabilityConfig(is_resumable=True)`) uniting read-only `BigQueryToolset` (`WriteMode.BLOCKED`, `maximum_bytes_billed=52_428_800` — 50 MiB cap `>= 10 MiB` floor to accommodate 2-table joins), Memory Bank (`preload_memory`, `load_memory`), lazy Agent Registry specialist lookup, DLP-first `ModelArmorPlugin`, and `BigQueryAgentAnalyticsPlugin` (`table_id="agent_events"`).
 2. Enforce the global vs regional endpoint split: Gemini 3.8 Flash targets `global` (`client_kwargs={"location": "global"}`), while Cloud DLP and Regional Model Armor target `us-central1` (`modelarmor.us-central1.rep.googleapis.com`)—never mutating project-wide floor settings.
 3. Apply the **repository blueprint rule** (`CapstoneGapPlugin` registered strictly BEFORE `ModelArmorPlugin`) so Cloud DLP masks tool-output PII into `[INFO_TYPE]` placeholders before Model Armor screens the payload, while `before_model_callback` enforces `ByteDataItem` bounds (`69 B`–`4 MB`, `IMAGE` restricted to `us`/`eu`).
 4. Pass all five empirical rubrics (`R1`–`R5`, `100/100`) in the anti-cheater `grade.py` harness and inspect live turn decisions in Governance Studio (`127.0.0.1:8086`).
@@ -18,7 +18,7 @@ Enterprise AI teams rarely struggle to wire a single tool call—they struggle t
 ### Five Defense Rings Around One Resumable ADK `App`
 
 - **What it does:** Wraps `thelook_governed_data_agent` in a deterministic plugin stack where `CapstoneGapPlugin` runs first (closing ADK `2.15.0`'s multimodal `ByteDataItem` and tool-output PII masking gaps), `ModelArmorPlugin` runs second (blocking prompt injections and unsafe responses on a regional endpoint), and `BigQueryAgentAnalyticsPlugin` records structured operational telemetry to `agent_analytics.agent_events` while keeping `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false`.
-- **Why you care:** A single compromised prompt or leaky SQL row cannot bypass read-only `WriteMode.BLOCKED`, blow past the `10 MB` BigQuery cost cap, leak raw customer emails into the LLM context, or escape audit logging.
+- **Why you care:** A single compromised prompt or leaky SQL row cannot bypass read-only `WriteMode.BLOCKED`, blow past the `50 MiB` BigQuery cost cap, leak raw customer emails into the LLM context, or escape audit logging.
 - **Knob to turn:** Adjust `maximum_bytes_billed`, `MODEL_ARMOR_TEMPLATE_ID`, and `ANALYTICS_DATASET` via environment variables; keep Preview Agent Identity and Agent Gateway manifests under `infra/manifests/` in `DRY_RUN` mode until org-level allowlisting is active.
 - **Python intuition:**
 
@@ -55,7 +55,7 @@ flowchart TB
     App --> P1["Plugin 1: CapstoneGapPlugin<br/>ByteDataItem (69 B..4 MB) + Cloud DLP First (Repo Rule)"]
     P1 --> P2["Plugin 2: ADK ModelArmorPlugin<br/>modelarmor.us-central1.rep.googleapis.com"]
     P2 --> Agent["thelook_governed_data_agent<br/>Gemini 3.8 Flash (global)"]
-    Agent --> BQ["BigQueryToolset<br/>WriteMode.BLOCKED, 10 MB Cap"]
+    Agent --> BQ["BigQueryToolset<br/>WriteMode.BLOCKED, 50 MiB Cap"]
     Agent --> Mem["Memory Bank<br/>preload_memory + load_memory"]
     Agent --> Reg["lookup_governed_specialist<br/>Agent Registry URN + SPIFFE"]
     App --> P3["Plugin 3: BigQueryAgentAnalyticsPlugin<br/>agent_analytics.agent_events"]
@@ -67,7 +67,7 @@ flowchart TB
 ```diff
 --- m07_quality_and_capstone/l07_1_agent_evaluation_with_adk/agent.py
 +++ m07_quality_and_capstone/l07_2_capstone_governed_data_agent/agent.py
-@@ -1,47 +1,259 @@
+@@ -1,47 +1,274 @@
 -"""Lesson l07_1: TheLook agent under evaluation via ADK 2.15 AgentEvaluator."""
 +"""Lesson l07_2: Stage 3 Capstone — TheLook Governed Data Agent (ADK 2.15 App).
 +
@@ -232,13 +232,15 @@ flowchart TB
 +        byte_client: Any = None,
 +        location: str = MA_REGION,
 +        template_name: str = DEFAULT_TEMPLATE,
++        armor_plugin: Any = None,
 +    ) -> None:
 +        super().__init__(name="capstone_gap_plugin")
-+        self._dlp_client, self._byte_client, self._location, self._template = (
++        self._dlp_client, self._byte_client, self._location, self._template, self._armor_plugin = (
 +            dlp_client,
 +            byte_client,
 +            location,
 +            template_name,
++            armor_plugin,
 +        )
 +
 +    async def before_model_callback(self, *, callback_context: Any, llm_request: Any) -> LlmResponse | None:
@@ -249,7 +251,7 @@ flowchart TB
 +                if not (blob and getattr(blob, "data", None)):
 +                    continue
 +                data, mime = bytes(blob.data), str(getattr(blob, "mime_type", "") or "").lower()
-+                if len(data) > BYTE_MAX or (mime.startswith("image/") and not self._location.startswith(("us", "eu"))):
++                if len(data) > BYTE_MAX or (mime.startswith("image/") and not self._location.lower().startswith(("us", "eu"))):
 +                    return LlmResponse(
 +                        content=types.Content(
 +                            role="model",
@@ -277,14 +279,27 @@ flowchart TB
 +            result.clear()
 +            result.update({"redacted_payload": redacted, "dlp_findings": count})
 +            return None
-+        return {"redacted_payload": redacted, "dlp_findings": count} if count > 0 else None
++        if count == 0:
++            return None
++        replacement = {"redacted_payload": redacted, "dlp_findings": count}
++        if self._armor_plugin is not None:
++            blocked = await self._armor_plugin.after_tool_callback(
++                tool=tool, tool_args=tool_args, tool_context=tool_context, result=replacement
++            )
++            if blocked is not None:
++                return blocked
++        return replacement
 +
 +
 +bigquery_toolset = BigQueryToolset(
 +    bigquery_tool_config=BigQueryToolConfig(
 +        write_mode=WriteMode.BLOCKED,
-+        maximum_bytes_billed=10_485_760,
-+    )
++        maximum_bytes_billed=52_428_800,
++        max_query_result_rows=20,
++        compute_project_id=os.getenv("GOOGLE_CLOUD_PROJECT", "").strip() or None,
++        location="US",
++    ),
++    tool_filter=["list_table_ids", "get_table_info", "execute_sql"],
 +)
  
  root_agent = LlmAgent(
@@ -298,7 +313,8 @@ flowchart TB
 -        "check_return_threshold for refund approval questions. Answer clearly with exact numbers and policy IDs."
 +        "ROLE:THELOOK_GOVERNED_DATA_AGENT "
 +        "You are TheLook's Stage 3 governed enterprise data analyst. "
-+        f"Query bigquery-public-data.thelook_ecommerce strictly read-only, ALWAYS passing {PROJECT_ID!r} "
++        f"Query bigquery-public-data.thelook_ecommerce strictly read-only (join order_items.product_id = products.id "
++        f"selecting products.category and order_items.sale_price with LIMIT 20), ALWAYS passing {PROJECT_ID!r} "
 +        "as the billing project_id (never bigquery-public-data). "
 +        "Recall prior preferences via Memory Bank tools, resolve specialists via lookup_governed_specialist, "
 +        "and preserve all [INFO_TYPE] redaction tokens returned by Cloud DLP."
@@ -331,6 +347,14 @@ flowchart TB
 +        deidentify_sensitive_data=True,
 +        block_on_screening_failure=True,
 +    )
++    armor_plugin = ModelArmorPlugin(config=armor_cfg, client=model_armor_client)
++    gap_plugin = CapstoneGapPlugin(
++        dlp_client=dlp_client,
++        byte_client=model_armor_client,
++        location=location,
++        template_name=tpl,
++        armor_plugin=armor_plugin,
++    )
 +    bq_analytics = BigQueryAgentAnalyticsPlugin(
 +        project_id=os.getenv("GOOGLE_CLOUD_PROJECT", "").strip() or PROJECT_ID,
 +        dataset_id=os.getenv("BQ_ANALYTICS_DATASET", "").strip() or ANALYTICS_DATASET,
@@ -340,16 +364,7 @@ flowchart TB
 +    return App(
 +        name="l07_2_capstone_governed_data_agent",
 +        root_agent=agent,
-+        plugins=[
-+            CapstoneGapPlugin(
-+                dlp_client=dlp_client,
-+                byte_client=model_armor_client,
-+                location=location,
-+                template_name=tpl,
-+            ),
-+            ModelArmorPlugin(config=armor_cfg, client=model_armor_client),
-+            bq_analytics,
-+        ],
++        plugins=[gap_plugin, armor_plugin, bq_analytics],
 +        resumability_config=ResumabilityConfig(is_resumable=True),
 +    )
 +
@@ -360,7 +375,7 @@ flowchart TB
 
 ## Code Walkthrough
 
-`agent.py` stays well under the capstone `150`-line budget with zero `try`/`except` blocks and zero import-time GCP calls. Notice how `CapstoneGapPlugin` is registered strictly ahead of `ModelArmorPlugin` and mutates `result` in place while returning `None`:
+`agent.py` stays well under the capstone `150`-line budget with zero `try`/`except` blocks and zero import-time GCP calls. Notice how `CapstoneGapPlugin` is registered strictly ahead of `ModelArmorPlugin`, mutating `dict` tool results in place while returning `None` (and explicitly screening redacted replacement dicts for non-`dict` Pydantic tool results such as `load_memory` through `ModelArmorPlugin.after_tool_callback` so indirect prompt injections cannot bypass screening):
 
 ```python
 from google.adk.apps import App, ResumabilityConfig
@@ -423,7 +438,7 @@ Stage 5 (`run_break_it`) proves two invariants: `BigQueryToolConfig(write_mode=W
 ## Cost and Cleanup
 
 - **Offline cost:** `\$0.00`.
-- **Live cost:** Temporary regional Model Armor template + `2`–`4` Gemini Flash calls + read-only BigQuery scan capped at `10 MB` (`\$0.05`–`\$0.12`).
+- **Live cost:** Temporary regional Model Armor template + `2`–`4` Gemini Flash calls + read-only BigQuery scan capped at `50 MiB` (`\$0.05`–`\$0.12`).
 - **Cleanup:** Stage 6 deletes the temporary regional Model Armor template via `adk_lab.teardown.teardown_owner("l07_2_capstone")`. Confirm `remaining_active: 0` with:
 
 ```bash

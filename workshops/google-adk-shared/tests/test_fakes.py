@@ -16,9 +16,10 @@
 from __future__ import annotations
 
 import asyncio
+import time
 
 import pytest
-
+from adk_lab._offline_state import OfflineModeRequiredError, offline_mode_context
 from adk_lab.fakes import (
     ALL_FAKE_CLASSES,
     FakeBigQueryClient,
@@ -33,7 +34,6 @@ from adk_lab.fakes import (
     FilterMatchState,
     InvocationResult,
 )
-from adk_lab._offline_state import OfflineModeRequiredError, offline_mode_context
 
 
 def test_registry_has_all_9_gcp_fakes() -> None:
@@ -177,3 +177,23 @@ def test_spanner_pubsub_eventarc_fakes_in_offline_mode() -> None:
         assert ev["id"] == "offline-ce-1"
         assert len(ea.published_events) == 1
         _assert_all_lines_prefixed(ea.format_events())
+
+
+def test_fake_dlp_email_parity_and_redos_100kb() -> None:
+    with offline_mode_context(True):
+        dlp = FakeDlpClient()
+        res = dlp.deidentify_text('{"a": "user.name+tag@example.org", "b": "(ops@thelook.co)"}')
+        assert res["findings_count"] == 2
+        assert res["text"] == '{"a": "[EMAIL_ADDRESS]", "b": "([EMAIL_ADDRESS])"}'
+
+        for label, payload in (
+            ("100k_dots", "a." * 50_000),
+            ("100k_dashes", "a-" * 50_000),
+            ("100k_email_chars", "a.b_c+d-" * 12_500),
+        ):
+            t0 = time.perf_counter()
+            out = dlp.deidentify_text(payload)
+            dt = time.perf_counter() - t0
+            assert out["findings_count"] == 0
+            assert dt < 0.5, f"FakeDlpClient ReDoS on {label}: {dt:.4f}s >= 0.5s"
+

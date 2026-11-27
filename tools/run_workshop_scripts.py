@@ -40,7 +40,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GIT_BIN = shutil.which("git") or "/usr/bin/git"
 
-DEPRECATION_RE = re.compile(r"([^\s:]+:\d+: DeprecationWarning: .+)")
+DEPRECATION_RE = re.compile(r"(?<![^\s:])([^\s:]+:\d+: DeprecationWarning: .+)")
 
 
 def resolve_workshop_python(workshop_dir: Path) -> str:

@@ -42,7 +42,7 @@ REFERENCE_APP_DIR = WORKSHOP_DIR / "reference_app"
 _COPY_IGNORE = shutil.ignore_patterns(
     ".venv", "__pycache__", "*.pyc", ".adk", ".env", "uv.lock", ".pytest_cache", ".ruff_cache"
 )
-_ENV_COPY_RE = re.compile(r"^\s*(?:COPY|ADD)\b[^\n]*\." + "env" + r"(?:\s|$|/|\"|')", re.IGNORECASE | re.MULTILINE)
+_ENV_COPY_RE = re.compile(r"^[ \t]*(?:COPY|ADD)\b[^\n]*\." + "env" + r"(?:\s|$|/|\"|')", re.IGNORECASE | re.MULTILINE)
 _RESERVED_HEALTH_RE = re.compile(r"/health" + r"z\b", re.IGNORECASE)
 
 

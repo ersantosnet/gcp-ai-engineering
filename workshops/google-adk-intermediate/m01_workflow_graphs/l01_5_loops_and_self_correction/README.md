@@ -74,13 +74,13 @@ flowchart LR
 +MAX_DRY_RUN_BYTES = 50_000_000
 +MAX_LOOP_ATTEMPTS = 3
  _CLIENTS: dict[str, Any] = {}
--_PCT_RE = re.compile(r"(\d+)\s*%")
+-_PCT_RE = re.compile(r"(?<!\d)(\d{1,6})[ \t]*%")
 -
 -_ORDER_STATUS_SQL = (
 -    "SELECT status, COUNT(*) AS order_count FROM "
 -    "`bigquery-public-data.thelook_ecommerce.orders` GROUP BY status LIMIT 5"
 -)
-+_MUTATING_SQL_RE = re.compile(r"\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE|MERGE|CREATE|ALTER)\b", re.I)
++_MUTATING_SQL_RE = re.compile(r"\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE|MERGE|CREATE|ALTER)\b", re.IGNORECASE)
  
  
 @@ -31,84 +28,88 @@
@@ -88,7 +88,7 @@ flowchart LR
  
 -def _query_order_sample_count() -> int:
 +def _strip_sql_fences(raw_sql: str) -> str:
-+    cleaned = re.sub(r"^```(?:sql)?\s*|\s*```$", "", raw_sql.strip(), flags=re.I)
++    cleaned = re.sub(r"^```(?:sql)?\s*|```$", "", raw_sql.strip(), flags=re.IGNORECASE)
 +    return cleaned.strip()
 +
 +

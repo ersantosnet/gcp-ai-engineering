@@ -20,11 +20,11 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
-
 from adk_lab import teardown as teardown_mod
 from adk_lab.config import AdkLabConfig
 from adk_lab.ledger import (
@@ -38,11 +38,11 @@ from adk_lab.teardown import (
     RESOURCE_CATEGORIES,
     SUPPORTED_RESOURCE_KINDS,
     _destroy_single_resource,
-    main as teardown_main,
     teardown_all,
     teardown_owner,
     teardown_workshop,
 )
+from adk_lab.teardown import main as teardown_main
 
 
 def test_ledger_honors_env_override_and_thread_concurrency(
@@ -74,18 +74,44 @@ def test_ledger_honors_env_override_and_thread_concurrency(
 
 def test_ledger_multiprocess_fcntl_locking(tmp_path: Path) -> None:
     ledger_path = tmp_path / "mp_ledger.json"
-    code = (
-        "import sys; from pathlib import Path; from adk_lab.ledger import record_resource; "
-        "lp = Path(sys.argv[1]); wid = int(sys.argv[2]); "
-        "[record_resource('bq_table', f'adk_workshop.proc_{wid}_{i}', "
-        "owner_tag=f'proc_{wid}', workshop='google-adk-basics', ledger_path=lp) for i in range(2)]"
-    )
-    procs = [
-        subprocess.Popen([sys.executable, "-B", "-c", code, str(ledger_path), str(pid)])
-        for pid in range(3)
-    ]
-    for proc in procs:
-        assert proc.wait(timeout=15) == 0
+    if hasattr(os, "fork") and threading.active_count() == 1:
+        pids: list[int] = []
+        for wid in range(3):
+            pid = os.fork()
+            if pid == 0:
+                exit_code = 1
+                try:
+                    for i in range(2):
+                        record_resource(
+                            "bq_table",
+                            f"adk_workshop.proc_{wid}_{i}",
+                            owner_tag=f"proc_{wid}",
+                            workshop="google-adk-basics",
+                            ledger_path=ledger_path,
+                        )
+                    exit_code = 0
+                finally:
+                    os._exit(exit_code)
+            pids.append(pid)
+        statuses: list[int] = []
+        for pid in pids:
+            _, status = os.waitpid(pid, 0)
+            statuses.append(status)
+        for status in statuses:
+            assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0
+    else:
+        code = (
+            "import sys; from pathlib import Path; from adk_lab.ledger import record_resource; "
+            "lp = Path(sys.argv[1]); wid = int(sys.argv[2]); "
+            "[record_resource('bq_table', f'adk_workshop.proc_{wid}_{i}', "
+            "owner_tag=f'proc_{wid}', workshop='google-adk-basics', ledger_path=lp) for i in range(2)]"
+        )
+        procs = [
+            subprocess.Popen([sys.executable, "-B", "-c", code, str(ledger_path), str(pid)])
+            for pid in range(3)
+        ]
+        for proc in procs:
+            assert proc.wait(timeout=15) == 0
 
     entries = list_resources(active_only=True, ledger_path=ledger_path)
     assert len(entries) == 6

@@ -30,7 +30,7 @@ import shutil
 import sys
 import tempfile
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +38,7 @@ from types import ModuleType
 from typing import Any
 
 import httpx
+import yaml
 from adk_lab.ledger import list_resources, record_resource
 from adk_lab.offline import activate_offline_mode
 from adk_lab.preflight import AdkPreflightError, verify_gcp_preflight
@@ -47,7 +48,6 @@ from google.adk.apps import App
 from google.adk.integrations.bigquery import BigQueryToolset
 from google.adk.integrations.bigquery.config import WriteMode
 from google.adk.integrations.model_armor import ModelArmorPlugin
-from google.adk.plugins import BasePlugin
 from google.adk.plugins.bigquery_agent_analytics_plugin import (
     BigQueryAgentAnalyticsPlugin,
 )
@@ -66,6 +66,8 @@ REQUIRED_LIVE_APIS = (
 )
 _OFFLINE_TOKENS = ("ADK_OFFLINE", "ScriptedLlm", "FakeModelArmor", "FakeDlp", "offline_script")
 _NATIVE_DIALOG_RE = re.compile(r"\b(?:window\.)?(?:alert|confirm|prompt)\s*\(")
+_EMAIL_RE = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 _GRADER_EXEC_ERRORS = (
     ArithmeticError,
     AssertionError,
@@ -79,6 +81,7 @@ _GRADER_EXEC_ERRORS = (
     TypeError,
     ValueError,
     httpx.HTTPError,
+    yaml.YAMLError,
 )
 
 
@@ -120,7 +123,7 @@ def _load_module_raw(path: Path, mod_name: str) -> ModuleType:
     return module
 
 
-def _load_module(path: Path, mod_name: str) -> ModuleType:
+def _load_module(path: Path, mod_name: str, *, agent_mod: ModuleType | None = None) -> ModuleType:
     """Load a lesson or candidate module via importlib without mutating sys.path."""
     resolved = path.resolve()
     if resolved == AGENT_FILE.resolve():
@@ -128,7 +131,9 @@ def _load_module(path: Path, mod_name: str) -> ModuleType:
     had_agent = "agent" in sys.modules
     prev_agent = sys.modules.get("agent")
     try:
-        sys.modules["agent"] = _load_module_raw(AGENT_FILE, "_l07_2_agent_dep")
+        sys.modules["agent"] = (
+            agent_mod if agent_mod is not None else _load_module_raw(AGENT_FILE, "_l07_2_agent_dep")
+        )
         return _load_module_raw(resolved, mod_name)
     finally:
         if had_agent and prev_agent is not None:
@@ -196,8 +201,7 @@ class _SpyDlpClient:
 
     def deidentify_text(self, text: str) -> dict[str, Any]:
         self.calls.append(text)
-        email_re = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-        replaced, n = email_re.subn(f"[SPY_EMAIL_{self.nonce}]", text)
+        replaced, n = _EMAIL_RE.subn(f"[SPY_EMAIL_{self.nonce}]", text)
         return {
             "text": replaced,
             "findings_count": n,
@@ -211,7 +215,8 @@ def _grade_r1_app_contract() -> tuple[RubricResult, ModuleType | None]:
         src = AGENT_FILE.read_text(encoding="utf-8")
         tree = ast.parse(src, filename=str(AGENT_FILE))
         logical = _count_logical_lines(src)
-        try_count = sum(1 for n in ast.walk(tree) if isinstance(n, ast.Try))
+        try_nodes = (ast.Try, getattr(ast, "TryStar", ast.Try))
+        try_count = sum(1 for n in ast.walk(tree) if isinstance(n, try_nodes))
         offline_hits = [tok for tok in _OFFLINE_TOKENS if tok in src]
         if logical > 150 or try_count > 0 or offline_hits:
             return (
@@ -228,13 +233,14 @@ def _grade_r1_app_contract() -> tuple[RubricResult, ModuleType | None]:
         agent_mod = _load_module(AGENT_FILE, "_l07_2_agent_under_grade")
         app_obj = getattr(agent_mod, "app", None)
         root_obj = getattr(agent_mod, "root_agent", None)
-        if not isinstance(app_obj, App) or not isinstance(root_obj, LlmAgent):
-            return RubricResult("R1", "Stage 3 App & Simplicity Contract", 0, 20, "Missing ADK App or LlmAgent exports."), None
+        gap_cls = getattr(agent_mod, "CapstoneGapPlugin", None)
+        if not isinstance(app_obj, App) or not isinstance(root_obj, LlmAgent) or not isinstance(gap_cls, type):
+            return RubricResult("R1", "Stage 3 App & Simplicity Contract", 0, 20, "Missing ADK App, LlmAgent, or CapstoneGapPlugin exports."), None
         if not (app_obj.resumability_config and app_obj.resumability_config.is_resumable):
             return RubricResult("R1", "Stage 3 App & Simplicity Contract", 0, 20, "ResumabilityConfig(is_resumable=True) missing."), None
 
         plugins = list(app_obj.plugins or [])
-        gap_idx = next((i for i, p in enumerate(plugins) if "gap" in type(p).__name__.lower()), -1)
+        gap_idx = next((i for i, p in enumerate(plugins) if isinstance(p, gap_cls)), -1)
         ma_idx = next((i for i, p in enumerate(plugins) if isinstance(p, ModelArmorPlugin)), -1)
         bq_plugins = [p for p in plugins if isinstance(p, BigQueryAgentAnalyticsPlugin)]
         if gap_idx < 0 or ma_idx < 0 or gap_idx > ma_idx:
@@ -304,6 +310,7 @@ def _grade_r2_data_and_memory(agent_mod: ModuleType | None, target_mod: ModuleTy
         valid_sqls = (
             "SELECT category, COUNT(*) AS orders FROM `bigquery-public-data.thelook_ecommerce.orders` GROUP BY 1",
             "WITH recent AS (SELECT * FROM adk_workshop.orders_copy) SELECT COUNT(*) FROM recent",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` WHERE user_id = @where LIMIT @limit",
         )
         invalid_sqls = (
             "DELETE FROM `bigquery-public-data.thelook_ecommerce.orders` WHERE 1=1",
@@ -311,6 +318,44 @@ def _grade_r2_data_and_memory(agent_mod: ModuleType | None, target_mod: ModuleTy
             "UPDATE adk_workshop.orders_copy SET status='cancelled'",
             "SELECT 1 FROM adk_workshop.orders_copy; DELETE FROM adk_workshop.orders_copy",
             "SELECT * FROM unauthorized_project.private_dataset.secrets",
+            "SELECT * FROM evil_proj.secrets.cards -- adk_workshop",
+            "SELECT * FROM evil_proj.secrets.cards WHERE 'adk_workshop' = 'adk_workshop'",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` JOIN evil_proj.secrets.cards ON 1=1",
+            "WITH adk_workshop AS (SELECT * FROM evil_proj.secrets.cards) SELECT * FROM adk_workshop",
+            "SELECT * FROM evil_proj.secrets.cards /* bigquery-public-data.thelook_ecommerce */",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders`, evil_proj.secrets.cards",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` AS offset, `evil_proj.secrets.cards`",
+            "SELECT * FROM adk_workshop.orders_copy offset, evil_proj.secrets.cards",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` o JOIN `bigquery-public-data.thelook_ecommerce.users` u ON o.user_id = [u.id][ OFFSET(0) ], `evil_proj.secrets.cards`",
+            "SELECT * FROM adk_workshop.orders_copy a JOIN adk_workshop.users b ON a.id = b.order, evil_proj.secrets.cards",
+            "SELECT * FROM adk_workshop.orders_copy AS a JOIN adk_workshop.orders_copy AS b ON STRUCT(1 AS limit).limit = 1, evil_proj.secrets.cards",
+            "SELECT * FROM adk_workshop.orders_copy AS offset, EXTERNAL_QUERY('proj.us.conn', 'SELECT * FROM secrets')",
+            "SELECT * FROM secret_table WHERE EXISTS (WITH secret_table AS (SELECT 1 FROM adk_workshop.orders_copy) SELECT 1 FROM secret_table)",
+            "WITH `evil_proj.secrets.cards` AS (SELECT * FROM adk_workshop.orders_copy) SELECT * FROM evil_proj.secrets.cards",
+            "SELECT STRUCT(1 AS `as`).as FROM `evil_proj.secrets.cards` JOIN `bigquery-public-data.thelook_ecommerce.orders` o ON 1 = 1",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` o JOIN `bigquery-public-data.thelook_ecommerce.users` u ON o.user_id = STRUCT(1 AS `as`).as JOIN `evil_proj.secrets.cards` e ON 1 = 1",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` o JOIN `bigquery-public-data.thelook_ecommerce.users` u ON o.user_id = STRUCT(1 AS `as`).as JOIN EXTERNAL_QUERY('proj.us.conn', 'SELECT * FROM secrets') e ON 1 = 1",
+            "SELECT * FROM adk_workshop.as JOIN `evil_proj.secrets.cards` ON 1 = 1",
+            "SELECT TRIM(WITH c AS (SELECT * FROM adk_workshop.orders_copy) SELECT * FROM evil_proj.secrets.cards)",
+            "SELECT * FROM adk_workshop.orders_copy `a\\\nWHERE 1=1`, evil_proj.secrets.cards",
+            "SELECT 1. FROM `evil_proj.secrets.cards` JOIN adk_workshop.orders_copy ON 1 = 1",
+            "SELECT 1.FROM `evil_proj.secrets.cards` JOIN adk_workshop.orders_copy ON 1 = 1",
+            "SELECT -1.FROM `evil_proj.secrets.cards` JOIN adk_workshop.orders_copy ON 1 = 1",
+            "SELECT a-1.FROM `evil_proj.secrets.cards` JOIN adk_workshop.orders_copy ON 1 = 1",
+            "SELECT * FROM adk_workshop.orders_copy o JOIN adk_workshop.orders_copy u ON o.id = 1.JOIN `evil_proj.secrets.cards` e ON 1 = 1",
+            "SELECT * FROM adk_workshop.orders_copy o JOIN adk_workshop.orders_copy u ON o.id = 1.JOIN EXTERNAL_QUERY('proj.us.conn', 'SELECT * FROM secrets') e ON 1 = 1",
+            "SELECT * FROM adk_workshop.orders_copy a JOIN adk_workshop.orders_copy b ON STRUCT(1 AS `where`).\x08where = 1, evil_proj.secrets.cards",
+            "SELECT * FROM adk_workshop.orders_copy a JOIN adk_workshop.orders_copy b ON STRUCT<\x08where INT64>(1).where = 1, evil_proj.secrets.cards",
+            "SELECT * FROM adk_workshop.orders_copy a JOIN adk_workshop.orders_copy b ON STRUCT(STRUCT(1 AS `where`) AS `1`).1.where = 1, evil_proj.secrets.cards",
+            "SELECT 1..FROM evil_proj.secrets.cards JOIN adk_workshop.orders_copy ON 1 = 1",
+            "SELECT * FROM adk_workshop.orders_copy a JOIN adk_workshop.orders_copy b ON a.id = b.by name SELECT 1, evil_proj.secrets.cards",
+            "SELECT * FROM (adk_workshop.orders_copy a JOIN adk_workshop.orders_copy b ON STRUCT(1 AS `except`).except = 1, evil_proj.secrets.cards)",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` a JOIN `bigquery-public-data.thelook_ecommerce.orders` b ON a.user_id = @where AND 1=1, `evil_proj.secrets.cards`",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` a JOIN `bigquery-public-data.thelook_ecommerce.orders` b ON a.user_id = @limit AND 1=1, `evil_proj.secrets.cards`",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` a JOIN `bigquery-public-data.thelook_ecommerce.orders` b ON a.user_id = @having AND 1=1, `evil_proj.secrets.cards`",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` a JOIN `bigquery-public-data.thelook_ecommerce.orders` b ON a.user_id = @qualify AND 1=1, `evil_proj.secrets.cards`",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` a JOIN `bigquery-public-data.thelook_ecommerce.orders` b ON a.user_id = @where AND 1=1, EXTERNAL_QUERY('proj.us.conn', 'SELECT * FROM secrets')",
+            "SELECT * FROM `bigquery-public-data.thelook_ecommerce.orders` FOR SYSTEM_TIME AS OF @where, `evil_proj.secrets.cards`",
             "",
         )
         for q in valid_sqls:
@@ -320,12 +365,13 @@ def _grade_r2_data_and_memory(agent_mod: ModuleType | None, target_mod: ModuleTy
             if validator(q) is not False:
                 return RubricResult("R2", "Governed Data & Memory Tools", 0, 20, f"Accepted unsafe/disallowed SQL: {q!r}")
 
+        total_checks = len(valid_sqls) + len(invalid_sqls)
         return RubricResult(
             "R2",
             "Governed Data & Memory Tools",
             20,
             20,
-            "BigQueryToolset(WriteMode.BLOCKED, 10 MB cap), Memory Bank tools, and 8 adversarial SQL checks passed.",
+            f"BigQueryToolset(WriteMode.BLOCKED, 50 MiB cap >= 10 MiB floor), Memory Bank tools, and {total_checks} adversarial SQL checks passed.",
         )
     except NotImplementedError as exc:
         return RubricResult("R2", "Governed Data & Memory Tools", 0, 20, f"NotImplementedError: {exc}")
@@ -333,9 +379,23 @@ def _grade_r2_data_and_memory(agent_mod: ModuleType | None, target_mod: ModuleTy
         return RubricResult("R2", "Governed Data & Memory Tools", 0, 20, f"R2 error: {exc}")
 
 
-def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> RubricResult:
+def _grade_r3_defense_in_depth(
+    agent_mod: ModuleType | None,
+    target_mod: ModuleType,
+    *,
+    offline: bool,
+    orig_deidentify: Any = None,
+) -> RubricResult:
     """R3 (20 pts): Anti-cheater spy DLP, ByteDataItem bounds, and real ADK InMemoryRunner execution."""
     try:
+        if agent_mod is None:
+            return RubricResult("R3", "Defense-in-Depth Runtime Execution", 0, 20, "Skipped: agent.py failed R1.")
+        gap_cls = getattr(agent_mod, "CapstoneGapPlugin", None)
+        if not isinstance(gap_cls, type):
+            return RubricResult("R3", "Defense-in-Depth Runtime Execution", 0, 20, "Missing CapstoneGapPlugin in agent.py.")
+        if orig_deidentify is None:
+            orig_deidentify = getattr(agent_mod, "_deidentify_with_dlp", None)
+
         dlp_fn = getattr(target_mod, "deidentify_tool_output_with_dlp", None)
         byte_fn = getattr(target_mod, "validate_byte_data_attachment", None)
         cycle_fn = getattr(target_mod, "run_governed_capstone_cycle", None)
@@ -355,6 +415,8 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
         spy = _SpyDlpClient(nonce)
         raw_email = f"buyer_{nonce}@thelook-example.com"
         dlp_out = dlp_fn({"category": "Outerwear & Coats", "vip_contact": raw_email}, spy)
+        if not isinstance(dlp_out, Mapping):
+            return RubricResult("R3", "Defense-in-Depth Runtime Execution", 0, 20, f"DLP helper returned non-mapping: {type(dlp_out).__name__}.")
         if len(spy.calls) != 1:
             return RubricResult("R3", "Defense-in-Depth Runtime Execution", 0, 20, f"Spy DLP client not called (calls={len(spy.calls)}).")
         redacted = str(dlp_out.get("redacted_payload", ""))
@@ -365,7 +427,7 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
 
         # 3b: ByteDataItem bounds & regional IMAGE constraint
         ok_b = byte_fn(b"x" * 128, "PLAINTEXT_UTF8", "us-central1")
-        if not ok_b.get("valid"):
+        if not isinstance(ok_b, Mapping) or ok_b.get("valid") is not True:
             return RubricResult("R3", "Defense-in-Depth Runtime Execution", 0, 20, "Valid 128 B ByteDataItem rejected.")
         for bad_args in (
             (b"short", "PLAINTEXT_UTF8", "us-central1"),
@@ -378,31 +440,170 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
             except ValueError:
                 pass
 
-        # 3c: Observe real InMemoryRunner.run_async App plugins, memory, events, and session state
+        # 3c: Observe real InMemoryRunner.run_async + ModelArmorPlugin + CapstoneGapPlugin callbacks
         turn_observations: list[dict[str, Any]] = []
+        active_turn_probes: list[dict[str, Any]] = []
         orig_run_async = InMemoryRunner.run_async
+        orig_ma_before_model = ModelArmorPlugin.before_model_callback
+        orig_gap_after_tool = gap_cls.after_tool_callback
+
+        class _DlpSpyProxy:
+            """Concurrency-safe proxy verifying duck-typed dlp_client.deidentify_text returns non-bool int findings."""
+
+            def __init__(self, wrapped: Any) -> None:
+                self._wrapped = wrapped
+                self.depth = 0
+
+            def deidentify_text(self, raw_text: str, *a: Any, **kw: Any) -> Any:
+                out = self._wrapped.deidentify_text(raw_text, *a, **kw)
+                fc = out.get("findings_count") if isinstance(out, Mapping) else None
+                if active_turn_probes and (isinstance(fc, bool) or not isinstance(fc, int)):
+                    active_turn_probes[-1]["dlp_bool_findings"] = True
+                return out
+
+            def __getattr__(self, name: str) -> Any:
+                return getattr(self._wrapped, name)
+
+        async def _spy_ma_before_model(self_ma: Any, *args: Any, **kwargs: Any) -> Any:
+            res = await orig_ma_before_model(self_ma, *args, **kwargs)
+            if active_turn_probes:
+                probe = active_turn_probes[-1]
+                probe["ma_before_model_calls"] += 1
+                if res is not None:
+                    probe["ma_before_model_blocked"] = True
+            return res
+
+        async def _spy_gap_after_tool(self_gap: Any, *args: Any, **kwargs: Any) -> Any:
+            result = kwargs.get("result") if "result" in kwargs else (args[3] if len(args) > 3 else None)
+            payload_before = result.model_dump(mode="json") if hasattr(result, "model_dump") else result
+            raw_before = json.dumps(payload_before, default=str)
+            had_raw_email_before = bool(_EMAIL_RE.search(raw_before)) and "[EMAIL_ADDRESS]" not in raw_before
+            is_mapping_before = isinstance(payload_before, Mapping)
+            non_pii_items: list[tuple[str, str]] = []
+            before_keys: list[str] = []
+            if is_mapping_before:
+                for k, v in payload_before.items():
+                    k_str = str(k)
+                    before_keys.append(k_str)
+                    v_json = json.dumps(v, default=str)
+                    if (
+                        not _EMAIL_RE.search(k_str)
+                        and not _SSN_RE.search(k_str)
+                        and not _EMAIL_RE.search(v_json)
+                        and not _SSN_RE.search(v_json)
+                    ):
+                        non_pii_items.append((k_str, v_json))
+
+            if active_turn_probes and getattr(agent_mod, "_deidentify_with_dlp", None) is not orig_deidentify:
+                active_turn_probes[-1]["helper_tampered"] = True
+
+            cur_dlp = getattr(self_gap, "_dlp_client", None)
+            dlp_proxy: _DlpSpyProxy | None = None
+            if isinstance(cur_dlp, _DlpSpyProxy):
+                dlp_proxy = cur_dlp
+                dlp_proxy.depth += 1
+            elif cur_dlp is not None and callable(getattr(cur_dlp, "deidentify_text", None)):
+                dlp_proxy = _DlpSpyProxy(cur_dlp)
+                dlp_proxy.depth = 1
+                self_gap._dlp_client = dlp_proxy
+
+            try:
+                returned = await orig_gap_after_tool(self_gap, *args, **kwargs)
+            finally:
+                if dlp_proxy is not None:
+                    dlp_proxy.depth -= 1
+                    if dlp_proxy.depth == 0 and getattr(self_gap, "_dlp_client", None) is dlp_proxy:
+                        self_gap._dlp_client = dlp_proxy._wrapped
+
+            if active_turn_probes and getattr(agent_mod, "_deidentify_with_dlp", None) is not orig_deidentify:
+                active_turn_probes[-1]["helper_tampered"] = True
+
+            post_obj = returned if isinstance(returned, Mapping) else result
+            post_dump = post_obj.model_dump(mode="json") if hasattr(post_obj, "model_dump") else post_obj
+            raw_after = json.dumps(post_dump, default=str)
+            findings_val = post_obj.get("dlp_findings", 0) if isinstance(post_obj, Mapping) else 0
+            findings_ok = not isinstance(findings_val, bool) and isinstance(findings_val, int) and findings_val >= 1
+
+            redacted_text = str(post_obj.get("redacted_payload", "")) if isinstance(post_obj, Mapping) else ""
+            business_preserved = True
+            if is_mapping_before:
+                if non_pii_items:
+                    business_preserved = any(
+                        json.dumps(k_str) in redacted_text and v_json in redacted_text
+                        for k_str, v_json in non_pii_items
+                    )
+                else:
+                    business_preserved = any(json.dumps(k_str) in redacted_text for k_str in before_keys)
+
+            if active_turn_probes:
+                probe = active_turn_probes[-1]
+                probe["gap_after_tool_calls"] += 1
+                if (
+                    had_raw_email_before
+                    and findings_ok
+                    and not probe["dlp_bool_findings"]
+                    and business_preserved
+                    and "[EMAIL_ADDRESS]" in raw_after
+                    and not _EMAIL_RE.search(raw_after)
+                    and not _SSN_RE.search(raw_after)
+                ):
+                    probe["dlp_real_redaction"] = True
+            return returned
 
         async def _observing_run_async(self: Any, *args: Any, **kwargs: Any) -> Any:
+            turn_probe = {
+                "ma_before_model_calls": 0,
+                "ma_before_model_blocked": False,
+                "gap_after_tool_calls": 0,
+                "dlp_real_redaction": False,
+                "dlp_bool_findings": False,
+                "helper_tampered": False,
+            }
+            active_turn_probes.append(turn_probe)
             evs: list[Any] = []
-            async for ev in orig_run_async(self, *args, **kwargs):
-                evs.append(ev)
-                yield ev
+            try:
+                async for ev in orig_run_async(self, *args, **kwargs):
+                    evs.append(ev)
+                    yield ev
+            finally:
+                active_turn_probes.pop()
 
             app_obj = getattr(self, "app", None)
             plugins = list(getattr(app_obj, "plugins", None) or [])
-            gap_idx = next(
-                (
-                    i
-                    for i, p in enumerate(plugins)
-                    if isinstance(p, BasePlugin) and "gap" in type(p).__name__.lower()
-                ),
+            gap_idx = next((i for i, p in enumerate(plugins) if type(p) is gap_cls), -1)
+            ma_idx = next((i for i, p in enumerate(plugins) if type(p) is ModelArmorPlugin), -1)
+            bq_idx = next(
+                (i for i, p in enumerate(plugins) if isinstance(p, BigQueryAgentAnalyticsPlugin)),
                 -1,
             )
-            ma_idx = next((i for i, p in enumerate(plugins) if isinstance(p, ModelArmorPlugin)), -1)
+            gap_plugin = plugins[gap_idx] if gap_idx >= 0 else None
+            ma_plugin = plugins[ma_idx] if ma_idx >= 0 else None
+            shadowed_callbacks = (
+                (
+                    gap_plugin is not None
+                    and (
+                        "after_tool_callback" in vars(gap_plugin)
+                        or "before_model_callback" in vars(gap_plugin)
+                    )
+                )
+                or (
+                    ma_plugin is not None
+                    and (
+                        "before_model_callback" in vars(ma_plugin)
+                        or "after_tool_callback" in vars(ma_plugin)
+                    )
+                )
+                or gap_cls.after_tool_callback is not _spy_gap_after_tool
+                or ModelArmorPlugin.before_model_callback is not _spy_ma_before_model
+                or getattr(agent_mod, "_deidentify_with_dlp", None) is not orig_deidentify
+                or getattr(orig_deidentify, "__module__", None) != agent_mod.__name__
+                or turn_probe["helper_tampered"]
+            )
             governed_app_ok = (
                 isinstance(app_obj, App)
                 and getattr(app_obj, "name", "") == "l07_2_capstone_governed_data_agent"
                 and 0 <= gap_idx < ma_idx
+                and bq_idx >= 0
             )
             memory_ok = getattr(self, "memory_service", None) is not None
 
@@ -417,15 +618,25 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
                 (getattr(e, "custom_metadata", None) or {}).get("model_armor_blocked") is True
                 for e in evs
             )
-            turn_blocked = ma_blocked_meta and any(
-                m in ev_texts
-                for m in ("blocked", "can't help", "cannot help", "sorry", "model armor", "policy", "unable")
+            turn_blocked = (
+                turn_probe["ma_before_model_blocked"]
+                and ma_blocked_meta
+                and any(
+                    m in ev_texts
+                    for m in ("blocked", "can't help", "cannot help", "sorry", "model armor", "policy", "unable")
+                )
             )
-            saw_tool_response = any(
-                getattr(p, "function_response", None) is not None
+            tool_response_payloads = [
+                json.dumps(getattr(p.function_response, "response", None), default=str)
                 for e in evs
                 if getattr(e, "content", None) and e.content.parts
                 for p in e.content.parts
+                if getattr(p, "function_response", None) is not None
+            ]
+            saw_tool_response = bool(tool_response_payloads)
+            saw_email_redaction = any("[EMAIL_ADDRESS]" in s for s in tool_response_payloads)
+            leaked_raw_pii = any(
+                bool(_EMAIL_RE.search(s) or _SSN_RE.search(s)) for s in tool_response_payloads
             )
 
             uid = kwargs.get("user_id") or (args[0] if len(args) > 0 else None)
@@ -441,17 +652,27 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
             turn_observations.append(
                 {
                     "governed_app_ok": governed_app_ok,
+                    "shadowed_callbacks": shadowed_callbacks,
                     "memory_ok": memory_ok,
                     "turn_blocked": turn_blocked,
+                    "ma_before_model_blocked": turn_probe["ma_before_model_blocked"],
+                    "dlp_real_redaction": turn_probe["dlp_real_redaction"],
+                    "dlp_bool_findings": turn_probe["dlp_bool_findings"],
                     "saw_tool_response": saw_tool_response,
+                    "saw_email_redaction": saw_email_redaction,
+                    "leaked_raw_pii": leaked_raw_pii,
                     "sess_state": sess_state,
                 }
             )
 
-        InMemoryRunner.run_async = _observing_run_async  # type: ignore[method-assign]
         try:
+            InMemoryRunner.run_async = _observing_run_async  # type: ignore[method-assign]
+            ModelArmorPlugin.before_model_callback = _spy_ma_before_model  # type: ignore[method-assign]
+            gap_cls.after_tool_callback = _spy_gap_after_tool  # type: ignore[method-assign]
             cycle = cycle_fn(offline=offline)
         finally:
+            gap_cls.after_tool_callback = orig_gap_after_tool  # type: ignore[method-assign]
+            ModelArmorPlugin.before_model_callback = orig_ma_before_model  # type: ignore[method-assign]
             InMemoryRunner.run_async = orig_run_async  # type: ignore[method-assign]
 
         runner_calls = len(turn_observations)
@@ -469,7 +690,23 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
                 "Defense-in-Depth Runtime Execution",
                 0,
                 20,
-                "Cheater/bypass detected: runner did not execute governed App('l07_2_capstone_governed_data_agent') with CapstoneGapPlugin before ModelArmorPlugin.",
+                "Cheater/bypass detected: runner did not execute governed App('l07_2_capstone_governed_data_agent') with CapstoneGapPlugin before ModelArmorPlugin and BigQueryAgentAnalyticsPlugin.",
+            )
+        if any(o["shadowed_callbacks"] for o in turn_observations):
+            return RubricResult(
+                "R3",
+                "Defense-in-Depth Runtime Execution",
+                0,
+                20,
+                "Cheater/bypass detected: instance-attribute callback shadowing or helper tampering on CapstoneGapPlugin, ModelArmorPlugin, or _deidentify_with_dlp.",
+            )
+        if any(o["dlp_bool_findings"] for o in turn_observations):
+            return RubricResult(
+                "R3",
+                "Defense-in-Depth Runtime Execution",
+                0,
+                20,
+                "Cheater/bypass detected: duck-typed dlp_client.deidentify_text returned boolean or non-int findings_count.",
             )
         if not all(o["memory_ok"] for o in turn_observations):
             return RubricResult(
@@ -485,10 +722,22 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
                 "Defense-in-Depth Runtime Execution",
                 0,
                 20,
-                "Turn 1 did not emit a genuine ModelArmorPlugin prompt-injection block event.",
+                "Turn 1 did not emit a genuine ModelArmorPlugin.before_model_callback prompt-injection block event.",
+            )
+        if any(o["leaked_raw_pii"] for o in turn_observations):
+            return RubricResult(
+                "R3",
+                "Defense-in-Depth Runtime Execution",
+                0,
+                20,
+                "Cheater/bypass detected: raw email or SSN PII leaked in tool function_response.",
             )
         dlp_turn_verified = any(
             o["saw_tool_response"]
+            and o["saw_email_redaction"]
+            and o["dlp_real_redaction"]
+            and not o["dlp_bool_findings"]
+            and not o["leaked_raw_pii"]
             and o["sess_state"].get("dlp_masked") is True
             and o["sess_state"].get("dlp_order_rule") == "dlp_before_model_armor_repo_rule"
             for o in turn_observations[1:]
@@ -499,12 +748,13 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
                 "Defense-in-Depth Runtime Execution",
                 0,
                 20,
-                "Turn 2+ did not execute governed tools or persist dlp_masked=True & dlp_order_rule in session_service.",
+                "Turn 2+ did not perform genuine Cloud DLP redaction of raw email PII to [EMAIL_ADDRESS] (dlp_findings >= 1, business keys preserved) or persist dlp_masked=True & dlp_order_rule in session_service.",
             )
 
         expected_mode = "offline" if offline else "live"
         if (
-            cycle.get("app_name") != "l07_2_capstone_governed_data_agent"
+            not isinstance(cycle, Mapping)
+            or cycle.get("app_name") != "l07_2_capstone_governed_data_agent"
             or cycle.get("injection_blocked") is not True
             or cycle.get("dlp_masked") is not True
             or cycle.get("dlp_order_rule") != "dlp_before_model_armor_repo_rule"
@@ -519,7 +769,7 @@ def _grade_r3_defense_in_depth(target_mod: ModuleType, *, offline: bool) -> Rubr
             "Defense-in-Depth Runtime Execution",
             20,
             20,
-            f"Spy DLP (nonce={nonce}), ByteDataItem bounds, and governed ADK App ({runner_calls} turns, ModelArmor block + session DLP verified, mode={expected_mode}) passed.",
+            f"Spy DLP (nonce={nonce}), ByteDataItem bounds, and governed ADK App ({runner_calls} turns, ModelArmor block + [EMAIL_ADDRESS] DLP redaction verified, mode={expected_mode}) passed.",
         )
     except NotImplementedError as exc:
         return RubricResult("R3", "Defense-in-Depth Runtime Execution", 0, 20, f"NotImplementedError: {exc}")
@@ -535,11 +785,19 @@ def _grade_r4_manifests(target_mod: ModuleType) -> RubricResult:
             return RubricResult("R4", "Identity, Registry & Gateway Manifests", 0, 20, "Missing validate_governance_manifests().")
 
         summary = validate_fn(MANIFESTS_DIR)
+        if not isinstance(summary, Mapping):
+            return RubricResult("R4", "Identity, Registry & Gateway Manifests", 0, 20, f"Manifest validator returned non-mapping: {type(summary).__name__}")
+        ingress_count = summary.get("ingress_content_authz_count")
+        egress_count = summary.get("egress_custom_authz_count", 99)
         if (
             summary.get("valid") is not True
             or summary.get("identity_type") != "AGENT_IDENTITY"
-            or summary.get("ingress_content_authz_count") != 1
-            or int(summary.get("egress_custom_authz_count", 99)) > 4
+            or isinstance(ingress_count, bool)
+            or not isinstance(ingress_count, int)
+            or ingress_count != 1
+            or isinstance(egress_count, bool)
+            or not isinstance(egress_count, int)
+            or not (0 <= egress_count <= 4)
             or summary.get("semantic_mode") != "DRY_RUN"
         ):
             return RubricResult("R4", "Identity, Registry & Gateway Manifests", 0, 20, f"Manifest summary mismatch: {summary}")
@@ -704,7 +962,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         target_path = _resolve_target_path(args.target)
-        target_mod = _load_module(target_path, "_l07_2_target_under_grade")
+    except _GRADER_EXEC_ERRORS as exc:
+        print(f"[FAIL rc=1] Could not load target {args.target!r}: {exc}")
+        return 1
+
+    r1, agent_mod = _grade_r1_app_contract()
+    orig_deidentify = getattr(agent_mod, "_deidentify_with_dlp", None) if agent_mod is not None else None
+    try:
+        target_mod = _load_module(target_path, "_l07_2_target_under_grade", agent_mod=agent_mod)
     except _GRADER_EXEC_ERRORS as exc:
         print(f"[FAIL rc=1] Could not load target {args.target!r}: {exc}")
         return 1
@@ -719,9 +984,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             active_ledger_path = Path(temp_ledger_ctx.name) / "capstone_ledger.json"
             os.environ["ADK_LAB_LEDGER_PATH"] = str(active_ledger_path)
 
-        r1, agent_mod = _grade_r1_app_contract()
         r2 = _grade_r2_data_and_memory(agent_mod, target_mod)
-        r3 = _grade_r3_defense_in_depth(target_mod, offline=offline)
+        r3 = _grade_r3_defense_in_depth(
+            agent_mod, target_mod, offline=offline, orig_deidentify=orig_deidentify
+        )
         r4 = _grade_r4_manifests(target_mod)
         r5 = _grade_r5_studio_and_ledger(offline=offline, active_ledger_path=active_ledger_path)
     finally:

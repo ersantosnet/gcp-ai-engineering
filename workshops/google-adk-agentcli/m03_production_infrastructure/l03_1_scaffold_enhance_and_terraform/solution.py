@@ -25,7 +25,7 @@ from pathlib import Path
 from adk_lab.offline import is_offline_mode, offline_mode_context
 
 REFERENCE_APP_DIR = Path(__file__).resolve().parents[2] / "reference_app"
-_ENV_COPY_RE = re.compile(r"^\s*(?:COPY|ADD)\b[^\n]*\." + "env" + r"(?:\s|$|/|\"|')", re.IGNORECASE | re.MULTILINE)
+_ENV_COPY_RE = re.compile(r"^[ \t]*(?:COPY|ADD)\b[^\n]*\." + "env" + r"(?:\s|$|/|\"|')", re.IGNORECASE | re.MULTILINE)
 _RESERVED_HEALTH_RE = re.compile(r"/health" + r"z\b", re.IGNORECASE)
 
 

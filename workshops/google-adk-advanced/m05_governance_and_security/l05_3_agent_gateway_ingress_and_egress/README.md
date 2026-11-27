@@ -75,7 +75,7 @@ flowchart LR
  MODEL_ID = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.8-flash"
 -REGION = (os.getenv("GOOGLE_CLOUD_REGION") or os.getenv("ADK_LAB_REGION") or "").strip() or "us-central1"
 -URN_RE = re.compile(r"^urn:(agent|mcp|endpoint|skill):[a-z0-9][a-z0-9._:-]+$")
-+CEL_MARKER_RE = re.compile(r"\b(?:request\.auth|resource\.name|has\(|&&|\|\|)\b")
++CEL_MARKER_RE = re.compile(r"(?:\brequest\.auth\b|\bresource\.name\b|\bhas\(|&&|\|\|)")
  
  
 -def inspect_registry_binding(source_urn: str, target_urn: str) -> dict[str, Any]:

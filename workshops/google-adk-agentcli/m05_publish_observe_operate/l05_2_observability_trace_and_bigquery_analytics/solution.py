@@ -95,7 +95,7 @@ def audit_agent_events_sql(sql_text: str) -> list[str]:
         errors.append("SQL must compute P50/P95/P99 latency with APPROX_QUANTILES.")
     if "JSON_VALUE(latency_ms, '$.total_ms')" not in executable_sql:
         errors.append("SQL must extract JSON_VALUE(latency_ms, '$.total_ms') as FLOAT64.")
-    if re.search(r"\bGROUP\s+BY\s+[^\n;]*\blatency_ms\b", executable_sql, re.IGNORECASE):
+    if re.search(r"\bGROUP\s++BY\s++(?:(?!\bGROUP\s++BY\b)[^\n;])*\blatency_ms\b", executable_sql, re.IGNORECASE):
         errors.append("SQL must never GROUP BY JSON-typed latency_ms.")
     return errors
 

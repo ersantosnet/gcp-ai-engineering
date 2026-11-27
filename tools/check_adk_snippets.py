@@ -41,15 +41,15 @@ FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 H2_HEADING_RE = re.compile(r"^##\s+(.*)$")
 YAML_TOP_KEY_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*:")
 PYTHON_CMD_RE = re.compile(
-    r"(?:^|[;&|]\s*)"
-    r"(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*"
-    r"(?:uv\s+run\s+(?:--[^\s]+(?:\s+[^\s-]+)?\s+)*)?"
-    r"python3?\s+(?:-[A-Za-z0-9]+(?:\s+[^\s-]+)?\s+)*"
+    r"(?:^|[;&|][ \t]*)"
+    r"(?:[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]+[ \t]+)*"
+    r"(?:uv[ \t]+run[ \t]+(?:--[^\s;&|]+(?:[ \t]+(?!(?:uv|python3?)\b)[^\s;&|-][^\s;&|]*)?[ \t]+)*)?"
+    r"python3?[ \t]+(?:-[A-Za-z0-9]+(?:[ \t]+(?!python3?\b)[^\s;&|-][^\s;&|]*)??[ \t]+)*"
     r"([A-Za-z0-9_./-]+\.py)\b"
 )
 UV_DIRECTORY_FLAG_RE = re.compile(r"--directory(?:=|\s+)([^\s]+)")
 CD_CMD_RE = re.compile(r"^\s*cd\s+([^\s;&|]+)")
-UVICORN_A2A_BAD_RE = re.compile(r"\buvicorn\b[^\n]*agent:a2a_app\b")
+UVICORN_A2A_BAD_RE = re.compile(r"\buvicorn\b(?:(?!\buvicorn\b)[^\n])*agent:a2a_app\b")
 HOST_ZERO_RE = re.compile(r"--host(?:=|\s+)0\.0\.0\.0\b")
 EXCLUDED_DIRS: frozenset[str] = frozenset(
     {".venv", "venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".adk", ".terraform"}
@@ -764,19 +764,22 @@ def _check_python_ast_common(tree: ast.Module, readme_path: Path, start_line: in
                 errors.append(
                     f"{readme_path}:{lineno}: Prohibited 'has_api_key = True' pattern in README snippet"
                 )
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if node.func.attr == "insert":
-                target_val = node.func.value
-                is_sys_path = (
-                    isinstance(target_val, ast.Attribute)
-                    and target_val.attr == "path"
-                    and isinstance(target_val.value, ast.Name)
-                    and target_val.value.id in sys_aliases
-                ) or (isinstance(target_val, ast.Name) and target_val.id in sys_path_aliases)
-                if is_sys_path:
-                    errors.append(
-                        f"{readme_path}:{lineno}: Prohibited 'sys.path.insert' in README snippet"
-                    )
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "insert"
+        ):
+            target_val = node.func.value
+            is_sys_path = (
+                isinstance(target_val, ast.Attribute)
+                and target_val.attr == "path"
+                and isinstance(target_val.value, ast.Name)
+                and target_val.value.id in sys_aliases
+            ) or (isinstance(target_val, ast.Name) and target_val.id in sys_path_aliases)
+            if is_sys_path:
+                errors.append(
+                    f"{readme_path}:{lineno}: Prohibited 'sys.path.insert' in README snippet"
+                )
     return errors
 
 

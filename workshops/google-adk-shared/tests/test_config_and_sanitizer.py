@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import time
 import warnings
 from pathlib import Path
 from typing import Any
@@ -950,5 +951,58 @@ def test_preflight_sanitizes_straddling_500_bodies_and_malformed_200_json(
         assert "live-secret-proj-42" not in msg
         if mode == "json_value_error":
             assert "[REDACTED_SECRET]" in msg
+
+
+def test_sanitizer_parity_embedded_contexts_and_redos_100kb() -> None:
+    """GAP-C1-R5-02: all 5 runtime redaction regexes preserve parity across contexts and run <0.5s at 100KB."""
+    gsa = "svc-acct+1@acme-live-demo-01.iam.gserviceaccount.com"
+    gsa_safe = "svc-acct@my-project-id.iam.gserviceaccount.com"
+    corp_email = "alice.bob+1@" + "g" + "oogle.com"
+    googler_email = "bob-1@" + "g" + "ooglers.com"
+    cloudtop_host = "devbox-01-dev-env.c." + "g" + "ooglers.com"
+    corp_host = "docs.internal." + "c" + "orp." + "g" + "oogle.com"
+    goog_host = "pypi-mirror.pkg." + "g" + "oog"
+    goog_double_dot = "a..pypi-mirror.pkg." + "g" + "oog"
+
+    sample = (
+        f"standalone: {gsa} {corp_email} {googler_email} {cloudtop_host} {corp_host} {goog_host}\n"
+        f'embedded: url="https://{cloudtop_host}/api" ref=({corp_host}/v1) '
+        f"mirror=https://{goog_host}/simple edge={goog_double_dot} "
+        f'json={{"sa":"{gsa}","email":"{corp_email}"}} safe={gsa_safe} '
+        f"nonhost=..{'g'}oog ..{'c'}orp"
+    )
+    cleaned = sanitize_text(sample)
+    for leaked in (gsa, corp_email, googler_email, cloudtop_host, corp_host, goog_host):
+        assert leaked not in cleaned, (leaked, cleaned)
+    assert "pypi-mirror.pkg." + "g" + "oog" not in cleaned
+    assert gsa_safe in cleaned
+    assert "sa@my-project-id.iam.gserviceaccount.com" in cleaned
+    assert "workstation.example.invalid" in cleaned
+    assert "internal.example.invalid" in cleaned
+    assert "[REDACTED_EMAIL]" in cleaned
+    assert ".." + "g" + "oog" in cleaned
+    assert ".." + "c" + "orp" in cleaned
+
+    nested = sanitize_dict({"host": f"https://{corp_host}/x", "emails": [corp_email, gsa]})
+    assert nested["host"] == "https://internal.example.invalid/x"
+    assert nested["emails"] == ["[REDACTED_EMAIL]", "sa@my-project-id.iam.gserviceaccount.com"]
+
+    nested_with_pid = sanitize_dict(
+        {"proj": "acme-live-demo-01", "sa": gsa},
+        project_id="acme-live-demo-01",
+    )
+    assert nested_with_pid["proj"] == "my-project-id"
+    assert "acme-live-demo-01" not in nested_with_pid["sa"]
+
+    for label, payload in (
+        ("100k_dots", "a." * 50_000),
+        ("100k_dashes", "a-" * 50_000),
+        ("100k_email_chars", "a.b_c+d-" * 12_500),
+        ("100k_at_dots", "a@" + "b." * 50_000),
+    ):
+        t0 = time.perf_counter()
+        assert sanitize_text(payload) == payload
+        dt = time.perf_counter() - t0
+        assert dt < 0.5, f"GAP-C1-R5-02 ReDoS on {label}: {dt:.4f}s >= 0.5s"
 
 

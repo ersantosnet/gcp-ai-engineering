@@ -30,7 +30,7 @@ MODEL_ID = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 MAX_DRY_RUN_BYTES = 50_000_000
 MAX_LOOP_ATTEMPTS = 3
 _CLIENTS: dict[str, Any] = {}
-_MUTATING_SQL_RE = re.compile(r"\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE|MERGE|CREATE|ALTER)\b", re.I)
+_MUTATING_SQL_RE = re.compile(r"\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE|MERGE|CREATE|ALTER)\b", re.IGNORECASE)
 
 
 def configure_clients(*, bq_client: Any = None) -> None:
@@ -42,7 +42,7 @@ def configure_clients(*, bq_client: Any = None) -> None:
 
 
 def _strip_sql_fences(raw_sql: str) -> str:
-    cleaned = re.sub(r"^```(?:sql)?\s*|\s*```$", "", raw_sql.strip(), flags=re.I)
+    cleaned = re.sub(r"^```(?:sql)?\s*|```$", "", raw_sql.strip(), flags=re.IGNORECASE)
     return cleaned.strip()
 
 

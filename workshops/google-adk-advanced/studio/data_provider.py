@@ -19,6 +19,7 @@ from adk_lab.ledger import record_resource
 from adk_lab.offline import is_offline_mode
 from adk_lab.sanitizer import sanitize_dict, sanitize_text
 from adk_lab.teardown import teardown_owner
+from google.auth.exceptions import DefaultCredentialsError
 
 WORKSHOP_DIR = Path(__file__).resolve().parent.parent
 MANIFESTS_DIR = WORKSHOP_DIR / "infra" / "manifests"
@@ -133,6 +134,10 @@ class GovernanceDataProvider:
         from adk_lab.offline import offline_mode_context
 
         project_id = (os.getenv("GOOGLE_CLOUD_PROJECT") or "").strip() or None
+        if not self.is_offline and (not project_id or is_placeholder_project(project_id)):
+            raise DefaultCredentialsError(
+                "Live governance screening requires a non-placeholder GOOGLE_CLOUD_PROJECT."
+            )
         safe_prompt = sanitize_text(prompt.strip(), project_id=project_id)
         safe_tool = sanitize_text(tool_output.strip(), project_id=project_id)
 

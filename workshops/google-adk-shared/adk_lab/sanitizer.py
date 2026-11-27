@@ -79,7 +79,7 @@ _GITHUB_PAT_RE = re.compile(r"(?:ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|githu
 _PROJECT_NUMBER_PATH_RE = re.compile(r"projects/\d{10,14}(?![0-9])")
 _PROJECT_SLUG_PATH_RE = re.compile(r"projects/([a-z][a-z0-9-]{4,28}[a-z0-9])(?![a-z0-9-])")
 _GSA_EMAIL_RE = re.compile(
-    r"\b([A-Za-z0-9._+-]+)@([a-z][a-z0-9-]{4,28}[a-z0-9])\.iam\.gserviceaccount\.com\b",
+    r"(?<![A-Za-z0-9._+-])([A-Za-z0-9._+-]+)@([a-z][a-z0-9-]{4,28}[a-z0-9])\.iam\.gserviceaccount\.com\b",
     re.IGNORECASE,
 )
 _COMPUTE_SA_EMAIL_RE = re.compile(
@@ -87,7 +87,7 @@ _COMPUTE_SA_EMAIL_RE = re.compile(
     re.IGNORECASE,
 )
 _CORP_EMAIL_RE = re.compile(
-    r"\b[A-Za-z0-9._%+-]+@(?:[g]oogle\.com|[g]ooglers\.com|[a]ltostrat\.com)\b",
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?:[g]oogle\.com|[g]ooglers\.com|[a]ltostrat\.com)\b",
     re.IGNORECASE,
 )
 _BILLING_PATH_RE = re.compile(
@@ -98,15 +98,15 @@ _BARE_BILLING_RE = re.compile(
     r"(?<![A-Za-z0-9-])(?=[0-9A-F-]{0,19}\d)[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}(?![A-Za-z0-9-])"
 )
 _CLOUDTOP_HOST_RE = re.compile(
-    r"\b[A-Za-z0-9-]+(?:-dev-env)?\.c\.[g]ooglers\.com\b",
+    r"(?<![A-Za-z0-9-])[A-Za-z0-9-]+(?:-dev-env)?\.c\.[g]ooglers\.com\b",
     re.IGNORECASE,
 )
 _CORP_HOST_RE = re.compile(
-    r"\b[A-Za-z0-9.-]+\.[c]orp(?:\.[g]oogle\.com)?\b",
+    r"(?<![A-Za-z0-9.-])[A-Za-z0-9.-]*[A-Za-z0-9-]\.[c]orp(?:\.[g]oogle\.com)?\b",
     re.IGNORECASE,
 )
 _INTERNAL_GOOG_HOST_RE = re.compile(
-    r"\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[g]oog\b",
+    r"(?<![A-Za-z0-9.-])[A-Za-z0-9.-]*[A-Za-z0-9-]\.[g]oog\b",
     re.IGNORECASE,
 )
 _INTERNAL_SHORTLINK_RE = re.compile(
@@ -196,12 +196,15 @@ def sanitize_text(
 
     if project_id:
         cleaned_pid = project_id.strip()
-        if cleaned_pid and not is_placeholder_project(cleaned_pid):
-            if cleaned_pid.lower() not in _SAFE_PUBLIC_PROJECTS:
-                replacement = (
-                    mask_identifier(cleaned_pid) if mode == "mask" else "my-project-id"
-                )
-                out = out.replace(cleaned_pid, replacement)
+        if (
+            cleaned_pid
+            and not is_placeholder_project(cleaned_pid)
+            and cleaned_pid.lower() not in _SAFE_PUBLIC_PROJECTS
+        ):
+            replacement = (
+                mask_identifier(cleaned_pid) if mode == "mask" else "my-project-id"
+            )
+            out = out.replace(cleaned_pid, replacement)
 
     out = _OAUTH_TOKEN_RE.sub("[REDACTED_TOKEN]", out)
     out = _API_KEY_RE.sub("[REDACTED_API_KEY]", out)

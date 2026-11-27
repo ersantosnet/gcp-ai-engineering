@@ -71,7 +71,7 @@ def _gke_autopilot_default_disabled(infra_dir: Path) -> bool:
         return True
     text = vars_tf.read_text(encoding="utf-8")
     match = re.search(
-        r'variable\s+"enable_gke_autopilot"\s*\{[^}]*default\s*=\s*(true|false)',
+        r'variable\s+"enable_gke_autopilot"\s*\{[^{}]*default\s*=\s*(true|false)',
         text,
         re.DOTALL,
     )

@@ -77,7 +77,7 @@ flowchart LR
  MODEL_ID = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
  MAX_BYTES_BILLED = 100_000_000
  _CLIENTS: dict[str, Any] = {}
-+_PCT_RE = re.compile(r"(\d+)\s*%")
++_PCT_RE = re.compile(r"(?<!\d)(\d{1,6})[ \t]*%")
  
 -_SLICE_SQL: dict[str, str] = {
 -    "revenue": (

@@ -18,11 +18,15 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
+import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -491,3 +495,236 @@ def test_m05_sql_files_match_canonical_schemas() -> None:
     assert "'unattributed'" in finops_sql
     assert "gcp_billing_export_resource_v1" in finops_sql
     assert "gcp_billing_export_focus" in finops_sql
+
+
+def _load_workshop_module(mod_name: str, rel_path: str) -> ModuleType:
+    path = WORKSHOP_DIR / rel_path
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_dockerfile_secret_copy_audits_linear_time_and_parity(tmp_path: Path) -> None:
+    """GAP-C2-R7-02: Dockerfile secret-copy audits must stay <0.5s on 100KB whitespace inputs with full parity."""
+    loaded_names = (
+        "_test_r7_l03_1_demo",
+        "_test_r7_l03_1_sol",
+        "_test_r7_l04_2_sol",
+        "_test_r7_l05_5_sol",
+    )
+    try:
+        l03_demo = _load_workshop_module(
+            loaded_names[0],
+            "m03_production_infrastructure/l03_1_scaffold_enhance_and_terraform/demo.py",
+        )
+        l03_sol = _load_workshop_module(
+            loaded_names[1],
+            "m03_production_infrastructure/l03_1_scaffold_enhance_and_terraform/solution.py",
+        )
+        l04_sol = _load_workshop_module(
+            loaded_names[2],
+            "m04_deployment_targets/l04_2_deploy_to_cloud_run_with_triggers/solution.py",
+        )
+        l05_5_sol = _load_workshop_module(
+            loaded_names[3],
+            "m05_publish_observe_operate/l05_5_capstone_production_ops_console/solution.py",
+        )
+
+        # 100KB ReDoS stress across all four exported Dockerfile audit functions
+        for stress_df in ("\n" * 100_000, "\n " * 50_000):
+            for label, fn in (
+                ("l03_1/demo.py", lambda df=stress_df: l03_demo.audit_container_hygiene(df, ".env\n.venv/\n.adk/\n")),
+                ("l03_1/solution.py", lambda df=stress_df: l03_sol.audit_container_hygiene(df, ".env\n.venv/\n.adk/\n")),
+                (
+                    "l04_2/solution.py",
+                    lambda df=stress_df: l04_sol.audit_cloud_run_bundle(
+                        df, ".env\n", "/health", iap_enabled=True, oidc_audience=""
+                    ),
+                ),
+            ):
+                t0 = time.perf_counter()
+                fn()
+                dt = time.perf_counter() - t0
+                assert dt < 0.5, f"{label} exceeded 0.5s ReDoS budget: {dt:.4f}s"
+
+            wdir = tmp_path / f"ws_{len(stress_df)}_{stress_df[:2].count(' ')}"
+            (wdir / "reference_app").mkdir(parents=True, exist_ok=True)
+            (wdir / "reference_app" / "Dockerfile").write_text(stress_df, encoding="utf-8")
+            (wdir / "reference_app" / ".dockerignore").write_text(".env\n", encoding="utf-8")
+            t0 = time.perf_counter()
+            dep_res = l05_5_sol.verify_deployment_and_loader(wdir)
+            dt = time.perf_counter() - t0
+            assert dt < 0.5, f"l05_5/solution.py verify_deployment_and_loader exceeded 0.5s: {dt:.4f}s"
+            assert dep_res["cloud_run_dockerfile_clean"] is False
+
+        # Functional positive & negative parity
+        base_df = (
+            "FROM python:3.12-slim\n"
+            "ENV ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false\n"
+            "HEALTHCHECK CMD curl -f http://127.0.0.1:8080/health || exit 1\n"
+            'CMD ["uv", "run", "uvicorn", "app.fast_api_app:app", "--port", "8080"]\n'
+        )
+        safe_df = base_df + "COPY .env.example /app/.env.example\n"
+        assert l03_demo.audit_container_hygiene(safe_df, ".env\n.venv/\n.adk/\n") == []
+        assert l03_sol.audit_container_hygiene(safe_df, ".env\n.venv/\n.adk/\n") == []
+        assert l04_sol.audit_cloud_run_bundle(safe_df, ".env\n", "/health", iap_enabled=True, oidc_audience="") == []
+
+        safe_wdir = tmp_path / "ws_safe_df"
+        (safe_wdir / "reference_app").mkdir(parents=True)
+        (safe_wdir / "reference_app" / "Dockerfile").write_text(safe_df, encoding="utf-8")
+        (safe_wdir / "reference_app" / ".dockerignore").write_text(".env\n", encoding="utf-8")
+        assert l05_5_sol.verify_deployment_and_loader(safe_wdir)["cloud_run_dockerfile_clean"] is True
+
+        # Unsafe direct secret copy must be rejected by all four auditors
+        bad_copy_df = base_df + "  " + "COPY " + ".env /app/.env\n"
+        assert any("secret" in err.lower() for err in l03_demo.audit_container_hygiene(bad_copy_df, ".env\n.venv/\n.adk/\n"))
+        assert any("secret" in err.lower() for err in l03_sol.audit_container_hygiene(bad_copy_df, ".env\n.venv/\n.adk/\n"))
+        assert any(
+            ".env" in err
+            for err in l04_sol.audit_cloud_run_bundle(bad_copy_df, ".env\n", "/health", iap_enabled=True, oidc_audience="")
+        )
+
+        # ONBUILD and non-example suffix secret copies must be rejected by l04_2 and l05_5
+        for bad_line in (
+            "ONBUILD " + "COPY " + ".env /app/.env\n",
+            "COPY " + ".env.production /app/\n",
+            'ADD ["' + '.env", "/app/"]\n',
+        ):
+            bad_df = base_df + bad_line
+            assert l04_sol.audit_cloud_run_bundle(bad_df, ".env\n", "/health", iap_enabled=True, oidc_audience="") != []
+            (safe_wdir / "reference_app" / "Dockerfile").write_text(bad_df, encoding="utf-8")
+            assert l05_5_sol.verify_deployment_and_loader(safe_wdir)["cloud_run_dockerfile_clean"] is False
+
+        # Safe JSON-array .env.example and separate-line comment must remain clean
+        for ok_line in (
+            'COPY [".env.example", "/app/.env.example"]\n',
+            "COPY app.py /app/app.py\n# Never bundle .env secrets\n",
+        ):
+            ok_df = base_df + ok_line
+            assert l04_sol.audit_cloud_run_bundle(ok_df, ".env\n", "/health", iap_enabled=True, oidc_audience="") == []
+            (safe_wdir / "reference_app" / "Dockerfile").write_text(ok_df, encoding="utf-8")
+            assert l05_5_sol.verify_deployment_and_loader(safe_wdir)["cloud_run_dockerfile_clean"] is True
+    finally:
+        for name in loaded_names:
+            sys.modules.pop(name, None)
+
+
+def test_agent_events_sql_group_by_audit_linear_time_and_parity(tmp_path: Path) -> None:
+    """GAP-C2-R7-03: agent_events GROUP BY latency_ms SQL audits must stay <0.5s at 100KB with single/multiline parity."""
+    loaded_names = ("_test_r7_l05_2_sol", "_test_r7_l05_5_sql")
+    try:
+        l05_2_sol = _load_workshop_module(
+            loaded_names[0],
+            "m05_publish_observe_operate/l05_2_observability_trace_and_bigquery_analytics/solution.py",
+        )
+        l05_5_sol = _load_workshop_module(
+            loaded_names[1],
+            "m05_publish_observe_operate/l05_5_capstone_production_ops_console/solution.py",
+        )
+
+        sql_dir = tmp_path / "m05_publish_observe_operate" / "l05_2_observability_trace_and_bigquery_analytics"
+        sql_dir.mkdir(parents=True)
+        sql_file = sql_dir / "bigquery_queries.sql"
+
+        for stress_sql in (
+            "GROUP BY" + " " * 100_000 + "x",
+            "GROUP BY " * 11_111 + "x",
+            "GROUP BY" + "\n" * 100_000 + "x",
+        ):
+            t0 = time.perf_counter()
+            l05_2_sol.audit_agent_events_sql(stress_sql)
+            dt_l05_2 = time.perf_counter() - t0
+            assert dt_l05_2 < 0.5, f"l05_2 audit_agent_events_sql exceeded 0.5s ReDoS budget: {dt_l05_2:.4f}s"
+
+            sql_file.write_text(stress_sql, encoding="utf-8")
+            t0 = time.perf_counter()
+            obs = l05_5_sol.verify_eval_and_observability(tmp_path)
+            dt_l05_5 = time.perf_counter() - t0
+            assert dt_l05_5 < 0.5, f"l05_5 verify_eval_and_observability exceeded 0.5s ReDoS budget: {dt_l05_5:.4f}s"
+            assert obs["observability"]["agent_events_sql_valid"] is False
+
+        valid_prefix = (
+            "SELECT event_type, APPROX_QUANTILES(CAST(JSON_VALUE(latency_ms, '$.total_ms') AS FLOAT64), 100) "
+            "FROM agent_events "
+        )
+        # Positive parity: valid GROUP BY event_type (including separate statement/line referencing latency_ms and comment)
+        for good_sql in (
+            valid_prefix + "GROUP BY event_type;\n-- GROUP BY latency_ms\n",
+            valid_prefix + "GROUP BY event_type; SELECT latency_ms FROM agent_events;\n",
+            valid_prefix + "GROUP BY event_type\nSELECT latency_ms FROM agent_events;\n",
+        ):
+            assert l05_2_sol.audit_agent_events_sql(good_sql) == []
+            sql_file.write_text(good_sql, encoding="utf-8")
+            assert l05_5_sol.verify_eval_and_observability(tmp_path)["observability"]["agent_events_sql_valid"] is True
+
+        # Negative parity: single-line and multiline GROUP BY latency_ms must be blocked
+        for bad_sql in (
+            valid_prefix + "GROUP BY latency_ms;\n",
+            valid_prefix + "GROUP BY event_type, latency_ms;\n",
+            valid_prefix + "GROUP BY\n  latency_ms;\n",
+            valid_prefix + "GROUP BY\n  event_type, latency_ms;\n",
+        ):
+            errs = l05_2_sol.audit_agent_events_sql(bad_sql)
+            assert any("GROUP BY" in e for e in errs), f"Expected GROUP BY violation for {bad_sql!r}, got {errs}"
+            sql_file.write_text(bad_sql, encoding="utf-8")
+            assert l05_5_sol.verify_eval_and_observability(tmp_path)["observability"]["agent_events_sql_valid"] is False
+    finally:
+        for name in loaded_names:
+            sys.modules.pop(name, None)
+
+
+def test_gke_autopilot_hcl_audit_linear_time_and_parity(tmp_path: Path) -> None:
+    """NOTE-C2-R7-01: enable_gke_autopilot HCL checks stay <0.5s at 100KB and match default = false vs true."""
+    loaded_names = ("_test_r7_console_dp", "_test_r7_l04_3_demo", "_test_r7_l05_5_hcl")
+    try:
+        dp_mod = _load_workshop_module(loaded_names[0], "console/data_provider.py")
+        l04_3_demo = _load_workshop_module(loaded_names[1], "m04_deployment_targets/l04_3_deploy_to_gke/demo.py")
+        l05_5_sol = _load_workshop_module(
+            loaded_names[2],
+            "m05_publish_observe_operate/l05_5_capstone_production_ops_console/solution.py",
+        )
+
+        infra_dir = tmp_path / "infra"
+        infra_dir.mkdir(parents=True)
+        vars_tf = infra_dir / "variables.tf"
+
+        # 100KB repeated block-prefix stress
+        vars_tf.write_text('variable "enable_gke_autopilot" {' * 3_125, encoding="utf-8")
+        for label, fn in (
+            ("console/data_provider.py", lambda: dp_mod._gke_autopilot_default_disabled(infra_dir)),
+            ("l04_3_deploy_to_gke/demo.py", lambda: l04_3_demo._check_gke_toggle_disabled(infra_dir)),
+            ("l05_5/solution.py", lambda: l05_5_sol.verify_deployment_and_loader(tmp_path)["gke_dry_run_only"]),
+        ):
+            t0 = time.perf_counter()
+            res = fn()
+            dt = time.perf_counter() - t0
+            assert dt < 0.5, f"{label} exceeded 0.5s HCL ReDoS budget: {dt:.4f}s"
+            assert res is False
+
+        # Functional default = false / default = true / cross-block isolation parity
+        cases = (
+            ('variable "enable_gke_autopilot" {\n  type = bool\n  default = false\n}\n', True),
+            ('variable "enable_gke_autopilot" {\n  type = bool\n  default = true\n}\n', False),
+            (
+                'variable "enable_gke_autopilot" {\n  type = bool\n}\n'
+                + 'variable "other_toggle" {\n  default = false\n}\n',
+                False,
+            ),
+            (
+                'variable "other_toggle" {\n  default = false\n}\n'
+                + 'variable "enable_gke_autopilot" {\n  default = true\n}\n',
+                False,
+            ),
+        )
+        for hcl_text, expected in cases:
+            vars_tf.write_text(hcl_text, encoding="utf-8")
+            assert dp_mod._gke_autopilot_default_disabled(infra_dir) is expected
+            assert l04_3_demo._check_gke_toggle_disabled(infra_dir) is expected
+            assert l05_5_sol.verify_deployment_and_loader(tmp_path)["gke_dry_run_only"] is expected
+    finally:
+        for name in loaded_names:
+            sys.modules.pop(name, None)
+

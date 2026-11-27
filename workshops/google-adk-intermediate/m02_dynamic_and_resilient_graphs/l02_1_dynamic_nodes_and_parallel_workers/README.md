@@ -83,7 +83,7 @@ flowchart LR
 +MAX_BYTES_BILLED = 100_000_000
 +DEFAULT_CATEGORIES = ["Outerwear & Coats", "Jeans", "Sweaters", "Accessories"]
  _CLIENTS: dict[str, Any] = {}
--_MUTATING_SQL_RE = re.compile(r"\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE|MERGE|CREATE|ALTER)\b", re.I)
+-_MUTATING_SQL_RE = re.compile(r"\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE|MERGE|CREATE|ALTER)\b", re.IGNORECASE)
 +_CONCURRENCY: dict[str, int] = {"active": 0, "peak": 0}
  
  
@@ -91,7 +91,7 @@ flowchart LR
  
  
 -def _strip_sql_fences(raw_sql: str) -> str:
--    cleaned = re.sub(r"^```(?:sql)?\s*|\s*```$", "", raw_sql.strip(), flags=re.I)
+-    cleaned = re.sub(r"^```(?:sql)?\s*|```$", "", raw_sql.strip(), flags=re.IGNORECASE)
 -    return cleaned.strip()
 +def reset_concurrency_meter() -> None:
 +    """Reset the in-process active/peak parallel worker counter."""

@@ -248,3 +248,76 @@ def test_studio_static_safety_no_dialogs_no_wildcard_bind_no_reserved_health() -
         assert reserved_probe not in src, f"Cloud Run-reserved probe path found in {py_file}"
         assert "0.0.0.0" not in src, f"Wildcard 0.0.0.0 bind found in {py_file}"
         ast.parse(src, filename=str(py_file))
+
+
+def test_adv_studio_maps_refresh_error_client_cert_error_and_missing_project_to_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GAP-C2-04: RefreshError, ClientCertError, and missing/placeholder live project must return sanitized HTTP 503."""
+    from google.auth.exceptions import ClientCertError, RefreshError
+
+    monkeypatch.setenv("ADK_OFFLINE", "0")
+    monkeypatch.setenv("GOOGLE_CLOUD_REGION", "us-central1")
+    monkeypatch.setenv("GOOGLE_API_USE_CLIENT_CERTIFICATE", "false")
+    activate_offline_mode(False)
+
+    # 1. RefreshError on expired ADC token -> HTTP 503 with project ID sanitized
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "valid-proj-123")
+    fake_ma = MagicMock()
+    fake_ma.sanitize_user_prompt.side_effect = RefreshError(
+        "Reauthentication needed for valid-proj-123"
+    )
+    monkeypatch.setattr(modelarmor_v1, "ModelArmorClient", lambda *a, **kw: fake_ma)
+    studio_app = create_app(offline=False)
+    r_refresh = _request(
+        studio_app,
+        "POST",
+        "/api/policies/screen",
+        json_body={"prompt": "Check margin."},
+    )
+    assert r_refresh.status_code == 503, r_refresh.text
+    assert "valid-proj-123" not in r_refresh.text
+    assert "RefreshError" in r_refresh.json()["detail"]
+
+    # 2. ClientCertError on mTLS cert helper failure -> HTTP 503
+    def _raise_cert_error(*_args: Any, **_kwargs: Any) -> Any:
+        raise ClientCertError("mTLS client cert source failed for valid-proj-123")
+
+    monkeypatch.setattr(modelarmor_v1, "ModelArmorClient", _raise_cert_error)
+    r_cert = _request(
+        studio_app,
+        "POST",
+        "/api/policies/screen",
+        json_body={"prompt": "Check margin."},
+    )
+    assert r_cert.status_code == 503, r_cert.text
+    assert "valid-proj-123" not in r_cert.text
+    assert "ClientCertError" in r_cert.json()["detail"]
+
+    # 3. Unset live GOOGLE_CLOUD_PROJECT -> HTTP 503 (never constructs projects/None/... or crashes 500)
+    def _must_not_call_client(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("GCP client must not be constructed when GOOGLE_CLOUD_PROJECT is unset/placeholder")
+
+    monkeypatch.setattr(dlp_v2, "DlpServiceClient", _must_not_call_client)
+    monkeypatch.setattr(modelarmor_v1, "ModelArmorClient", _must_not_call_client)
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    r_missing = _request(
+        studio_app,
+        "POST",
+        "/api/policies/screen",
+        json_body={"prompt": "Check margin.", "tool_output": "vip@thelook-example.com"},
+    )
+    assert r_missing.status_code == 503, r_missing.text
+    assert "DefaultCredentialsError" in r_missing.json()["detail"]
+
+    # 4. Placeholder GOOGLE_CLOUD_PROJECT in live mode -> HTTP 503
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "my-project-id")
+    r_placeholder = _request(
+        studio_app,
+        "POST",
+        "/api/policies/screen",
+        json_body={"prompt": "Check margin."},
+    )
+    assert r_placeholder.status_code == 503, r_placeholder.text
+    assert "DefaultCredentialsError" in r_placeholder.json()["detail"]
+

@@ -15,17 +15,41 @@
 
 from __future__ import annotations
 
+import itertools
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-
 from adk_lab._offline_state import activate_offline_mode
+
+_TMP_DIR_COUNTER = itertools.count(1)
 
 
 @pytest.fixture(scope="session")
-def _session_ledger_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("adk_lab_ledgers")
+def _fast_tmp_root() -> Iterator[Path]:
+    """Session-isolated temp root avoiding `_pytest.tmpdir` cross-session directory sweeps."""
+    with tempfile.TemporaryDirectory(prefix="adk_shared_tests_") as tmp_dir:
+        yield Path(tmp_dir)
+
+
+@pytest.fixture(scope="session")
+def _session_ledger_dir(_fast_tmp_root: Path) -> Path:
+    ledger_dir = _fast_tmp_root / "adk_lab_ledgers"
+    ledger_dir.mkdir(parents=True, exist_ok=True)
+    return ledger_dir
+
+
+@pytest.fixture
+def tmp_path(request: pytest.FixtureRequest, _fast_tmp_root: Path) -> Path:
+    """Fast per-test `tmp_path` override isolated from `/tmp/pytest-of-<user>/`."""
+    safe_name = "".join(
+        ch if ch.isalnum() or ch in {"_", "-"} else "_"
+        for ch in request.node.name
+    )[:60]
+    path = _fast_tmp_root / f"t_{next(_TMP_DIR_COUNTER)}_{safe_name}"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 @pytest.fixture(autouse=True)
@@ -37,6 +61,7 @@ def isolated_env(
     """Ensure every test starts in clean live-default mode with an isolated temp ledger."""
     activate_offline_mode(False)
     monkeypatch.delenv("ADK_OFFLINE", raising=False)
+    monkeypatch.setenv("GOOGLE_API_USE_CLIENT_CERTIFICATE", "false")
     if "tmp_path" in request.fixturenames:
         base_dir = request.getfixturevalue("tmp_path")
         ledger_file = base_dir / ".adk_lab_state.json"

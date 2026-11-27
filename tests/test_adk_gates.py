@@ -20,6 +20,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -1541,6 +1542,387 @@ def test_track4_tools_edge_case_hardening(
         encoding="utf-8",
     )
     assert verify_workshop.check_adk_web_app_safety("google-adk-advanced", wdir_web) == []
+
+
+# ---------------------------------------------------------------------------
+# 18. Tier 5 Adversarial Static Security & Hygiene Gate Tests (GAP-C1-03)
+# ---------------------------------------------------------------------------
+
+
+def test_adv_static_guards_catch_generic_goog_corp_emails_and_shortlinks(tmp_path: Path) -> None:
+    """GAP-C1-03: INTERNAL_CORP_MARKER_GUARD_RE must catch *.goog, *.c.googlers.com, corp emails, and shortlinks with 0 FP on public URLs."""
+    # Dynamically constructed synthetic corp markers so the test file itself stays clean
+    positives = (
+        ("generic_goog_mirror", "https://pypi-mirror.pkg." + "g" + "oog/simple"),
+        ("airlock_goog", "https://airlock-proxy." + "uplink." + "g" + "oog/simple"),
+        ("two_label_goog_url", "https://internal-mirror." + "g" + "oog/wheels"),
+        ("hyphen_id_goog", "https://foo.bar-id." + "g" + "oog/simple"),
+        ("hyphen_cloud_goog", "https://foo.my-cloud." + "g" + "oog/simple"),
+        ("hyphen_vertexai_goog", "https://foo.my-vertexai." + "g" + "oog/simple"),
+        ("cloudtop_host", "https://workstation-01.c." + "googlers" + ".com/api"),
+        ("corp_google_host", "https://foo." + "corp." + "google" + ".com/docs"),
+        ("bare_corp_google_host", "https://" + "corp." + "google" + ".com/internal"),
+        ("corp_email_google", "Contact owner@" + "google" + ".com for access"),
+        ("corp_email_googlers", "Contact owner@" + "googlers" + ".com for access"),
+        ("shortlink_go_bare", "See " + "go" + "/adk-internal-design for details"),
+        ("shortlink_go_url", "See https://" + "go" + "/adk-internal-design"),
+        ("shortlink_bug", "Tracked in " + "b" + "/123456789"),
+        ("shortlink_cl", "Reviewed in " + "cl" + "/987654321"),
+    )
+    for label, line in positives:
+        f = tmp_path / f"bad_{label}.md"
+        f.write_text(f"# Note\n\n{line}\n", encoding="utf-8")
+        errs = verify_workshop.check_workshop_static_guards([f])
+        assert any("Internal Corporate Marker" in e for e in errs), (label, line, errs)
+
+    # Verify O(N) linear-time ReDoS resilience (< 0.5s) on 100KB pathological inputs
+    for label, payload in (
+        ("100k_dots", "a." * 50_000),
+        ("100k_dashes", "a-" * 50_000),
+        ("100k_dashes_goog", "a-" * 50_000 + ".g" + "oog"),
+        ("100k_email_chars", "a.b_c+d-" * 12_500),
+    ):
+        t0 = time.perf_counter()
+        assert verify_workshop.INTERNAL_CORP_MARKER_GUARD_RE.search(payload) is None, label
+        elapsed = time.perf_counter() - t0
+        assert elapsed < 0.5, f"{label} ReDoS regression: elapsed={elapsed:.3f}s >= 0.5s"
+
+    # GAP-C1-03-R3: Verify check_workshop_static_guards (including PERSONAL_PROJECT_GUARD_RE) stays linear (< 0.5s) on 100KB hyphenated lines
+    redos_file = tmp_path / "redos_100k_dashes.txt"
+    redos_file.write_text("a-" * 50_000 + "\n" + "a-" * 50_000 + "prj-x\n", encoding="utf-8")
+    t0 = time.perf_counter()
+    assert verify_workshop.check_workshop_static_guards([redos_file]) == []
+    elapsed_guard = time.perf_counter() - t0
+    assert elapsed_guard < 0.5, f"check_workshop_static_guards 100KB hyphen ReDoS: {elapsed_guard:.3f}s >= 0.5s"
+
+    # Confirm personal project markers (including hyphen-prefixed Argolis buckets/resources) trigger while generic placeholder stays clean
+    for label, bad_proj in (
+        ("prj_dev", "project = my-" + "prj-" + "dev"),
+        ("prj_dev_bucket", "gs://bucket-my-" + "prj-" + "dev"),
+        ("argolis_proj", "project = " + "eri-" + "bq-" + "work"),
+        ("argolis_bucket_hyphen", "gs://adk-bucket-" + "eri-" + "bq-" + "work"),
+        ("argolis_region_hyphen", "us-central1-" + "eri-" + "bq-" + "work"),
+    ):
+        pf = tmp_path / f"bad_proj_{label}.md"
+        pf.write_text(f"# Config\n\n{bad_proj}\n", encoding="utf-8")
+        p_errs = verify_workshop.check_workshop_static_guards([pf])
+        assert any("Personal GCP Project ID Guard" in e for e in p_errs), (label, p_errs)
+
+    # Public URLs, public GCP .goog trust/serving domains, placeholder project IDs, and non-shortlink prose must produce 0 FP
+    clean_md = tmp_path / "clean_public_docs.md"
+    clean_md.write_text(
+        "# Public References\n\n"
+        "- [Cloud Go Docs](https://docs.cloud.google.com/go/docs)\n"
+        "- [GitHub Go SDK](https://github.com/googleapis/google-cloud-go/go/bigquery)\n"
+        "- [Go Package Registry](https://pkg.go.dev/cloud.google.com/go/bigquery)\n"
+        "- GCS object path: `gs://my-bucket/b/file.parquet` and `gs://my-bucket/b/123456/part-0.parquet`\n"
+        "- Public SPIFFE principal: `principal://agents.global.org-123.system.id.goog/resources/agents/a`\n"
+        "- Public GKE pool: `my-project-id.svc.id.goog`\n"
+        "- Public Vertex endpoint: `https://12345.us-central1.prediction.vertexai.goog`\n"
+        "- Example corp domain: `https://demo.corp.example.com`\n"
+        "- Placeholder GCP project: `your-gcp-project-id`\n"
+        "- Language comparison: Go/Python SDK parity and diff header `+++ b/workshops/demo/README.md`\n",
+        encoding="utf-8",
+    )
+    assert verify_workshop.check_workshop_static_guards([clean_md]) == []
+
+
+def test_adv_verify_workshop_redos_resilience_100kb(tmp_path: Path) -> None:
+    """GAP-C1-03-R4-A/B: Static healthz and Markdown/HTML/backtick gates must stay linear (< 0.5s) on 100KB adversarial inputs."""
+    # 1. CLOUD_RUN_HEALTHZ_GUARD_RE positive/negative parity
+    healthz_positives = (
+        '@app.get("/healthz")',
+        "@router.post('/healthz')",
+        "https://my-service.run.app/healthz",
+        "http://127.0.0.1:8080/healthz",
+        "GET /healthz HTTP/1.1",
+        'path: "/healthz"',
+        "path: /healthz",
+        "HEALTHCHECK CMD curl -f http://localhost:8080/healthz",
+        "HEALTHCHECK --interval=30s CMD wget -qO- /healthz",
+    )
+    for sample in healthz_positives:
+        assert verify_workshop.CLOUD_RUN_HEALTHZ_GUARD_RE.search(sample) is not None, sample
+
+    healthz_negatives = (
+        '@app.get("/health")',
+        "https://my-service.run.app/health",
+        "https://my-service.run.app/healthz2",
+        "GET /health HTTP/1.1",
+        "HEALTHCHECK CMD curl -f http://localhost:8080/health",
+    )
+    for sample in healthz_negatives:
+        assert verify_workshop.CLOUD_RUN_HEALTHZ_GUARD_RE.search(sample) is None, sample
+
+    # 2. GAP-C1-03-R4-A: 100KB end-to-end check_workshop_static_guards on http://, https://, HEALTHCHECK repeats
+    for label, line in (
+        ("http_100k", "http://" * 14_285),
+        ("https_100k", "https://" * 12_500),
+        ("healthcheck_100k", "HEALTHCHECK " * 8_333),
+        ("healthcheck_nospace_100k", "HEALTHCHECK" * 9_090),
+    ):
+        fp = tmp_path / f"{label}.py"
+        fp.write_text(line + "\n", encoding="utf-8")
+        t0 = time.perf_counter()
+        assert verify_workshop.check_workshop_static_guards([fp]) == []
+        dt = time.perf_counter() - t0
+        assert dt < 0.5, f"GAP-C1-03-R4-A ReDoS on {label}: {dt:.4f}s >= 0.5s"
+
+    # 3. GAP-C1-03-R4-B: 100KB Markdown/HTML/link-dest/backtick regexes & end-to-end callers
+    md_payloads = (
+        ("link_open_100k", "[a](" * 25_000),
+        ("link_empty_open_100k", "[](" * 33_333),
+        ("link_angle_100k", "[a](<x" * 16_666),
+        ("link_parens_100k", "[a](x()" * 14_285),
+        ("link_dbl_brack_100k", "[[a]" * 25_000),
+        ("link_nest_brack_100k", "[a[]" * 25_000),
+        ("link_dest_open_100k", "](" * 50_000),
+        ("html_comment_100k", "<!--" * 25_000),
+        ("html_a_100k", "<a " * 33_333),
+        ("valid_links_100k", "[a](b)" * 16_666),
+        ("backtick_widths_100k", " ".join("`" * w for w in range(3, 153)) + " " + "` " * 44_000),
+    )
+    for label, payload in md_payloads:
+        md_file = tmp_path / f"{label}.md"
+        md_file.write_text(payload + "\n", encoding="utf-8")
+        t0 = time.perf_counter()
+        assert verify_workshop._check_adk_snippets_and_links(tmp_path, [md_file], []) == []
+        assert verify_workshop.check_adk_citation_markers(payload, str(md_file)) == []
+        verify_workshop.count_spark_markdown_math(payload)
+        list(verify_workshop._SPARK_MD_LINK_TARGET_RE.finditer(payload))
+        list(verify_workshop._SPARK_HTML_HREF_RE.finditer(payload))
+        dt = time.perf_counter() - t0
+        assert dt < 0.5, f"GAP-C1-03-R4-B ReDoS on {label}: {dt:.4f}s >= 0.5s"
+
+    # 4. Parity check: backtick-labelled relative learning/ links still resolve after inline-code stripping
+    backtick_link_md = "See [`learning/00-math-for-ai/`](../../../../learning/00-math-for-ai/README.md) for derivations.\n"
+    cleaned = verify_workshop._strip_code_and_escaped_dollars(backtick_link_md)
+    assert verify_workshop._has_relative_learning_link(cleaned, tmp_path / "README.md") is True
+
+
+def test_adv_retired_models_scans_dockerfile_terraform_html_js(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GAP-C1-03: check_retired_models and verify_workshop Gate 1 must scan Dockerfile*, .tf, .tfvars, .html, .js, .ts."""
+    retired_flash = "gemini-" + "2.5-" + "flash"
+    retired_pro = "gemini-" + "2.5-" + "pro"
+    retired_20 = "gemini-" + "2.0-" + "flash"
+
+    probe_dir = tmp_path / "ext_probe"
+    probe_dir.mkdir()
+    sample_files = {
+        "Dockerfile": f"FROM python:3.12-slim\nENV GEMINI_MODEL={retired_flash}\n",
+        "Dockerfile.prod": f"FROM python:3.12-slim\nENV GEMINI_MODEL={retired_pro}\n",
+        "Dockerfile-prod": f"FROM python:3.12-slim\nENV GEMINI_MODEL={retired_flash}\n",
+        "worker.dockerfile": f"FROM python:3.12-slim\nENV GEMINI_MODEL={retired_20}\n",
+        "main.tf": f'variable "model" {{ default = "{retired_flash}" }}\n',
+        "prod.tfvars": f'model = "{retired_pro}"\n',
+        "index.html": f"<p>Model: {retired_20}</p>\n",
+        "app.js": f'const MODEL = "{retired_flash}";\n',
+        "client.ts": f'export const MODEL: string = "{retired_pro}";\n',
+    }
+    for fname, content in sample_files.items():
+        (probe_dir / fname).write_text(content, encoding="utf-8")
+
+    discovered = {p.name for p in check_retired_models.list_candidate_files([str(probe_dir)])}
+    assert discovered == set(sample_files.keys()), discovered
+
+    patterns = check_retired_models.load_retired_models()
+    findings = check_retired_models.scan_files(
+        check_retired_models.list_candidate_files([str(probe_dir)]), patterns
+    )
+    assert len(findings) == len(sample_files), findings
+    assert check_retired_models.main([str(probe_dir)]) == 1
+
+    # Also confirm verify_workshop static guards treat Dockerfile-prod as a Dockerfile
+    bad_df_hyphen = tmp_path / "Dockerfile-prod"
+    bad_df_hyphen.write_text("FROM python:3.12-slim\nCOPY .env /app/.env\n", encoding="utf-8")
+    df_errs = verify_workshop.check_workshop_static_guards([bad_df_hyphen])
+    assert any("Dockerfile Secret Copy Guard" in e for e in df_errs), df_errs
+
+    # Also verify verify_workshop.verify_single_workshop Gate 1 catches retired models in Dockerfile & .tf
+    fake_repo = tmp_path / "repo_gate1"
+    ws = fake_repo / "workshops" / "google-adk-basics"
+    ws.mkdir(parents=True)
+    (ws / "README.md").write_text("# Basics\n", encoding="utf-8")
+    (ws / "Dockerfile").write_text(f"FROM python:3.12-slim\nENV MODEL={retired_flash}\n", encoding="utf-8")
+    (ws / "main.tf").write_text('variable "m" { default = "gemini-3.8-flash" }\n', encoding="utf-8")
+    monkeypatch.setattr(verify_workshop, "REPO_ROOT", fake_repo)
+    monkeypatch.setitem(verify_workshop.ADK_GOLD_STANDARD, "google-adk-basics", False)
+    monkeypatch.setattr(
+        verify_workshop.subprocess,
+        "check_output",
+        lambda *_a, **_kw: (
+            "workshops/google-adk-basics/README.md\n"
+            "workshops/google-adk-basics/Dockerfile\n"
+            "workshops/google-adk-basics/main.tf\n"
+        ),
+    )
+    assert verify_workshop.verify_single_workshop("google-adk-basics", skip_scripts=True) is False
+
+    # Fix Dockerfile -> now only main.tf has a retired model -> still fails Gate 1
+    (ws / "Dockerfile").write_text("FROM python:3.12-slim\nENV MODEL=gemini-3.8-flash\n", encoding="utf-8")
+    (ws / "main.tf").write_text(f'variable "m" {{ default = "{retired_pro}" }}\n', encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("google-adk-basics", skip_scripts=True) is False
+
+    # Fix main.tf -> passes Gate 1 cleanly
+    (ws / "main.tf").write_text('variable "m" { default = "gemini-3.8-flash" }\n', encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("google-adk-basics", skip_scripts=True) is True
+
+
+def test_adv_check_adk_snippets_hyphenated_directory_and_tool_redos_100kb(tmp_path: Path) -> None:
+    """GAP-C1-R5-01 + Proactive Sweep: validate hyphenated --directory scripts and guarantee O(N) 100KB runtime."""
+    ws = tmp_path / "google-adk-basics"
+    ldir = ws / "m01_demo" / "l01_1_demo"
+    ldir.mkdir(parents=True)
+    (ldir / "agent.py").write_text("root_agent = None\n", encoding="utf-8")
+    (ldir / "demo.py").write_text("print('ok')\n", encoding="utf-8")
+
+    # 1. Positive: real script referenced via hyphenated `uv run --directory` passes cleanly
+    valid_cmds = (
+        "uv run --directory workshops/google-adk-basics python m01_demo/l01_1_demo/demo.py --offline\n"
+        "uv run --no-sync --directory workshops/google-adk-basics python3 -B m01_demo/l01_1_demo/demo.py --offline\n"
+        "uv run --directory=workshops/google-adk-basics python -W ignore m01_demo/l01_1_demo/demo.py\n"
+        "ADK_OFFLINE=1 uv run --directory workshops/google-adk-basics python m01_demo/l01_1_demo/demo.py\n"
+    )
+    (ldir / "README.md").write_text(f"# Demo\n\n## Run It\n\n```bash\n{valid_cmds}```\n", encoding="utf-8")
+    assert check_adk_snippets.check_lesson_dir(ldir, workshop_dir=ws) == []
+
+    # 2. Negative: missing script under hyphenated `uv run --directory` MUST be caught (all flag shapes)
+    broken_cmds = (
+        "uv run --directory workshops/google-adk-basics python m01_demo/l01_1_demo/DOES_NOT_EXIST.py --offline",
+        "uv run --no-sync --directory workshops/google-adk-basics python3 -B m01_demo/l01_1_demo/DOES_NOT_EXIST.py demo.py",
+        "uv run --directory=workshops/google-adk-basics python -W ignore m01_demo/l01_1_demo/DOES_NOT_EXIST.py",
+        "ADK_OFFLINE=1 uv run --directory workshops/google-adk-basics python m01_demo/l01_1_demo/DOES_NOT_EXIST.py",
+    )
+    for cmd in broken_cmds:
+        (ldir / "README.md").write_text(f"# Demo\n\n## Run It\n\n```bash\n{cmd}\n```\n", encoding="utf-8")
+        errs = check_adk_snippets.check_lesson_dir(ldir, workshop_dir=ws)
+        assert any("DOES_NOT_EXIST.py" in e for e in errs), (cmd, errs)
+
+    # 3. UVICORN_A2A_BAD_RE positive/negative parity
+    for bad_uvicorn in (
+        "uvicorn agent:a2a_app",
+        "uv run uvicorn --host 127.0.0.1 --port 8001 agent:a2a_app",
+        "uvicorn foo:app && uvicorn --port 8001 agent:a2a_app",
+    ):
+        assert check_adk_snippets.UVICORN_A2A_BAD_RE.search(bad_uvicorn) is not None, bad_uvicorn
+    for ok_uvicorn in (
+        "uvicorn studio.app:app --host 127.0.0.1 --port 8086",
+        "uvicorn agent:root_agent",
+    ):
+        assert check_adk_snippets.UVICORN_A2A_BAD_RE.search(ok_uvicorn) is None, ok_uvicorn
+
+    # 4. 100KB ReDoS resilience (< 0.5s) end-to-end inside check_adk_snippets AND verify_workshop._check_adk_snippets_and_links
+    for label, bash_line in (
+        ("env_semi_100k", "A=1; " * 20_000),
+        ("env_space_100k", "A=1 " * 25_000),
+        ("uv_flags_100k", "uv run " + "--a b " * 16_000),
+        ("py_flags_100k", "python " + "-a b " * 20_000),
+        ("uvicorn_100k", "uvicorn " * 12_500),
+    ):
+        (ldir / "README.md").write_text(
+            f"# Demo\n\n## Run It\n\n```bash\n{bash_line}\n```\n",
+            encoding="utf-8",
+        )
+        t0 = time.perf_counter()
+        assert check_adk_snippets.check_lesson_dir(ldir, workshop_dir=ws) == []
+        assert verify_workshop._check_adk_snippets_and_links(ws, [ldir / "README.md"], [ldir]) == []
+        dt = time.perf_counter() - t0
+        assert dt < 0.5, f"GAP-C1-R5-01 ReDoS on {label}: {dt:.4f}s >= 0.5s"
+
+    # 5. Proactive sweep parity + 100KB ReDoS resilience for run_workshop_scripts & adk_lesson_diff
+    warn_line = "workshops/google-adk-intermediate/m90/l90_1/demo.py:12: DeprecationWarning: legacy agent"
+    m_warn = run_workshop_scripts.DEPRECATION_RE.search(f"  {warn_line}\n")
+    assert m_warn is not None and m_warn.group(1) == warn_line
+    for label, payload in (("dep_dots_100k", "a." * 50_000), ("dep_colons_100k", "a:1:" * 25_000)):
+        t0 = time.perf_counter()
+        assert list(run_workshop_scripts.DEPRECATION_RE.finditer(payload)) == []
+        dt = time.perf_counter() - t0
+        assert dt < 0.5, f"DEPRECATION_RE ReDoS on {label}: {dt:.4f}s >= 0.5s"
+
+    assert adk_lesson_diff.WHAT_CHANGED_HEADING_RE.match("## What Changed From l01_1") is not None
+    diff_sample = "```diff\n--- a/agent.py\n+++ b/agent.py\n+x = 1\n```"
+    m_diff = adk_lesson_diff.DIFF_FENCE_RE.search(diff_sample)
+    assert m_diff is not None and "+x = 1" in m_diff.group(1)
+    for label, pat, payload in (
+        ("what_changed_spaces_100k", adk_lesson_diff.WHAT_CHANGED_HEADING_RE, "##" + " " * 100_000),
+        ("diff_fence_sp_100k", adk_lesson_diff.DIFF_FENCE_RE, " ```diff\n" * 11_111),
+        ("diff_fence_nl_100k", adk_lesson_diff.DIFF_FENCE_RE, "```diff\n" * 12_500),
+    ):
+        t0 = time.perf_counter()
+        assert pat.search(payload) is None
+        dt = time.perf_counter() - t0
+        assert dt < 0.5, f"adk_lesson_diff ReDoS on {label}: {dt:.4f}s >= 0.5s"
+
+
+def test_adv_marp_frontmatter_redos_100kb_and_single_line_yaml_parity(tmp_path: Path) -> None:
+    """GAP-C1-R8-01: Marp YAML frontmatter check must be O(N) at 100KB and reject invalid multiline YAML."""
+    wdir = tmp_path / "google-adk-basics"
+    slides_dir = wdir / "slides"
+    slides_dir.mkdir(parents=True)
+    deck = slides_dir / "deck.md"
+    slide_body = "".join(f"# Slide {i}\n\n---\n" for i in range(50))
+    expected_keys = ("marp: true", "theme: default", "paginate: true")
+
+    # 1. 100KB blank-line and whitespace-padded Marp frontmatter completes in < 0.5s with all 3 missing keys
+    for label, fm_payload in (
+        ("newlines_100k", "\n" * 100_000),
+        ("space_newlines_100k", " \n" * 50_000),
+        ("spaces_100k", " " * 100_000 + "\n"),
+        ("key_prefix_spaces_100k", "marp" + " " * 100_000 + "\n"),
+    ):
+        deck.write_text(f"---\n{fm_payload}---\n{slide_body}", encoding="utf-8")
+        t0 = time.perf_counter()
+        errs = verify_workshop._check_adk_hubs_and_structure("google-adk-basics", wdir)
+        dt = time.perf_counter() - t0
+        marp_errs = [e for e in errs if "Marp frontmatter missing" in e]
+        assert dt < 0.5, f"GAP-C1-R8-01 ReDoS on {label}: {dt:.4f}s >= 0.5s"
+        assert len(marp_errs) == 3, (label, marp_errs)
+        for key in expected_keys:
+            assert any(f"'{key}'" in e for e in marp_errs), (label, key, marp_errs)
+
+    # 2. Invalid multiline YAML splitting keys/colons/values across newlines MUST be rejected (3 errors)
+    deck.write_text(
+        f"---\nmarp\n:\ntrue\ntheme\n:\ndefault\npaginate\n:\ntrue\n---\n{slide_body}",
+        encoding="utf-8",
+    )
+    multiline_errs = [
+        e
+        for e in verify_workshop._check_adk_hubs_and_structure("google-adk-basics", wdir)
+        if "Marp frontmatter missing" in e
+    ]
+    assert len(multiline_errs) == 3, multiline_errs
+    for key in expected_keys:
+        assert any(f"'{key}'" in e for e in multiline_errs), (key, multiline_errs)
+
+    # 3. Valid single-line Marp YAML (leading/trailing spaces & tabs, spaces around ':', LF and CRLF) passes cleanly
+    valid_variants = (
+        ("canonical_lf", "---\nmarp: true\ntheme: default\npaginate: true\n---\n" + slide_body, False),
+        (
+            "horizontal_ws_lf",
+            "---\n  marp \t:\t true  \n\ttheme :  default\t\n \t paginate\t :\t true \t\n---\n" + slide_body,
+            False,
+        ),
+        (
+            "horizontal_ws_crlf",
+            "---\r\n  marp : true \r\n\ttheme\t:\tdefault\t\r\npaginate : true  \r\n---\r\n"
+            + slide_body.replace("\n", "\r\n"),
+            True,
+        ),
+    )
+    for label, content, write_raw_bytes in valid_variants:
+        if write_raw_bytes:
+            deck.write_bytes(content.encode("utf-8"))
+        else:
+            deck.write_text(content, encoding="utf-8")
+        marp_errs = [
+            e
+            for e in verify_workshop._check_adk_hubs_and_structure("google-adk-basics", wdir)
+            if "Marp frontmatter" in e
+        ]
+        assert marp_errs == [], (label, marp_errs)
 
 
 load_tests = make_unittest_loader(__file__)

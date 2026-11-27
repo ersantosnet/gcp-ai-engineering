@@ -14,16 +14,20 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from google.adk.agents import RunConfig
-from google.adk.runners import InMemoryRunner
-from google.genai import types
-
 from adk_lab.config import AdkLabConfig
 from adk_lab.demo import bind_live_model_locations
 from adk_lab.fakes import FakeBigQueryClient, FakeDlpClient, FakeKnowledgeCatalogClient
-from adk_lab.offline import ScriptedLlm, is_offline_mode, offline_mode_context, patch_agent_models
+from adk_lab.offline import (
+    ScriptedLlm,
+    is_offline_mode,
+    offline_mode_context,
+    patch_agent_models,
+)
 from adk_lab.preflight import AdkPreflightError, verify_gcp_preflight
 from adk_lab.sanitizer import sanitize_dict
+from google.adk.agents import RunConfig
+from google.adk.runners import InMemoryRunner
+from google.genai import types
 
 if __package__:
     from .agent import PUBLISHED_BRIEFS, app, configure_clients, is_table_sensitive
@@ -31,9 +35,76 @@ else:
     from agent import PUBLISHED_BRIEFS, app, configure_clients, is_table_sensitive
 
 LESSON_DIR = Path(__file__).resolve().parent
-_FORBIDDEN_SQL_RE = re.compile(
-    r"\b(?:insert|update|delete|drop|truncate|merge|alter|create)\b", re.IGNORECASE
+_SQL_STRIP_RE = re.compile(
+    r"`[^`\r\n]*`|/\*[\s\S]*?(?:\*/|$)|--[^\r\n]*|#[^\r\n]*"
+    r"|(?i:\b(?:rb|br|r))(?:"
+    r"'''(?:(?!''')[\s\S])*(?:(''')|$)|"
+    r'"""(?:(?!""")[\s\S])*(?:(""")|$)|'
+    r"'(?!'')[^'\r\n]*(?:(')|[\r\n]|$)|"
+    r'"(?!"")[^"\r\n]*(?:(")|[\r\n]|$)'
+    r")|"
+    r"'''(?:\\[\s\S]|'(?!'')|[^'\\])*(?:(''')|\\|$)|"
+    r'"""(?:\\[\s\S]|"(?!"")|[^"\\])*(?:(""")|\\|$)|'
+    r"'(?!'')(?:\\[^\r\n]|[^'\\\r\n])*(?:(')|\\|[\r\n]|$)|"
+    r'"(?!"")(?:\\[^\r\n]|[^"\\\r\n])*(?:(")|\\|[\r\n]|$)|\x08'
 )
+_FORBIDDEN_SQL_RE = re.compile(
+    r"\b(?:insert|update|delete|drop|truncate|merge|alter|create|export|load|call|execute|grant|revoke|begin|declare|set)\b",
+    re.IGNORECASE,
+)
+_FROM_CLAUSE_RE = re.compile(
+    r"\bfrom\b([\s\S]*?)(?=\b(?:where|group\s+by|having|qualify|window|order\s+by|limit|union|intersect|except)\b|$)",
+    re.IGNORECASE,
+)
+
+
+def _strip_sql_literals_and_comments(sql: str) -> str:
+    """Single-pass O(N) strip preserving clean backtick identifiers while failing closed on unclosed/escaped delimiters."""
+    return _SQL_STRIP_RE.sub(
+        lambda m: (
+            ";;"
+            if (m.group(0)[0] == "`" and "\\" in m.group(0))
+            or (m.group(0).startswith("/*") and not (m.group(0).endswith("*/") and len(m.group(0)) >= 4))
+            or (
+                m.group(0)[0] not in ("`", "/", "-", "#", "\x08")
+                and (not any(m.groups()) or (m.group(0)[0] in "rRbB" and ("\\'" in m.group(0) or '\\"' in m.group(0))))
+            )
+            else (m.group(0) if m.group(0)[0] == "`" else " ")
+        ),
+        str(sql),
+    ).strip()
+
+
+def _has_from_comma(cleaned: str) -> bool:
+    """Return True when any FROM clause contains a top-level comma join or unbalanced delimiters."""
+    cur, parts, depth = (
+        re.sub(
+            r"(?<![A-Za-z0-9_.])\d+\.(?!\d)|(?:[.<@]\s*|\bas\s+)[a-zA-Z_][a-zA-Z0-9_]*",
+            " _ ",
+            re.sub(r"`[^`]*`", " _ ", cleaned),
+            flags=re.IGNORECASE,
+        ),
+        [],
+        0,
+    )
+    while ("(" in cur or "[" in cur) and depth < 64 and (
+        nxt := re.sub(
+            r"(\b(?:from|join)[\s(]*)?\(([^()\[\]]*)\)|\[([^\[\]()]*)\]",
+            lambda m: (
+                f"{m.group(1)} {m.group(2)} "
+                if m.group(2) is not None
+                and m.group(1)
+                and not re.search(r"^\s*(?:select|with)\b|\b(?:union|intersect|except)\b", m.group(2), re.IGNORECASE)
+                else (parts.append(m.group(2) if m.group(2) is not None else m.group(3)), f"{m.group(1) or ''} _ ")[1]
+            ),
+            cur,
+            flags=re.IGNORECASE,
+        )
+    ) != cur:
+        cur, depth = nxt, depth + 1
+    return any(ch in cur for ch in ("`", "(", ")", "[", "]")) or any(
+        "," in m.group(1) for p in (*parts, cur) for m in _FROM_CLAUSE_RE.finditer(p)
+    )
 
 
 def check_catalog_policy(table_fqn: str, aspects: Mapping[str, Any]) -> bool:
@@ -43,8 +114,15 @@ def check_catalog_policy(table_fqn: str, aspects: Mapping[str, Any]) -> bool:
 
 
 def check_readonly_sql(sql: str) -> bool:
-    """Return True strictly when `sql` contains no mutating DML/DDL verbs."""
-    return bool(sql.strip()) and _FORBIDDEN_SQL_RE.search(sql) is None
+    """Return True strictly when `sql` is a single read-only SELECT/WITH statement without comma joins."""
+    cleaned = re.sub(r";\s*$", "", _strip_sql_literals_and_comments(sql)).strip()
+    return (
+        bool(cleaned)
+        and _FORBIDDEN_SQL_RE.search(cleaned) is None
+        and not any(tok in cleaned for tok in (";", "/*", "*/", "'", '"'))
+        and re.match(r"^(?:select|with)\b", cleaned, re.IGNORECASE) is not None
+        and not _has_from_comma(cleaned)
+    )
 
 
 def mask_with_dlp(payload: Mapping[str, Any], dlp_client: Any) -> dict[str, Any]:

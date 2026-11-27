@@ -12,7 +12,7 @@ from typing import Any
 from google.adk.agents import LlmAgent
 
 MODEL_ID = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.8-flash"
-CEL_MARKER_RE = re.compile(r"\b(?:request\.auth|resource\.name|has\(|&&|\|\|)\b")
+CEL_MARKER_RE = re.compile(r"(?:\brequest\.auth\b|\bresource\.name\b|\bhas\(|&&|\|\|)")
 
 
 def validate_gateway_policy_set(

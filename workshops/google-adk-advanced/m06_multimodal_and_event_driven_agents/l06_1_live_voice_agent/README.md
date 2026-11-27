@@ -208,7 +208,7 @@ sequenceDiagram
 -            if getattr(getattr(p, "inline_data", None), "data", None)
 -        ):
 -            data, mime = bytes(blob.data), str(getattr(blob, "mime_type", "") or "").lower()
--            if len(data) > MAX_BYTES or (mime.startswith("image/") and not self._location.startswith(("us", "eu"))):
+-            if len(data) > MAX_BYTES or (mime.startswith("image/") and not self._location.lower().startswith(("us", "eu"))):
 -                return LlmResponse(
 -                    content=types.Content(
 -                        role="model",
@@ -230,7 +230,7 @@ sequenceDiagram
 -        """Gap 2 (Repo Rule): Mask tool output PII in-place BEFORE ModelArmorPlugin screens it."""
 -        redacted, count = _deidentify_with_dlp(json.dumps(result, default=str), self._dlp_client)
 -        tool_context.state["dlp_masked"], tool_context.state["dlp_order_rule"] = (
--            (count > 0 or "[EMAIL_ADDRESS]" in redacted),
+-            (bool(tool_context.state.get("dlp_masked")) or count > 0 or "[EMAIL_ADDRESS]" in redacted),
 -            "dlp_before_model_armor_repo_rule",
 -        )
 -        result.clear()

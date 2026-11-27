@@ -41,9 +41,11 @@ ADK_LESSON_DIR_RE = re.compile(r"^l(\d{2})_(\d+)_[a-z0-9_]+$")
 DIFF_START_MARKER = "<!-- adk-lesson-diff:start -->"
 DIFF_END_MARKER = "<!-- adk-lesson-diff:end -->"
 DIFF_BASE_RE = re.compile(r"<!--\s*adk-diff-base:\s*([^\s>]+)\s*-->", re.IGNORECASE)
-WHAT_CHANGED_HEADING_RE = re.compile(r"^##\s+.*\bWhat\s+Changed\b.*$", re.IGNORECASE)
+WHAT_CHANGED_HEADING_RE = re.compile(r"^##\s[^\n]*\bWhat\s+Changed\b[^\n]*$", re.IGNORECASE)
 NEXT_H2_RE = re.compile(r"^##\s+")
-DIFF_FENCE_RE = re.compile(r"```diff[ \t]*\r?\n(.*?)\r?\n```", re.DOTALL)
+DIFF_FENCE_RE = re.compile(
+    r"```diff[ \t]*\r?\n((?:(?!```diff[ \t]*\r?\n|\r?\n```)[\s\S])*)\r?\n```"
+)
 NO_CHANGES_PLACEHOLDER = "# No changes to agent.py"
 
 

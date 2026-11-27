@@ -14,7 +14,7 @@ from adk_lab.config import is_placeholder_project
 from adk_lab.offline import activate_offline_mode, is_offline_mode
 
 _COPY_ENV_RE = re.compile(
-    r"""^\s*(?:ONBUILD\s+)?(?:COPY|ADD)\b[^\n]*(?:^|[\s"'/])\.env(?:\s|$|["'/*?\[]|\.(?!example(?:\s|$|["'])))""",
+    r"""^[ \t]*(?:ONBUILD[ \t]+)?(?:COPY|ADD)\b[^\n]*(?:^|[ \t"'/])\.env(?:\s|$|["'/*?\[]|\.(?!example(?:\s|$|["'])))""",
     re.IGNORECASE | re.MULTILINE,
 )
 _RESERVED_HEALTH_SUFFIX = "/" + "healthz"

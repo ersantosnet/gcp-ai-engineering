@@ -35,7 +35,7 @@ LESSON_DIR = Path(__file__).resolve().parent
 WORKSHOP_DIR = LESSON_DIR.parent.parent
 
 _COPY_ENV_RE = re.compile(
-    r"""^\s*(?:ONBUILD\s+)?(?:COPY|ADD)\b[^\n]*(?:^|[\s"'/])\.env(?:\s|$|["'/*?\[]|\.(?!example(?:\s|$|["'])))""",
+    r"""^[ \t]*(?:ONBUILD[ \t]+)?(?:COPY|ADD)\b[^\n]*(?:^|[ \t"'/])\.env(?:\s|$|["'/*?\[]|\.(?!example(?:\s|$|["'])))""",
     re.IGNORECASE | re.MULTILINE,
 )
 _RESERVED_HEALTH = "/" + "healthz"
@@ -133,7 +133,7 @@ def verify_deployment_and_loader(workshop_dir: Path) -> dict[str, Any]:
     if vars_tf.is_file():
         tf_text = vars_tf.read_text(encoding="utf-8")
         match = re.search(
-            r'variable\s+"enable_gke_autopilot"\s*\{[^}]*default\s*=\s*(true|false)',
+            r'variable\s+"enable_gke_autopilot"\s*\{[^{}]*default\s*=\s*(true|false)',
             tf_text,
             re.DOTALL,
         )
@@ -281,7 +281,9 @@ def verify_eval_and_observability(workshop_dir: Path) -> dict[str, Any]:
     sql_text = sql_path.read_text(encoding="utf-8") if sql_path.is_file() else ""
     executable_sql = "\n".join(line.split("--", 1)[0] for line in sql_text.splitlines())
     has_approx_quantiles = "APPROX_QUANTILES" in executable_sql.upper()
-    has_bad_group = bool(re.search(r"\bGROUP\s+BY\s+[^\n;]*\blatency_ms\b", executable_sql, re.IGNORECASE))
+    has_bad_group = bool(
+        re.search(r"\bGROUP\s++BY\s++(?:(?!\bGROUP\s++BY\b)[^\n;])*\blatency_ms\b", executable_sql, re.IGNORECASE)
+    )
     agent_events_sql_valid = (
         bool(sql_text)
         and "agent_events" in executable_sql

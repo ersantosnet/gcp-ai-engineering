@@ -31,4 +31,4 @@ packages = ["adk_lab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-p no:cacheprovider -p no:anyio -p no:doctest -p no:junitxml -p no:pastebin -p no:faulthandler -p no:unraisableexception -p no:threadexception -p no:legacypath -p no:unittest --import-mode=importlib"
+addopts = "-p no:cacheprovider -p no:anyio -p no:doctest -p no:junitxml -p no:pastebin -p no:faulthandler -p no:unraisableexception -p no:threadexception -p no:legacypath -p no:unittest --import-mode=importlib --assert=plain"

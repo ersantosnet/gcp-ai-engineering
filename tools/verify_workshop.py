@@ -736,17 +736,22 @@ INTERNAL_CORP_MARKER_GUARD_RE = re.compile(
     "|".join(
         (
             r"airlock-proxy\." + r"uplink\.goog",
-            r"\.corp\." + r"google\.com",
+            r"(?<![A-Za-z0-9.-])(?:[a-z0-9-]+\.)+(?!(?:id|vertexai|cloud|pki|translate)\.[g]oog\b)[a-z0-9-]+\.[g]oog\b",
+            r"https?://(?!(?:id|vertexai|cloud|pki|translate)\.[g]oog\b)[a-z0-9-]+\.[g]oog\b",
+            r"(?<![A-Za-z0-9.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.c\.[g]ooglers\.com\b",
+            r"(?<![A-Za-z0-9._%+-])[a-z0-9._%+-]+@(?:[g]oogle\.com|[g]ooglers\.com|[a]ltostrat\.com)\b",
+            r"(?<![A-Za-z0-9._/-])(?:https?://)?(?-i:[g]o/[A-Za-z0-9][A-Za-z0-9_-]{2,}|[b]/\d{5,}|[c]l/\d{5,})\b",
+            r"(?<![A-Za-z0-9.-])(?:[a-z0-9-]+\.)*corp\.[g]oogle\.com\b",
             r"\bmoma\." + r"corp\b",
             r"\bcritique\." + r"corp\b",
             r"internal\s+" + r"Google\s+SME",
-            r"\b[a-z0-9][a-z0-9_-]*\.corp(?!\.example\.(?:com|org|net)\b)(?:\.[a-z0-9_.-]+)?\b",
+            r"(?<![A-Za-z0-9_-])[a-z0-9][a-z0-9_-]*\.corp(?!\.example\.(?:com|org|net)\b)(?:\.[a-z0-9_.-]+)?\b",
         )
     ),
     re.IGNORECASE,
 )
 PERSONAL_PROJECT_GUARD_RE = re.compile(
-    r"\b(?:[a-z0-9-]*prj-" + r"dev|" + r"eri-" + r"bq-" + r"work)\b",
+    r"(?:(?<![A-Za-z0-9-])[a-z0-9-]*prj-" + r"dev|\b" + r"eri-" + r"bq-" + r"work)\b",
     re.IGNORECASE,
 )
 PROJECT_NUMBER_PATH_GUARD_RE = re.compile(r"\bprojects/\d{12}(?:/|\b)")
@@ -758,10 +763,10 @@ DOCKERFILE_COPY_DOTENV_GUARD_RE = re.compile(
 DOCKERFILE_HEALTHZ_GUARD_RE = re.compile(r"/healthz\b")
 CLOUD_RUN_HEALTHZ_GUARD_RE = re.compile(
     r"(?:@(?:app|router)\.(?:get|post|route)\(\s*[\"']/healthz\b"
-    r"|https?://[^\s\"'`<>]+/healthz\b"
+    r"|https?://(?:(?!https?://)[^\s\"'`<>])+/healthz\b"
     r"|\b(?:GET|POST|HEAD)\s+/healthz\b"
     r"|path:\s*[\"']?/healthz\b"
-    r"|HEALTHCHECK[^\n]*/healthz\b)"
+    r"|HEALTHCHECK(?:(?!HEALTHCHECK)[^\n])*/healthz\b)"
 )
 PROSE_URL_TALLY_GUARD_RE = re.compile(
     r"(?:"
@@ -783,7 +788,11 @@ def _is_excluded_workshop_path(path: Path) -> bool:
 
 def _is_dockerfile(path: Path) -> bool:
     lower = path.name.lower()
-    return lower == "dockerfile" or lower.startswith("dockerfile.") or path.suffix.lower() == ".dockerfile"
+    return (
+        lower == "dockerfile"
+        or lower.startswith(("dockerfile.", "dockerfile-"))
+        or path.suffix.lower() == ".dockerfile"
+    )
 
 
 def check_workshop_static_guards(
@@ -863,16 +872,16 @@ def check_workshop_static_guards(
 
 _SPARK_FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 _SPARK_BACKTICK_RUN_RE = re.compile(r"`+")
-_SPARK_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_SPARK_HTML_COMMENT_RE = re.compile(r"<!--(?:(?!-->|<!--)[\s\S])*?-->")
 _SPARK_ESCAPED_DOLLAR_RE = re.compile(r"(?<!\\)\\\$")
 _SPARK_SPAN_DOLLAR_RE = re.compile(r"<span>\$</span>", re.IGNORECASE)
 _SPARK_DISPLAY_MATH_RE = re.compile(r"\$\$.+?\$\$", re.DOTALL)
 _SPARK_INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\$)[^$\n]+?(?<![\\$])\$(?!\$)")
 _SPARK_MD_LINK_TARGET_RE = re.compile(
-    r"(?<!!)\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\s*\)"
+    r"(?<!!)\[[^\[\]\n]*(?:\[[^\[\]\n]*\][^\[\]\n]*)?\]\(\s*(<[^><\n]+>|(?:[^)\s(\n]|\([^)\s(\n]*\))+)(?:\s+[\"'][^\"'\n]*[\"'])?\s*\)"
 )
-_SPARK_HTML_HREF_RE = re.compile(r"<a\b[^>]*?\bhref=[\"']([^\"']+)[\"']", re.IGNORECASE)
-_SPARK_LINK_DEST_MASK_RE = re.compile(r"\]\(([^)\n]+)\)")
+_SPARK_HTML_HREF_RE = re.compile(r"<a\b[^<>]*?\bhref=[\"']([^\"']+)[\"']", re.IGNORECASE)
+_SPARK_LINK_DEST_MASK_RE = re.compile(r"\]\(((?:(?!\]\()[^)\n])+)\)")
 _NON_RELATIVE_LINK_PREFIXES: tuple[str, ...] = (
     "#",
     "/",
@@ -915,6 +924,10 @@ def _strip_inline_code_spans(md_text: str) -> str:
     runs = list(_SPARK_BACKTICK_RUN_RE.finditer(md_text))
     if len(runs) < 2:
         return md_text
+    by_width: dict[int, list[int]] = {}
+    for i, m in enumerate(runs):
+        by_width.setdefault(len(m.group(0)), []).append(i)
+    cursor: dict[int, int] = {w: 0 for w in by_width}
     out: list[str] = []
     pos = 0
     idx = 0
@@ -924,14 +937,16 @@ def _strip_inline_code_spans(md_text: str) -> str:
             idx += 1
             continue
         width = len(open_m.group(0))
-        close_idx: int | None = None
-        for j in range(idx + 1, len(runs)):
-            if len(runs[j].group(0)) == width:
-                close_idx = j
-                break
-        if close_idx is None:
+        indices = by_width[width]
+        c = cursor[width]
+        while c < len(indices) and indices[c] <= idx:
+            c += 1
+        cursor[width] = c
+        if c >= len(indices):
             idx += 1
             continue
+        close_idx = indices[c]
+        cursor[width] = c + 1
         out.append(md_text[pos : open_m.start()])
         span_body = md_text[open_m.start() : runs[close_idx].end()]
         out.append("\n" * span_body.count("\n"))
@@ -1138,7 +1153,7 @@ ADK_OFFLINE_BRANCH_TOKENS: tuple[str, ...] = (
 )
 ADK_CITATION_MARKER_RE = re.compile(r"(?<!\\)\[(\d{3,4}(?:\s*,\s*\d{3,4})*)\](?!\(|:)")
 ADK_MD_LINK_PAIR_RE = re.compile(
-    r"(?<!!)\[([^\[\]\n]+)\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\s*\)"
+    r"(?<!!)\[([^\[\]\n]+)\]\(\s*(<[^><\n]+>|(?:[^)\s(\n]|\([^)\s(\n]*\))+)(?:\s+[\"'][^\"'\n]*[\"'])?\s*\)"
 )
 ADK_HTTP_URL_RE = re.compile(r"https?://[^\s\)\]'\"<>`,;|]+")
 ADK_ALLOWED_ROOT_LABELS: frozenset[str] = frozenset(
@@ -1385,9 +1400,9 @@ def _check_adk_hubs_and_structure(wname: str, wdir: Path) -> list[str]:
                 else:
                     fm_text = "\n".join(lines[1:fm_end_idx])
                     for req_key, pat in (
-                        ("marp: true", r"(?m)^\s*marp\s*:\s*true\s*$"),
-                        ("theme: default", r"(?m)^\s*theme\s*:\s*default\s*$"),
-                        ("paginate: true", r"(?m)^\s*paginate\s*:\s*true\s*$"),
+                        ("marp: true", r"(?m)^[ \t]*marp[ \t]*:[ \t]*true[ \t]*$"),
+                        ("theme: default", r"(?m)^[ \t]*theme[ \t]*:[ \t]*default[ \t]*$"),
+                        ("paginate: true", r"(?m)^[ \t]*paginate[ \t]*:[ \t]*true[ \t]*$"),
                     ):
                         if not re.search(pat, fm_text):
                             errors.append(f"{sib}: Marp frontmatter missing '{req_key}'")
@@ -1554,9 +1569,10 @@ def _init_imports_agent(init_py: Path) -> bool:
                 return True
             if any(alias.name == "agent" for alias in node.names):
                 return True
-        elif isinstance(node, ast.Import):
-            if any(alias.name == "agent" or alias.name.endswith(".agent") for alias in node.names):
-                return True
+        elif isinstance(node, ast.Import) and any(
+            alias.name == "agent" or alias.name.endswith(".agent") for alias in node.names
+        ):
+            return True
     return False
 
 
@@ -1924,9 +1940,13 @@ def _check_adk_snippets_and_links(
             no_fences,
         )
         for lineno, line in enumerate(no_comments.splitlines(), 1):
+            bt_count = 0
+            bt_pos = 0
             for m in ADK_MD_LINK_PAIR_RE.finditer(line):
                 # Skip matches inside an odd-parity inline backtick span.
-                if line[: m.start()].count("`") % 2 == 1:
+                bt_count += line.count("`", bt_pos, m.start())
+                bt_pos = m.start()
+                if bt_count % 2 == 1:
                     continue
                 label_raw = m.group(1).strip()
                 label_clean = label_raw.strip("`").strip()
@@ -2704,7 +2724,7 @@ def verify_single_workshop(
     retired = check_retired_models.load_retired_models(include_display_names=is_adk_gold)
     retired_hits = 0
     for p in tracked_paths:
-        if p.suffix in check_retired_models.TEXT_EXTENSIONS or p.name.startswith(".env"):
+        if check_retired_models.is_candidate_file(p):
             for lineno, model_id, line in check_retired_models.scan_file(
                 p, retired, case_insensitive=is_adk_gold
             ):

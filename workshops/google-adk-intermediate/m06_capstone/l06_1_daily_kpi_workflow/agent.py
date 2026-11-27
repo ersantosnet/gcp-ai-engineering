@@ -30,11 +30,13 @@ from google.genai import types
 
 MODEL_ID = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 FORBIDDEN_SQL_RE = re.compile(
-    r"\b(?:insert|update|delete|drop|truncate|merge|alter|create)\b", re.IGNORECASE
+    r"\b(?:insert|update|delete|drop|truncate|merge|alter|create|export|load|call|execute|grant|revoke|begin|declare|set)\b",
+    re.IGNORECASE,
 )
-TABLE_REF_RE = re.compile(r"\b(?:from|join)\s+([^\s,;()]+)", re.IGNORECASE)
-COMMA_JOIN_RE = re.compile(
-    r"\bfrom\s+[^\s,;()]+(?:\s+(?:as\s+)?[a-zA-Z0-9_]+)?\s*,", re.IGNORECASE
+TABLE_REF_RE = re.compile(
+    r"\b(?:from|join)(?:[\s\x08(]+(?![\s\x08(])|(?=`))(?!select\b|with\b)"
+    r"((?:`[^`]*`|[^\s\x08,;().`]+)(?:[\s\x08]*\.[\s\x08]*(?:`[^`]*`|[^\s\x08,;().`]+))*(?:[\s\x08]*\()?)",
+    re.IGNORECASE,
 )
 TABLE_FQN_RE = re.compile(r"^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+){1,2}$")
 APPROVED_LEVELS = frozenset({"PUBLIC", "INTERNAL"})
@@ -140,7 +142,7 @@ def _clean_table_fqn(raw: str) -> str | None:
 def _fetch_catalog_aspects(table_fqn: str) -> dict[str, Any]:
     """Fetch Knowledge Catalog aspects via injected fake or live Dataplex Catalog API."""
     cleaned = _clean_table_fqn(table_fqn)
-    if cleaned is None:
+    if cleaned is None or "information_schema" in cleaned.lower().split("."):
         return {"classification": "UNKNOWN", "pii_columns": ""}
     catalog = _CLIENTS.get("catalog_client")
     if catalog is not None:
@@ -148,7 +150,9 @@ def _fetch_catalog_aspects(table_fqn: str) -> dict[str, Any]:
     from google.cloud import dataplex_v1
 
     parts = cleaned.split(".")
-    proj = parts[0] if len(parts) == 3 else os.getenv("GOOGLE_CLOUD_PROJECT", "my-project-id")
+    proj = os.getenv("GOOGLE_CLOUD_PROJECT", "my-project-id")
+    if len(parts) == 3 and parts[0] != proj:
+        return {"classification": "UNKNOWN", "pii_columns": ""}
     bq_loc = os.getenv("BQ_LOCATION", "us").lower()
     entry_name = (
         f"projects/{proj}/locations/{bq_loc}/entryGroups/@bigquery/entries/"
@@ -164,21 +168,97 @@ def _fetch_catalog_aspects(table_fqn: str) -> dict[str, Any]:
     return {"classification": "UNKNOWN", "pii_columns": ""}
 
 
+def _has_from_comma(cleaned: str) -> bool:
+    """Return True when any FROM clause contains a top-level comma join or unbalanced delimiters."""
+    cur, parts, depth = (
+        re.sub(
+            r"(?<![A-Za-z0-9_.])\d+\.(?!\d)|(?:[.<@]\s*|\bas\s+)[a-zA-Z_][a-zA-Z0-9_]*",
+            " _ ",
+            re.sub(r"`[^`]*`", " _ ", cleaned),
+            flags=re.IGNORECASE,
+        ),
+        [],
+        0,
+    )
+    while ("(" in cur or "[" in cur) and depth < 64 and (
+        nxt := re.sub(
+            r"(\b(?:from|join)[\s(]*)?\(([^()\[\]]*)\)|\[([^\[\]()]*)\]",
+            lambda m: (
+                f"{m.group(1)} {m.group(2)} "
+                if m.group(2) is not None
+                and m.group(1)
+                and not re.search(r"^\s*(?:select|with)\b|\b(?:union|intersect|except)\b", m.group(2), re.IGNORECASE)
+                else (parts.append(m.group(2) if m.group(2) is not None else m.group(3)), f"{m.group(1) or ''} _ ")[1]
+            ),
+            cur,
+            flags=re.IGNORECASE,
+        )
+    ) != cur:
+        cur, depth = nxt, depth + 1
+    return any(ch in cur for ch in ("`", "(", ")", "[", "]")) or any(
+        "," in m.group(1)
+        for p in (*parts, cur)
+        for m in re.finditer(
+            r"\bfrom\b([\s\S]*?)(?=\b(?:where|group\s+by|having|qualify|window|order\s+by|limit|union|intersect|except)\b|$)",
+            p,
+            re.IGNORECASE,
+        )
+    )
+
+
 def guard_before_tool(
     tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
 ) -> dict[str, Any] | None:
     """Enforce read-only SQL and Knowledge Catalog sensitivity on table_fqn and all SQL refs."""
     if tool.name != "run_governed_kpi_query":
         return None
-    sql = str(args.get("sql", "")).strip()
-    if not sql or FORBIDDEN_SQL_RE.search(sql):
+    cleaned = re.sub(
+        r";\s*$",
+        "",
+        re.sub(
+            r"`[^`\r\n]*`|/\*[\s\S]*?(?:\*/|$)|--[^\r\n]*|#[^\r\n]*"
+            r"|(?i:\b(?:rb|br|r))(?:"
+            r"'''(?:(?!''')[\s\S])*(?:(''')|$)|"
+            r'"""(?:(?!""")[\s\S])*(?:(""")|$)|'
+            r"'(?!'')[^'\r\n]*(?:(')|[\r\n]|$)|"
+            r'"(?!"")[^"\r\n]*(?:(")|[\r\n]|$)'
+            r")|"
+            r"'''(?:\\[\s\S]|'(?!'')|[^'\\])*(?:(''')|\\|$)|"
+            r'"""(?:\\[\s\S]|"(?!"")|[^"\\])*(?:(""")|\\|$)|'
+            r"'(?!'')(?:\\[^\r\n]|[^'\\\r\n])*(?:(')|\\|[\r\n]|$)|"
+            r'"(?!"")(?:\\[^\r\n]|[^"\\\r\n])*(?:(")|\\|[\r\n]|$)|\x08',
+            lambda m: (
+                ";;"
+                if (m.group(0)[0] == "`" and "\\" in m.group(0))
+                or (m.group(0).startswith("/*") and not (m.group(0).endswith("*/") and len(m.group(0)) >= 4))
+                or (
+                    m.group(0)[0] not in ("`", "/", "-", "#", "\x08")
+                    and (not any(m.groups()) or (m.group(0)[0] in "rRbB" and ("\\'" in m.group(0) or '\\"' in m.group(0))))
+                )
+                else (m.group(0) if m.group(0)[0] == "`" else " ")
+            ),
+            str(args.get("sql", "")),
+        ).strip(),
+    ).strip()
+    if (
+        not cleaned
+        or FORBIDDEN_SQL_RE.search(cleaned)
+        or any(tok in cleaned for tok in (";", "/*", "*/", "'", '"'))
+        or not re.match(r"^(?:select|with)\b", cleaned, re.IGNORECASE)
+    ):
         tool_context.state["sql_blocked"] = True
-        return {"blocked": True, "error": "SQL guardrail blocked empty or mutating SQL."}
+        return {"blocked": True, "error": "SQL guardrail blocked empty, non-SELECT, multi-statement, or mutating SQL."}
     clean_fqn = _clean_table_fqn(str(args.get("table_fqn", "")))
-    raw_refs = TABLE_REF_RE.findall(sql)
-    if clean_fqn is None or not raw_refs or COMMA_JOIN_RE.search(sql):
+    ctes = {
+        c.lower()
+        for c in re.findall(r"(?:\bwith(?:\s+recursive)?\b|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+as\s*\(", cleaned, re.IGNORECASE)
+    }
+    raw_refs = [
+        r for r in TABLE_REF_RE.findall(cleaned) if re.sub(r"^`([^`]+)`$", r"\1", r).lower() not in ctes
+    ]
+    if clean_fqn is None or not raw_refs or _has_from_comma(cleaned):
         tool_context.state["catalog_blocked"] = True
-        return {"blocked": True, "error": "Guardrail blocked malformed or missing SQL table reference."}
+        return {"blocked": True, "error": "Guardrail blocked malformed, comma-join, or missing SQL table reference."}
     targets: list[str] = [clean_fqn]
     for raw_ref in raw_refs:
         cleaned_ref = _clean_table_fqn(raw_ref)
@@ -273,8 +353,9 @@ kpi_analyst_node = LlmAgent(
     description="Governed TheLook KPI analyst enforcing Catalog, SQL, DLP, and HITL gates.",
     instruction=(
         "ROLE:CAPSTONE_KPI_ANALYST Inspect the requested TheLook tables using run_governed_kpi_query. "
-        "Respect Knowledge Catalog blocks, preserve Cloud DLP [EMAIL_ADDRESS] masks, and call "
-        "publish_daily_kpi_brief once KPI metrics are gathered."
+        "Query `adk_workshop.thelook_orders_copy` directly using its columns (order_id, status, num_of_item, "
+        "gender, created_at) without querying INFORMATION_SCHEMA. Respect Knowledge Catalog blocks, preserve "
+        "Cloud DLP [EMAIL_ADDRESS] masks, and call publish_daily_kpi_brief once KPI metrics are gathered."
     ),
     tools=[
         run_governed_kpi_query,

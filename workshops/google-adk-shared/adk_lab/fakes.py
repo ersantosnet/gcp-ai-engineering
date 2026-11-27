@@ -262,7 +262,7 @@ class FakeFirestoreClient:
 _DLP_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     (
         "EMAIL_ADDRESS",
-        re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+        re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
         "[EMAIL_ADDRESS]",
     ),
     (
