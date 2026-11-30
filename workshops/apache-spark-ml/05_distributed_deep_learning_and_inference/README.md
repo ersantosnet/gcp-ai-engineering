@@ -55,19 +55,20 @@ flowchart TB
 | **`05.2`** | [`README.md`](./05.2_multinode_deepspeed_and_ray_on_spark/README.md) | [`demo.ipynb`](./05.2_multinode_deepspeed_and_ray_on_spark/demo.ipynb) | [`demo.py`](./05.2_multinode_deepspeed_and_ray_on_spark/demo.py) | [`exercise.py`](./05.2_multinode_deepspeed_and_ray_on_spark/exercise.py) | [`solution.py`](./05.2_multinode_deepspeed_and_ray_on_spark/solution.py) |
 | **`05.3`** | [`README.md`](./05.3_arrow_predict_batch_udf_and_model_cache/README.md) | [`demo.ipynb`](./05.3_arrow_predict_batch_udf_and_model_cache/demo.ipynb) | [`demo.py`](./05.3_arrow_predict_batch_udf_and_model_cache/demo.py) | [`exercise.py`](./05.3_arrow_predict_batch_udf_and_model_cache/exercise.py) | [`solution.py`](./05.3_arrow_predict_batch_udf_and_model_cache/solution.py) |
 
-## 🧮 Mathematical & Systems Invariants Enforced in Module 05
+## 🧠 Key Intuitions & Systems Invariants
 
-1. **NCCL Ring-AllReduce Bandwidth Optimality (`05.1`):**
-   Across $N$ gang-scheduled L4 GPU workers synchronizing a gradient tensor of $B_{\text{grad}}$ bytes via 2-phase Scatter-Reduce + AllGather ($2(N-1)$ ring steps of size $B_{\text{grad}}/N$), total bytes transmitted per GPU is independent of cluster size $N$ as $N \to \infty$:
-   $$V_{\text{Ring-AllReduce}}(N) = 2 \frac{N - 1}{N} B_{\text{grad}} < 2 B_{\text{grad}}$$
-   Barrier execution requires a fixed world size $N$, making `spark.dynamicAllocation.enabled = "false"` and `local_mode = False` mandatory invariants.
-2. **DeepSpeed ZeRO-2 Mixed-Precision VRAM Partitioning (`05.2`):**
-   For a model with $\Psi$ parameters trained in mixed precision (`FP16`/`BF16` weights + gradients of $2\Psi + 2\Psi$ bytes, plus `FP32` master weights, momentum, and variance of $4\Psi + 4\Psi + 4\Psi = 12\Psi$ bytes), standard DDP replicates all $16\Psi$ bytes on every GPU. DeepSpeed ZeRO Stage 2 shards optimizer states ($12\Psi$) and gradients ($2\Psi$) across $N_{\text{GPU}}$ workers:
-   $$M_{\text{ZeRO-2}}(\Psi, N_{\text{GPU}}) = 2\Psi + \frac{2\Psi + 12\Psi}{N_{\text{GPU}}} = \left(2 + \frac{14}{N_{\text{GPU}}}\right)\Psi \text{ bytes}$$
+1. **NCCL Ring-AllReduce Traffic & Fixed Barrier World Size (`05.1`):**
+   Across $N$ gang-scheduled L4 GPU workers synchronizing $B_{\text{grad}}$ gradient bytes via Scatter-Reduce + AllGather, each GPU transmits $2\frac{N - 1}{N} B_{\text{grad}} < 2 B_{\text{grad}}$ bytes regardless of cluster size. Because barrier stages (`RDDBarrier`) require all $N$ ranks to run concurrently, `spark.dynamicAllocation.enabled = "false"` and `local_mode = False` are mandatory. Go deeper: [Distributed aggregation and parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Scale on GCP: distributed training (`06/08`)](../../../learning/06-attention-and-transformers/08_scale_on_gcp_distributed_training.ipynb).
+2. **Mixed-Precision AdamW (`16Ψ`) & DeepSpeed ZeRO-2 Sharding (`05.2`):**
+   Standard mixed-precision DDP replicates `16` bytes per parameter on every GPU (`2Ψ` weights + `2Ψ` gradients + `12Ψ` FP32 master weights, momentum, and variance = `24.00 GB` at $\Psi = 1.5\text{B}$, exhausting a `24 GB` L4 GPU). DeepSpeed ZeRO Stage 2 shards gradients plus optimizer states across $N_g$ GPUs down to $\left(2 + \frac{14}{N_g}\right)\Psi$ bytes (`13.50 GB` per GPU on `2` L4 GPUs). Go deeper: [Numerics and precision (`00/06`)](../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb) · [Optimizer zoo (`04/04`)](../../../learning/04-gradient-descent/04_optimizer_zoo.ipynb).
 3. **Zero-Copy Arrow Batch Inference & `ModelCache` Amortization (`05.3`):**
-   Given model checkpoint load latency $T_{\text{load}}$, per-batch inference overhead $T_{\text{fixed}}$, per-row GPU/SIMD forward pass cost $c_{\text{infer}}$, batch size $B$, and $M$ total rows per executor worker:
-   $$\text{Latency}_{\text{uncached}}(M, B) = \frac{M}{B}\left(T_{\text{load}} + T_{\text{fixed}}\right) + M c_{\text{infer}} \quad \longrightarrow \quad \text{Latency}_{\text{ModelCache}}(M, B) = T_{\text{load}} + \frac{M}{B}T_{\text{fixed}} + M c_{\text{infer}}$$
-   Combining `ModelCache.add(uuid, predict_fn)` (`spark.python.worker.reuse=true`) with `predict_batch_udf(..., batch_size=B)` reduces checkpoint loading from $O(M/B)$ to $O(1)$ per persistent Python worker.
+   Combining `ModelCache.add(uuid, predict_fn)` (`spark.python.worker.reuse=true`) with `predict_batch_udf(..., batch_size=B)` loads model weights once per persistent Python worker (`O(1)` startup) instead of once per batch (`O(M / B)` reloads), streaming contiguous Arrow `RecordBatch` tensors directly into PyTorch/ONNX kernels. Go deeper: [Vectorized vs. row-based processing (`00/07`)](../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Batching and KV-cache management (`17/03`)](../../../learning/17-inference-optimization-and-serving/03_batching_and_kv_cache_management.ipynb).
+
+```python
+ring_bytes_per_gpu = 2 * (n_gpus - 1) / n_gpus * grad_bytes
+ddp_gb, zero2_gb = 16 * psi_b, (2 + 14 / n_gpus) * psi_b  # 1.5B on 2 L4s: 24.00 GB vs. 13.50 GB
+cached_latency_s = load_once_s + (n_rows / batch_size) * batch_overhead_s + n_rows * row_infer_s
+```
 
 ## 🛡️ Module 05 Cloud GPU, Deep Learning & FinOps Governance Gates
 

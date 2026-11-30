@@ -43,31 +43,42 @@ flowchart LR
     MllibWeights & MLWeights --> Gate
 ```
 
-## 3. Mathematical Formulation of `pyspark.mllib` vs. `pyspark.ml` Numerical Equivalence
+## 🧠 Intuition First
 
-### 3.1 Aligning Regularization Scaling & Feature Standardization
-Legacy `pyspark.mllib.classification.LogisticRegressionWithLBFGS` and modern `pyspark.ml.classification.LogisticRegression` use the same distributed L-BFGS optimizer, but differ in two default conventions that must be aligned for exact weight parity:
+### Solver Convention Alignment (`pyspark.mllib` vs. `pyspark.ml`)
+- **What it does:** Aligns intercept inclusion, feature standardization, and ElasticNet / L-BFGS / OWL-QN regularization conventions so legacy RDD jobs and Spark Connect DataFrame pipelines solve the exact same convex objective over a pinned Iceberg snapshot (`VERSION AS OF s_0`).
+- **Why you care:** Hidden default mismatches silently shift learned weights by `0.2+` on identical training rows, while Spark Connect (`ManagedSparkSession`) blocks `SparkContext` RDD calls (`[JVM_ATTRIBUTE_NOT_SUPPORTED]`) so legacy `mllib` baselines must run in `submit_serverless_batch`.
+- **Knob to turn:** Align two diverging defaults before comparing weights:
+  1. **Intercept default:** `LogisticRegressionWithLBFGS` defaults to `intercept=False` unless `addIntercept(True)` is set, whereas `pyspark.ml.classification.LogisticRegression` defaults to `fitIntercept=True` (leaving intercept $b$ unpenalized).
+  2. **Standardization & penalty scaling:** `pyspark.ml` defaults to `standardization=True` (scaling penalties by column std during L-BFGS / OWL-QN orthant clipping); pre-scale features once with `StandardScaler(withMean=True, withStd=True)` and set `standardization=False` in both engines, matching `regParam` and `elasticNetParam` (or `C = 1.0 / (n_samples * regParam)` and `l1_ratio = elasticNetParam` when cross-checking against scikit-learn).
+- **Python intuition:**
+  ```python
+  margins = y_pm * (X_std @ w + b)  # y_pm in {-1.0, +1.0}, intercept b unpenalized
+  aligned_obj = float(np.mean(np.logaddexp(0.0, -margins)) + 0.5 * reg_param * (w @ w))
+  sklearn_C, sklearn_l1_ratio = 1.0 / (len(y_pm) * reg_param), elastic_net_param
+  ```
+- **Go deeper:** [OWL-QN orthant clipping (`concept_index.md`)](../../../../learning/00-math-for-ai/concept_index.md#owl-qn-orthant-clipping) · [Linear and logistic regression from scratch (`02/02`)](../../../../learning/02-supervised-learning/02_linear_and_logistic_regression_from_scratch.ipynb) · [Linear algebra, PCA, and SVD (`00/05`)](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb)
 
-1. **Intercept Default:** `LogisticRegressionWithLBFGS.train(..., intercept=False)` defaults to no intercept unless `addIntercept(True)` is enabled on the optimizer, whereas `pyspark.ml.classification.LogisticRegression(fitIntercept=True)` includes an intercept $b$ by default (and leaves $b$ unpenalized).
-2. **Internal Feature Standardization (`standardization=True`):** `pyspark.ml` standardizes each column $j$ internally by sample standard deviation $\hat{\sigma}_j$ during L-BFGS optimization so penalty $\lambda$ is scale-invariant, then transforms weights back to original feature units ($\hat{w}_j = \tilde{w}_j / \hat{\sigma}_j$). To obtain identical weights $\mathbf{w}_{\text{mllib}}$ and $\mathbf{w}_{\text{ml}}$, either pre-standardize features with `StandardScaler(withMean=True, withStd=True)` and set `standardization=False` in both engines, or match the exact effective regularization parameter $\lambda$ on standardized inputs.
+### Floating-Point Reduction Order & `np.allclose` Parity Gate
+- **What it does:** Gates migration cutover on bounded relative (`rtol`) plus absolute (`atol`) coordinate agreement across weights and held-out probabilities instead of exact floating-point equality (`==`).
+- **Why you care:** Parallel `treeAggregate` partition merges sum IEEE-754 floats in non-deterministic order (`~1e-7` to `1e-6` rounding drift), and migrating `RowMatrix` Principal Component Analysis (`PCA`) / `SVD` decompositions can flip arbitrary eigenvector signs (`+v_k` vs. `-v_k`) without changing subspace geometry.
+- **Knob to turn:** `rtol=1e-4` and `atol=1e-4` in `np.allclose(a, b, rtol=1e-4, atol=1e-4)` (`atol` protects near-zero weights; `rtol` scales with weight magnitude).
+- **Formula:**
+  $$\lvert a_j - b_j \rvert \le \text{atol} + \text{rtol} \cdot \lvert b_j \rvert$$
+- **Python intuition:**
+  ```python
+  tol = atol + rtol * np.abs(b)
+  parity_ok = bool(np.all(np.abs(a - b) <= tol))  # exact elementwise contract of np.allclose
+  pca_axis_ok = bool(np.allclose(np.abs(V_mllib), np.abs(V_ml), rtol=1e-4, atol=1e-4))
+  ```
+- **Worked example:** On our 3-feature tip-propensity logistic model (`rtol = 1e-4`, `atol = 1e-4`), every parameter and test probability clears its budget by more than `20x` below, whereas leaving `fitIntercept` unaligned trips the gate immediately (`max abs(Delta w) = 0.214 > 1e-4`).
+- **Go deeper:** [Numerics and floating-point precision (`00/06`)](../../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb) · [Folder 00 README](../../../../learning/00-math-for-ai/README.md)
 
-Under aligned configuration over a pinned Iceberg snapshot (`VERSION AS OF s_0`), both solvers converge to the unique strictly convex global minimizer $(\mathbf{w}^*, b^*)$ of:
-
-$$\mathcal{J}(\mathbf{w}, b) = \frac{1}{N} \sum_{i=1}^N \ln\left( 1 + \exp\left( -y_i^\pm (\mathbf{w}^\top \mathbf{x}_i + b) \right) \right) + \frac{\lambda}{2} \lVert \mathbf{w} \rVert_2^2$$
-
-### 3.2 Component-Wise `numpy.allclose` Parity Condition
-Let $\mathbf{w}_{\text{mllib}}, \mathbf{w}_{\text{ml}} \in \mathbb{R}^d$ denote the learned weight vectors and $\hat{\mathbf{p}}_{\text{mllib}}, \hat{\mathbf{p}}_{\text{ml}} \in [0, 1]^{N_{\text{test}}}$ denote the predicted probabilities on held-out test trips. The cutover gate `np.allclose(a, b, rtol=1e-4, atol=1e-4)` passes if and only if for every coordinate $j$:
-
-$$\left\lvert a_j - b_j \right\rvert \le \text{atol} + \text{rtol} \cdot \left\lvert b_j \right\rvert = 10^{-4} + 10^{-4} \left\lvert b_j \right\rvert$$
-
-### Worked Numerical Example (`3x3` Weight & Probability Parity Verification)
-Consider a 3-feature tip-propensity logistic regression model (`trip_distance`, `fare_amount`, `passenger_count`) evaluated across both engines with $\text{rtol} = 10^{-4}$ and $\text{atol} = 10^{-4}$:
-
-| Parameter / Prediction Coordinate | Legacy `pyspark.mllib` (Serverless Batch) $a_j$ | Modern `pyspark.ml` (`ManagedSparkSession`) $b_j$ | Absolute Difference $\lvert a_j - b_j \rvert$ | Allowed Threshold $10^{-4} + 10^{-4}\lvert b_j \rvert$ | `np.allclose` Gate Verdict |
+| Parameter / Prediction Coordinate | Legacy `pyspark.mllib` `a_j` | Modern `pyspark.ml` `b_j` | Abs Diff `abs(a_j - b_j)` | Allowed `1e-4 + 1e-4 * abs(b_j)` | `np.allclose` Verdict |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Weight $w_1$ (`trip_distance`)** | $+0.842105$ | $+0.842112$ | $7.00 \times 10^{-6}$ | $1.8421 \times 10^{-4}$ | **PASS** |
-| **Weight $w_2$ (`fare_amount`)** | $+1.193402$ | $+1.193394$ | $8.00 \times 10^{-6}$ | $2.1934 \times 10^{-4}$ | **PASS** |
-| **Test Trip #1 Probability $\hat{p}_1$** | $0.784512$ | $0.784519$ | $7.00 \times 10^{-6}$ | $1.7845 \times 10^{-4}$ | **PASS** |
+| **Weight `w_1` (`trip_distance`)** | `+0.842105` | `+0.842112` | `7.00e-6` | `1.8421e-4` | **PASS** |
+| **Weight `w_2` (`fare_amount`)** | `+1.193402` | `+1.193394` | `8.00e-6` | `2.1934e-4` | **PASS** |
+| **Test Trip #1 Probability `p_1`** | `0.784512` | `0.784519` | `7.00e-6` | `1.7845e-4` | **PASS** |
 
 ## 4. `pyspark.mllib` RDD to Spark 4.x `pyspark.ml` Migration Mapping Matrix
 
@@ -81,6 +92,7 @@ Consider a 3-feature tip-propensity logistic regression model (`trip_distance`, 
 | `pyspark.mllib.tree.RandomForest` / `GradientBoostedTrees` | `pyspark.ml.classification.{RandomForestClassifier, GBTClassifier}` | Integrates seamlessly inside `pyspark.ml.Pipeline` and `CrossValidator` |
 | `pyspark.mllib.recommendation.ALS` | `pyspark.ml.recommendation.ALS(coldStartStrategy="drop")` | DataFrame-native `recommendForAllUsers(k)` and `coldStartStrategy="drop"` |
 | `pyspark.mllib.clustering.{KMeans, BisectingKMeans, GaussianMixture, LDA, PowerIterationClustering}` | `pyspark.ml.clustering.{KMeans, BisectingKMeans, GaussianMixture, LDA, PowerIterationClustering}` | Catalyst DataFrame column inputs (`featuresCol`, `srcCol`, `dstCol`) and `ClusteringEvaluator` |
+| `pyspark.mllib.linalg.distributed.RowMatrix` (`computePrincipalComponents` / `computeSVD`) | `pyspark.ml.feature.PCA` (`featuresCol` -> `outputCol`) | Compare absolute component cosines (`abs(cos)`) or reconstruction error under `np.allclose` to handle `±v_k` SVD sign flips |
 | `pyspark.mllib.fpm.{FPGrowth, PrefixSpan}` | `pyspark.ml.fpm.{FPGrowth, PrefixSpan}` | DataFrame array columns (`itemsCol`, `sequenceCol`) and `FPGrowthModel.transform()` |
 | `pyspark.mllib.evaluation.{BinaryClassificationMetrics, MulticlassMetrics, RegressionMetrics, RankingMetrics}` | `pyspark.ml.evaluation.{BinaryClassificationEvaluator, MulticlassClassificationEvaluator, RegressionEvaluator, RankingEvaluator}` | Pluggable directly into `CrossValidator` and `TrainValidationSplit` |
 

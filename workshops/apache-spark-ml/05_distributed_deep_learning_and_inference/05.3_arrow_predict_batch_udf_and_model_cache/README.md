@@ -27,30 +27,28 @@ When data engineers deploy a trained PyTorch, ONNX, or XGBoost deep learning che
 
 ---
 
-## 3. Mathematical Formulation — Batch Inference Latency Amortization
+## 🧠 Intuition First
 
-Let a distributed scoring dataset contain $M$ total records partitioned across $W$ persistent Python worker processes, with batch size $B$ (`batch_size = 1024`), so each worker processes $N_b = \lceil M / (W \cdot B) \rceil$ batches. Let:
-- $T_{\text{load}}$ be the model checkpoint deserialization and device transfer latency (e.g., `420 ms` for a multi-layer backbone),
-- $T_{\text{arrow}}(B)$ be the zero-copy Arrow-to-NumPy slice overhead per batch (`~0.35 ms` for $B = 1024$), and
-- $t_{\text{infer}}$ be the vectorized forward-pass time per record (`~0.004 ms/row` on batched tensor cores vs `0.45 ms/row` unbatched).
+### Zero-Copy Arrow Batching & Executor `ModelCache` Amortization
+- **What it does:** Loads model weights once per persistent Python worker via `ModelCache` (alongside a pre-shipped `venv-pack` archive) and slices contiguous Apache Arrow record batches directly into NumPy tensors via `predict_batch_udf`.
+- **Why you care:** Reloading a `420 ms` checkpoint on every `4.45 ms` Arrow batch wastes `98.95%` of worker wall time on disk/GCS deserialization, and setting `spark.python.worker.reuse=false` silently wipes in-memory caches by respawning Python on every task.
+- **Knob to turn:** `predict_batch_udf(make_cached_predict_fn, return_type=FloatType(), batch_size=1024, input_tensor_shapes=[[8]])` paired with `spark.python.worker.reuse="true"` and `spark.sql.execution.arrow.maxRecordsPerBatch="1024"`. Watch two PySpark 4.x traps: `return_type` and `batch_size` are **keyword-only** (`TypeError` if passed positionally), and `ImageSchema` stores `CV_8UC3 = 16` pixels in OpenCV **BGR** byte order (`(H, W, C)`), which RGB vision models must reverse (`img[..., ::-1]`).
+- **Formula:**
+  $$T_{\text{cached}}(N_b) = T_{\text{load}} + N_b \cdot T_{\text{batch}} \quad \text{vs.} \quad T_{\text{uncached}}(N_b) = N_b \cdot \left(T_{\text{load}} + T_{\text{batch}}\right)$$
+- **Python intuition:**
+  ```python
+  uncached_ms = n_batches * (load_ms + batch_ms)  # O(N_b) reloads without ModelCache
+  cached_ms = load_ms + n_batches * batch_ms      # O(1) singleton load per worker
+  speedup = uncached_ms / cached_ms
+  ```
+- **Worked example:** With checkpoint load $T_{\text{load}} = 420.0\text{ ms}$ and batch forward time $T_{\text{batch}} = 4.45\text{ ms}$ (`0.35 ms` Arrow zero-copy slice + `1,024` rows at `0.004 ms/row`):
 
-### 3.1 Uncached Per-Batch Reload Latency ($\mathcal{O}(N_b)$ Loads)
+| Worker Workload (`batch_size = 1,024`) | Uncached Reload (`N_b` loads) | `ModelCache` + `worker.reuse=true` (`1` load) | End-to-End Speedup |
+| :--- | :---: | :---: | :---: |
+| **`20` batches (`20,480` rows in `demo.py`)** | `8,489.00 ms` | **`509.00 ms`** | **`16.68x`** |
+| **`50` batches (`51,200` rows)** | `21,222.50 ms` | **`642.50 ms`** | **`33.03x`** |
 
-If the model factory reloads weights on every batch (or `spark.python.worker.reuse=false` respawns the worker per task):
-
-$$T_{\text{uncached}}(N_b, B) = N_b \cdot \left( T_{\text{load}} + T_{\text{arrow}}(B) + B \cdot t_{\text{infer}} \right)$$
-
-For $N_b = 50$ batches of $B = 1024$ rows ($51,200$ rows per worker) with $T_{\text{load}} = 420\text{ ms}$ and $T_{\text{arrow}}(B) + B \cdot t_{\text{infer}} = 4.45\text{ ms}$:
-- $T_{\text{uncached}} = 50 \times (420 + 4.45)\text{ ms} = \mathbf{21,222.5\text{ ms}}$ (`98.9%` wasted on redundant checkpoint loading!).
-
-### 3.2 `ModelCache` Singleton Amortization ($\mathcal{O}(1)$ Load)
-
-With `ModelCache.get(MODEL_UUID)` + `ModelCache.add(MODEL_UUID, predict_fn)` and `spark.python.worker.reuse=true`:
-
-$$T_{\text{cached}}(N_b, B) = T_{\text{load}} + N_b \cdot \left( T_{\text{arrow}}(B) + B \cdot t_{\text{infer}} \right)$$
-
-For the same $N_b = 50$ batches:
-- $T_{\text{cached}} = 420\text{ ms} + 50 \times 4.45\text{ ms} = \mathbf{642.5\text{ ms}}$ — a **`33.0x` end-to-end speedup**!
+- **Go deeper:** [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Math Concept Index](../../../../learning/00-math-for-ai/concept_index.md#numerics-and-systems) · [Batching and KV-cache management (`17/03`)](../../../../learning/17-inference-optimization-and-serving/03_batching_and_kv_cache_management.ipynb) · [Serving economics simulator (`17/06`)](../../../../learning/17-inference-optimization-and-serving/06_serving_economics_simulator.ipynb) · [Images as tokens (`20/01`)](../../../../learning/20-multimodal-ai/01_images_as_tokens.ipynb) · [Folder 17 README](../../../../learning/17-inference-optimization-and-serving/README.md)
 
 ---
 

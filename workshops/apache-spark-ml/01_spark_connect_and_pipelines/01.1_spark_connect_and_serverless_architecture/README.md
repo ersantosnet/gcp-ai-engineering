@@ -20,23 +20,22 @@ By completing this lesson, you will be able to:
 4. Build and fit a multi-stage public `pyspark.ml.Pipeline` (`StringIndexer` -> `VectorAssembler` -> `StandardScaler` -> `LogisticRegression`) remotely on `` `project_lakehouse`.silver.penguins_curated `` and inspect its physical execution plan (`_explain_string()`).
 5. Diagnose and recover from two classic Spark Connect anti-patterns in **Stage 5 ("💥 Break-It at Scale")**: accessing `spark.sparkContext` (`[JVM_ATTRIBUTE_NOT_SUPPORTED]`) and pulling unaggregated partitions over gRPC via raw `.toPandas()`.
 
-## 🧮 Conceptual Foundation & Mathematical Formulation
+## 🧠 Intuition First
 
-### 1. Client-Server Wire Latency vs. Distributed Pushdown
+### Logical Plan Pushdown vs. Client Pull Over Spark Connect
 
-Let a Lakehouse table $D$ contain $N$ rows and $d$ numeric features stored across $M$ Parquet data files in Cloud Storage (`gs://my-project-id-lakehouse/warehouse`).
+- **What it does:** Compiles DataFrame transformations and `pyspark.ml.Pipeline` stages into a compact protocol-buffer plan on the client, executes scans and aggregations across remote Serverless executors, and returns only small model handles or summary tables.
+- **Why you care:** Calling `.toPandas()` or `.collect()` on unaggregated Lakehouse tables streams `N * d * 8` raw bytes into a single client container and crashes the notebook kernel with an out-of-memory error, whereas server-side pushdown keeps client memory bounded at $O(d)$.
+- **Knob to turn:** Provision sessions with `ttl_seconds=3600` (`ttl="3600s"`), keep heavy filtering, feature assembly, and `groupBy().agg()` rollups on the remote cluster, and call `.toPandas()` only on bounded summary results (`<= 1,000` rows). Never access `spark.sparkContext` (`[JVM_ATTRIBUTE_NOT_SUPPORTED]`) or deprecated `pyspark.ml.connect`.
+- **Python intuition:**
+  ```python
+  client_pull_bytes = n_rows * n_features * 8          # O(N * d) -> client kernel OOM
+  pushdown_wire_bytes = plan_proto_bytes + (n_features + 1) * 8  # ~4 KB plan + O(d) weights
+  ```
+- **Worked example:** On a `50,000,000`-row table with `16` `float64` features, a raw `.toPandas()` pull streams `6.40 GB` into the client process, whereas `Pipeline.fit(train_df)` over Spark Connect sends a `~4 KB` `ExecutePlanRequest` and returns a `RemoteModelRef` handle plus `136 B` of `LogisticRegression` weights.
+- **Go deeper:** [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Latency anatomy and roofline (`17/01`)](../../../../learning/17-inference-optimization-and-serving/01_latency_anatomy_and_roofline.ipynb)
 
-- **Legacy / Naive Client Pull Anti-Pattern (`df.toPandas()`):**
-  Pulling raw partitions across the gRPC stream to the notebook client transfers $O(N \cdot d)$ bytes over a single HTTP/2 channel with client bandwidth $B_{\text{client}}$:
-  $$T_{\text{pull}}(N, d) = \frac{N \cdot d \cdot 8\text{ bytes}}{B_{\text{client}}} + T_{\text{Arrow-decode}}(N, d)$$
-  Furthermore, the client memory footprint scales linearly as $M_{\text{client}} = \Theta(N \cdot d)$, triggering kernel OOM when $N \cdot d$ exceeds available container RAM.
-
-- **Spark Connect Logical Plan Pushdown (`Pipeline.fit` + Distributed Aggregation):**
-  When transformations and `pyspark.ml` estimators are composed lazily, the client transmits only the serialized protobuf AST $P_{\text{proto}}$ of size $|P_{\text{proto}}| \approx 1\text{–}8\text{ KB}$ ($O(1)$ with respect to $N$). Distributed executors with aggregate memory bandwidth $P_{\text{exec}} \cdot B_{\text{exec}}$ scan Iceberg splits in parallel and return only compact summary statistics or fitted parameters $\hat{\theta} \in \mathbb{R}^{d+1}$:
-  $$T_{\text{pushdown}}(N, d) = \frac{|P_{\text{proto}}|}{B_{\text{gRPC}}} + T_{\text{Catalyst}} + \frac{N \cdot d \cdot 8\text{ bytes}}{P_{\text{exec}} \cdot B_{\text{exec}}} + \frac{|\hat{\theta}|}{B_{\text{gRPC}}}$$
-  Because $P_{\text{exec}} \cdot B_{\text{exec}} \gg B_{\text{client}}$ and $|\hat{\theta}| \ll N \cdot d$, pushdown achieves both bounded $O(d)$ client memory and orders-of-magnitude lower wall-clock latency.
-
-### 2. Server-Side Spark Connect ML Engine Internals vs. Public `pyspark.ml` API
+### Server-Side Spark Connect ML Internals vs. Public `pyspark.ml` API
 
 In Spark 4.x, the standard public `pyspark.ml` namespace transparently supports Spark Connect sessions:
 
@@ -49,7 +48,7 @@ In Spark 4.x, the standard public `pyspark.ml` namespace transparently supports 
 | **Summary & Attribute Access** | Direct Py4J method calls on `model.summary` | Materialized lazily via `AttributeRelation` logical plan nodes on the server | Access `lr_model.coefficients`, `lr_model.intercept`, and `MulticlassClassificationEvaluator` |
 | **Direct `spark.sparkContext`** | Available (`sc.parallelize`, `sc.broadcast`) | **Blocked** (`PySparkAttributeError: [JVM_ATTRIBUTE_NOT_SUPPORTED]`) | Use `spark.range()`, `spark.createDataFrame()`, `F.broadcast()`, or `submit_serverless_batch()` |
 
-### 3. Serverless for Apache Spark Runtime & Lightning Engine Matrix
+### Serverless for Apache Spark Runtime & Lightning Engine Matrix
 
 | Runtime Property / Capability | Recommended Setting | Architectural Role |
 | :--- | :--- | :--- |

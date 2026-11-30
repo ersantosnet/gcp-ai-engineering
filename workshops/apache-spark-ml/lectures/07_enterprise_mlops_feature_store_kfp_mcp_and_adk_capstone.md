@@ -102,74 +102,57 @@ In **Google ADK `2.x`**, production multi-step remediation pipelines are modeled
 - **`AgentNode`**: Invokes `gemini-3.8-flash` (or `gemini-4-argon` for deep multi-hop architectural reasoning) over the joined diagnostic payload to synthesize a structured root-cause hypothesis and remediation command specification.
 - **`RequestInput` (Human-in-the-Loop / HITL Interrupt Node)**: Pauses graph execution and serializes the workflow checkpoint until an authorized SRE or ML Engineer reviews the proposed action, IAM Policy Intelligence least-privilege check, and Security Command Center (`SCC`) posture status and resumes the workflow with an explicit `approved: True/False` decision.
 
-## 3. Mathematical Formulation & Vectorized Complexity
+## 3. Intuition & One Worked Example
 
-### 3.1 Event-Time Watermark Progression & Stateful Eviction Bound
+Lessons `07.1` through `07.4` close the production MLOps loop around two quantitative guardrails: **bounding RocksDB streaming state via event-time watermarks** and **detecting feature covariate shift via Population Stability Index (`PSI`)** before autonomous or human-approved retraining fires.
 
-In Spark 4.2 Structured Streaming (`transformWithState`), let $e_k = (k, x_k, \tau_k)$ denote an incoming event for entity key $k$ with payload $x_k$ and event timestamp $\tau_k$. Given a configured maximum out-of-orderness delay bound $\delta_{\text{delay}}$ (`df.withWatermark("event_time", "10 minutes")`), the global event-time watermark $W_b$ at the end of micro-batch $b$ advances monotonically according to:
+### 3.1 Event-Time Watermarks, EWMA State & Agentic Barrier Intuitions
+- **Watermark state eviction & $O(1)$ EWMA (`transformWithState`, `07.1`):** A streaming watermark tracks `max_event_time - allowed_delay`, admitting slightly out-of-order events while firing `handleExpiredTimer` (`state.clear()`) as soon as a key's inactivity timer falls behind the watermark—keeping RocksDB state proportional to active entities rather than unbounded history. Updating rolling feature averages via Exponentially Weighted Moving Averages (`EWMA`) stores one scalar per key instead of full event lists:
+  ```python
+  watermark_ms = max(prev_watermark_ms, batch_max_event_ms - allowed_delay_ms)
+  should_evict = timer_expiry_ms <= watermark_ms  # fires handleExpiredTimer -> state.clear()
+  ewma_next = alpha * x_now + (1.0 - alpha) * ewma_prev
+  ```
+  - *Go deeper:* [Optimizer zoo (`04/04`)](../../../learning/04-gradient-descent/04_optimizer_zoo.ipynb) · [Numerics and precision (`00/06`)](../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb) · [Multi-agent patterns (`16/04`)](../../../learning/16-agents-and-tool-use/04_multi_agent_patterns.ipynb) · [MCP and A2A (`16/05`)](../../../learning/16-agents-and-tool-use/05_mcp_and_a2a.ipynb) · [Human-in-the-loop and permissions (`16/06`)](../../../learning/16-agents-and-tool-use/06_human_in_the_loop_and_permissions.ipynb)
 
-$$W_b = \max\left( W_{b-1}, \quad \max_{e_k \in \text{Batch}_b} (\tau_k) - \delta_{\text{delay}} \right)$$
+### 3.2 Worked Example: 3-Bin Population Stability Index (`PSI`) Drift Gate (`07.1`, `07.2`)
+**Population Stability Index (`PSI`)** measures how far live serving bin proportions $q$ have shifted from frozen training quantile bin proportions $p$ (symmetric KL divergence, non-negative everywhere, with small $\varepsilon > 0$ guarding empty tail bins):
 
-For any key $k$ that registers an event-time expiry timer at $T_{\text{exp}}(k) = \tau_{\text{last}}(k) + \Delta_{\text{window}}$:
-1. **Late-Event Admission Rule**: An incoming event $e_k$ in micro-batch $b+1$ is admitted into `handleInputRows` if and only if $\tau_k > W_b$; if $\tau_k \le W_b$, the event is dropped as too late.
-2. **Deterministic Timer Firing & RocksDB Eviction**: At the end of micro-batch $b$, `handleExpiredTimer` fires for every registered timer satisfying:
+$$\text{PSI}(P, Q) = \sum_{i=1}^{B} (p_i - q_i) \ln\left(\frac{p_i + \varepsilon}{q_i + \varepsilon}\right)$$
 
-$$T_{\text{exp}}(k) \le W_b$$
+```python
+import numpy as np
 
-whereupon the processor emits the closed window feature aggregate and calls `state.clear()`, bounding total active RocksDB keys to entities active within $[\max(\tau) - \delta_{\text{delay}} - \Delta_{\text{window}}, \quad \max(\tau)]$.
+p = np.array([0.50, 0.30, 0.20])
+q = np.array([0.25, 0.35, 0.40])
+psi = float(np.sum((p - q) * np.log((p + 1e-12) / (q + 1e-12))))  # 0.31962 (0.31963 across 5-decimal rounded bins)
+```
 
-### 3.2 Population Stability Index (`PSI`) & Kullback-Leibler Divergence Link
+- **Operational thresholds:** `< 0.10` **Stable (`GREEN`)** · `0.10–0.25` **Moderate Drift (`YELLOW` warning)** · `>= 0.25` **Critical Drift (`RED` — trigger KFP `DataprocPySparkBatchOp` retraining)**.
+- **Go deeper (KL divergence & drift contracts):** [Probability and information (`00/03`)](../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [From EDA to data contracts (`01/06`)](../../../learning/01-exploratory-data-analysis/06_from_eda_to_data_contracts.ipynb) · [LLMOps lifecycle (`18/05`)](../../../learning/18-guardrails-security-and-llmops/05_llmops_lifecycle.ipynb) · [Regression evals in CI (`14/05`)](../../../learning/14-evaluation-and-llm-as-judge/05_regression_evals_in_ci.ipynb)
 
-To quantify covariate shift between the baseline training feature distribution $P$ and the live serving feature distribution $Q$ over a continuous or categorical feature, we partition the baseline feature range into $B$ quantile bins (typically $B = 10$ deciles, or $B = 3$ terciles in hand-worked audits). Let $p_i > 0$ be the empirical fraction of training samples in bin $i \in \lbrace 1, \dots, B \rbrace$ ($\sum_{i=1}^B p_i = 1$) and $q_i > 0$ be the empirical fraction of live serving samples falling into the same bin boundary ($\sum_{i=1}^B q_i = 1$, applying Laplace smoothing $\epsilon = 10^{-4}$ if any bin count is zero).
+For streaming feature `rolling_15m_tx_velocity` across $B = 3$ training tercile bins during a flash-sale traffic surge ($p = [0.50, 0.30, 0.20] \to q = [0.25, 0.35, 0.40]$):
 
-The **Population Stability Index (`PSI`)** is the symmetrized Kullback-Leibler divergence (Jeffreys divergence) $D_{\text{KL}}(P \parallel Q) + D_{\text{KL}}(Q \parallel P)$:
-
-$$\text{PSI}(P, Q) = \sum_{i=1}^{B} (p_i - q_i) \ln\left(\frac{p_i}{q_i}\right)$$
-
-By Gibbs' inequality, $\text{PSI}(P, Q) \ge 0$ with equality if and only if $p_i = q_i$ for all $i$. Industry MLOps decision thresholds follow:
-- $\text{PSI} < 0.10$: **Stable (`GREEN`)** — No statistically significant distribution shift; keep current Champion model.
-- $0.10 \le \text{PSI} < 0.25$: **Moderate Drift (`YELLOW`)** — Log warning to Vertex AI Model Monitoring and increase validation sampling.
-- $\text{PSI} \ge 0.25$: **Critical Drift (`RED`)** — Trigger automated Vertex AI Pipelines (`DataprocPySparkBatchOp`) retraining and notify the ADK `2.x` Self-Healing Workflow.
-
-## 4. Hand-Worked 3x3 Numerical Walkthrough
-
-### 4.1 3-Bucket Population Stability Index (`PSI`) Drift Calculation Table
-
-Suppose our fraud/anomaly detection model relies on the streaming feature `rolling_15m_tx_velocity`. During baseline Champion training ($P$), the feature was partitioned into $B = 3$ tercile bins (`Bin 1: Low [0..2]`, `Bin 2: Medium [3..7]`, `Bin 3: High [8+]`) with baseline proportions $p = [0.50, \quad 0.30, \quad 0.20]$.
-
-During a holiday flash-sale traffic surge, live `transformWithState` feature logs in BigLake Iceberg show the serving distribution has shifted to $q = [0.25, \quad 0.35, \quad 0.40]$. Let us compute the exact 3x3 PSI table step by step:
-1. **`Bin 1 (Low Velocity [0..2])`**:
-   - Difference: $p_1 - q_1 = 0.50 - 0.25 = +0.2500$
-   - Log-ratio: $\ln\left(\frac{0.50}{0.25}\right) = \ln(2.0) \approx +0.69315$
-   - Bin contribution: $(+0.2500) \times (+0.69315) = 0.17329$
-2. **`Bin 2 (Medium Velocity [3..7])`**:
-   - Difference: $p_2 - q_2 = 0.30 - 0.35 = -0.0500$
-   - Log-ratio: $\ln\left(\frac{0.30}{0.35}\right) = \ln(0.85714) \approx -0.15415$
-   - Bin contribution: $(-0.0500) \times (-0.15415) = 0.00771$
-3. **`Bin 3 (High Velocity [8+])`**:
-   - Difference: $p_3 - q_3 = 0.20 - 0.40 = -0.2000$
-   - Log-ratio: $\ln\left(\frac{0.20}{0.40}\right) = \ln(0.50) \approx -0.69315$
-   - Bin contribution: $(-0.2000) \times (-0.69315) = 0.13863$
-
-Summing across all three bins yields the total Population Stability Index:
-
-$$\text{PSI}(P, Q) = 0.17329 + 0.00771 + 0.13863 = 0.31963 \ge 0.25 \quad (\text{CRITICAL DRIFT — RED})$$
-
-| Feature Quantile Bin ($i$) | Baseline Training Share ($p_i$) | Live Serving Share ($q_i$) | Shift Difference ($p_i - q_i$) & Log-Ratio $\ln(p_i / q_i)$ | Bin PSI Term $(p_i - q_i)\ln(p_i / q_i)$ |
+| Feature Quantile Bin ($i$) | Baseline Training Share ($p_i$) | Live Serving Share ($q_i$) | Shift ($p_i - q_i$) & Log-Ratio $\ln(p_i / q_i)$ | Bin PSI Contribution $(p_i - q_i)\ln(p_i / q_i)$ |
 | :--- | :---: | :---: | :---: | :---: |
-| **`Bin 1: Low [0..2]`** | $0.5000$ | $0.2500$ | $+0.2500 \quad / \quad +0.69315$ | **`0.17329`** |
-| **`Bin 2: Medium [3..7]`** | $0.3000$ | $0.3500$ | $-0.0500 \quad / \quad -0.15415$ | **`0.00771`** |
-| **`Bin 3: High [8+]`** | $0.2000$ | $0.4000$ | $-0.2000 \quad / \quad -0.69315$ | **`0.13863`** |
+| **`Bin 1: Low [0..2]`** | `0.5000` | `0.2500` | $+0.2500 \quad / \quad +0.69315$ | **`0.17329`** |
+| **`Bin 2: Medium [3..7]`** | `0.3000` | `0.3500` | $-0.0500 \quad / \quad -0.15415$ | **`0.00771`** |
+| **`Bin 3: High [8+]`** | `0.2000` | `0.4000` | $-0.2000 \quad / \quad -0.69315$ | **`0.13863`** |
+| **Total `PSI(P, Q)`** | `1.0000` | `1.0000` | — | **`0.31963`** (`0.31962` exact $\ge 0.25 \implies$ **`CRITICAL_RED`**) |
 
-### 4.2 3x3 Stateful Watermark Progression & Late-Event Eviction Table
+## 4. Distributed Engine Internals
 
-Suppose $\delta_{\text{delay}} = 10\text{ min}$ and session expiry window $\Delta_{\text{window}} = 15\text{ min}$. Trace $3$ consecutive micro-batches for entity `acct_101`:
+### 4.1 RocksDB Column-Family Isolation & Incremental Changelog Checkpointing (`07.1`)
 
-| Micro-Batch ($b$) | Max Event Time Seen ($\max \tau_k$) | Updated Watermark ($W_b = \max \tau_k - 10\text{m}$) | Incoming Event $\tau_{\text{in}}$ & Registered Timer $T_{\text{exp}}$ | Stateful Processor Action (`transformWithState`) |
-| :--- | :---: | :---: | :---: | :--- |
-| **Batch 1** | `12:20:00` | `12:10:00` | $\tau_{\text{in}} = \text{12:20:00} \to T_{\text{exp}} = \text{12:35:00}$ | Admitted ($\tau_{\text{in}} > W_0$); `ValueState` updated (`count=1`); timer set for `12:35:00` |
-| **Batch 2** | `12:32:00` | `12:22:00` | Late event $\tau_{\text{in}} = \text{12:08:00}$ | Dropped before processor ($\text{12:08:00} \le W_1 = \text{12:10:00}$); timer `12:35:00` still $> W_2$ |
-| **Batch 3** | `12:50:00` | `12:40:00` | No new event for `acct_101` | `handleExpiredTimer` fires ($T_{\text{exp}} = \text{12:35:00} \le W_3 = \text{12:40:00}$); emits summary & clears RocksDB state |
+When `spark.sql.streaming.stateStore.providerClass` is set to `RocksDBStateStoreProvider` for `transformWithStateInPandas`:
+1. **Column-Family Key Isolation:** Each `ValueState`, `ListState`, and `MapState` handle maps to a dedicated RocksDB column family prefix; `ListState.appendList` writes a RocksDB `MergeOperator` delta in $O(1)$ without reading prior elements.
+2. **Changelog Checkpointing to GCS:** Enabling `spark.sql.streaming.stateStore.rocksdb.changelogCheckpointing.enabled=true` streams compact per-batch mutation logs to GCS between periodic background `.sst` snapshots, cutting micro-batch commit tail latency by `3x–5x`.
+
+### 4.2 Serverless `batch_id` Naming Invariant & `McpToolset` Read-Only Allowlists (`07.2`–`07.4`)
+
+Two strict API contracts protect automated KFP retraining and ADK `2.x` agentic remediation from runtime rejection or unintended mutations:
+- **Dataproc Batches `batch_id` Regex (`^[a-z0-9][a-z0-9-]{2,61}[a-z0-9]$`):** Serverless Spark batch identifiers must be `4–63` characters of lowercase ASCII letters, digits, and **hyphens only**—passing an underscore (`"retrain_batch_01"`) fails immediately with `400 INVALID_ARGUMENT` (always normalize via `spark_ml_lab.sanitize_batch_id`).
+- **Read-Only `McpToolset(tool_filter=[...])` Separation:** Diagnostic `ParallelWorker` branches attach `McpToolset` with an explicit read-only `tool_filter` (`["get_batch", "list_batches"]` on `dataproc.googleapis.com/mcp` and `["execute_sql_readonly", "get_table_info"]` on `bigquery.googleapis.com/mcp`), isolating all mutating cloud actions behind the checkpointed `RequestInput` HITL gate.
 
 ## 5. Production Code Blueprint & Execution Semantics
 
@@ -435,7 +418,7 @@ Every node in the Google ADK `2.x` `Workflow` enforces a strict contract between
 | Module Directory | Core Spark 4.2 & Lakehouse Engine Primitive | Mathematical & Distributed Invariant | Cloud Runtime & MLOps Integration |
 | :--- | :--- | :--- | :--- |
 | **`01_spark_connect_and_pipelines`** | `SparkSession.builder.remote`, `AttributeRelation`, `try_remote_fit`, `RemoteModelRef` | $O(N_{\text{plan}})$ driver RAM decoupling & zero data leakage inside `CrossValidator` folds | Serverless Spark `2.3-ml` & BigQuery connector pushdown |
-| **`02_lakehouse_feature_engineering_iceberg_delta`** | Iceberg WAP branching, MoR vs. CoW, Puffin DVs, Delta UniForm & `BucketRandomProjectionLSH` | Write amplification $W_{\text{CoW}}$ vs. $W_{\text{MoR}}$ & LSH collision probability $1 - (1 - p^r)^b$ | BigLake Metastore & cross-engine Iceberg/BigQuery reads |
+| **`02_lakehouse_feature_engineering_iceberg_delta`** | Iceberg WAP branching, MoR vs. CoW, Puffin DVs, Delta UniForm & `BucketedRandomProjectionLSH` | Write amplification $W_{\text{CoW}}$ vs. $W_{\text{MoR}}$ & OR-only LSH candidate recall $1 - (1 - J)^L$ | BigLake Metastore & cross-engine Iceberg/BigQuery reads |
 | **`03_lightning_engine_gluten_velox_and_gpu`** | Apache Gluten + Meta Velox C++ SIMD, AQE skew split, `UnifiedMemoryManager` | Off-heap reservation $M_{\text{offheap}} \ge S_{\text{hash}} + B_{\text{arrow}}$ & C4A Axion performance-per-dollar | Dataproc Lightning Engine (`spark.dataproc.engine=lightningEngine`) |
 | **`04_distributed_classical_ml_and_xgboost`** | `SparkXGBClassifier(device="cuda")`, `QuantileDMatrix`, `ALS`, `LogisticRegression` | Regularized Newton boosting gain $G_{\text{split}}$ & Platt / isotonic Brier score calibration | Auto-expiring `3.0-ml-ubuntu24` GCE `g2-standard-8` (L4 GPU, `--max-idle=30m`) |
 | **`05_distributed_deep_learning_and_batch_inference`** | `TorchDistributor`, `DeepspeedTorchDistributor`, `raydp`, `predict_batch_udf` + `ModelCache` | `NCCL` Ring-AllReduce $2\frac{N-1}{N}B_{\text{grad}}$ & DeepSpeed ZeRO-2 VRAM $2\Psi + \frac{14\Psi}{N_{\text{GPU}}}$ | YARN `cgroups` GPU isolation & zero-copy Arrow batch scoring |

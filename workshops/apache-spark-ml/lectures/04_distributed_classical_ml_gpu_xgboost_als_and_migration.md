@@ -55,56 +55,47 @@ flowchart TB
     end
 ```
 
-## 3. Mathematical Foundations & 3x3 Hand-Calculated Numerical Example
+## 3. Intuition & One Worked Example
 
-Let us derive the exact mathematical formulations for **Generalized Linear Models (Tweedie/Poisson IRLS)**, **XGBoost second-order Taylor histogram split gain**, and **Alternating Least Squares (ALS) ridge updates**, and then work a complete **3-row by 3-feature XGBoost & ALS numerical trace by hand**.
+Lessons `04.1` through `04.4` span linear/actuarial GLMs, right-censored survival models, GPU boosted trees, and implicit collaborative filtering. Rather than memorizing multi-line solver derivations, focus on the operational rules and misleading Spark defaults below, and follow the linked primers for full proofs.
 
-### 3.1 Generalized Linear Models (`GeneralizedLinearRegression`) & Tweedie Variance
-In a GLM with canonical or non-canonical link function $g(\mu_i) = \eta_i = x_i^{\top} w$, the response $Y_i$ belongs to the exponential dispersion family where the variance is a function of the mean $\operatorname{Var}(Y_i) = \phi V(\mu_i)$. For the **Tweedie family** (`family="tweedie"` with variance power $p \in (1, 2)$ for compound Poisson-Gamma zero-inflated insurance claims, or $p = 1$ for Poisson, $p = 2$ for Gamma):
-$$V(\mu) = \mu^p \qquad \text{and} \qquad \mu_i = g^{-1}(\eta_i) = \exp(x_i^{\top} w) \quad (\text{log link})$$
-Spark fits $w$ via **Iteratively Reweighted Least Squares (IRLS)**. At iteration $t$, each row $i$ receives working weight $q_i^{(t)}$ and working response $z_i^{(t)}$:
-$$q_i^{(t)} = \frac{1}{V(\mu_i^{(t)}) \left[g'(\mu_i^{(t)})\right]^2} = \left(\mu_i^{(t)}\right)^{2 - p} \qquad \text{and} \qquad z_i^{(t)} = \eta_i^{(t)} + (y_i - \mu_i^{(t)}) g'(\mu_i^{(t)})$$
-Each executor computes local weighted normal equation matrices $X_p^{\top} Q_p^{(t)} X_p \in \mathbb{R}^{d \times d}$ and $X_p^{\top} Q_p^{(t)} z_p^{(t)} \in \mathbb{R}^d$, which are merged via `treeAggregate` and solved via Cholesky decomposition on the driver in $O(d^3)$.
+### 3.1 Estimator Intuitions, Python Expressions & Misleading-Default Knobs
+- **GLMs, Tweedie variance & OWL-QN (`04.1`):** `GeneralizedLinearRegression(family="tweedie", variancePower=1.5, linkPower=0.0)` models zero-inflated continuous spend ($V(\mu) = \mu^p$, positive log-link predictions $\mu_i = \exp(x_i^\top w)$), while `LogisticRegression` / `LinearRegression` with `elasticNetParam > 0` use **OWL-QN** orthant clipping to snap noisy coordinates to exact `0.0`. **Solver cap:** Spark's exact Cholesky (`normal` / `irls`) solvers stop at **`4,096` features**—wider feature vectors require `solver="l-bfgs"`.
+  - *Go deeper:* [OWL-QN orthant clipping note](../../../learning/00-math-for-ai/concept_index.md#owl-qn-orthant-clipping) · [Calculus for learning (`00/02`)](../../../learning/00-math-for-ai/02_calculus_for_learning.ipynb) · [Linear and logistic regression (`02/02`)](../../../learning/02-supervised-learning/02_linear_and_logistic_regression_from_scratch.ipynb) · [Supervised learning guide (`02/README`)](../../../learning/02-supervised-learning/README.md) · [Optimizer zoo (`04/04`)](../../../learning/04-gradient-descent/04_optimizer_zoo.ipynb)
+- **Weibull AFT survival quantiles & right-censoring (`AFTSurvivalRegression`, `04.1`):** Active subscribers or ongoing trips at cutoff (`censor=0.0`) contribute survival probability ("lasted at least $t_i$") rather than an observed finish (`censor=1.0`), avoiding downward truncation bias on long durations ($t_i > 0$).
+  ```python
+  # Spark AFTSurvivalRegression predictQuantiles: eta = x @ beta, sigma = model.scale
+  t_q = np.exp(eta + sigma * np.log(-np.log(1.0 - q_probs)))  # [8.38, 10.91, 13.44] min at eta=2.50, sigma=0.30, q=[0.25, 0.50, 0.75]
+  ```
+  - *Go deeper:* [Weibull AFT and right-censoring note](../../../learning/00-math-for-ai/concept_index.md#weibull-aft-and-right-censoring) · [Probability and information (`00/03`)](../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [Distributions, outliers, and transformations (`01/02`)](../../../learning/01-exploratory-data-analysis/02_distributions_outliers_and_transformations.ipynb) · [EDA guide (`01/README`)](../../../learning/01-exploratory-data-analysis/README.md)
+- **GPU XGBoost histogram Newton steps & calibration floor (`SparkXGBClassifier`, `04.2`):** Across barrier L4 GPUs, Rabit/NCCL sums gradient and curvature histograms (`G, H = allreduce_sum(grad_bins), allreduce_sum(hess_bins)`) so each leaf takes a damped Newton step `-G / (H + reg_lambda)`. When calibrating probabilities via `IsotonicRegression` (PAVA), hold out **well above `~1,000` rows**; on smaller calibration sets, PAVA step functions overfit and sigmoid/log-odds shift calibration is safer.
+  - *Go deeper:* [Trees, forests, and boosting (`02/03`)](../../../learning/02-supervised-learning/03_trees_forests_and_boosting.ipynb) · [Metrics, thresholds, and calibration (`02/04`)](../../../learning/02-supervised-learning/04_metrics_thresholds_and_calibration.ipynb)
+- **Implicit `ALS-WR` confidence, `coldStartStrategy` & `mllib` float parity (`04.3`, `04.4`):** Instead of treating missing user-item cells as observed zeros, `ALS(implicitPrefs=True)` weights positive counts by confidence $c_{ui} = 1 + \alpha \lvert r_{ui} \rvert$ and scales `regParam` ($\lambda$) by each user's positive interaction count $n_u$ (`ALS-WR`), so one `regParam` carries across sample sizes. Always set **`coldStartStrategy="drop"`** (default `"nan"` poisons `RegressionEvaluator`), and verify `mllib` $\to$ `ml` migrations (`04.4`) with `np.allclose` tolerances rather than bit equality.
+  ```python
+  c_ui = 1.0 + alpha * np.abs(r_ui)                  # Hu-Koren-Volinsky implicit confidence
+  reg_diag = (reg_param * max(n_pos, 1)) * np.eye(k) # Spark ALS-WR count-scaled ridge penalty
+  ```
+  - *Go deeper:* [ALS-WR and implicit feedback note](../../../learning/00-math-for-ai/concept_index.md#als-wr-and-implicit-feedback) · [Linear algebra for embeddings (`00/05`)](../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Semantic search and NDCG (`08/04`)](../../../learning/08-embeddings/04_semantic_search_from_scratch.ipynb) · [Metrics zoo (`14/02`)](../../../learning/14-evaluation-and-llm-as-judge/02_metrics_zoo.ipynb) · [Numerics and precision (`00/06`)](../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb)
 
-### 3.2 Second-Order Taylor Histogram Split Gain in `SparkXGBClassifier`
-At boosting round $t$, let $\hat{y}_i^{(t-1)}$ be the current raw log-odds margin for row $i$ and $\hat{p}_i = \sigma(\hat{y}_i^{(t-1)}) = \frac{1}{1 + \exp(-\hat{y}_i^{(t-1)})}$. For binary cross-entropy loss $\ell(y_i, \hat{y}_i)$, the first-order gradient $g_i$ and second-order curvature (Hessian) $h_i$ are:
-$$g_i = \frac{\partial \ell}{\partial \hat{y}_i^{(t-1)}} = \hat{p}_i - y_i \qquad \text{and} \qquad h_i = \frac{\partial^2 \ell}{\partial (\hat{y}_i^{(t-1)})^2} = \hat{p}_i (1 - \hat{p}_i)$$
-For any candidate tree node $I$ split into left child $I_L$ and right child $I_R$ with gradient sums $G_L = \sum_{i \in I_L} g_i$, $G_R = \sum_{i \in I_R} g_i$ and Hessian sums $H_L = \sum_{i \in I_L} h_i$, $H_R = \sum_{i \in I_R} h_i$, and $L_2$ regularization $\lambda$ (`reg_lambda`) plus complexity cost $\gamma$ (`gamma`):
-1. **Optimal Leaf Weight ($w_j^*$):**
-   $$w_j^* = -\frac{G_j}{H_j + \lambda}$$
-2. **Exact Split Gain ($G_{\text{split}}$):**
-   $$G_{\text{split}} = \frac{1}{2}\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda}\right] - \gamma$$
+### 3.2 Worked Example: Class-Weight Log-Odds Shift (`scale_pos_weight`) & Prior Correction
+Multiplying rare positive-class gradients by $w_+ = N_{\text{neg}} / N_{\text{pos}}$ in `SparkXGBClassifier` shifts raw predicted log-odds monotonically by $+\ln(w_+)$:
+$$\operatorname{logit}(\hat{p}_{w}(x)) = \operatorname{logit}(p_{\text{true}}(x)) + \ln(w_+)$$
 
-### 3.3 Alternating Least Squares (`ALS`) Implicit & Explicit Factor Updates
-For explicit rating matrix $R \in \mathbb{R}^{M \times N}$ over observed user-item pairs $\Omega$, `ALS` minimizes:
-$$\mathcal{L}_{\text{ALS}}(U, V) = \sum_{(u, i) \in \Omega} \left(r_{ui} - u_u^{\top} v_i\right)^2 + \lambda \left(\sum_{u=1}^{M} n_u \Vert u_u \Vert_2^2 + \sum_{i=1}^{N} n_i \Vert v_i \Vert_2^2\right)$$
-Fixing item vectors $V$, each user vector $u_u \in \mathbb{R}^k$ has a closed-form ridge solution solved in parallel across all user blocks:
-$$u_u = \left(\sum_{i \in \Omega_u} v_i v_i^{\top} + \lambda n_u I_k\right)^{-1} \left(\sum_{i \in \Omega_u} r_{ui} v_i\right)$$
+```python
+import numpy as np
 
-### 3.4 3x3 Hand-Calculated Numerical Example (`SparkXGBClassifier` Split Gain)
-Consider 3 transactions ($n = 3$) evaluated at the root of boosting tree 1 with initial margin $\hat{y}_i^{(0)} = 0 \implies \hat{p}_i = \sigma(0) = 0.50$, $L_2$ regularization $\lambda = 1.0$, and minimum split complexity $\gamma = 0.0$, across 3 features ($x_{i1}$: Transaction Amount USD, $x_{i2}$: Velocity 1h Count, $x_{i3}$: Cross-Border Flag):
+logit_w = np.log(p_true / (1.0 - p_true)) + np.log(w_pos)
+p_uncalibrated = 1.0 / (1.0 + np.exp(-logit_w))
+p_recalibrated = 1.0 / (1.0 + np.exp(-(logit_w - np.log(w_pos))))  # restores p_true
+```
 
-| Row $i$ | Feature 1: Amount $x_{i1}$ | Feature 2: Velocity $x_{i2}$ | Feature 3: Cross-Border $x_{i3}$ | True Fraud Label $y_i \in \lbrace 0, 1 \rbrace$ | Prior Prob $\hat{p}_i = 0.50$ | First-Order Gradient $g_i = \hat{p}_i - y_i$ | Second-Order Hessian $h_i = \hat{p}_i(1 - \hat{p}_i)$ |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Row 1** | $25.0$ | $1.0$ | $0.0$ | $y_1 = 0$ | $0.5000$ | $0.50 - 0 = \mathbf{+0.5000}$ | $0.50 \times 0.50 = \mathbf{0.2500}$ |
-| **Row 2** | $420.0$ | $4.0$ | $1.0$ | $y_2 = 1$ | $0.5000$ | $0.50 - 1 = \mathbf{-0.5000}$ | $0.50 \times 0.50 = \mathbf{0.2500}$ |
-| **Row 3** | $950.0$ | $7.0$ | $1.0$ | $y_3 = 1$ | $0.5000$ | $0.50 - 1 = \mathbf{-0.5000}$ | $0.50 \times 0.50 = \mathbf{0.2500}$ |
+For a transaction with true fraud probability $p_{\text{true}}(x) = 0.0200$ ($\operatorname{logit} = \ln(0.02 / 0.98) = -3.8918$) evaluated across three `scale_pos_weight` settings:
 
-#### Step-by-Step Hand Verification of Candidate Split ($x_{i1} < 100.0$ vs. $x_{i1} \ge 100.0$)
-1. **Step 1 — Root Node Totals ($I = \lbrace 1, 2, 3 \rbrace$):**
-   - $G_{\text{root}} = g_1 + g_2 + g_3 = +0.50 + (-0.50) + (-0.50) = -0.50$.
-   - $H_{\text{root}} = h_1 + h_2 + h_3 = 0.25 + 0.25 + 0.25 = 0.75$.
-   - Root score term: $\frac{G_{\text{root}}^2}{H_{\text{root}} + \lambda} = \frac{(-0.50)^2}{0.75 + 1.00} = \frac{0.25}{1.75} = \frac{1}{7} \approx 0.1429$.
-2. **Step 2 — Left Child ($I_L = \lbrace 1 \rbrace$: $x_{i1} < 100.0$) and Right Child ($I_R = \lbrace 2, 3 \rbrace$: $x_{i1} \ge 100.0$):**
-   - Left child ($I_L = \lbrace 1 \rbrace$): $G_L = +0.50$, $H_L = 0.25$.
-     - Optimal left leaf weight: $w_L^* = -\frac{G_L}{H_L + \lambda} = -\frac{+0.50}{0.25 + 1.00} = -\frac{0.50}{1.25} = \mathbf{-0.4000}$.
-     - Left score term: $\frac{G_L^2}{H_L + \lambda} = \frac{(0.50)^2}{1.25} = \frac{0.25}{1.25} = 0.2000$.
-   - Right child ($I_R = \lbrace 2, 3 \rbrace$): $G_R = (-0.50) + (-0.50) = -1.00$, $H_R = 0.25 + 0.25 = 0.50$.
-     - Optimal right leaf weight: $w_R^* = -\frac{G_R}{H_R + \lambda} = -\frac{-1.00}{0.50 + 1.00} = +\frac{1.00}{1.50} = \mathbf{+0.6667}$.
-     - Right score term: $\frac{G_R^2}{H_R + \lambda} = \frac{(-1.00)^2}{1.50} = \frac{1.00}{1.50} = 0.6667$.
-3. **Step 3 — Exact Split Gain $G_{\text{split}}$:**
-   $$G_{\text{split}} = \frac{1}{2}\left[0.2000 + 0.6667 - 0.1429\right] - 0 = \frac{1}{2}(0.7238) = \mathbf{0.3619}$$
-   Because $G_{\text{split}} = 0.3619 > 0$ and Perfectly separates non-fraud Row 1 from fraud Rows 2 and 3, the GPU `gpu_hist` kernel selects split $x_{i1} < 100.0$ (or equivalently $x_{i3} < 0.5$) and updates Row 1's log-odds toward $-0.4000$ and Rows 2–3's log-odds toward $+0.6667$.
+| `scale_pos_weight` ($w_+$) | Log-Odds Shift $+\ln(w_+)$ | Shifted Logit $\operatorname{logit}(\hat{p}_w)$ | Raw Model Output $\hat{p}_w(x)$ | Impact on Ranking (`PR-AUC`) vs. Expected-Value Dollar Thresholds |
+| :---: | :---: | :---: | :---: | :--- |
+| **`1.0` (Unweighted)** | $+0.0000$ | $-3.8918$ | **`0.0200`** (`2.00%`) | Calibrated probabilities; well-aligned with expected-loss dollar cutoffs |
+| **`10.0` (Moderate Upweight)** | $+2.3026$ | $-1.5892$ | **`0.1695`** (`16.95%`) | Identical rank order (`PR-AUC`), **$8.5\times$** raw probability overestimate |
+| **`50.0` (`~2%` Fraud Ratio)** | $+3.9120$ | $+0.0202$ | **`0.5051`** (`50.51%`) | Identical rank order (`PR-AUC`), **$25.3\times$** overestimate—triggers false declines unless recalibrated |
 
 ## 4. Distributed Engine Internals
 

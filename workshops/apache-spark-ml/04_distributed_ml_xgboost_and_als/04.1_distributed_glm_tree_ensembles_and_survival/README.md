@@ -41,59 +41,65 @@ flowchart LR
     OWLQN & IRLS & PLANET --> RemoteRef
 ```
 
-## 3. Mathematical Formulation of Distributed Estimators
+## 🧠 Intuition First
 
-### 3.1 ElasticNet Regularization & OWL-QN Quasi-Newton Optimization
-For standardized feature vectors $\tilde{\mathbf{x}}_i \in \mathbb{R}^d$ and labels $y_i$, `LogisticRegression` and `LinearRegression` minimize an ElasticNet-regularized empirical risk objective:
+### ElasticNet Linear Models & OWL-QN Orthant Clipping
+- **What it does:** Blends smooth L2 ridge shrinkage with sparse L1 feature selection inside distributed `LogisticRegression` and `LinearRegression`, clipping weights that try to cross zero during quasi-Newton steps directly to `0.0`.
+- **Why you care:** Standard L-BFGS chatters across the sharp L1 corner at zero, whereas Breeze's OWL-QN solver keeps fast `m = 10` quasi-Newton convergence while zeroing out noisy columns across wide feature vectors.
+- **Knob to turn:** `regParam` ($\lambda \ge 0$, overall regularization strength; inverse to scikit-learn's `C`) and `elasticNetParam` ($\alpha \in [0, 1]$, matching scikit-learn's `l1_ratio`: `0.0` runs L-BFGS ridge, `1.0` runs OWL-QN lasso, and `(0, 1)` blends both). Keep `standardization=True` (default) so penalty scale stays independent of raw feature units.
+- **Python intuition:**
+  ```python
+  l1_reg = reg_param * elastic_net_param
+  l2_reg = 0.5 * reg_param * (1.0 - elastic_net_param)
+  elastic_penalty = l1_reg * float(np.sum(np.abs(w))) + l2_reg * float(w @ w)
+  ```
+- **Go deeper:** [OWL-QN orthant clipping (`concept_index.md`)](../../../../learning/00-math-for-ai/concept_index.md#owl-qn-orthant-clipping) · [Calculus for learning (`00/02`)](../../../../learning/00-math-for-ai/02_calculus_for_learning.ipynb) · [Linear and logistic regression from scratch (`02/02`)](../../../../learning/02-supervised-learning/02_linear_and_logistic_regression_from_scratch.ipynb) · [Folder 02 README](../../../../learning/02-supervised-learning/README.md) · [Optimizer zoo (`04/04`)](../../../../learning/04-gradient-descent/04_optimizer_zoo.ipynb)
 
-$$\mathcal{J}(\mathbf{w}, b) = \frac{1}{\sum_{i=1}^N \omega_i} \sum_{i=1}^N \omega_i \ell(\mathbf{w}^\top \tilde{\mathbf{x}}_i + b, y_i) + \lambda \left( \alpha \lVert \mathbf{w} \rVert_1 + \frac{1 - \alpha}{2} \lVert \mathbf{w} \rVert_2^2 \right)$$
+### Generalized Linear Models (IRLS, Gamma & Tweedie)
+- **What it does:** Links linear predictors $g(\mu) = \mathbf{x}^\top \boldsymbol{\beta}$ to exponential-family variance laws $V(\mu)$ and solves each Iteratively Reweighted Least Squares (`IRLS`) step via a distributed Gramian `treeAggregate` and driver Cholesky solve.
+- **Why you care:** Squared-error regression predicts negative fares and over-reacts to tail outliers, whereas `family="gamma"` (`link="log"`) fits strictly positive right-skewed fares and `family="tweedie"` (`variancePower=1.5`) handles exact-zero plus positive tip distributions natively.
+- **Knob to turn:** `family`, `link` (or `variancePower` / `linkPower`), and `regParam`. **Hard `4,096`-feature solver cap:** `GeneralizedLinearRegression` (`normal` / `irls` Cholesky solvers) **caps at `4,096` features** (`WeightedLeastSquares` driver Gramian limit); wider feature vectors (`d > 4,096`, such as hashed text or wide one-hot encodings) require switching to `LogisticRegression` or `LinearRegression` with `l-bfgs` or `owl-qn`.
+- **Go deeper:** [Linear and logistic regression from scratch (`02/02`)](../../../../learning/02-supervised-learning/02_linear_and_logistic_regression_from_scratch.ipynb) · [Folder 02 README](../../../../learning/02-supervised-learning/README.md) · [Distributed aggregation (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb)
 
-where $\lambda = \text{regParam} \ge 0$ and $\alpha = \text{elasticNetParam} \in [0, 1]$:
-- When $\alpha = 0$ (Ridge $L_2$), the objective is smooth everywhere and optimized via **L-BFGS** using the last $m = 10$ curvature pairs $(\mathbf{s}_k, \mathbf{y}_k)$.
-- When $\alpha > 0$ (Lasso $L_1$ or ElasticNet), the $\lVert \mathbf{w} \rVert_1$ norm is non-differentiable at $w_j = 0$; Spark switches to **OWL-QN**, which restricts each quasi-Newton line search to a single orthant using the pseudo-gradient:
-
-$$\tilde{\nabla}_j \mathcal{J}(\mathbf{w}) = \begin{cases} \nabla_j \mathcal{L}(\mathbf{w}) + \lambda (1 - \alpha) w_j + \lambda \alpha \cdot \text{sign}(w_j) & \text{if } w_j \neq 0 \cr \nabla_j \mathcal{L}(\mathbf{w}) + \lambda \alpha & \text{if } w_j = 0 \text{ and } \nabla_j \mathcal{L}(\mathbf{w}) < -\lambda \alpha \cr \nabla_j \mathcal{L}(\mathbf{w}) - \lambda \alpha & \text{if } w_j = 0 \text{ and } \nabla_j \mathcal{L}(\mathbf{w}) > \lambda \alpha \cr 0 & \text{otherwise} \end{cases}$$
-
-### 3.2 `GeneralizedLinearRegression` (Exponential Family & IRLS)
-`GeneralizedLinearRegression` models conditional expectations $g(\mu_i) = \eta_i = \mathbf{x}_i^\top \boldsymbol{\beta}$ via link function $g(\cdot)$ and variance function $V(\mu)$. At each IRLS iteration $t$, executors compute working weights $W_{ii}^{(t)}$ and working responses $z_i^{(t)}$:
-
-$$z_i^{(t)} = \eta_i^{(t)} + (y_i - \mu_i^{(t)}) g'(\mu_i^{(t)}), \qquad W_{ii}^{(t)} = \frac{\omega_i}{\left[ g'(\mu_i^{(t)}) \right]^2 V(\mu_i^{(t)})}$$
-
-and aggregate $\mathbf{X}^\top \mathbf{W}^{(t)} \mathbf{X} \in \mathbb{R}^{d \times d}$ and $\mathbf{X}^\top \mathbf{W}^{(t)} \mathbf{z}^{(t)} \in \mathbb{R}^d$ via `treeAggregate` for exact Cholesky decomposition on the driver ($d \le 4096$).
-
-| GLM Family | Variance Function $V(\mu)$ | Canonical Link $g(\mu)$ | Supported Links in `pyspark.ml` | Primary Lakehouse Modeling Use Case |
+| GLM Family | Variance $V(\mu)$ | Canonical Link $g(\mu)$ | Supported Links in `pyspark.ml` | Primary Lakehouse Modeling Use Case |
 | :--- | :---: | :---: | :--- | :--- |
-| `gaussian` | $1$ | `identity` ($\mu$) | `identity`, `log`, `inverse` | Continuous symmetric targets ($y \in \mathbb{R}$) |
-| `binomial` | $\mu(1 - \mu)$ | `logit` ($\ln \frac{\mu}{1-\mu}$) | `logit`, `probit`, `cloglog` | Binary classification probabilities ($y \in \lbrace 0, 1 \rbrace$) |
-| `poisson` | $\mu$ | `log` ($\ln \mu$) | `log`, `identity`, `sqrt` | Non-negative event counts ($y \in \mathbb{N}_0$) |
-| `gamma` | $\mu^2$ | `inverse` ($\mu^{-1}$) | `inverse`, `identity`, `log` | Strictly positive right-skewed costs ($y > 0$, e.g., trip fare) |
-| `tweedie` | $\mu^p$ (`variancePower` $p$) | $\mu^{1-p}$ (`linkPower`) | Power link ($p \in [1, 2]$ Compound Poisson-Gamma) | Zero-inflated continuous amounts (e.g., tip amount with exact zeros) |
+| `gaussian` | $1$ | `identity` ($\mu$) | `identity`, `log`, `inverse` | Continuous symmetric targets (`y` unrestricted) |
+| `binomial` | $\mu(1 - \mu)$ | `logit` ($\ln(\mu / (1 - \mu))$) | `logit`, `probit`, `cloglog` | Binary classification probabilities (`y` in `{0, 1}`) |
+| `poisson` | $\mu$ | `log` ($\ln \mu$) | `log`, `identity`, `sqrt` | Non-negative event counts (`y >= 0` integers) |
+| `gamma` | $\mu^2$ | `inverse` ($\mu^{-1}$) | `inverse`, `identity`, `log` | Strictly positive right-skewed costs (`y > 0`, e.g., trip fare) |
+| `tweedie` | $\mu^p$ (`variancePower`) | $\mu^{1-p}$ (`linkPower`) | Power link (`p` in `[1, 2]` Compound Poisson-Gamma) | Zero-inflated continuous amounts (e.g., tip amount with exact zeros) |
 
-### 3.3 `AFTSurvivalRegression` (Weibull Accelerated Failure Time)
-For right-censored duration data $(t_i, c_i, \mathbf{x}_i)$ where $t_i > 0$ is the observed duration and $c_i \in \lbrace 1.0 \text{ (uncensored event)}, 0.0 \text{ (right-censored)} \rbrace$ (`censorCol="censor"`), `AFTSurvivalRegression` models log-survival time as:
+### Weibull AFT Survival Analysis & Right-Censoring
+- **What it does:** Models log-duration with an extreme-value scale parameter so both completed trips and ongoing right-censored trips inform calibrated P25/P50/P75 duration quantiles.
+- **Why you care:** Dropping active trips at snapshot cutoff (`censor=0.0`) biases long-corridor ETAs downward by `30%+`, whereas right-censored likelihood credits every ongoing trip with survival probability $P(T > t_i \mid \mathbf{x}_i)$.
+- **Knob to turn:** `censorCol="censor"` (**`1.0` = uncensored finished event, `0.0` = right-censored** still active), `quantileProbabilities=[0.25, 0.5, 0.75]`, and strictly positive `labelCol` ($t_i > 0$).
+- **Formula:**
+  $$t_q(\mathbf{x}_i) = \exp\left(\mathbf{x}_i^\top \hat{\boldsymbol{\beta}} + \hat{\sigma} \ln(-\ln(1 - q))\right)$$
+- **Python intuition:**
+  ```python
+  eta = 2.20 + 0.15 * miles + 0.25 * rush_hour
+  q_probs = np.array([0.25, 0.50, 0.75])
+  t_q = np.exp(eta + sigma * np.log(-np.log(1.0 - q_probs)))  # [P25, P50, P75] minutes
+  ```
+- **Worked example:** With $\beta_0 = 2.20$, $\beta_1 = 0.15\text{ mi}^{-1}$, $\beta_2 = 0.25$, and $\hat{\sigma} = 0.30$ ($\hat{\sigma}\ln(-\ln(1-q)) = [-0.3738, -0.1100, +0.0980]$), the table below gives the exact scale prediction $\exp(\eta_i)$ and duration quantiles across three NYC corridors.
+- **Go deeper:** [Weibull AFT and right-censoring (`concept_index.md`)](../../../../learning/00-math-for-ai/concept_index.md#weibull-aft-and-right-censoring) · [Probability and information (`00/03`)](../../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [Distributions, outliers, and transformations (`01/02`)](../../../../learning/01-exploratory-data-analysis/02_distributions_outliers_and_transformations.ipynb) · [Folder 01 README](../../../../learning/01-exploratory-data-analysis/README.md)
 
-$$\ln T_i = \mathbf{x}_i^\top \boldsymbol{\beta} + \sigma \epsilon_i$$
+### Factorization Machines & PLANET Histogram Tree Ensembles
+- **What it does:** `FMClassifier` / `FMRegressor` score sparse pairwise feature interactions in linear $O(k \cdot d)$ time, while PLANET / Yggdrasil trees (`DecisionTree`, `RandomForest`, `GBT`) bin continuous columns via `approxQuantile` / `QuantileDiscretizer` sketches to evaluate Gini impurity, Shannon entropy, or variance splits level-by-level (with `IsotonicRegression` PAVA available for monotonic calibration).
+- **Knob to turn:** `factorSize` ($k$, default `8`) on `FMClassifier` / `FMRegressor`; `maxBins` (default `32`) and `maxMemoryInMB` (`256 MB` batched split buffer) on tree ensembles.
+- **Python intuition:**
+  ```python
+  pairwise = 0.5 * np.sum((X @ V) ** 2 - (X ** 2) @ (V ** 2), axis=1)  # O(k * d) FM identity
+  ```
+- **Go deeper:** [Linear algebra for embeddings (`00/05`)](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Trees, forests, and boosting (`02/03`)](../../../../learning/02-supervised-learning/03_trees_forests_and_boosting.ipynb) · [Metrics, thresholds, and calibration (`02/04`)](../../../../learning/02-supervised-learning/04_metrics_thresholds_and_calibration.ipynb)
 
-where $\epsilon_i$ follows the standard extreme-value distribution ($f_\epsilon(u) = \exp(u - e^u)$, $S_\epsilon(u) = \exp(-e^u)$) and $\sigma > 0$ is the scale parameter. Calling `transform()` outputs the median survival scale $\hat{\mu}_i = \exp(\mathbf{x}_i^\top \hat{\boldsymbol{\beta}})$ in `predictionCol` and the requested survival time quantiles $t_q(\mathbf{x}_i)$ in `quantilesCol` (`quantileProbabilities=[0.25, 0.5, 0.75]`):
+## 4. Worked Example: Weibull AFT Survival Quantiles
 
-$$t_q(\mathbf{x}_i) = \exp\left( \mathbf{x}_i^\top \hat{\boldsymbol{\beta}} + \hat{\sigma} \ln(-\ln(1 - q)) \right)$$
-
-### 3.4 Factorization Machines (`FMClassifier` / `FMRegressor`) & PLANET Tree Ensembles
-- **Factorization Machines (`factorSize` $k$):** Capture pairwise feature interactions in $O(k \cdot d)$ linear time using low-rank factor vectors $\mathbf{v}_j \in \mathbb{R}^k$:
-
-$$\hat{y}(\mathbf{x}) = w_0 + \sum_{j=1}^d w_j x_j + \frac{1}{2} \sum_{f=1}^k \left[ \left( \sum_{j=1}^d v_{j,f} x_j \right)^2 - \sum_{j=1}^d v_{j,f}^2 x_j^2 \right]$$
-
-- **PLANET / Yggdrasil Tree Ensembles (`DecisionTree`, `RandomForest`, `GBT`):** Discretize continuous features into $B = \text{maxBins}$ quantile buckets (`maxBins=32`) and batch node split evaluations across tree levels until each level subtree reaches `maxMemoryInMB` (`256 MB`).
-
-## 4. Worked Numerical Example (`3x3` Weibull AFT Survival Quantiles)
-
-Consider a trained `AFTSurvivalRegressionModel` predicting trip completion time (in minutes) with intercept $\beta_0 = 2.20$, distance coefficient $\beta_1 = 0.15\text{ mi}^{-1}$, congestion coefficient $\beta_2 = 0.25$, and scale $\hat{\sigma} = 0.30$. Since $\ln(-\ln(1 - 0.25)) \approx -1.2459$, $\ln(-\ln(1 - 0.50)) \approx -0.3665$, and $\ln(-\ln(1 - 0.75)) \approx +0.3266$:
-
-| Trip Profile | Linear Predictor $\eta_i = \mathbf{x}_i^\top \hat{\boldsymbol{\beta}}$ | Scale Prediction $\hat{y}_i = \exp(\eta_i)$ | 25th Percentile $t_{0.25}$ | Median Duration $t_{0.50}$ | 75th Percentile $t_{0.75}$ |
+| Trip Profile | Linear Predictor `eta` | Scale `exp(eta)` | P25 Duration `t_0.25` | Median `t_0.50` | P75 Duration `t_0.75` |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **1. Short Off-Peak ($d=2\text{ mi}, c=0$)** | $2.20 + 0.30 + 0 = 2.50$ | $\exp(2.50) = 12.18\text{ min}$ | $\exp(2.50 - 0.3738) = 8.38\text{ min}$ | $\exp(2.50 - 0.1100) = 10.91\text{ min}$ | $\exp(2.50 + 0.0980) = 13.44\text{ min}$ |
-| **2. Medium Rush-Hour ($d=4\text{ mi}, c=1$)** | $2.20 + 0.60 + 0.25 = 3.05$ | $\exp(3.05) = 21.12\text{ min}$ | $\exp(3.05 - 0.3738) = 14.53\text{ min}$ | $\exp(3.05 - 0.1100) = 18.92\text{ min}$ | $\exp(3.05 + 0.0980) = 23.29\text{ min}$ |
-| **3. Airport Express ($d=10\text{ mi}, c=1$)** | $2.20 + 1.50 + 0.25 = 3.95$ | $\exp(3.95) = 51.94\text{ min}$ | $\exp(3.95 - 0.3738) = 35.74\text{ min}$ | $\exp(3.95 - 0.1100) = 46.53\text{ min}$ | $\exp(3.95 + 0.0980) = 57.28\text{ min}$ |
+| **1. Short Off-Peak (`2 mi, rush=0`)** | `2.50` | `12.18 min` | `8.38 min` | `10.91 min` | `13.44 min` |
+| **2. Medium Rush-Hour (`4 mi, rush=1`)** | `3.05` | `21.12 min` | `14.53 min` | `18.92 min` | `23.29 min` |
+| **3. Airport Express (`10 mi, rush=1`)** | `3.95` | `51.94 min` | `35.74 min` | `46.53 min` | `57.28 min` |
 
 ## 5. Stage 5 — 💥 Break-It at Scale: Non-Positive Durations in `AFTSurvivalRegression` & `Gamma` GLM
 

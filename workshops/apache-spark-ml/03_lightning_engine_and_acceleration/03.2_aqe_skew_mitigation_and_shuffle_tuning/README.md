@@ -46,20 +46,39 @@ flowchart TB
     Tier3 -->|"Extreme pre-agg or multi-key skew"| Tier4
 ```
 
-## 3. Adaptive Query Execution (AQE) Runtime Mechanics & Mathematical Thresholds
+## 🧠 Intuition First
 
-When `spark.sql.adaptive.enabled=true`, Catalyst pauses execution at each `ShuffleQueryStageExec` boundary, inspects the real runtime map-output statistics (`bytesByPartitionId`), and re-optimizes the downstream physical plan.
+### AQE Partition Coalescing & Skew-Join Splitting
+- **What it does:** Pauses at each shuffle boundary, inspects actual map-output byte counts, merges tiny partitions, and splits oversized join stragglers across parallel tasks while replicating the matching probe partition.
+- **Why you care:** A single skewed pickup zone can stall 199 idle executors while spilling gigabytes to disk, whereas tiny post-filter shuffle partitions waste scheduler RPCs and write small Parquet files.
+- **Knob to turn:** Know how four distinct Spark 4.x partition and skew knobs interact:
+  1. **`spark.sql.adaptive.coalescePartitions.parallelismFirst` defaults to `true`:** By default, Spark favors cluster parallelism (`minPartitionSize = 1 MB`) and **overrides `spark.sql.adaptive.advisoryPartitionSizeInBytes` (`64 MB`)** during coalescing unless you explicitly set `spark.sql.adaptive.coalescePartitions.parallelismFirst=false`.
+  2. **File scan vs. post-shuffle advisory size:** `spark.sql.files.maxPartitionBytes` (`128 MB` default) sizes initial **file-scan** splits before any shuffle, whereas `spark.sql.adaptive.advisoryPartitionSizeInBytes` (`64 MB` default) governs post-shuffle coalescing (when `parallelismFirst=false`) and sets the floor for skew-join splits.
+  3. **Dual skew-join gate:** AQE flags a join partition as skewed only when it exceeds **both** `spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes` (`256 MB` default) **and** `spark.sql.adaptive.skewJoin.skewedPartitionFactor` (`5.0` default) times the median, then splits it toward `max(advisoryPartitionSizeInBytes, mean(non_skewed_partitions))` along map-output block boundaries.
+  4. **Optional accurate map-status tracking:** `spark.shuffle.accurateBlockSkewedFactor` defaults to **`-1.0`** (off; note the **`spark.shuffle.*`** namespace, **not** `spark.sql.adaptive.*`). Setting it equal to `skewedPartitionFactor` records exact byte sizes for large shuffle blocks instead of lossy compressed map-status estimates.
+- **Formula:**
+  $$\text{IsSkewed}(B_i) \iff B_i > \max\left(B_{\text{threshold}}, \gamma \cdot \operatorname{median}(B)\right)$$
+- **Python intuition:**
+  ```python
+  skew_cutoff = max(threshold_mb, skew_factor * float(np.median(part_mb)))
+  non_skewed = [b for b in part_mb if b <= skew_cutoff]
+  split_target_mb = max(advisory_mb, float(np.mean(non_skewed)))  # OptimizeSkewedJoin targetSize
+  approx_tasks = math.ceil(max(part_mb) / split_target_mb)       # approximate (block-aligned)
+  ```
+- **Worked example:** For shuffle partitions `[10, 14, 15, 18, 450] MB` with a tuned `64 MB` floor and `5.0x` factor, median is `15 MB`, `skew_cutoff = max(64, 75) = 75 MB`, non-skewed mean is `14.25 MB`, `split_target_mb = max(64, 14.25) = 64 MB`, and the `450 MB` straggler splits into roughly `7`–`8` parallel tasks along map-output block boundaries.
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Folder 00 README](../../../../learning/00-math-for-ai/README.md)
 
-### 3.1 Post-Shuffle Partition Coalescing (`coalescePartitions`)
-Without AQE, a static `spark.sql.shuffle.partitions=200` on a filtered $64\text{ MB}$ intermediate stage spawns 200 tiny $320\text{ KB}$ tasks dominated by scheduling and GCS I/O overhead. AQE merges adjacent small shuffle partitions up to target advisory size $B_{\text{target}}$ (`spark.sql.adaptive.advisoryPartitionSizeInBytes`, default $64\text{ MB}$):
-$$P_{\text{coalesced}} = \max \left( P_{\min}, \left\lceil \frac{\sum_{i=1}^{P_{\text{initial}}} B_i}{B_{\text{target}}} \right\rceil \right)$$
-
-### 3.2 Dynamic Skew Join Detection (`optimizeSkewedJoin`)
-Let $B_1, B_2, \dots, B_P$ denote the byte sizes of the $P$ post-shuffle partitions on the left side of a `SortMergeJoin`, and let $\tilde{B} = \text{median}(B_1, \dots, B_P)$ be the median partition size. AQE classifies partition $i$ as **skewed** if and only if it exceeds **both** the relative factor $\gamma$ (`spark.sql.adaptive.skewJoin.skewedPartitionFactor`, default `5.0`) and the absolute byte floor $B_{\text{min}}$ (`spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes`, default `256MB`):
-
-$$\text{IsSkewed}(B_i) \iff B_i > \max \left( B_{\text{min}}, \gamma \cdot \tilde{B} \right)$$
-
-When partition $i$ is flagged as skewed, AQE splits it into $K_i = \lceil B_i / B_{\text{target}} \rceil$ sub-partitions of approximately $B_{\text{target}}$ bytes each and replicates the matching partition from the opposite join side $K_i$ times so all $K_i$ sub-joins execute in parallel across the cluster.
+### Deterministic N-Bucket Key Salting & Two-Stage Rollup
+- **What it does:** Appends a deterministic `0 .. N-1` bucket ID to hot keys so pre-join `GROUP BY` reductions and extreme Zipfian joins spread evenly across `N` reducers.
+- **Why you care:** AQE `skewJoin` only splits **join** consumers after map blocks are written; a heavy single-key `GROUP BY PULocationID` still funnels every Manhattan zone `237` trip into one reducer unless salted before the shuffle.
+- **Knob to turn:** `num_salt_buckets` (`N >= 2`, e.g. `8`), chosen so replicating the lookup dimension `N` times (`N * dim_bytes`) stays within `spark.sql.autoBroadcastJoinThreshold` (`32 MiB`).
+- **Python intuition:**
+  ```python
+  salted = fact_df.withColumn("salt_bucket", F.pmod(F.hash(F.monotonically_increasing_id()), F.lit(N)))
+  partial = salted.groupBy("PULocationID", "salt_bucket").agg(F.sum("total_amount").alias("part_rev"))
+  exact_rollup = partial.groupBy("PULocationID").agg(F.sum("part_rev").alias("total_revenue"))
+  ```
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb)
 
 ## 4. Apache Iceberg Storage-Partitioned Joins (SPJ)
 
@@ -79,16 +98,13 @@ Why do we still need **deterministic key salting** when AQE `skewJoin` exists?
 2. When a hot key (such as `PULocationID = 237` representing Upper East Side South in Manhattan) accounts for more than 15% of all rows, salting distributes the hot key uniformly across $N$ composite buckets `(key, salt_bucket)`:
 
 ### 5.1 Salted Fact-to-Dimension Join
-- **Fact Table ($R_{\text{fact}}$):** Append a deterministic salt integer $s_{\text{bucket}} \in \lbrace 0, 1, \dots, N - 1 \rbrace$:
-  $$s_{\text{bucket}} = \operatorname{pmod}(\operatorname{hash}(k_{\text{fact}}), N)$$
-- **Dimension Table ($R_{\text{dim}}$):** Replicate skewed keys across all $N$ salt values via `F.explode(F.sequence(F.lit(0), F.lit(N - 1)))`, and join on `(PULocationID, salt_bucket)`.
+- **Fact Table (`fact_df`):** Assign each row a deterministic bucket in `0 .. N - 1` via `F.pmod(F.hash(F.monotonically_increasing_id()), F.lit(N))`.
+- **Dimension Table (`dim_df`):** Replicate lookup keys across all `N` buckets via `F.explode(F.sequence(F.lit(0), F.lit(N - 1)))` and join on `["PULocationID", "salt_bucket"]` with `F.broadcast()`.
 
 ### 5.2 Two-Stage Salted Aggregation
-To compute an exact sum or count over a skewed key `k`:
-1. **Stage 1 (Partial Salted Rollup):** Group by `(k, salt_bucket)` to compute partial counts $c_{k, s}$ across $N$ parallel reducers:
-   $$c_{k, s} = \sum_{i \in (k, s)} 1, \qquad s \in \lbrace 0, \dots, N - 1 \rbrace$$
-2. **Stage 2 (Final Unsalted Rollup):** Group the $N$-times smaller intermediate table by `k` alone:
-   $$C_k = \sum_{s=0}^{N-1} c_{k, s}$$
+To compute an exact count or sum over a hot key `k` without overloading one reducer:
+1. **Stage 1 (Partial Salted Rollup):** Run `groupBy("PULocationID", "salt_bucket")` so `N` parallel tasks compute partial counts and sums.
+2. **Stage 2 (Final Unsalted Rollup):** Run `groupBy("PULocationID")` over the `N`-times smaller partial summary to recover exact totals.
 
 ## 6. Official Documentation References
 
@@ -131,31 +147,28 @@ When inspecting physical plans on Managed Spark Runtime `3.0`:
 - **`AQEShuffleRead coalesced` / `skewed`:** Confirms AQE merged small partitions and split skewed partitions exceeding `3.0 * median`.
 - **`BatchScan ... (Storage-Partitioned)` without `Exchange`:** Confirms DataSourceV2 Iceberg SPJ eliminated the shuffle exchange across co-bucketed tables.
 
-### 9.3 Sizing the Salt Factor $N$ Without Exploding the Dimension Table
-When salting a join between fact table $R_{\text{fact}}$ and dimension table $R_{\text{dim}}$:
-- Replicating $R_{\text{dim}}$ across $N$ salt buckets multiplies the dimension table byte footprint by $N$:
-  $$B_{\text{dim, salted}} = N \cdot B_{\text{dim}}$$
-- To ensure the salted dimension table still qualifies for a zero-shuffle `BroadcastHashJoinExec`, choose $N$ such that:
-  $$N \cdot B_{\text{dim}} \le \texttt{spark.sql.autoBroadcastJoinThreshold} \quad (\text{e.g., } 32\text{ MiB})$$
-- For our NYC Taxi zone dimension table ($265$ zones, $< 50\text{ KiB}$), setting $N = 8$ produces only $265 \times 8 = 2,120$ dimension rows ($< 400\text{ KiB}$), easily fitting inside `F.broadcast(salted_dim_df)` while cutting the hot key (`PULocationID = 237`) max-to-median skew ratio from $13.97\times$ down to $1.76\times$.
+### 9.3 Sizing the Salt Factor `N` Without Exploding the Dimension Table
+When salting a join between `fact_df` and `dim_df`:
+- Replicating `dim_df` across `N` salt buckets scales its memory footprint linearly (`salted_dim_bytes = N * dim_bytes`), so keep `N * dim_bytes <= spark.sql.autoBroadcastJoinThreshold` (for example `32 MiB`) to preserve a zero-shuffle `BroadcastHashJoinExec`.
+- For our NYC Taxi zone lookup (`265` zones, `< 50 KiB`), `N = 8` produces `265 * 8 = 2,120` rows (`< 400 KiB`), fitting comfortably inside `F.broadcast(salted_dim_df)` while dropping `PULocationID = 237` max-to-median skew from `13.97x` to `1.76x`.
 
 ### 9.4 Selective Hot-Key Salting Pattern (Advanced Optimization)
-When the right-side table is too large to broadcast ($B_{\text{right}} > 100\text{ MiB}$) and you cannot afford to replicate every key $N$ times:
-1. Identify only the top-$K$ heavy-hitter keys $\mathcal{H} = \lbrace k_1, \dots, k_K \rbrace$ (for example `PULocationID IN (237, 236, 161)`).
-2. Assign a random/hash salt $s \in \lbrace 0, \dots, N-1 \rbrace$ on $R_{\text{fact}}$ **only** when `key.isin(H)`, and assign $s = 0$ for all non-skewed keys.
-3. Replicate **only** rows in $R_{\text{right}}$ where `key.isin(H)` across $0 \dots N-1$, leaving the remaining 99% of $R_{\text{right}}$ unsalted ($s = 0$).
+When the right-side table exceeds `100 MiB` and cannot be replicated `N` times in full:
+1. Identify only the top-$K$ heavy-hitter keys (for example `PULocationID IN (237, 236, 161)`).
+2. Assign a `0 .. N - 1` salt on `fact_df` **only** when `key.isin(hot_keys)`, keeping `salt = 0` on all other keys.
+3. Replicate **only** matching `hot_keys` rows on the right-side table across `0 .. N - 1`, leaving the remaining `99%` of keys unsalted (`salt = 0`).
 
-### 9.5 Tuning `advisoryPartitionSizeInBytes` & Initial Shuffle Partitions
-Even with AQE `coalescePartitions.enabled = true`, choosing the right `advisoryPartitionSizeInBytes` prevents both over-coalescing (too few tasks per executor core) and under-coalescing (excessive scheduler RPC overhead):
+### 9.5 Tuning `advisoryPartitionSizeInBytes`, `parallelismFirst` & File Scan Splits
+Remember that `spark.sql.adaptive.coalescePartitions.parallelismFirst` defaults to **`true`**, which prioritizes core utilization over merging partitions all the way up to `advisoryPartitionSizeInBytes`. The target post-coalesce task counts below apply **when `spark.sql.adaptive.coalescePartitions.parallelismFirst=false`** (while initial Parquet/Iceberg scan splits are sized separately by `spark.sql.files.maxPartitionBytes`, default `128 MB`):
 
-| Total Stage Shuffle Volume | Recommended `advisoryPartitionSizeInBytes` | Recommended Initial `spark.sql.shuffle.partitions` | Resulting Post-Coalesce Task Count |
+| Total Stage Shuffle Volume | Recommended `advisoryPartitionSizeInBytes` | Recommended Initial `spark.sql.shuffle.partitions` | Post-Coalesce Tasks (`parallelismFirst=false`) |
 | :--- | :---: | :---: | :---: |
-| Small ($< 2\text{ GiB}$) | `32MB` (`33554432b`) | `200` | $16$ – $64$ tasks |
-| Medium ($2\text{ GiB}$ – $100\text{ GiB}$) | `64MB` (`67108864b`) | `400` – `1000` | $64$ – $1,600$ tasks |
-| Large ($100\text{ GiB}$ – $2\text{ TiB}$) | `128MB` (`134217728b`) | `2000` – `8000` | $800$ – $16,000$ tasks |
-| Extra-Large ($> 2\text{ TiB}$) | `256MB` (`268435456b`) | `10000+` (or `auto`) | $8,000+$ tasks |
+| Small (`< 2 GiB`) | `32MB` (`33554432b`) | `200` | `16` – `64` tasks |
+| Medium (`2 GiB` – `100 GiB`) | `64MB` (`67108864b`) | `400` – `1000` | `64` – `1,600` tasks |
+| Large (`100 GiB` – `2 TiB`) | `128MB` (`134217728b`) | `2000` – `8000` | `800` – `16,000` tasks |
+| Extra-Large (`> 2 TiB`) | `256MB` (`268435456b`) | `10000+` (or `auto`) | `8,000+` tasks |
 
-- **Rule of Thumb:** Keep `advisoryPartitionSizeInBytes` between `32MB` and `128MB` for ML feature engineering pipelines so vectorized Arrow/Parquet writers emit well-sized row groups without exhausting executor off-heap memory.
+- **Rule of Thumb:** Keep `advisoryPartitionSizeInBytes` between `32MB` and `128MB` (with `parallelismFirst=false` on write-consolidation stages) so Arrow/Parquet writers emit healthy row groups, and set `spark.shuffle.accurateBlockSkewedFactor` (default `-1.0`) equal to `skewedPartitionFactor` when compressed shuffle map statuses mask skewed blocks.
 
 ## 10. Pre-Submission Self-Check for Lesson `03.2`
 - [ ] AQE (`spark.sql.adaptive.enabled=true`), partition coalescing (`coalescePartitions.enabled=true`), and skew join splitting (`skewJoin.enabled=true`, `skewedPartitionFactor=3.0`) are configured.

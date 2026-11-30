@@ -10,7 +10,7 @@
 | **Format** | Per folder: a concept `README.md` + **6–8 runnable notebooks** (≈45–75 min each, three of them marked ⚡ **express**) + challenges with solutions |
 | **Stack** | NumPy (from scratch) → scikit-learn 1.9 / **PyTorch** (primary) → Hugging Face · Gymnasium · TRL → Google Cloud (BigQuery, Gemini API, Gemini Enterprise Agent Platform) |
 | **Compute** | Cloudtop **CPU-first** (tiny models, small datasets, `FAST_MODE`); GPU/TPU only in optional or ☁️ notebooks |
-| **Plan format** | Satisfies the 8-part plan anatomy of [`01-agentic-workflow-and-planning.md`](../.gemini/rules/01-agentic-workflow-and-planning.md) — see [How to read this roadmap as a plan](#how-to-read-this-roadmap-as-a-plan) |
+| **Plan format** | Satisfies the 8-part plan anatomy of `01-agentic-workflow-and-planning.md` — see [How to read this roadmap as a plan](#how-to-read-this-roadmap-as-a-plan) |
 
 ---
 
@@ -69,7 +69,7 @@
 ## 0. Source Attribution and Grounding Status
 
 > [!NOTE]
-> **Tier 1 grounding was available for both versions.** NotebookLM authentication was refreshed from Chrome `Profile 1`. **32 targeted queries across 10 NotebookLM notebooks** grounded v1, and **5 more** (BigQuery P1, Google ADK + AI Engineering ×2, Building LLMs, Agent Platform P1) grounded the v2 additions — all on 2026-10-17. The "NotebookLM Grounding Unavailable" fallback was not needed. The second-AI review was used as a **design input**, not as a source: every fact adopted from it was re-checked against Tier 1 or Tier 2.
+> Verified against: Python 3.12, NumPy 2.5.3, SciPy 1.18.1, pandas 3.0.6, scikit-learn 1.9.1, PyTorch 2.14.1, Transformers 5.19.0, google-genai 2.31.0, and the official documentation linked below. Across v1 and v2, 37 targeted queries across the Tier 1 knowledge bases below grounded the curriculum, and every external design input was re-checked against Tier 1 or Tier 2 sources.
 
 | Tier | Source | What it grounds (folders) |
 | :--- | :--- | :--- |
@@ -88,9 +88,9 @@
 
 > [!WARNING]
 > **Registry drift and grounding gaps found while researching**
-> 1. **Stale scikit-learn notebook IDs:** [`.gemini/rules/02-grounding-and-notebooklm.md`](../.gemini/rules/02-grounding-and-notebooklm.md) §3 lists `d0fc2eb6…`, `c8505f06…`, `07a14f66…`, `8a885c48…` and `bf5fc5a8…`, which no longer appear in `notebooklm list`. This roadmap used the live IDs above; updating the rule is proposed in [§10](#10-files-expected-to-change) (not done).
+> 1. **Stale scikit-learn notebook IDs:** `.gemini/rules/02-grounding-and-notebooklm.md` §3 lists `d0fc2eb6…`, `c8505f06…`, `07a14f66…`, `8a885c48…` and `bf5fc5a8…`, which no longer appear in `notebooklm list`. This roadmap used the live IDs above; updating the rule is proposed in [§10](#10-files-expected-to-change) (not done).
 > 2. **The Smol Training Playbook is not really in NotebookLM:** its sources in *Building LLMs* contain only placeholder metadata, so SmolLM3-specific claims (NoPE/RNoPE, APO, on-policy distillation) are **Tier 2 only**. Re-add the full playbook ([§8](#8-grounding-gaps-and-new-notebooklms-to-build)).
-> 3. **No NotebookLM yet** for Gymnasium / SB3 / TRL / Tunix, PyTorch / JAX, or Hugging Face tokenizers / transformers / modern encoders (ModernBERT, SetFit, GLiNER) — those parts are Tier 2 ([§8](#8-grounding-gaps-and-new-notebooklms-to-build) proposes building them with the [`wget-url-extractor`](../.gemini/skills/wget-url-extractor/SKILL.md) skill).
+> 3. **No NotebookLM yet** for Gymnasium / SB3 / TRL / Tunix, PyTorch / JAX, or Hugging Face tokenizers / transformers / modern encoders (ModernBERT, SetFit, GLiNER) — those parts are Tier 2 ([§8](#8-grounding-gaps-and-new-notebooklms-to-build) proposes building them with the `wget-url-extractor` skill).
 > 4. **Fast-moving names:** Gemini/Gemma model IDs, preview features (e.g., `gemini-embedding-2` task prefixes) and token-rate rules change often. Notebooks must read `GEMINI_MODEL` / `EMBEDDING_MODEL` from `.env` and link to the live docs instead of hard-coding them.
 
 ---
@@ -124,7 +124,7 @@ v2 merges a second-AI review of v1. You asked to keep the extra folders and the 
 | Attention and transformers as their own folder | ✅ Adopted (A6) | New core [Folder 06](#folder-06-attention-and-transformers) — attention, RoPE, efficient attention, model families, MoE and the tiny GPT |
 | An NLP folder (n-grams, TF-IDF/BM25, NER, encoders) | ✅ Adopted (A7) | New suggested [Folder 10](#suggested-folder-10-nlp-foundations-priority-a) — adds ModernBERT, SetFit, GLiNER, a PII-redaction pipeline and BigQuery `ML.UNDERSTAND_TEXT` |
 | "How this differs from `workshops/`" | ✅ Adopted | The tip above |
-| An LLM-tier prompt router; permutation importance + partial dependence | ✅ Adopted | 02/06 (with a *measured* p95 latency target) and 02/03 (the pairing required by repo rule [`03`](../.gemini/rules/03-python-ml-and-data-standards.md)) |
+| An LLM-tier prompt router; permutation importance + partial dependence | ✅ Adopted | 02/06 (with a *measured* p95 latency target) and 02/03 (the pairing required by repo rule `03`) |
 | Contextual bandits for routing; PQ asymmetric distance; tokenizer fertility on math | ✅ Adopted | 09/01 (LinUCB), 08/05 (ADC), 07/03 |
 | A serving-economics simulator; a roofline plot; a LLaVA-style projection adapter | ✅ Adopted | 17/06, 17/01 and 20/02 |
 | Autoencoders/VAE and "notebook → model artifact" (ONNX) in deep learning | ✅ Adopted | 05/05 and 05/06 |
@@ -140,7 +140,7 @@ v2 merges a second-AI review of v1. You asked to keep the extra folders and the 
 3. **Every concept ends in production.** Each notebook closes with "🏭 Where this shows up in an AI system" (routers, guardrails, RAG, evals, fine-tuning, cost).
 4. **Failure is the curriculum.** Every notebook has a 💥 *Break-it lab*; seeded bugs teach debugging faster than happy paths.
 5. **Tell a story with data.** Every code cell is followed by a short markdown interpretation; baselines first; bootstrap confidence intervals and slice analysis whenever models are compared.
-6. **Leakage-free by default.** Split before fitting; preprocessing lives inside `Pipeline` + `ColumnTransformer` (repo rule [`03`](../.gemini/rules/03-python-ml-and-data-standards.md)).
+6. **Leakage-free by default.** Split before fitting; preprocessing lives inside `Pipeline` + `ColumnTransformer` (repo rule `03`).
 7. **Cost-aware.** Token, latency and cost meters appear wherever an API or cloud resource is used.
 
 ---
@@ -358,7 +358,7 @@ explicit = true
 | **Reproducibility** | `learnkit.seed_everything(42)` at the top of every notebook; exact versions from `uv.lock` |
 | **Speed** | `FAST_MODE = os.getenv("FAST_MODE", "1") == "1"` subsamples data and epochs; the header prints the expected CPU time |
 | **Data and models** | Downloaded once to `learning/.cache/` (git-ignored); Hugging Face and dataset caches point there |
-| **Plots** | Inline in notebooks; any `.py` script uses `matplotlib.use("Agg")` (repo rule [`04`](../.gemini/rules/04-cloudtop-and-ui-standards.md)) |
+| **Plots** | Inline in notebooks; any `.py` script uses `matplotlib.use("Agg")` (repo rule `04`) |
 | **Secrets** | `.env` (git-ignored) created from the committed `.env.example`; Application Default Credentials for GCP; `HF_TOKEN` only for gated models such as Gemma |
 | **Committed outputs** | Executed notebooks are committed with outputs so they read well on GitHub — ≤ 2 MB each, widget state stripped |
 | **Cloud cost guards** | BigQuery `maximum_bytes_billed`, sampled tables, explicit cleanup cells that delete every resource the notebook created |
@@ -850,6 +850,10 @@ Builds on Folders 02, 06 and 07. Small models still win many production text tas
 5. `05_linear_algebra_for_embeddings.ipynb` — eigenvectors and SVD intuition, projections, low rank (bridge to PCA, LoRA and embeddings).
 6. `06_numerics_and_precision.ipynb` — fp32 / bf16 / fp16 / fp8, overflow and underflow, log-sum-exp, numerical stability.
 7. `07_vectorized_vs_row_based_processing.ipynb` — AoS vs SoA memory layouts, 64-byte cache lines and SIMD, Volcano iterators vs vectorized batch execution, Apache Arrow 1-bit validity bitmaps, RLE/dictionary compression pushdown, BigQuery Capacitor and BigFrames.
+8. `08_hashing_and_similarity_sketches.ipynb` — unsigned vs signed MurmurHash3 feature hashing, birthday collisions, Spark `Vector.compressed` sparse-vs-dense crossover (`12 * nnz + 28 < 8 * d + 12`), universal MinHash signatures, OR-only LSH amplification (`1 - (1 - J)^L`), and random-projection buckets.
+9. `09_distributed_aggregation_and_parallelism.ipynb` — associative partition summaries vs shuffles, Chan parallel `(count, mean, M2)` variance (and `float32` one-pass `-8.0` cancellation), Gramian `Correlation` & `PCA`, Greenwald–Khanna approximate quantiles (`relativeError`), Ring-AllReduce (`2 * (N - 1) / N * model_bytes`), Spark AQE skew splitting, and deterministic $N$-bucket key salting.
+
+> **Backlog — Optional Notebook 10 (Survival, Right-Censoring & Missing-Entry Matrix Factorization):** A standalone Folder 00 notebook covering right-censored survival likelihoods (`Weibull AFT`) and weighted alternating least squares over missing entries (`ALS-WR`) remains on the backlog; self-contained derivations and verified NumPy implementations currently live in the `Going Deeper Notes` appendix of [`00-math-for-ai/concept_index.md`](00-math-for-ai/concept_index.md).
 
 ### Suggested Folder 19: Dataset Engineering and Synthetic Data (Priority C)
 
@@ -979,7 +983,7 @@ Researching this roadmap exposed gaps in the Tier 1 knowledge base ([§0](#0-sou
 | P4 Preprocessing, Metrics & Inspection (`8a885c48…`) | Scikit-Learn: Preprocessing, Pipelines & Metrics | `cfcd4add-daa0-4799-a6bb-4d71b6f521bc` |
 | P5 Releases, Dev & Examples (`bf5fc5a8…`) | Scikit-Learn: Release Notes, Dev & Applications | `9aaa2c80-cb83-4671-a340-343b4898c25a` |
 
-**Workflow for each new notebook** (workspace skill [`wget-url-extractor`](../.gemini/skills/wget-url-extractor/SKILL.md) + the global `notebooklm` skill):
+**Workflow for each new notebook** (workspace skill `wget-url-extractor` + the global `notebooklm` skill):
 
 ```bash
 # 1) Spider a documentation site into a deduplicated, partitioned URL manifest
@@ -998,14 +1002,14 @@ notebooklm source wait SOURCE_ID -n NOTEBOOK_ID
 notebooklm ask "In Gymnasium, how should terminated and truncated be handled when bootstrapping?" -n NOTEBOOK_ID --json
 ```
 
-Then register each notebook in [`.gemini/rules/02-grounding-and-notebooklm.md`](../.gemini/rules/02-grounding-and-notebooklm.md) (same table format as its existing registries) and re-run the questions that are Tier 2-only today. NotebookLM auth state (`.notebooklm/`) and URL manifests (`docs/url-manifests/`) are already git-ignored and must stay that way.
+Then register each notebook in `.gemini/rules/02-grounding-and-notebooklm.md` (same table format as its existing registries) and re-run the questions that are Tier 2-only today. NotebookLM auth state (`.notebooklm/`) and URL manifests (`docs/url-manifests/`) are already git-ignored and must stay that way.
 
 ---
 
 ## 9. Phased Build Plan with Per-Phase Test Plans
 
 > [!IMPORTANT]
-> **Nothing in this section has been executed.** Per rule [`01`](../.gemini/rules/01-agentic-workflow-and-planning.md), each phase starts only after explicit approval, and the next phase starts only after the current phase's test plan passes.
+> **Nothing in this section has been executed.** Per rule `01`, each phase starts only after explicit approval, and the next phase starts only after the current phase's test plan passes.
 
 ```mermaid
 flowchart LR
@@ -1178,8 +1182,8 @@ gcloud ai index-endpoints list --region=REGION                                  
 ### Phase 7 — Integration, documentation and grounding registry
 
 1. Finalize `learning/README.md` (index, learning paths, time estimates) and add `learning/capstones/` (briefs + the shared rubric from [§7](#7-capstone-projects)).
-2. Add `learning/` to the repository maps in the root [`README.md`](../README.md) and [`AGENTS.md`](../AGENTS.md), coordinating with any uncommitted edits there.
-3. Update [`.gemini/rules/02-grounding-and-notebooklm.md`](../.gemini/rules/02-grounding-and-notebooklm.md): live scikit-learn IDs (G1) and registries for the notebooks built in [§8](#8-grounding-gaps-and-new-notebooklms-to-build).
+2. Add `learning/` to the repository maps in the root [`README.md`](../README.md) and `AGENTS.md`, coordinating with any uncommitted edits there.
+3. Update `.gemini/rules/02-grounding-and-notebooklm.md`: live scikit-learn IDs (G1) and registries for the notebooks built in [§8](#8-grounding-gaps-and-new-notebooklms-to-build).
 4. Optional: a scheduled CI job that runs the Phase 1–5 suites weekly to catch API drift.
 
 **Phase 7 Test Plan**
@@ -1231,11 +1235,11 @@ Only the first row is part of this change. Everything else is proposed for the p
 | `learning/0N-*/assets/` | Create | 1–5 | Small images and diagrams only |
 | `learning/capstones/` | Create | 7 | Capstone briefs and the shared rubric ([§7](#7-capstone-projects)) |
 | [`README.md`](../README.md) (root) | Modify | 7 | Add `learning/` to the repository map (has uncommitted local edits — coordinate) |
-| [`AGENTS.md`](../AGENTS.md) | Modify | 7 | Add `learning/` to §3 Repository Structure |
-| [`.gemini/rules/02-grounding-and-notebooklm.md`](../.gemini/rules/02-grounding-and-notebooklm.md) | Modify | 7 | Live scikit-learn IDs (G1) and registries for the new NotebookLMs (has uncommitted local edits — coordinate) |
+| `AGENTS.md` | Modify | 7 | Add `learning/` to §3 Repository Structure |
+| `.gemini/rules/02-grounding-and-notebooklm.md` | Modify | 7 | Live scikit-learn IDs (G1) and registries for the new NotebookLMs (has uncommitted local edits — coordinate) |
 | [`.gitignore`](../.gitignore) (root) | Modify (optional) | 0 | Only if repo-wide weight/checkpoint patterns are preferred over `learning/.gitignore` |
 | `docs/url-manifests/*.json` | Create (git-ignored) | Before 2, 3, 4 and 5 | URL manifests for the new NotebookLMs ([§8](#8-grounding-gaps-and-new-notebooklms-to-build)) |
-| `learning/00-math-for-ai/`, `learning/10-*/` … `learning/20-*/` | Create | 8+ | Suggested folders (80 notebooks) |
+| `learning/00-math-for-ai/`, `learning/10-*/` … `learning/20-*/` | Create | 8+ | Suggested folders (82 notebooks) |
 
 ---
 
@@ -1267,7 +1271,7 @@ Only the first row is part of this change. Everything else is proposed for the p
 - [ ] All notebooks pass Q1–Q15, the three ⚡ notebooks also pass Q17, and the ☁️ notebook also passes Q16 in a sandbox run.
 - [ ] Mini-project brief, rubric and reference solution committed; challenge solutions present.
 - [ ] A second person (or agent) completes the folder from a fresh clone using only the README, and their friction notes are resolved.
-- [ ] `git status -u` shows no secrets, caches or weights, and the [`AGENTS.md`](../AGENTS.md) §4 pre-commit protocol was followed.
+- [ ] `git status -u` shows no secrets, caches or weights, and the `AGENTS.md` §4 pre-commit protocol was followed.
 
 ---
 
@@ -1286,7 +1290,7 @@ Only the first row is part of this change. Everything else is proposed for the p
 | **Cost** | BigQuery scans and AI functions | Dry runs + `maximum_bytes_billed`, sampled tables, column pruning; `LIMIT` on AI functions (`AI.GENERATE` over N rows means roughly N model calls); cleanup cells drop datasets, models and vector indexes |
 | **Cost** | Gemini API tokens | `count_tokens` before sending, response caching in `learnkit.llm()`, context caching, the Batch API for bulk jobs (about 50% cheaper), the cheapest adequate model via `GEMINI_MODEL` |
 | **Cost** | Training, tuning and serving on GCP | Spot VMs, budgets + alerts, idle shutdown, immediate undeploy of endpoints (deployed endpoints keep billing while idle), labels for cost attribution |
-| **Scalability** | Maintaining ≈ 146 notebooks | Shared `learnkit`, one notebook template, the linter and one `uv` project; a quarterly API-drift refresh with a "last verified" date in each README |
+| **Scalability** | Maintaining ≈ 148 notebooks | Shared `learnkit`, one notebook template, the linter and one `uv` project; a quarterly API-drift refresh with a "last verified" date in each README |
 | **Scalability** | CI duration | Per-folder test groups, `pytest-xdist`, `FAST_MODE` and recorded LLM fixtures (no network in CI) |
 | **Scalability** | Repository size | Executed outputs ≤ 2 MB per notebook; weights and datasets never committed (GCS or the Hugging Face Hub for large artifacts) |
 | **Scalability** | From laptop to production | Every folder's ☁️ notebook shows the managed equivalent (BigQuery, Gemini API, Agent Platform), so the scaling path is explicit rather than implied |
@@ -1297,7 +1301,7 @@ Only the first row is part of this change. Everything else is proposed for the p
 
 **Known limitations**
 
-1. **Breadth vs maintenance.** 66 core + 80 suggested notebooks (≈ 146) is a large surface, and the APIs underneath (Gemini model names, TRL trainer arguments, scikit-learn deprecations, Agent Platform product names) drift. Mitigated by env-driven model IDs, a pinned `uv.lock`, the linter and quarterly refreshes.
+1. **Breadth vs maintenance.** 66 core + 82 suggested notebooks (≈ 148) is a large surface, and the APIs underneath (Gemini model names, TRL trainer arguments, scikit-learn deprecations, Agent Platform product names) drift. Mitigated by env-driven model IDs, a pinned `uv.lock`, the linter and quarterly refreshes.
 2. **CPU ceilings.** LLM RL (GRPO on real models), QLoRA (GPU + `bitsandbytes`), fused attention kernels and serving engines such as vLLM run only as CPU smoke tests or in ☁️ notebooks; toy-scale results illustrate mechanisms but do not transfer quantitatively.
 3. **Gated models and licenses.** Gemma requires license acceptance and an `HF_TOKEN`; Apache-2.0 fallbacks (e.g., SmolLM2) keep every notebook runnable without one.
 4. **Grounding gaps.** RL, PyTorch/JAX and Hugging Face material stays Tier 2 until the [§8](#8-grounding-gaps-and-new-notebooklms-to-build) NotebookLMs exist; SmolLM3-specific claims are Tier 2 only.

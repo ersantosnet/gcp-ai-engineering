@@ -42,6 +42,23 @@ flowchart LR
     Exec --> Scenarios --> Queue
 ```
 
+## 🧠 Intuition First
+
+### Startup Amortization (`venv-pack`) & Batch FinOps Sizing
+- **What it does:** Separates per-batch cold-start setup (`t_init`) from active partition execution (`t_exec`) so executors spend billed seconds processing data rather than downloading wheels or idling on over-allocated cores.
+- **Why you care:** Live PyPI installs burn `120`–`240 s` per batch before a single row is scanned (just like reloading uncached weights without `ModelCache` in batch inference), while unbounded TTLs or oversized x86 executors inflate Serverless DCU bills.
+- **Knob to turn:** Pre-pack dependencies with `venv-pack` (`#environment` + `spark.pyspark.python=./environment/bin/python`), select Google Axion ARM (`c4a-standard-8` / `c4a-highmem-8`) for CPU ETL, enable `AutotuningConfig` (`SCALING`, `BROADCAST_HASH_JOIN`, `MEMORY`) across recurring cohorts, queue scarce pools via DWS Flex Start (`provisioning.mode="queue"`, `allocationTimeout="1800s"`), and cap `execution_config.ttl="3600s"`. **Traps to avoid:** `x86_64` C/C++ wheels fail with `ELFCLASS64` on `c4a-*` (`aarch64`) executors, and Serverless Autotuning only adjusts Run `#2+` of a shared cohort.
+- **Formula:**
+  $$C_{\text{batch}} = (t_{\text{init}} + t_{\text{exec}}) \cdot N_{\text{exec}} \cdot (v \cdot p_{\text{vCPU}} + m \cdot p_{\text{GiB}})$$
+- **Python intuition:**
+  ```python
+  def estimate_batch_cost_usd(t_init_s: float, t_exec_s: float, n_exec: int, hourly_node_usd: float) -> float:
+      billed_hours = (t_init_s + t_exec_s) / 3600.0
+      return billed_hours * n_exec * hourly_node_usd
+  ```
+- **Worked example:** Shrinking `t_init_s` from `180 s` (runtime `pip install`) to `12 s` (`venv-pack` unpack) on a `420 s`, `8`-executor batch (`\$0.45`/hr per executor) cuts billed wall time by **`28%`** (`600 s -> 432 s`, or `\$0.60 -> \$0.43` per run) before adding Axion `c4a` `20%`–`35%` price-performance gains and Run `#2+` Autotuning `15%`–`30%` DCU savings.
+- **Go deeper:** [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Batching and startup amortization (`17/03`)](../../../../learning/17-inference-optimization-and-serving/03_batching_and_kv_cache_management.ipynb) · [Serving economics simulator (`17/06`)](../../../../learning/17-inference-optimization-and-serving/06_serving_economics_simulator.ipynb) · [Folder 00 README](../../../../learning/00-math-for-ai/README.md)
+
 ## 3. Pillar 1 — Google Axion ARM64 (`c4a-standard-*`) Compute Architecture
 
 **Google Axion** (`c4a` machine series, built on Arm Neoverse V2 cores) delivers high single-thread IPC and memory bandwidth per vCPU without x86 Simultaneous Multithreading (SMT) contention:
@@ -69,10 +86,9 @@ When recurring batch feature pipelines run with a shared cohort or lineage label
 Installing PyPI packages dynamically at executor startup wastes 2–4 minutes per batch and introduces external network fragility. Using `infra/build_venv_archive.py` (`venv-pack`), we bundle the virtual environment once into Cloud Storage:
 
 - **Archive URI Format:** `gs://my-project-id-spark-staging/envs/spark_ml_venv.tar.gz#environment`
-- **Automatic Unpack & Interpreter Binding:** Dataproc Serverless unpacks the archive into `./environment/` in every driver and executor working directory, and `spark_ml_lab.build_serverless_batch_spec` binds:
-  $$\texttt{spark.pyspark.python} = \texttt{./environment/bin/python}$$
+- **Automatic Unpack & Interpreter Binding:** Dataproc Serverless unpacks the archive into `./environment/` in every driver and executor working directory, and `spark_ml_lab.build_serverless_batch_spec` binds `spark.pyspark.python=./environment/bin/python` (`< 15 s` unpack).
 
-## 6. Pillar 4 — Dynamic Workload Scheduler (DWS) Flex Start & FinOps Cost Equation
+## 6. Pillar 4 — Dynamic Workload Scheduler (DWS) Flex Start & TTL Governance
 
 For batch ML training and large feature backfills, **Dynamic Workload Scheduler (DWS) Flex Start** queues the batch request for up to `allocationTimeout` (`60s` to `7200s`, e.g. `"1800s"`) until discounted or pooled capacity (especially scarce NVIDIA L4 GPUs or large core pools) is available as an atomic unit:
 
@@ -82,12 +98,6 @@ For batch ML training and large feature backfills, **Dynamic Workload Scheduler 
 | `spark.dataproc.driver.provisioning.allocationTimeout` | `"1800s"` | Must match `^[0-9]+s$` within `[60s, 7200s]` |
 | `spark.dataproc.executor.provisioning.allocationTimeout` | `"1800s"` | Must match `^[0-9]+s$` within `[60s, 7200s]` |
 | `execution_config.ttl` | `"3600s"` | Hard upper bound `[60s, 14400s]` preventing zombie jobs |
-
-### Total Batch FinOps Cost Model
-Total batch compute cost $C_{\text{batch}}$ is governed by active driver/executor vCPU-hours ($V$), memory GiB-hours ($M$), shuffle storage GiB-hours ($S$), and startup overhead $t_{\text{init}}$:
-$$C_{\text{batch}} = \left( t_{\text{init}} + t_{\text{exec}} \right) \cdot \left( N_{\text{exec}} \cdot \left( v \cdot p_{\text{vCPU}} + m \cdot p_{\text{GiB}} \right) \right)$$
-- Pre-packaging with `venv-pack` shrinks $t_{\text{init}}$ from $\sim 180\text{ s}$ to $< 15\text{ s}$.
-- Running on Google Axion `c4a-standard-8` with Serverless Autotuning (`SCALING`, `BROADCAST_HASH_JOIN`, `MEMORY`) reduces both $t_{\text{exec}}$ and wasted $N_{\text{exec}}$ over-allocation.
 
 ## 7. Official Documentation References
 

@@ -40,34 +40,43 @@ flowchart TB
     XGBSpec --> BarrierStage --> PostCal
 ```
 
-## 3. Mathematical Formulation: Second-Order Gradient Histograms & PAVA Calibration
+## 🧠 Intuition First
 
-### 3.1 Second-Order Taylor Expansion & Rabit AllReduce Split Gain
-At boosting round $t$, XGBoost minimizes the second-order Taylor approximation of the regularized empirical loss over $N$ distributed records:
+### GPU Gradient & Hessian Histograms Over Rabit AllReduce (`SparkXGB`)
+- **What it does:** Compresses each L4 GPU partition into `256` quantile bins (`approxQuantile` / `QuantileDMatrix`), sums first-order gradients ($G$) and second-order Hessian curvatures ($H$) per bin, and runs a Rabit Ring-AllReduce sum across barrier workers (the histogram counterpart of `TorchDistributor` gradient averaging) before taking damped Newton leaf steps.
+- **Why you care:** AllReduce traffic scales with `features * 256` bins rather than row count $N$, letting gang-scheduled L4 GPUs score splits over millions of trips in milliseconds—provided dynamic allocation stays disabled so the barrier ring never deadlocks.
+- **Knob to turn:** `max_depth`, `learning_rate`, `reg_lambda` ($\lambda$, L2 leaf damping), `gamma` ($\gamma$, minimum split gain), and `scale_pos_weight` ($w_+$ for rare positives). **Misleading defaults & traps:** Setting `scale_pos_weight > 1` shifts raw log-odds by $+\ln w_+$, which keeps rank order (`AUC-ROC`) intact while skewing raw probabilities upward; passing `objective` or `nthread` to `SparkXGBClassifier` / `SparkXGBRegressor` raises `ValueError`; and leaving `spark.dynamicAllocation.enabled=true` deadlocks `BarrierTaskSetManager`.
+- **Formula:**
+  $$w_j^* = -\frac{G_j}{H_j + \lambda}, \qquad \mathcal{G}_{\text{split}} = \frac{1}{2}\left(\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda}\right) - \gamma$$
+- **Python intuition:**
+  ```python
+  w_left, w_right = -g_l / (h_l + reg_lambda), -g_r / (h_r + reg_lambda)
+  leaf_score = lambda g, h: (g * g) / (h + reg_lambda)
+  split_gain = 0.5 * (leaf_score(g_l, h_l) + leaf_score(g_r, h_r) - leaf_score(g_l + g_r, h_l + h_r)) - gamma
+  ```
+- **Worked example:** At $\lambda = 1.0$ and $\gamma = 0.2$, splitting parent $(G, H) = (-12.0, 24.0)$ into Left $(-10.0, 9.0)$ and Right $(-2.0, 15.0)$ produces positive net gain `2.045 > 0` in the table below:
 
-$$\tilde{\mathcal{L}}^{(t)} = \sum_{i=1}^N \left[ g_i f_t(\mathbf{x}_i) + \frac{1}{2} h_i f_t^2(\mathbf{x}_i) \right] + \gamma T + \frac{1}{2} \lambda \sum_{j=1}^T w_j^2$$
+| Node | Gradient Sum `G` | Hessian Sum `H` | Damped Leaf Weight `-G / (H + 1)` | Node Score `G^2 / (H + 1)` |
+| :--- | :---: | :---: | :---: | :---: |
+| **Parent (`I_L U I_R`)** | `-12.0` | `24.0` | `+0.480` | `5.76` |
+| **Left Child (`I_L`)** | `-10.0` | `9.0` | `+1.000` | `10.00` |
+| **Right Child (`I_R`)** | `-2.0` | `15.0` | `+0.125` | `0.25` |
 
-where $g_i = \partial_{\hat{y}^{(t-1)}} \ell(y_i, \hat{y}_i^{(t-1)})$ and $h_i = \partial^2_{\hat{y}^{(t-1)}} \ell(y_i, \hat{y}_i^{(t-1)})$ are the first- and second-order point gradients. For a fixed tree structure with instance set $I_j$ in leaf $j$, the optimal leaf weight $w_j^*$ and split gain $\mathcal{G}_{\text{split}}$ are:
+- **Go deeper:** [Calculus for learning (`00/02`)](../../../../learning/00-math-for-ai/02_calculus_for_learning.ipynb) · [Distributed aggregation and Ring-AllReduce (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Trees, forests, and boosting (`02/03`)](../../../../learning/02-supervised-learning/03_trees_forests_and_boosting.ipynb)
 
-$$w_j^* = -\frac{\sum_{i \in I_j} g_i}{\sum_{i \in I_j} h_i + \lambda} = -\frac{G_j}{H_j + \lambda}, \qquad \mathcal{G}_{\text{split}} = \frac{1}{2} \left[ \frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{(G_L + G_R)^2}{H_L + H_R + \lambda} \right] - \gamma$$
-
-On NVIDIA L4 GPUs (`tree_method="hist"`, `device="cuda"`), each worker compresses its partition into a 256-bin GPU `QuantileDMatrix` and synchronizes only the $(G_{\text{bin}}, H_{\text{bin}})$ histogram arrays across workers via **Rabit AllReduce** ($O(d \cdot B)$ network traffic independent of row count $N$).
-
-### 3.2 Distributed Pool-Adjacent-Violators (`IsotonicRegression`) & Calibration Metrics
-Boosted tree ensembles often exhibit systematic probability distortion near $0$ and $1$. Given raw validation probability scores $\hat{p}_i$ and binary labels $y_i \in \lbrace 0, 1 \rbrace$, `IsotonicRegression` solves the monotonic quadratic program:
-
-$$\min_{\hat{m}_1 \le \hat{m}_2 \le \dots \le \hat{m}_N} \sum_{i=1}^N \omega_i \left( y_i - \hat{m}_i \right)^2$$
-
-We quantify probability quality before and after isotonic calibration using the **Brier Score** and $M$-bin **Expected Calibration Error ($\text{ECE}$)**:
-
-$$\text{Brier} = \frac{1}{N} \sum_{i=1}^N (\hat{p}_i - y_i)^2, \qquad \text{ECE} = \sum_{b=1}^M \frac{\lvert B_b \rvert}{N} \left\lvert \text{acc}(B_b) - \text{conf}(B_b) \right\rvert$$
-
-### Worked Numerical Example (`3x3` Histogram Split Gain & PAVA Merging)
-1. **Split Gain Evaluation ($\lambda = 1.0, \gamma = 0.2$):** Suppose parent node totals are $G = -12.0, H = 24.0$ split into Left ($G_L = -10.0, H_L = 9.0$) and Right ($G_R = -2.0, H_R = 15.0$):
-   - Left score: $\frac{(-10.0)^2}{9.0 + 1.0} = \frac{100}{10} = 10.00$, optimal leaf weight $w_L^* = -\frac{-10.0}{10.0} = +1.00$.
-   - Right score: $\frac{(-2.0)^2}{15.0 + 1.0} = \frac{4}{16} = 0.25$, optimal leaf weight $w_R^* = -\frac{-2.0}{16.0} = +0.125$.
-   - Parent score: $\frac{(-12.0)^2}{24.0 + 1.0} = \frac{144}{25} = 5.76$, giving net gain $\mathcal{G}_{\text{split}} = \frac{1}{2}(10.00 + 0.25 - 5.76) - 0.20 = 2.045 > 0$.
-2. **PAVA Monotonic Pool Merge:** Given 3 ordered score bins with empirical positive rates $[0.20, 0.55, 0.43]$ and equal weights $[100, 100, 100]$, adjacent bins 2 and 3 violate monotonicity ($0.55 > 0.43$) and are pooled into their weighted mean $\frac{100(0.55) + 100(0.43)}{200} = 0.49$, yielding calibrated sequence $[0.20, 0.49, 0.49]$.
+### Isotonic Probability Calibration (PAVA) vs. Platt Sigmoid Calibration
+- **What it does:** Fits a non-decreasing step mapping (`IsotonicRegression`, Pool-Adjacent-Violators / PAVA) on held-out raw tree probabilities by averaging adjacent bins whenever empirical positive rates drop out of order.
+- **Why you care:** Boosted trees distort probabilities near `0` and `1` (and shift log-odds under `scale_pos_weight`), so calibrating on a disjoint split reduces Brier Score and Expected Calibration Error (`ECE`) before cost-based decision thresholds run, without altering monotonic ranking.
+- **Knob to turn:** `IsotonicRegression(isotonic=True)` fit strictly on a held-out calibration split (never on training rows). **Small-sample overfitting trap (`~1,000` rows):** Because PAVA fits a free-form non-parametric step function, **`IsotonicRegression` overfits below `~1,000` calibration rows** by memorizing noisy empirical jumps—on smaller calibration sets (`< ~1,000` rows), prefer parametric **Platt / sigmoid calibration** (fitting a 2-parameter `LogisticRegression` on raw log-odds margins).
+- **Python intuition:**
+  ```python
+  calibrator_kind = "isotonic_pava" if len(y_cal) >= 1_000 else "platt_sigmoid"
+  brier = float(np.mean((probs - y_cal) ** 2))
+  ece = sum((len(b) / len(y_cal)) * abs(float(y_cal[b].mean() - probs[b].mean())) for b in prob_bins)
+  pooled_rate = (100 * 0.55 + 100 * 0.43) / 200.0  # PAVA merge on [0.20, 0.55, 0.43] -> [0.20, 0.49, 0.49]
+  ```
+- **Worked example:** Across three ordered score bins with empirical positive rates `[0.20, 0.55, 0.43]` and equal weights `[100, 100, 100]`, bins 2 and 3 violate monotonicity (`0.55 > 0.43`) and merge into `(55 + 43) / 200 = 0.49`, producing calibrated probabilities **`[0.20, 0.49, 0.49]`** (while net tree split gain above evaluates to `0.5 * (10.00 + 0.25 - 5.76) - 0.20 = 2.045`).
+- **Go deeper:** [Probability and log-odds (`00/03`)](../../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [Metrics, thresholds, and calibration (`02/04`)](../../../../learning/02-supervised-learning/04_metrics_thresholds_and_calibration.ipynb)
 
 ## 4. Serverless L4 GPU & `SparkXGBClassifier` Contract Matrix
 
@@ -138,7 +147,7 @@ In **Stage 5**, we demonstrate two classic distributed GPU XGBoost failures and 
 
 1. **Always Disable Dynamic Allocation for GPU Barrier Stages:** Spark's barrier scheduler (`BarrierTaskContext`) requires a fixed executor topology for the lifetime of the Rabit AllReduce ring; `build_spark_properties(cfg, enable_l4_gpu=True)` enforces `spark.dynamicAllocation.enabled="false"` automatically.
 2. **Never Pass `objective` or `nthread` to `SparkXGBClassifier` / `SparkXGBRegressor`:** The PySpark wrapper manages objective selection and task thread binding internally; overriding them raises an immediate `ValueError`.
-3. **Calibrate Boosted-Tree Probabilities Before Downstream Decision Thresholding:** Applying distributed `IsotonicRegression` (PAVA) on a held-out calibration split repairs the sigmoidal distortion typical of boosted decision trees, lowering Brier Score and $\text{ECE}$ while preserving monotonic ranking.
+3. **Calibrate Boosted-Tree Probabilities (`>= ~1,000` Rows for PAVA, Sigmoid Below That):** Applying distributed `IsotonicRegression` (PAVA) on a held-out calibration split repairs boosted-tree probability distortion (lowering Brier Score and `ECE` while preserving rank order), whereas calibration splits below **`~1,000` rows** should use parametric Platt/sigmoid calibration to avoid step-function overfitting.
 
 ## 9. FinOps & L4 GPU Resource Teardown Checklist
 

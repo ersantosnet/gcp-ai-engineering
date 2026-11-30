@@ -51,19 +51,38 @@ flowchart LR
     end
 ```
 
-## Population Stability Index (PSI) Mathematics & Threshold Policy
+## 🧠 Intuition First
 
-Let $P = (P_1, \dots, P_B)$ represent the empirical decile probability mass function of a feature or predicted probability on the training baseline, and let $Q = (Q_1, \dots, Q_B)$ represent the probability mass function on the live production window across $B = 10$ fixed quantile bins (with Laplace smoothing $\epsilon = 10^{-6}$ to prevent division by zero):
-
-$$\text{PSI}(P, Q) = \sum_{i=1}^{B} \left(P_i - Q_i\right) \cdot \ln\left(\frac{\max(P_i, \epsilon)}{\max(Q_i, \epsilon)}\right)$$
-
-Because $(P_i - Q_i)$ and $\ln(P_i / Q_i)$ always share the same sign, every bin term is strictly non-negative ($\text{PSI} \ge 0$), and $\text{PSI}(P, Q) = \text{PSI}(Q, P)$ is a symmetric Jeffreys divergence:
+### 1. Population Stability Index (`PSI`) Drift Gate
+- **What it does:** Computes symmetric KL divergence across $B = 10$ fixed training-decile bins to measure how far live serving distributions have drifted from the training baseline without waiting for delayed labels.
+- **Why you care:** Because $(P_i - Q_i)$ and $\ln(P_i / Q_i)$ always share the same sign, every shifted bin adds a positive penalty ($\text{PSI} \ge 0$) that triggers KFP `dsl.If` retraining before stale predictions erode model quality.
+- **Knob to turn:** `psi_threshold = 0.25` in `build_kfp_retraining_dag_spec` (with Laplace floor `epsilon = 1e-6` so empty bins never divide by zero). Lowering the threshold toward `0.15` retrains earlier on high-stakes models; raising it avoids unnecessary Serverless Spark batch spend on mild seasonal shifts.
+- **Formula:**
+  $$\text{PSI}(P, Q) = \sum_{i=1}^{B} \left(P_i - Q_i\right) \cdot \ln\left(\frac{\max(P_i, \epsilon)}{\max(Q_i, \epsilon)}\right)$$
+- **Python intuition:**
+  ```python
+  p_safe, q_safe = np.maximum(baseline_bins, 1e-6), np.maximum(serving_bins, 1e-6)
+  psi_score = float(np.sum((p_safe - q_safe) * np.log(p_safe / q_safe)))
+  retraining_triggered = psi_score >= 0.25  # gates KFP dsl.If -> DataprocPySparkBatchOp
+  ```
+- **Worked example:** In `demo.py`, uniform training deciles (`0.10` per bin) vs. shifted serving traffic (`[0.02, 0.03, 0.05, 0.07, 0.09, 0.11, 0.13, 0.15, 0.17, 0.18]`) produce **`PSI = 0.3727 >= 0.25`**, entering the automated retraining branch:
 
 | PSI Range | Drift Severity | Operational Pipeline Action |
 | :--- | :--- | :--- |
 | $\text{PSI} < 0.10$ | **Stable** | Keep existing Champion model active; log telemetry to BigQuery. |
 | $0.10 \le \text{PSI} < 0.25$ | **Moderate Shift** | Emit warning alert; increase online monitoring sampling rate. |
 | $\text{PSI} \ge 0.25$ | **Critical Drift** | Enter `dsl.If` retraining branch and submit `DataprocPySparkBatchOp`. |
+
+- **Go deeper:** [Probability and information — KL & PSI (`00/03`)](../../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [Math Concept Index](../../../../learning/00-math-for-ai/concept_index.md#probability-and-information) · [From EDA to data contracts and drift (`01/06`)](../../../../learning/01-exploratory-data-analysis/06_from_eda_to_data_contracts.ipynb) · [LLMOps lifecycle and drift monitoring (`18/05`)](../../../../learning/18-guardrails-security-and-llmops/05_llmops_lifecycle.ipynb) · [Folder 18 README](../../../../learning/18-guardrails-security-and-llmops/README.md)
+
+### 2. Multi-Metric Champion-Challenger Pareto Gate
+- **What it does:** Promotes a retrained challenger in Vertex AI Model Registry only when it beats the active champion by `min_auc_gain = 0.005` on ROC-AUC **and** does not degrade calibration/error (`RMSE`) or online-offline feature parity (`1e-6`).
+- **Why you care:** Promoting on discrimination (`ROC-AUC`) alone can ship miscalibrated probabilities (`RMSE` worsens) that distort downstream expected-value thresholds.
+- **Python intuition:**
+  ```python
+  promote = (challenger_auc >= champion_auc + 0.005) and (challenger_rmse <= champion_rmse)
+  ```
+- **Go deeper:** [Statistics for evaluation (`00/04`)](../../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb) · [Generalization, CV, and model selection (`02/05`)](../../../../learning/02-supervised-learning/05_generalization_cv_and_model_selection.ipynb) · [Regression evals in CI (`14/05`)](../../../../learning/14-evaluation-and-llm-as-judge/05_regression_evals_in_ci.ipynb) · [Folder 14 README](../../../../learning/14-evaluation-and-llm-as-judge/README.md)
 
 ## Serverless for Apache Spark `batch_id` Validation Contract
 
@@ -89,8 +108,8 @@ repaired_id = sanitize_batch_id(bad_candidate_id)  # -> "bad-underscore-id"
 
 A newly trained challenger model is never promoted solely because its training job succeeded. The KFP evaluation component enforces a multi-metric Pareto gate on the held-out temporal test split:
 
-1. **Primary Discrimination Gain**: $\text{ROC-AUC}_{\text{challenger}} \ge \text{ROC-AUC}_{\text{champion}} + \Delta_{\min}$ (where $\Delta_{\min} = 0.005$).
-2. **Calibration / Regression Non-Degradation**: $\text{RMSE}_{\text{challenger}} \le \text{RMSE}_{\text{champion}}$.
+1. **Primary Discrimination Gain**: `challenger_auc >= champion_auc + 0.005` (`min_auc_gain = 0.005`, `+0.0275` in `demo.py`).
+2. **Calibration / Regression Non-Degradation**: `challenger_rmse <= champion_rmse` (`0.3180 <= 0.3410` in `demo.py`).
 3. **Latency & Skew Invariant**: Online-offline feature parity skew $\le 10^{-6}$.
 
 When all three gates pass, the pipeline registers the challenger as the new default version in **Vertex AI Model Registry** via `google.cloud.aiplatform.Model.upload`:

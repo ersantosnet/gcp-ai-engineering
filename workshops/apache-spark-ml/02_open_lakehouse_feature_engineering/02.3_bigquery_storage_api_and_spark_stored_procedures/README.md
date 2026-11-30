@@ -98,35 +98,48 @@ LANGUAGE PYTHON AS R'''
 2. **Explicit Cloud Resource Connection:** Never use `connection_id => 'DEFAULT'` in production deployments. Always bind the procedure to an explicit regional connection resource (`` `my-project-id.us.spark-lakehouse-conn` ``) whose service account holds `roles/bigquery.dataEditor`, `roles/bigquery.readSessionUser`, and `roles/biglake.viewer`.
 3. **Single-Quote Raw Delimiter Hygiene (`R''' ... '''`):** When embedding inline Python inside SQL scripts validated by automated SQL linters (`tools/bq_dry_run.py`), enclose the Python body in `R''' ... '''` and use double quotes (`"..."`) for all Python string literals inside the procedure body so single-quote SQL scanners never split statements prematurely on Python parentheses or semicolons.
 
-## 5. Mathematical Formulations for Distributed Feature Selection & PCA
+## 🧠 Intuition First
 
-Fitting high-dimensional models directly on raw warehouse tables invites overfitting, shuffle amplification, and ill-conditioned Hessians. We apply a five-stage mathematical funnel **fitted strictly on `train_df`**:
+### Feature Hashing & Bucket Sizing (`FeatureHasher` & `Interaction`)
 
-### 5.1 Stateless Feature Hashing (`FeatureHasher`) & Multiplicative Crosses (`Interaction`)
-- **`FeatureHasher`:** Maps arbitrary categorical strings and numerical columns into a fixed-length vector $\mathbf{x} \in \mathbb{R}^{D}$ ($D = \text{numFeatures}$, e.g., $2^{10} = 1024$) using signed MurmurHash3 without maintaining a global vocabulary dictionary on the driver:
-  $$h(f, v) = \text{MurmurHash3}(f \mathbin{\Vert} v) \bmod D, \qquad s(f, v) \in \lbrace -1, +1 \rbrace$$
-- **`Interaction`:** Computes the explicit outer Kronecker product across encoded feature vectors $\mathbf{u} \in \mathbb{R}^{d_1}$ and $\mathbf{v} \in \mathbb{R}^{d_2}$, yielding $\mathbf{z} = \mathbf{u} \otimes \mathbf{v} \in \mathbb{R}^{d_1 d_2}$.
+- **What it does:** Maps arbitrary categorical strings and numeric columns into a fixed-width sparse vector via `MurmurHash3` (`seed=42`) without building a driver-side vocabulary dictionary, while `Interaction` computes explicit pairwise feature crosses.
+- **Why you care:** Unbounded IDs (`merchant_id`, `sku_id`) exhaust driver heap inside `StringIndexer`, whereas setting `numFeatures` too small folds unrelated categories into the same hash bucket and biases linear weights.
+- **Knob to turn:** `numFeatures` on `FeatureHasher` (default `2**18 = 262,144`; raise to `2**20` above ~50k distinct keys). Note two Spark 4.x behaviors: `MurmurHash3` has no measurable non-power-of-two modulo skew, and PySpark's `FeatureHasher` is **unsigned** (colliding tokens add `+1.0`, unlike `sklearn.feature_extraction.FeatureHasher(alternate_sign=True)` where `±1` signs cancel collision bias on average).
+- **Python intuition:**
+  ```python
+  bucket_idx = murmurhash3_32(f"{col}={val}", seed=42) % num_features  # Spark unsigned +1.0
+  prob_share_bucket = 1.0 - (1.0 - 1.0 / num_features) ** (n_distinct - 1)
+  ```
+- **Worked example:** Hashing `1,000` distinct features into `2**18` (`262,144`) buckets carries an `85.2%` chance of at least one collision overall, yet only `~3.8` features (`0.38%`) share an occupied bucket; for `100,000` features, `16.8%` collide in `2**18` buckets versus `4.6%` in `2**20`.
+- **Go deeper:** [Hashing and similarity sketches (`00/08`)](../../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb)
 
-### 5.2 Approximate Quantile Discretization (`QuantileDiscretizer`)
-- Computes distributed Greenwald-Khanna approximate quantiles over `train_df` with relative error $\epsilon$ (`relativeError=0.001`) to partition continuous heavy-tailed features into $B$ monotonic quantile buckets (`numBuckets=4`, `handleInvalid="keep"`).
+### Quantile Binning & Multiple-Testing Feature Selection (`QuantileDiscretizer`, `VarianceThresholdSelector`, `UnivariateFeatureSelector` & `ChiSqSelector`)
 
-### 5.3 Near-Zero Variance Pruning (`VarianceThresholdSelector`)
-- Drops any feature dimension $j \in \lbrace 1, \dots, d \rbrace$ whose sample variance on `train_df` falls at or below threshold $\tau_{\text{var}}$:
-  $$s_j^2 = \frac{1}{N_{\text{train}} - 1} \sum_{i=1}^{N_{\text{train}}} (x_{ij} - \bar{x}_j)^2 \le \tau_{\text{var}}$$
+- **What it does:** Bins heavy-tailed continuous columns using mergeable quantile sketches, drops near-constant features, and filters remaining candidates via ANOVA `F` or chi-square p-values corrected for multiple testing.
+- **Why you care:** Screening `1,000` pure-noise features at raw `p < 0.05` lets `~50` false discoveries slip through, and fitting discretizers or selectors before `randomSplit` leaks test-set signal.
+- **Knob to turn:** Fit every selector strictly on `train_df`, discretize continuous inputs with `QuantileDiscretizer(numBuckets=10, relativeError=0.001, handleInvalid="keep")` before `ChiSqSelector`, and set `selectionMode="fdr"` (Benjamini–Hochberg false discovery rate) or `"fwe"` (Bonferroni) on `UnivariateFeatureSelector` instead of unadjusted `"fpr"` on wide tables.
+- **Python intuition:**
+  ```python
+  # Benjamini-Hochberg (selectionMode="fdr") cutoff across m candidate features:
+  p_sorted = np.sort(p_values)
+  bh_keep = p_sorted <= selection_threshold * (np.arange(1, len(p_sorted) + 1) / len(p_sorted))
+  ```
+- **Go deeper:** [Statistics for evaluation (`00/04`)](../../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb) · [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Relationships, correlation, and leakage (`01/04`)](../../../../learning/01-exploratory-data-analysis/04_relationships_correlation_and_leakage.ipynb)
 
-### 5.4 Statistical Hypothesis Selectors (`UnivariateFeatureSelector` & `ChiSqSelector`)
-`UnivariateFeatureSelector` dispatches the appropriate distributed hypothesis test based on `(featureType, labelType)`:
-- **Continuous Features + Categorical Label (ANOVA $F$-test):**
-  $$F_j = \frac{\sum_{c=1}^{C} n_c (\bar{x}_{c,j} - \bar{x}_j)^2 / (C - 1)}{\sum_{c=1}^{C} \sum_{i \in c} (x_{ij} - \bar{x}_{c,j})^2 / (N_{\text{train}} - C)}$$
-- **Categorical Features + Categorical Label (`ChiSqSelector` / Pearson $\chi^2$ Test):**
-  $$\chi_j^2 = \sum_{r=1}^{R_j} \sum_{c=1}^{C} \frac{(O_{r,c} - E_{r,c})^2}{E_{r,c}}, \qquad E_{r,c} = \frac{N_{r,\cdot} N_{\cdot,c}}{N_{\text{train}}}$$
-Supported selection modes include `numTopFeatures` ($k$ highest test statistics), `percentile`, `fpr` (False Positive Rate $\alpha$), `fdr` (Benjamini-Hochberg False Discovery Rate), and `fwe` (Bonferroni Family-Wise Error Rate).
+### Distributed Gramian `PCA` (`PCA` & `PCAModel`)
 
-### 5.5 Distributed Principal Component Analysis (`PCA` & `PCAModel`)
-Given mean-centered training vectors $\mathbf{X} \in \mathbb{R}^{N_{\text{train}} \times d}$, Spark computes the $d \times d$ covariance matrix via a single distributed `treeAggregate` pass:
-$$\mathbf{\Sigma} = \frac{1}{N_{\text{train}} - 1} \mathbf{X}^\top \mathbf{X}$$
-Solving the eigendecomposition $\mathbf{\Sigma} \mathbf{V} = \mathbf{V} \mathbf{\Lambda}$ yields the top $k$ eigenvectors $\mathbf{V}_k \in \mathbb{R}^{d \times k}$ (`PCAModel.pc`). The proportion of variance explained by the top $k$ components (`PCAModel.explainedVariance`) is:
-$$\text{ExplainedVariance}(k) = \frac{\sum_{m=1}^{k} \lambda_m}{\sum_{j=1}^{d} \lambda_j}$$
+- **What it does:** Aggregates the $d \times d$ training covariance matrix in one `treeAggregate` pass and projects correlated columns onto the top $k$ orthogonal eigenvectors.
+- **Why you care:** Collinear spend and frequency columns destabilize downstream linear solvers, while `RowMatrix` covariance aggregation only fits driver memory when input width $d$ stays moderate (`d <= 4,096` to `65,535`).
+- **Knob to turn:** Standardize mixed-unit columns (`StandardScaler`) before `PCA.fit(train_df)` so raw dollar amounts do not drown out ratios, and choose `k` so `PCAModel.explainedVariance.toArray().sum() >= 0.85`.
+- **Formula:**
+  $$\text{ExplainedVariance}(k) = \frac{\sum_{m=1}^{k} \lambda_m}{\sum_{j=1}^{d} \lambda_j}$$
+- **Python intuition:**
+  ```python
+  X_c = X_train - X_train.mean(axis=0, keepdims=True)
+  eigvals, _ = np.linalg.eigh((X_c.T @ X_c) / (len(X_train) - 1))
+  explained_share = float(eigvals[::-1][:k].sum() / eigvals.sum())
+  ```
+- **Go deeper:** [Linear algebra for embeddings (`00/05`)](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Dimensionality reduction (`03/03`)](../../../../learning/03-unsupervised-learning/03_dimensionality_reduction_pca_tsne_umap.ipynb)
 
 ## 6. Official Apache Spark ML Documentation References
 

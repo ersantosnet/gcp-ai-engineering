@@ -22,31 +22,46 @@ By completing this lesson, you will be able to:
 4. Quantify online-vs-offline feature parity ($\max |f_{\text{online}} - f_{\text{offline}}| < 10^{-6}$) and compute multi-bin Population Stability Index ($\text{PSI}$) across streaming windows.
 5. Diagnose and remediate missing-watermark state retention leaks and late-event timer boundary faults in **Stage 5 ("💥 Break-It at Scale")**.
 
-## 🧮 Conceptual Foundation & Mathematical Formulation
+## 🧠 Intuition First
 
-### 1. Event-Time Watermark Progression & RocksDB Timer Eviction
+### 1. Event-Time Watermarks, RocksDB Timers & `EWMA` Rolling State
+- **What it does:** Advances a trailing event-time cutoff (`max_event_time - watermark_delay`) so `StatefulProcessor` updates per-zone rolling statistics in $O(1)$ RocksDB column-family state (`ValueState`, `ListState`, `MapState`) and evicts idle keys once their TTL timer falls behind the watermark.
+- **Why you care:** Without `withWatermark`, Catalyst rejects event-time timers (`AnalysisException`) or never fires them, leaking RocksDB checkpoints until executors crash with OOM; with legacy monolithic `flatMapGroupsWithState`, every event re-serializes the entire per-key state struct. Prefer native SQL `F.window(...)` when simple fixed windows suffice without custom per-key timers or `EWMA` decay.
+- **Knob to turn:** `withWatermark("event_timestamp", "10 minutes")` paired with `state_ttl_ms=900_000` (`15 min`), `ewma_alpha=0.30`, and `.trigger(availableNow=True)`. Wider `watermark_delay` admits slower late events at the cost of larger active RocksDB state; larger `ewma_alpha` reacts faster to sudden tip-rate shifts; `availableNow=True` drains available backlog in bounded micro-batches and stops Serverless executors instead of billing $24\times 7$.
+- **Python intuition:**
+  ```python
+  watermark_ms = max(prev_watermark_ms, batch_max_event_ms - delay_ms)
+  ratio = tip / max(fare, 0.01)
+  ewma_tip = ratio if trip_count == 1 else alpha * ratio + (1.0 - alpha) * ewma_tip
+  if expiry_timer_ms <= watermark_ms:
+      rolling_state.clear()  # handleExpiredTimer bounds RocksDB footprint
+  ```
+- **Worked example:** Across the three NYC Taxi pickup zones in `demo.py` (`ewma_alpha = 0.30`), each zone updates in $O(1)$ `ValueState` without retaining raw trip history:
 
-Let $e_i = (k_i, x_i, \tau_i)$ denote a streaming trip event for zone key $k_i$ with fare/tip payload $x_i$ and event timestamp $\tau_i$. With a watermark delay threshold $\delta_{\text{delay}}$ (`withWatermark("event_timestamp", "10 minutes")`), the global watermark $W_b$ after micro-batch $b$ is:
+| Entity ID | Trips | Input Fares (`USD`) | Rolling Avg Fare | Final `ewma_tip_ratio` | Evicted on Watermark |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`zone-132`** | `2` | `65.0, 70.0` | `67.5000` | **`0.220000`** | `False` |
+| **`zone-161`** | `3` | `22.0, 28.0, 35.0` | `28.3333` | **`0.210200`** | `False` |
+| **`zone-237`** | `2` | `16.0, 19.5` | `17.7500` | **`0.186000`** | `False` |
 
-$$W_b = \max\left(W_{b-1}, \max_{i \in \text{Batch}_b}(\tau_i) - \delta_{\text{delay}}\right)$$
+- **Go deeper:** [Optimizer zoo — EWMA moving averages (`04/04`)](../../../../learning/04-gradient-descent/04_optimizer_zoo.ipynb) · [Math Concept Index](../../../../learning/00-math-for-ai/concept_index.md#streaming-and-layout)
 
-Inside `StatefulProcessor.handleInputRows`, each active key $k$ updates its rolling exponentially weighted moving average (`EWMA`) tip ratio $m_t(k)$ with decay factor $\alpha \in (0, 1)$:
-
-$$m_t(k) = \alpha \cdot r_t(k) + (1 - \alpha) \cdot m_{t-1}(k), \qquad r_t(k) = \frac{\text{tip}_t}{\max(\text{fare}_t, 0.01)}$$
-
-and registers an event-time expiry timer at $T_{\text{exp}}(k) = \tau_{\text{max}}(k) + \Delta_{\text{TTL}}$. When the watermark advances such that $T_{\text{exp}}(k) \le W_b$, `handleExpiredTimer` fires, emits the finalized window summary row with `evicted_on_watermark = True`, and calls `self._rolling_state.clear()`, bounding RocksDB state size to active keys within the watermark horizon.
-
-### 2. Online/Offline Parity & Population Stability Index ($\text{PSI}$)
-
-For any entity key $k$ at sync snapshot timestamp $t_{\text{sync}}$, online/offline feature skew is bounded by:
-
-$$\Delta_{\text{skew}}(k) = \left\lvert f_{\text{online}}(k, t_{\text{sync}}) - f_{\text{offline}}(k, t_{\text{sync}}) \right\rvert \le 10^{-6}$$
-
-To monitor distributional stability between reference window distribution $P = (p_1, \dots, p_B)$ and current streaming window distribution $Q = (q_1, \dots, q_B)$ across $B = 10$ quantile bins:
-
-$$\text{PSI}(P, Q) = \sum_{b=1}^{B} (p_b - q_b) \ln\left(\frac{p_b}{q_b}\right)$$
-
-where $\text{PSI} < 0.10$ indicates stable traffic, $0.10 \le \text{PSI} < 0.25$ indicates moderate drift, and $\text{PSI} \ge 0.25$ triggers automated retraining in Lesson `07.2`.
+### 2. Online/Offline Parity (`allclose`) & Population Stability Index (`PSI`)
+- **What it does:** Verifies that Vertex AI `FeatureOnlineStore` serves the exact feature values written to the BigLake Iceberg offline spine (`atol=1e-6`), while monitoring 10-bin symmetric KL divergence (`PSI`) between reference and live windows.
+- **Why you care:** Separate batch SQL and online microservice code silently drift at window boundaries, and feature distribution shifts degrade live predictions long before delayed labels arrive.
+- **Knob to turn:** Gate entity sync parity with `np.allclose(f_online, f_offline, rtol=0.0, atol=1e-6)` (`max_abs_skew <= 1e-6`) and act on 10-bin `PSI` across three operational bands:
+  - **`PSI < 0.10` (Stable — `0.000828` in `demo.py`):** Keep current model active and continue scheduled `FeatureView` syncs.
+  - **`0.10 <= PSI < 0.25` (Moderate Shift):** Emit drift warning alert and increase online feature sampling.
+  - **`PSI >= 0.25` (Critical Drift):** Trigger automated KFP v2 Serverless Spark retraining in Lesson `07.2`.
+- **Formula:**
+  $$\text{PSI}(P, Q) = \sum_{b=1}^{B} (p_b - q_b) \ln\left(\frac{\max(p_b, \epsilon)}{\max(q_b, \epsilon)}\right)$$
+- **Python intuition:**
+  ```python
+  parity_ok = np.allclose(f_online, f_offline, rtol=0.0, atol=1e-6)
+  p_safe, q_safe = np.maximum(p_bins, 1e-6), np.maximum(q_bins, 1e-6)
+  psi = float(np.sum((p_safe - q_safe) * np.log(p_safe / q_safe)))
+  ```
+- **Go deeper:** [Probability and information — KL & PSI (`00/03`)](../../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [Numerics and precision — tolerances & `allclose` (`00/06`)](../../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb) · [From EDA to data contracts and drift (`01/06`)](../../../../learning/01-exploratory-data-analysis/06_from_eda_to_data_contracts.ipynb) · [LLMOps lifecycle and drift monitoring (`18/05`)](../../../../learning/18-guardrails-security-and-llmops/05_llmops_lifecycle.ipynb) · [Folder 01 README](../../../../learning/01-exploratory-data-analysis/README.md) · [Folder 18 README](../../../../learning/18-guardrails-security-and-llmops/README.md)
 
 ### 3. Spark 4.2 `transformWithState` vs. Legacy Stateful Operators
 
@@ -125,8 +140,7 @@ When running `transformWithState` on Google Cloud Managed Service for Apache Spa
    - Unlike a `processingTime="10 seconds"` trigger that keeps Serverless Spark executors allocated $24\times 7$, `.trigger(availableNow=True)` processes all available backlog in parallel micro-batches and terminates the compute job cleanly once caught up.
    - Pair `availableNow=True` with Vertex AI Feature Store scheduled syncs (`cron_schedule="TZ=UTC */15 * * * *"`) so BigLake Iceberg Gold tables and `FeatureOnlineStore` stay synchronized within your latency SLA without idle compute waste.
 3. **Training-Serving Parity Audit**:
-   - Before promoting any downstream model, sample entity keys across pickup zones and verify that the BigQuery historical feature spine and `FeatureOnlineStore` online vectors satisfy:
-     $$\max_{k \in \mathcal{K}} \left\Vert \mathbf{f}_{\text{online}}(k) - \mathbf{f}_{\text{offline}}(k) \right\Vert_{\infty} \le 10^{-6}$$
+   - Before promoting any downstream model, sample entity keys across pickup zones and verify that the BigQuery historical feature spine and `FeatureOnlineStore` online vectors satisfy `max_abs_skew = np.max(np.abs(f_online - f_offline)) <= 1e-6` (`np.allclose(f_online, f_offline, rtol=0.0, atol=1e-6)`).
    - Monitor the 10-bin Population Stability Index (PSI) on each feature (`rolling_trip_count`, `rolling_avg_fare`, `ewma_tip_ratio`) and trigger Lesson `07.2` KFP retraining whenever $\text{PSI} \ge 0.25$.
 
 ## 📂 Lesson Files & Execution Runbook

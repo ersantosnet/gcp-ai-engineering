@@ -23,26 +23,39 @@ By completing this lesson, you will be able to:
 5. Inspect Iceberg table schemas, partition specs, and snapshot lineage programmatically using `pyiceberg` (`import pyiceberg`, `pyiceberg.schema.Schema`, `pyiceberg.types`).
 6. Diagnose and block a corrupted feature write + small-file explosion in **Stage 5 ("💥 Break-It at Scale")**.
 
-## 🧮 Conceptual Foundation & Mathematical Formulation
+## 🧠 Intuition First
 
-### 1. Point-in-Time Snapshot Isolation (`TIMESTAMP AS OF`)
+### Point-in-Time Snapshot Isolation & Write-Audit-Publish (`WAP`)
 
-Let $\mathcal{S} = \lbrace s_1, s_2, \dots, s_M \rbrace$ be the sequence of immutable Iceberg snapshots committed to `project_lakehouse.gold.customer_order_features` at commit timestamps $t(s_1) < t(s_2) < \dots < t(s_M)$. For any training example $(u_i, y_i, t_{\text{label}, i})$, a leakage-free historical feature join resolves the snapshot $s^{\star}(t_{\text{label}, i})$ via:
-$$s^{\star}(t_{\text{label}, i}) = \arg\max_{s \in \mathcal{S}} \lbrace t(s) : t(s) \le t_{\text{label}, i} \rbrace$$
-In Spark SQL over BigLake Iceberg, querying a specific cutoff timestamp $T_{\text{cutoff}}$ executes:
+- **What it does:** Resolves the latest immutable Iceberg snapshot committed at or before a training label's timestamp while staging unvalidated ETL writes on an isolated audit branch until quality checks pass.
+- **Why you care:** Joining historical labels against the latest mutable table state leaks post-label behavior into training features, and appending directly to `main` exposes corrupted batches to online and offline readers immediately.
+- **Knob to turn:** Set `'write.wap.enabled' = 'true'`, route staged writes via `spark.wap.branch = 'audit_branch'`, atomically promote validated commits with `CALL project_lakehouse.system.fast_forward(...)`, and pin training reads using `TIMESTAMP AS OF` or `VERSION AS OF` (align `expire_snapshots` retention so active training snapshot IDs remain available):
 ```sql
 SELECT * FROM project_lakehouse.silver.penguins_curated TIMESTAMP AS OF '2026-01-01 00:00:00'
 ```
-Because Iceberg snapshots share unchanged Parquet data files across manifests (`Copy-on-Write` or `Merge-on-Read`), time-travel queries incur zero data duplication for unmodified partitions.
+- **Python intuition:**
+  ```python
+  eligible = [s for s in snapshots if s.committed_at <= label_cutoff_ts]
+  pinned_snapshot_id = max(eligible, key=lambda s: s.committed_at).snapshot_id
+  ```
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Math Concept Index (`concept_index.md`)](../../../../learning/00-math-for-ai/concept_index.md)
 
-### 2. Small-File Planning Overhead & Compaction Gain (`rewrite_data_files`)
+### Small-File Compaction Arithmetic (`rewrite_data_files`)
 
-Suppose a streaming feature pipeline appends $K$ micro-batches into $P$ partitions, producing $F_{\text{before}} = K \cdot P$ small data files of average size $b_{\text{small}} \ll b_{\text{target}}$ (where the target Parquet split size is $b_{\text{target}} = 128\text{–}512\text{ MB}$). The scan planning and GCS object-open latency scales as:
-$$T_{\text{scan}}(F, B_{\text{total}}) = F \cdot \tau_{\text{GCS-open}} + \frac{B_{\text{total}}}{B_{\text{throughput}}}$$
-Running `CALL project_lakehouse.system.rewrite_data_files(table => 'project_lakehouse.silver.customer_features_wap')` bin-packs small files into target-sized files:
-$$F_{\text{after}} = \left\lceil \frac{B_{\text{total}}}{b_{\text{target}}} \right\rceil \ll F_{\text{before}}, \qquad \Delta T_{\text{saved}} = (F_{\text{before}} - F_{\text{after}}) \cdot \tau_{\text{GCS-open}}$$
+- **What it does:** Bin-packs fragmented micro-batch Parquet files into balanced target-sized data files (`128–512 MB`) without changing table row contents.
+- **Why you care:** Cloud Storage object-open overhead scales linearly with file count `F`, so thousands of sub-megabyte files stall driver manifest planning and starve vectorized Parquet readers even on modest byte volumes.
+- **Knob to turn:** `target-file-size-bytes` in `CALL project_lakehouse.system.rewrite_data_files(table => ...)` (defaults to table `write.target-file-size-bytes`, typically `512 MB`), paired with `spark.sql.files.maxPartitionBytes` (`128 MB`) during distributed training scans.
+- **Formula:**
+  $$F_{\text{after}} = \left\lceil \frac{B_{\text{total}}}{b_{\text{target}}} \right\rceil \ll F_{\text{before}}$$
+- **Python intuition:**
+  ```python
+  files_after = math.ceil(total_bytes / target_file_bytes)
+  gcs_opens_saved = files_before - files_after
+  ```
+- **Worked example:** Compacting `2,400` streaming micro-files averaging `512 KB` (`1.20 GB` total) with a `256 MB` target file size shrinks file count to `ceil(1200 / 256) = 5` Parquet files, eliminating `99.8%` of GCS object-open calls.
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb)
 
-### 3. Apache Iceberg WAP, Time Travel & Maintenance Operations Matrix
+### Apache Iceberg WAP, Time Travel & Maintenance Operations Matrix
 
 | Iceberg Capability | Spark SQL / `pyiceberg` Syntax | Metadata / Storage Complexity | AI Engineering Guarantee |
 | :--- | :--- | :--- | :--- |
@@ -53,7 +66,7 @@ $$F_{\text{after}} = \left\lceil \frac{B_{\text{total}}}{b_{\text{target}}} \rig
 | **Compaction** | `CALL project_lakehouse.system.rewrite_data_files(table => 'tbl')` | Bin-packs small Parquet files into target file size | Restores vectorized Parquet scan speed |
 | **`pyiceberg` SDK** | `import pyiceberg; from pyiceberg.schema import Schema` | Driver-side schema & REST catalog inspection | Zero-JVM metadata validation before launching Spark jobs |
 
-### 4. Iceberg Metadata Inspection Tables (`.snapshots`, `.refs`, `.files`, `.manifests`)
+### Iceberg Metadata Inspection Tables (`.snapshots`, `.refs`, `.files`, `.manifests`)
 
 | Metadata Table Suffix | Example Query on `project_lakehouse` | Primary Columns Inspected | Operational Use Case |
 | :--- | :--- | :--- | :--- |
@@ -62,7 +75,7 @@ $$F_{\text{after}} = \left\lceil \frac{B_{\text{total}}}{b_{\text{target}}} \rig
 | **`.files`** | `SELECT file_path, file_size_in_bytes, record_count FROM tbl.files` | `content`, `file_format`, `record_count`, `file_size_in_bytes` | Quantify small-file fragmentation before and after `rewrite_data_files` |
 | **`.manifests`** | `SELECT path, added_data_files_count, partition_summaries FROM tbl.manifests` | `added_rows_count`, `existing_data_files_count`, `partition_summaries` | Audit partition pruning bounds and manifest list bloat |
 
-### 5. `pyiceberg` Catalog & Schema Inspection Contract
+### `pyiceberg` Catalog & Schema Inspection Contract
 
 Using `pyiceberg` (`pyiceberg.schema.Schema`, `pyiceberg.types.NestedField`, `pyiceberg.partitioning.PartitionSpec`), Python orchestration services can validate Iceberg field IDs, nullability contracts, and snapshot lineage directly from `metadata.json` before launching a Managed Spark Connect training job:
 - Every column is tracked by an immutable integer `field_id` rather than column name, guaranteeing safe `ALTER TABLE ... RENAME COLUMN` evolution without breaking downstream `VectorAssembler` pipelines.

@@ -75,21 +75,22 @@ The table below provides direct relative links to every runnable notebook, Pytho
 | **`07.3`** | [`README.md`](./07.3_managed_spark_and_bigquery_mcp_servers/README.md) | [`07.3_managed_spark_and_bigquery_mcp_servers.ipynb`](./07.3_managed_spark_and_bigquery_mcp_servers/07.3_managed_spark_and_bigquery_mcp_servers.ipynb) | [`demo.py`](./07.3_managed_spark_and_bigquery_mcp_servers/demo.py) | [`exercise.py`](./07.3_managed_spark_and_bigquery_mcp_servers/exercise.py) | [`solution.py`](./07.3_managed_spark_and_bigquery_mcp_servers/solution.py) | — |
 | **`07.4`** | [`README.md`](./07.4_adk2_agentic_lakehouse_ml_capstone/README.md) | [`07.4_adk2_agentic_lakehouse_ml_capstone.ipynb`](./07.4_adk2_agentic_lakehouse_ml_capstone/07.4_adk2_agentic_lakehouse_ml_capstone.ipynb) | [`demo.py`](./07.4_adk2_agentic_lakehouse_ml_capstone/demo.py) | [`exercise.py`](./07.4_adk2_agentic_lakehouse_ml_capstone/exercise.py) | [`solution.py`](./07.4_adk2_agentic_lakehouse_ml_capstone/solution.py) | [`grade.py`](./07.4_adk2_agentic_lakehouse_ml_capstone/grade.py) |
 
-## 🧮 Mathematical & Engineering Contracts Enforced in Module 07
+## 🧠 Key Intuitions & Systems Invariants
 
-1. **Monotonic Watermark Progression & Bounded RocksDB State Eviction (`07.1`):**
-   Given event timestamps $\tau_i$ and watermark delay $\delta_{\text{delay}}$, the global watermark at micro-batch $b$ advances monotonically:
-   $$W_b = \max\left(W_{b-1}, \max_{i \in \text{Batch}_b}(\tau_i) - \delta_{\text{delay}}\right)$$
-   Every key $k$ registers an expiry timer $T_{\text{exp}}(k) = \tau_{\text{last}}(k) + \Delta_{\text{TTL}}$ inside `StatefulProcessor.handleInputRows`, and `handleExpiredTimer` clears state whenever $T_{\text{exp}}(k) \le W_b$.
-2. **Population Stability Index ($\text{PSI}$) Covariate Drift Gate (`07.2`):**
-   Across $B = 10$ reference quantile bins with baseline probabilities $p_b$ and serving probabilities $q_b$ (Laplace-smoothed by $\epsilon = 10^{-6}$):
-   $$\text{PSI}(P, Q) = \sum_{b=1}^{B} (p_b - q_b) \ln\left(\frac{p_b}{q_b}\right)$$
-   Retraining via `DataprocPySparkBatchOp` triggers automatically when $\text{PSI} \ge 0.25$.
-3. **Champion-Challenger Promotion Pareto Gate (`07.2` & `07.4`):**
-   A Challenger model trained on the refreshed BigLake Iceberg snapshot is promoted in Vertex AI Model Registry (`aiplatform.Model.upload`) if and only if:
-   $$\text{PR-AUC}_{\text{challenger}} \ge \text{PR-AUC}_{\text{champion}} + \Delta_{\min}, \qquad \text{Brier}_{\text{challenger}} \le \text{Brier}_{\text{champion}}$$
-4. **Deterministic ADK 2.x Graph Synchronization (`07.4`):**
-   `google.adk.workflow.Workflow` wires `FunctionNode` stages and parallel `LlmAgent` branches into a `JoinNode` barrier so downstream promotion and `teardown_owner` execute only after both `https://dataproc.googleapis.com/mcp` and `https://bigquery.googleapis.com/mcp` diagnostics succeed.
+1. **Event-Time Watermarks & Bounded RocksDB Eviction (`07.1`):**
+   Structured Streaming advances the watermark monotonically as `max(prev_watermark, max_event_time - delay_threshold)` so late arrivals within the window still update rolling features, while `StatefulProcessor.handleExpiredTimer` evicts idle keys before RocksDB state grows without bound. Go deeper: [Optimizer zoo (`04/04` — EWMA)](../../../learning/04-gradient-descent/04_optimizer_zoo.ipynb) · [Math Concept Index (`concept_index.md`)](../../../learning/00-math-for-ai/concept_index.md).
+2. **Population Stability Index (`PSI`) Drift Gate (`07.2`):**
+   Across `B = 10` training quantile bins smoothed by $\varepsilon = 10^{-6}$, $\text{PSI} = \sum_{b=1}^{B} (p_b - q_b)\ln\frac{p_b + \varepsilon}{q_b + \varepsilon}$ measures symmetric KL divergence between baseline ($p$) and live ($q$) traffic (`< 0.10` stable, `0.10–0.25` monitor, `>= 0.25` triggers KFP v2 `DataprocPySparkBatchOp` retraining). Go deeper: [Probability and information (`00/03`)](../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [From EDA to data contracts (`01/06`)](../../../learning/01-exploratory-data-analysis/06_from_eda_to_data_contracts.ipynb) · [LLMOps lifecycle (`18/05`)](../../../learning/18-guardrails-security-and-llmops/05_llmops_lifecycle.ipynb).
+3. **Champion-Challenger Pareto Promotion Gate (`07.2` & `07.4`):**
+   A retrained challenger replaces the active model in Vertex AI Model Registry (`aiplatform.Model.upload`) only when held-out `PR-AUC` beats the champion by at least `min_delta` **and** calibration error (`Brier` / `RMSE`) does not regress. Go deeper: [Statistics for evaluation (`00/04`)](../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb) · [Regression evals in CI (`14/05`)](../../../learning/14-evaluation-and-llm-as-judge/05_regression_evals_in_ci.ipynb).
+4. **Governed MCP Allowlists & ADK 2.x `JoinNode` Synchronization (`07.3` & `07.4`):**
+   `google.adk.workflow.Workflow` pairs read-only `McpToolset` `tool_filter` allowlists (`x-goog-user-project` + `roles/mcp.toolUser`) with a `JoinNode` fan-in barrier so promotion and `teardown_owner` execute only after both `https://dataproc.googleapis.com/mcp` and `https://bigquery.googleapis.com/mcp` diagnostics succeed. Go deeper: [Multi-agent patterns (`16/04`)](../../../learning/16-agents-and-tool-use/04_multi_agent_patterns.ipynb) · [MCP and A2A (`16/05`)](../../../learning/16-agents-and-tool-use/05_mcp_and_a2a.ipynb).
+
+```python
+watermark_ts = max(prev_watermark_ts, batch_max_event_ts - watermark_delay)
+psi = float(np.sum((p - q) * np.log((p + 1e-6) / (q + 1e-6))))  # >= 0.25 -> trigger retraining
+promote = (challenger_pr_auc >= champion_pr_auc + min_delta) and (challenger_brier <= champion_brier)
+```
 
 ## 🚀 Quickstart & Verification Commands
 

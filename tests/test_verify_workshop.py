@@ -441,6 +441,8 @@ def test_verify_workshop_apache_spark_ml_static_offline_and_live_gcp_gates(
 
     short_rm.write_text(orig_rm + "\nMapped (308/" + "308 URLs).\n", encoding="utf-8")
     assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
+    short_rm.write_text(orig_rm + "\nUnlinked formula $k = 60$ fails Gate 4 math guard.\n", encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is False
     short_rm.write_text(orig_rm, encoding="utf-8")
     assert verify_workshop.verify_single_workshop("apache-spark-ml", skip_scripts=True) is True
 
@@ -896,6 +898,190 @@ class TestVerifyWorkshopStaticGuards(unittest.TestCase):
                 errs_tally = verify_workshop.check_workshop_static_guards([md_file])
                 self.assertEqual(len(errs_tally), 1)
                 self.assertIn("Prose URL Tally Guard violation", errs_tally[0])
+
+    def _write_spark_lesson_readme(self, repo_root: Path, body: str) -> Path:
+        learning_dir = repo_root / "learning" / "00-math-for-ai"
+        learning_dir.mkdir(parents=True, exist_ok=True)
+        (learning_dir / "05_linear_algebra_for_embeddings.ipynb").write_text("{}\n", encoding="utf-8")
+        (learning_dir / "concept_index.md").write_text("# Concept Index\n", encoding="utf-8")
+        lesson_rm = (
+            repo_root
+            / "workshops"
+            / "apache-spark-ml"
+            / "06_multimodal_genai_and_embeddings"
+            / "06.2_multimodal_embeddings_and_hybrid_ml"
+            / "README.md"
+        )
+        lesson_rm.parent.mkdir(parents=True, exist_ok=True)
+        lesson_rm.write_text(body, encoding="utf-8")
+        return lesson_rm
+
+    def test_spark_math_guard_passes_intuition_first_lesson_within_budgets_with_learning_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            display_blocks = "\n\n".join(f"$$y_{i} = a_{i} x + b_{i}$$" for i in range(1, 5))
+            heavy_ops = [f"$\\frac{{a_{i}}}{{b_{i}}}$" for i in range(1, 14)]
+            heavy_long = "$x_1 + x_2 + x_3 + x_4 + x_5 + x_6 + x_7$"
+            light_inline = "with $k = 60$ and $d = 768$"
+            body = (
+                "# Lesson 06.2 — Reciprocal Rank Fusion\n\n"
+                "## 🧠 Intuition First\n\n"
+                f"{display_blocks}\n\n"
+                f"Operational terms: {' '.join([*heavy_ops, heavy_long])} {light_inline}.\n\n"
+                "- **Go deeper:** [Linear algebra](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · "
+                "[Concept Index](../../../../learning/00-math-for-ai/concept_index.md#als-wr-and-implicit-feedback)\n"
+            )
+            rm = self._write_spark_lesson_readme(repo_root, body)
+            self.assertEqual(verify_workshop.SPARK_LESSON_DISPLAY_MATH_BUDGET, 4)
+            self.assertEqual(verify_workshop.SPARK_LESSON_HEAVY_INLINE_BUDGET, 14)
+            self.assertEqual(verify_workshop.count_spark_markdown_math(body), (4, 16, 14))
+            self.assertEqual(verify_workshop.check_spark_math_intuition_guards([rm]), [])
+            self.assertEqual(
+                verify_workshop.check_spark_math_intuition_guards(repo_root / "workshops" / "apache-spark-ml"),
+                [],
+            )
+
+    def test_spark_math_guard_rejects_display_math_budget_violation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            five_blocks = "\n\n".join(f"$$z_{i} = w_{i}^T x + b_{i}$$" for i in range(1, 6))
+            body = (
+                "# Over Display Ceiling\n\n"
+                f"{five_blocks}\n\n"
+                "- **Go deeper:** [Concept Index](../../../../learning/00-math-for-ai/concept_index.md)\n"
+            )
+            rm = self._write_spark_lesson_readme(repo_root, body)
+            errs = verify_workshop.check_spark_math_intuition_guards([rm])
+            self.assertEqual(len(errs), 1)
+            self.assertIn("Spark ML math intuition guard violation", errs[0])
+            self.assertIn("5 display math blocks exceeds budget 4", errs[0])
+            self.assertIn(str(rm), errs[0])
+
+    def test_spark_math_guard_rejects_heavy_inline_math_budget_violation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            fourteen_ops = [f"$\\sum_{{i=1}}^{{n}} x_{{i,{k}}}$" for k in range(1, 15)]
+            fifteenth_long = "$a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7$"
+            body = (
+                "# Over Heavy Inline Ceiling\n\n"
+                "$$L(w) = \\Vert Xw - y \\Vert_2^2$$\n\n"
+                + " ".join([*fourteen_ops, fifteenth_long])
+                + "\n\n- **Go deeper:** [Embeddings](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb)\n"
+            )
+            rm = self._write_spark_lesson_readme(repo_root, body)
+            errs = verify_workshop.check_spark_math_intuition_guards([rm])
+            self.assertEqual(len(errs), 1)
+            self.assertIn("Spark ML math intuition guard violation", errs[0])
+            self.assertIn("15 heavy inline math spans exceeds budget 14", errs[0])
+            self.assertIn(str(rm), errs[0])
+
+    def test_spark_math_guard_requires_relative_learning_link_when_math_present_and_passes_zero_math(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            pure_infra = self._write_spark_lesson_readme(
+                repo_root,
+                "# Lesson 07.3 — MCP Server & Pure Infrastructure\n\nZero math formulas and zero learning links.\n",
+            )
+            self.assertEqual(verify_workshop.check_spark_math_intuition_guards([pure_infra]), [])
+
+            inline_unlinked = self._write_spark_lesson_readme(
+                repo_root,
+                "# Inline Formula Without Relative Link\n\n"
+                "Uses $k = 60$ with only an external "
+                "[GitHub](https://github.com/ersantosnet/gcp-ai-engineering/blob/main/learning/00-math-for-ai/concept_index.md) URL "
+                "and wrong-depth [Bad](../../../learning/00-math-for-ai/concept_index.md) link.\n",
+            )
+            errs_inline = verify_workshop.check_spark_math_intuition_guards([inline_unlinked])
+            self.assertEqual(len(errs_inline), 1)
+            self.assertIn("found 0 display and 1 inline math formula(s) without a relative link into learning/", errs_inline[0])
+
+            display_unlinked = self._write_spark_lesson_readme(
+                repo_root,
+                "# Display Formula Without Relative Link\n\n$$\\text{RRF}(d) = \\frac{1}{60 + r}$$\n\n"
+                "Sibling workshop [ML](../../../machine-learning/README.md) and image "
+                "![diagram](../../../../learning/00-math-for-ai/fig.png) do not count as hyperlinks into learning/.\n",
+            )
+            errs_display = verify_workshop.check_spark_math_intuition_guards([display_unlinked])
+            self.assertEqual(len(errs_display), 1)
+            self.assertIn("found 1 display and 0 inline math formula(s) without a relative link into learning/", errs_display[0])
+
+            broken_target = self._write_spark_lesson_readme(
+                repo_root,
+                "# Broken Learning Target\n\nUses $k = 60$ with nonexistent "
+                "[Dead Link](../../../../learning/00-math-for-ai/does_not_exist_99.ipynb).\n",
+            )
+            errs_broken = verify_workshop.check_spark_math_intuition_guards([broken_target])
+            self.assertEqual(len(errs_broken), 1)
+            self.assertIn("without a relative link into learning/", errs_broken[0])
+
+            for non_spark_slug in ("bigquery-graph", "machine-learning"):
+                ns_rm = (
+                    repo_root
+                    / "workshops"
+                    / non_spark_slug
+                    / "01_mod"
+                    / "01.1_lesson"
+                    / "README.md"
+                )
+                ns_rm.parent.mkdir(parents=True, exist_ok=True)
+                ns_rm.write_text(
+                    "# Non-Spark Lesson\n\n"
+                    + "\n\n".join(f"$$y_{i} = x_{i}$$" for i in range(6))
+                    + "\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(
+                    verify_workshop.check_spark_math_intuition_guards(repo_root / "workshops" / non_spark_slug),
+                    [],
+                )
+                self.assertEqual(verify_workshop.check_spark_math_intuition_guards([ns_rm]), [])
+
+            standalone_html_linked = Path(tmp) / "standalone_README.md"
+            standalone_html_linked.write_text(
+                "# Standalone Lesson\n\nWith $k = 60$ and "
+                '<a href="../../../../learning/00-math-for-ai/concept_index.md">Concept Index</a>.\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(verify_workshop.check_spark_math_intuition_guards(standalone_html_linked), [])
+
+    def test_spark_math_guard_strips_fenced_code_blocks_and_inline_code_spans(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            fenced_formulas = "\n".join(f"# $$E_{i} = \\sum_{{j=1}}^{{n}} \\frac{{x_j}}{{y_j}}$$" for i in range(8))
+            inline_code_heavy = " ".join(f"`$\\frac{{u_{i}}}{{v_{i}}}$`" for i in range(20))
+            body = (
+                "# Code Snippets Only (Zero Prose Math, Zero Learning Links)\n\n"
+                f"Inline code tokens like `$x_i$`, `` `$$\\sum_{{i=1}}^n x_i$$` ``, and {inline_code_heavy} must not count.\n"
+                "<!-- HTML comment $$a + b$$ and $\\frac{1}{2}$ -->\n\n"
+                "```python\n"
+                f"{fenced_formulas}\n"
+                'price_msg = f"Cost is ${cost:.2f} vs ${budget:.2f}"\n'
+                "rrf_score = sum(1.0 / (k + r) for r in ranks)\n"
+                "```\n\n"
+                "- **Python intuition:**\n"
+                "  ~~~sql\n"
+                "  SELECT $$raw_dollar_quoted$$ AS txt, $1 AS param;\n"
+                "  ~~~\n"
+            )
+            rm = self._write_spark_lesson_readme(repo_root, body)
+            self.assertEqual(verify_workshop.count_spark_markdown_math(body), (0, 0, 0))
+            self.assertEqual(verify_workshop.check_spark_math_intuition_guards([rm]), [])
+
+    def test_spark_math_guard_strips_escaped_currency_dollars_without_requiring_learning_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            body = (
+                "# Lesson 03.3 — Cloud FinOps & Autotuning Cost Table\n\n"
+                "| Tier | Hourly Rate | Monthly Estimate | Annual Cap |\n"
+                "| :--- | :---: | :---: | :---: |\n"
+                "| Spot Autotuned | \\$0.08 | \\$120 | \\$1,500 |\n"
+                "| On-Demand Baseline | \\$0.24 | \\$360 | \\$4,320 |\n\n"
+                "Switching from \\$1,500 to \\$120 at \\$0.08/DCU-hr (or \\$\\$ literals and <span>$</span>50) "
+                "requires zero math links.\n"
+            )
+            rm = self._write_spark_lesson_readme(repo_root, body)
+            self.assertEqual(verify_workshop.count_spark_markdown_math(body), (0, 0, 0))
+            self.assertEqual(verify_workshop.check_spark_math_intuition_guards([rm]), [])
 
 
 def test_repo_workshop_creator_scaffold_script_dry_run_and_generation(tmp_path: Path) -> None:

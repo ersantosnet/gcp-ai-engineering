@@ -40,41 +40,53 @@ flowchart LR
     ALS --> Unsup --> Tuning
 ```
 
-## 3. Mathematical Formulation of ALS, Clustering & Pattern Mining
+## 🧠 Intuition First
 
-### 3.1 Implicit-Feedback Blocked Alternating Least Squares (`ALS`)
-For implicit interaction counts $r_{ui} \ge 0$ (e.g., trip frequency between rider cohort $u$ and pickup/dropoff zone $i$), Hu, Koren & Volinsky define binary preference $p_{ui} = \mathbb{I}(r_{ui} > 0)$ and confidence $c_{ui} = 1 + \alpha r_{ui}$. `ALS(implicitPrefs=True)` minimizes:
+### Blocked ALS-WR & Implicit-Feedback Factorization
+- **What it does:** Alternates ridge-conditioned Cholesky solves between user factors and item factors over observed trips, splitting implicit counts into binary preference (`r_ui > 0`) and linear confidence (`c_ui = 1 + alpha * r_ui`) while precomputing a shared $k \times k$ item Gramian so unobserved pairs are never treated as hard zeros.
+- **Why you care:** Zero-filling a sparse rider-zone table forces standard SVD to drag unseen corridors toward `0.0`, whereas Blocked `ALS` routes each factor vector at most once per destination block (`OutBlock -> InBlock`) and scales in observed interactions rather than total users times items.
+- **Knob to turn:** `rank` ($k$), `alpha` (implicit confidence slope, e.g. `40.0` with `implicitPrefs=True`), `regParam` ($\lambda$), `checkpointInterval` (`5`–`10` to cut DAG lineage), and `coldStartStrategy`. **Two critical Spark `ALS` behaviors:**
+  1. **`ALS-WR` interaction-count scaling:** Spark `ALS` implements **`ALS-WR`**, multiplying `regParam` by each user's and item's positive interaction count ($n_u$, $n_i$) in Cholesky normal equations—so one `regParam` value carries cleanly from dev samples to full production tables.
+  2. **`coldStartStrategy` defaults to `"nan"`:** A single unseen user or item in a validation fold emits `NaN` and poisons `RegressionEvaluator` / `CrossValidator` `avgMetrics` to `NaN`; always set **`coldStartStrategy="drop"`** before running `RegressionEvaluator` or `RankingEvaluator`.
+- **Python intuition:**
+  ```python
+  c_minus_1 = alpha * np.abs(r_obs)                          # Hu-Koren-Volinsky confidence c_ui - 1
+  A = V_all.T @ V_all + (V_u * c_minus_1[:, None]).T @ V_u + (reg_param * n_u) * np.eye(rank)
+  u_vec = np.linalg.solve(A, V_u.T @ (1.0 + c_minus_1))      # ALS-WR user half-step
+  ```
+- **Go deeper:** [ALS-WR and implicit feedback (`concept_index.md`)](../../../../learning/00-math-for-ai/concept_index.md#als-wr-and-implicit-feedback) · [Linear algebra for embeddings (`00/05`)](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Generalization, CV, and model selection (`02/05`)](../../../../learning/02-supervised-learning/05_generalization_cv_and_model_selection.ipynb)
 
-$$\mathcal{L}_{\text{ALS}}(\mathbf{X}, \mathbf{Y}) = \sum_{u,i} c_{ui} \left( p_{ui} - \mathbf{x}_u^\top \mathbf{y}_i \right)^2 + \lambda \left( \sum_u n_{x_u} \lVert \mathbf{x}_u \rVert_2^2 + \sum_i n_{y_i} \lVert \mathbf{y}_i \rVert_2^2 \right)$$
+### Top-K Ranking (`NDCG@K`) & Frequent Pattern Lift (`FPGrowth`)
+- **What it does:** `NDCG@K` scores top-$K$ recommendation lists with log-discounted position gains (`1 / log2(rank + 1)`), while `FPGrowth` and `PrefixSpan` mine frequent itemsets and sequential corridors scored by **lift** (rule confidence divided by baseline consequent popularity).
+- **Why you care:** Count RMSE ignores whether relevant zones land in the top-3 slots a rider sees, and raw association `confidence` highlights universally busy hubs like Midtown even when co-occurrence is pure chance (`lift = 1.0`).
+- **Knob to turn:** `k` on `RankingEvaluator(metricName="ndcgAtK")` and `minSupport` / `minConfidence` on `FPGrowth` and `PrefixSpan` (retain rules with `lift > 1.0`).
+- **Formula:**
+  $$\text{NDCG@}K = \frac{\sum_{r=1}^{K} \mathbb{I}(\hat{i}_r \in R_u) / \log_2(r + 1)}{\sum_{r=1}^{\min(K, \lvert R_u \rvert)} 1 / \log_2(r + 1)}, \qquad \text{lift}(X \Rightarrow Y) = \frac{\text{support}(X \cup Y)}{\text{support}(X) \cdot \text{support}(Y)}$$
+- **Python intuition:**
+  ```python
+  dcg = sum(1.0 / math.log2(idx + 2) for idx, item in enumerate(recs[:k]) if item in relevant)
+  idcg = sum(1.0 / math.log2(idx + 2) for idx in range(min(k, len(relevant))))
+  ndcg_at_k, lift = (dcg / idcg if idcg > 0 else 0.0), support_xy / (support_x * support_y)
+  ```
+- **Worked example:** The table below summarizes the verified `NDCG@3 = 0.9197` (`R_u = {132, 161}` vs. `recs = [132, 237, 161]`) and `FPGrowth` `lift = 2.40` (`1,000` trips: JFK `200`, Midtown `250`, co-occurring `120`) benchmarks:
 
-Fixing item factors $\mathbf{Y} \in \mathbb{R}^{\lvert I \rvert \times k}$, each user factor $\mathbf{x}_u \in \mathbb{R}^k$ has the closed-form ridge solution:
+| Metric | Inputs | Intermediate Terms | Final Score |
+| :--- | :--- | :--- | :---: |
+| **`ALS` `NDCG@3`** | `recs = [132, 237, 161]`, `R_u = {132, 161}` | `DCG@3 = 1.0 + 0.0 + 0.5 = 1.5000`, `IDCG@3 = 1.6309` | **`0.9197`** |
+| **`FPGrowth` `lift`** | `supp(JFK) = 0.20`, `supp(Midtown) = 0.25`, `supp(both) = 0.12` | `confidence = 0.12 / 0.20 = 0.60` | **`2.40`** |
 
-$$\mathbf{x}_u = \left( \mathbf{Y}^\top \mathbf{Y} + \mathbf{Y}^\top (\mathbf{C}^u - \mathbf{I}) \mathbf{Y} + \lambda n_{x_u} \mathbf{I}_k \right)^{-1} \mathbf{Y}^\top \mathbf{C}^u \mathbf{p}_u$$
+- **Go deeper:** [Semantic search and NDCG (`08/04`)](../../../../learning/08-embeddings/04_semantic_search_from_scratch.ipynb) · [Metrics zoo (`14/02`)](../../../../learning/14-evaluation-and-llm-as-judge/02_metrics_zoo.ipynb) · [Probability and information (`00/03`)](../../../../learning/00-math-for-ai/03_probability_and_information.ipynb)
 
-Because $\mathbf{Y}^\top \mathbf{Y} \in \mathbb{R}^{k \times k}$ is precomputed once per half-step and $(\mathbf{C}^u - \mathbf{I})$ has non-zeros only for the $nnz(u)$ items user $u$ interacted with, solving for $\mathbf{x}_u$ costs $O(k^2 \cdot nnz(u) + k^3)$ instead of $O(k^2 \lvert I \rvert)$. By grouping users into $B_U = \text{numUserBlocks}$ and items into $B_I = \text{numItemBlocks}$, Spark sends each factor vector at most once per destination block (`OutBlock` $\to$ `InBlock`), reducing shuffle traffic by up to average degree $\bar{d}$.
-
-### 3.2 Top-$K$ Ranking Metrics (`RankingEvaluator`)
-Given predicted top-$K$ item list $\hat{L}_u = [\hat{i}_1, \dots, \hat{i}_K]$ and ground-truth relevant set $R_u$:
-
-$$\text{DCG@}K(u) = \sum_{r=1}^K \frac{\mathbb{I}(\hat{i}_r \in R_u)}{\log_2(r + 1)}, \qquad \text{NDCG@}K(u) = \frac{\text{DCG@}K(u)}{\sum_{r=1}^{\min(K, \lvert R_u \rvert)} \frac{1}{\log_2(r + 1)}}$$
-
-### 3.3 Unsupervised Clustering & Topic Models (`KMeans`, `BisectingKMeans`, `GaussianMixture`, `LDA`, `PIC`)
-- **`KMeans` & `BisectingKMeans`:** Minimize Within-Cluster Sum of Squares $\text{WCSS} = \sum_{c=1}^K \sum_{\mathbf{x}_i \in C_c} \lVert \mathbf{x}_i - \boldsymbol{\mu}_c \rVert_2^2$ using parallel `k-means||` oversampled seeding or top-down hierarchical bisection.
-- **`GaussianMixture` (GMM):** Fits $K$ multivariate Gaussians $\sum_{c=1}^K \pi_c \mathcal{N}(\mathbf{x} \mid \boldsymbol{\mu}_c, \boldsymbol{\Sigma}_c)$ via distributed EM (`max(k) <= 4096` covariance dimension guard).
-- **`LDA` (Latent Dirichlet Allocation):** Factorizes sparse document-term counts into document-topic mixtures $\boldsymbol{\theta}_d \sim \text{Dir}(\boldsymbol{\alpha})$ and topic-word distributions $\boldsymbol{\phi}_z \sim \text{Dir}(\beta)$ using `optimizer="online"` (variational Bayes) or `"em"` (`DistributedLDAModel` / `LocalLDAModel`).
-- **`PowerIterationClustering` (PIC):** Computes the pseudo-eigenvector $\mathbf{v}^{t+1} = \frac{\mathbf{W} \mathbf{v}^t}{\lVert \mathbf{W} \mathbf{v}^t \rVert_1}$ of normalized affinity matrix $\mathbf{W} = \mathbf{D}^{-1}\mathbf{A}$ before running 1-D $K$-means.
-
-### 3.4 Frequent Pattern Mining (`FPGrowth` & `PrefixSpan`)
-For itemsets $X \Rightarrow Y$ over $N$ transactions:
-
-$$\text{support}(X \cup Y) = \frac{\text{freq}(X \cup Y)}{N}, \qquad \text{confidence}(X \Rightarrow Y) = \frac{\text{support}(X \cup Y)}{\text{support}(X)}, \qquad \text{lift}(X \Rightarrow Y) = \frac{\text{confidence}(X \Rightarrow Y)}{\text{support}(Y)}$$
-
-### Worked Numerical Example (`3x3` NDCG@3 & Association Rule Lift)
-1. **NDCG@3 Calculation:** Suppose user $u$ has relevant zones $R_u = \lbrace 132, 161 \rbrace$ and `ALSModel.recommendForAllUsers(3)` returns $\hat{L}_u = [132, 237, 161]$ (hits at ranks $r=1$ and $r=3$):
-   - $\text{DCG@}3 = \frac{1}{\log_2(2)} + \frac{0}{\log_2(3)} + \frac{1}{\log_2(4)} = 1.0 + 0 + 0.5 = 1.5000$.
-   - $\text{IDCG@}3 = \frac{1}{\log_2(2)} + \frac{1}{\log_2(3)} = 1.0 + 0.6309 = 1.6309 \implies \text{NDCG@}3 = \frac{1.5000}{1.6309} = 0.9197$.
-2. **`FPGrowth` Lift Calculation ($N = 1{,}000$ trips):** If zone pair $X = \lbrace \text{JFK} \rbrace$ occurs in $200$ trips ($\text{supp}(X)=0.20$), $Y = \lbrace \text{Midtown} \rbrace$ occurs in $250$ trips ($\text{supp}(Y)=0.25$), and $X \cup Y$ co-occurs in $120$ trips ($\text{supp}(X \cup Y)=0.12$):
-   - $\text{confidence}(X \Rightarrow Y) = \frac{0.12}{0.20} = 0.60$, and $\text{lift}(X \Rightarrow Y) = \frac{0.60}{0.25} = 2.40 > 1.0$.
+### Unsupervised Clustering & Topic Models (`KMeans`, `GMM`, `LDA`, `PIC`)
+- **What it does:** Partitions unlabeled data into spherical centroids (`KMeans` via parallel `k-means||` seeding, `BisectingKMeans`), soft elliptical Gaussians (`GaussianMixture`), sparse Dirichlet topic mixtures (`LDA`), or normalized-affinity graph communities (`PowerIterationClustering`).
+- **Why you care:** Matching cluster geometry to feature structure avoids forcing spherical boundaries onto elongated covariance clusters (`GMM`), high-dimensional count bags (`LDA`), or non-convex origin-destination flow graphs (`PIC`).
+- **Knob to turn:** `k`, `initSteps` (defaults to `2` rounds in `k-means||`), `distanceMeasure` (`"euclidean"` vs. `"cosine"`), and `optimizer` (`"online"` variational Bayes vs. `"em"` on `LDA`).
+- **Python intuition:**
+  ```python
+  row_norm_W = affinity_A / np.maximum(affinity_A.sum(axis=1, keepdims=True), 1e-12)
+  v_next = (row_norm_W @ v) / np.linalg.norm(row_norm_W @ v, ord=1)  # PIC power iteration step
+  ```
+- **Go deeper:** [K-Means from scratch (`03/01`)](../../../../learning/03-unsupervised-learning/01_kmeans_from_scratch.ipynb) · [Density, hierarchical, and GMM clustering (`03/02`)](../../../../learning/03-unsupervised-learning/02_density_hierarchical_and_probabilistic_clustering.ipynb) · [Topic discovery on text (`03/05`)](../../../../learning/03-unsupervised-learning/05_topic_discovery_on_text.ipynb) · [Folder 03 README](../../../../learning/03-unsupervised-learning/README.md)
 
 ## 4. Stage 5 — 💥 Break-It at Scale: `ALS(coldStartStrategy="nan")` Fold Poisoning & Unbounded Lineage
 

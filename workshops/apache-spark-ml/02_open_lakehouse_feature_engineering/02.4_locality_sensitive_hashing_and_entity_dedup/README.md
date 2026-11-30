@@ -51,40 +51,47 @@ flowchart LR
    - `HashingTF` projects tokens statelessly into a fixed-length vector of size `numFeatures` using MurmurHash3. Setting `binary=True` clamps all non-zero term counts to `1.0`, which is the exact set-indicator representation required by `MinHashLSH`.
 
 ### 3.2 Inverse Document Frequency (`IDF` / `IDFModel`) & Skip-Gram Embeddings (`Word2Vec` / `Word2VecModel`)
-- **`IDF`:** Scales term frequencies by the logarithmic inverse document frequency learned on `train_df`:
-  $$\text{IDF}(t) = \ln \left( \frac{N_{\text{train}} + 1}{\text{DF}(t) + 1} \right)$$
-  where $\text{DF}(t)$ is the number of training documents containing term $t$ (filtered by `minDocFreq`).
-- **`Word2Vec`:** Trains a distributed Skip-gram neural architecture maximizing the average log-probability of context words within window size $c$ (`windowSize=5`, `vectorSize=16`):
-  $$\mathcal{L}_{\text{SG}} = \frac{1}{T} \sum_{t=1}^{T} \sum_{-c \le j \le c, j \neq 0} \ln P(w_{t+j} \mid w_t)$$
-  `Word2VecModel.transform()` averages the word vectors in each document to produce a dense semantic vector $\mathbf{v} \in \mathbb{R}^{d}$, and `Word2VecModel.findSynonyms(word, num)` retrieves cosine-nearest vocabulary terms.
+- **`IDF`:** Scales term frequencies on `train_df` by `ln((N_train + 1) / (DF(t) + 1))` (filtered by `minDocFreq`), boosting rare identifiers and merchant codes while dampening ubiquitous boilerplate words.
+- **`Word2Vec`:** Trains a distributed Skip-gram context model (`windowSize=5`, `vectorSize=16`) so co-occurring catalog tokens map to nearby dense vectors; `Word2VecModel.transform()` averages token vectors per record and `findSynonyms(word, num)` retrieves cosine-nearest terms.
 
 ### 3.3 1-D Discrete Cosine Transform (`DCT`) for Numeric Signal Trajectories
-Given a length-$M$ numeric time-series vector $\mathbf{x} = [x_0, x_1, \dots, x_{M-1}]^\top$ (for example, a customer's trailing $M$ monthly spend buckets), `DCT(inverse=False)` transforms $\mathbf{x}$ into $M$ orthogonal frequency coefficients $y_k$:
-$$y_k = \alpha_k \sum_{n=0}^{M-1} x_n \cos \left( \frac{\pi (2n + 1) k}{2M} \right), \qquad \alpha_0 = \sqrt{\frac{1}{M}}, \quad \alpha_{k > 0} = \sqrt{\frac{2}{M}}$$
-Keeping the low-frequency `DCT` coefficients summarizes level, trend, and seasonality while filtering high-frequency transactional jitter prior to Euclidean LSH indexing.
+- **`DCT(inverse=False)`:** Projects an ordered length-$M$ customer spend or telemetry time series onto orthogonal cosine basis curves; keeping the leading low-frequency coefficients captures level, trend, and seasonality while filtering high-frequency transactional noise prior to Euclidean LSH indexing.
 
-## 4. Mathematical Mechanics of Locality-Sensitive Hashing (LSH)
+## 🧠 Intuition First
 
-Exact pairwise deduplication across $N$ catalog entities requires $\binom{N}{2} = O(N^2)$ comparisons ($5 \times 10^{11}$ comparisons at $N = 10^6$). LSH maps similar vectors into the same hash buckets with high probability across $L$ independent hash tables (`numHashTables=L`).
+### Jaccard MinHash & OR-Amplification (`MinHashLSH`)
 
-### 4.1 `MinHashLSH` (`MinHashLSHModel`) — Jaccard Distance over Sparse Sets
-For two binary shingle indicator vectors $\mathbf{A}, \mathbf{B} \in \lbrace 0, 1 \rbrace^{D}$, the **Jaccard distance** is:
-$$d_J(\mathbf{A}, \mathbf{B}) = 1 - \frac{\lvert \mathbf{A} \cap \mathbf{B} \rvert}{\lvert \mathbf{A} \cup \mathbf{B} \rvert}$$
-A random permutation $\pi$ of the $D$ shingle dimensions satisfies the MinHash collision property:
-$$P\left( \min_{a \in \mathbf{A}} \pi(a) = \min_{b \in \mathbf{B}} \pi(b) \right) = 1 - d_J(\mathbf{A}, \mathbf{B})$$
+- **What it does:** Summarizes each sparse binary shingle set by its minimum permuted hash in each table so records with Jaccard overlap `J` collide in a single table with exact probability `J`.
+- **Why you care:** Comparing every pair across `1,000,000` catalog records requires `5.0e11` distance evaluations, whereas LSH bucketing narrows joins to colliding candidates before Spark's exact `threshold` filter removes false positives.
+- **Knob to turn:** `numHashTables` (`L`, default `1`). Spark ML computes **one scalar hash per table (OR-only amplification, with no multi-row AND-banding)**: raising `L` (`3–8`) lifts true-match recall as `1 - (1 - J)^L`, while linearly increasing shuffle bytes `O(L * N)` and false-candidate pairs that exact Jaccard distance pruning (`distCol <= threshold`) must discard. Upstream `HashingTF(binary=True)` vectors must always have `nnz >= 1`.
+- **Formula:**
+  $$P_{\text{candidate}}(\text{collide in } \ge 1 \text{ of } L \text{ tables}) = 1 - (1 - J)^L, \qquad J(A, B) = \frac{\lvert A \cap B \rvert}{\lvert A \cup B \rvert}$$
+- **Python intuition:**
+  ```python
+  jaccard = len(shingles_a & shingles_b) / len(shingles_a | shingles_b)
+  candidate_prob = 1.0 - (1.0 - jaccard) ** num_hash_tables  # Spark OR-only amplification
+  ```
+- **Worked example:** See the recall table in Section 7: at `numHashTables=5`, a true duplicate pair with `J = 0.60` (`d_J = 0.40`) collides `98.98%` of the time, while a noisy pair with `J = 0.30` (`d_J = 0.70`) also collides `83.19%` of the time and is pruned by exact `d_J <= 0.40` verification.
+- **Go deeper:** [Hashing and similarity sketches (`00/08`)](../../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb) · [EDA for text and LLM datasets (`01/05`)](../../../../learning/01-exploratory-data-analysis/05_eda_for_text_and_llm_datasets.ipynb) · [Dedup, decontamination, and splits (`19/04`)](../../../../learning/19-dataset-engineering-and-synthetic-data/04_dedup_decontamination_and_splits.ipynb)
 
 > [!CAUTION]
 > **All-Zero Sparse Vector Trap in `MinHashLSH`:** `MinHashLSH` is undefined on empty sets ($\mathbf{A} = \emptyset$). If a row produces an all-zero sparse vector after `StopWordsRemover` / `HashingTF`, `MinHashLSHModel.transform()` or `approxSimilarityJoin()` raises `IllegalArgumentException: Must have at least 1 non zero entry`. Always filter out zero-norm rows (or append a fallback sentinel token) before calling `MinHashLSH`.
 
-### 4.2 `BucketedRandomProjectionLSH` (`BucketedRandomProjectionLSHModel`) — Euclidean ($L_2$) Distance
-For dense vectors $\mathbf{x}, \mathbf{y} \in \mathbb{R}^{d}$, `BucketedRandomProjectionLSH` projects each vector onto $L$ random unit normal hyperplanes $\mathbf{v}_m \sim \mathcal{N}(\mathbf{0}, \mathbf{I}_d)$ and discretizes by bucket width $w$ (`bucketLength=w`):
-$$h_m(\mathbf{x}) = \left\lfloor \frac{\mathbf{x} \cdot \mathbf{v}_m}{w} \right\rfloor$$
-With $L$ independent hash tables (OR-amplification), the probability that a true neighbor pair with collision probability $p$ collides in at least one of the $L$ tables is:
-$$P_{\text{candidate}}(\text{collide in } \ge 1 \text{ of } L \text{ tables}) = 1 - (1 - p)^L$$
+### Random Hyperplane Buckets & Signal Compression (`BucketedRandomProjectionLSH`, `Word2Vec`, `IDF` & `DCT`)
 
-### 4.3 Core LSH Query Operations
+- **What it does:** Projects dense `Word2Vec` embeddings and `DCT` trajectory coefficients onto random unit lines and quantizes each projection into buckets of width `bucketLength`.
+- **Why you care:** Token-shingle Jaccard matching misses semantic paraphrases and parallel customer spend curves that share zero surface strings.
+- **Knob to turn:** `bucketLength` (`w`, sets bucket width `floor((x @ v) / w)` — start near `1.5x` your target `L2` distance on normalized vectors; wider buckets raise recall at higher reducer cost) and `numHashTables` (`3–8` independent unit projections).
+- **Python intuition:**
+  ```python
+  bucket_id = np.floor((dense_vec @ unit_normal_vec) / bucket_length)
+  idf_weight = np.log((n_train_docs + 1.0) / (doc_freq + 1.0))
+  ```
+- **Go deeper:** [Hashing and similarity sketches (`00/08`)](../../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Vector indexes and ANN (`08/05`)](../../../../learning/08-embeddings/05_vector_indexes_and_ann.ipynb) · [Word2Vec from scratch (`08/02`)](../../../../learning/08-embeddings/02_word2vec_from_scratch.ipynb) · [TF-IDF and BM25 from scratch (`10/02`)](../../../../learning/10-nlp-foundations/02_tfidf_and_bm25_from_scratch.ipynb)
+
+### Core LSH Query Operations
 - **`approxSimilarityJoin(datasetA, datasetB, threshold, distCol="distCol")`:** Performs a distributed hash-bucket shuffle join and emits all candidate pairs $(a, b)$ whose exact distance (`d_J` or $L_2$) is strictly below `threshold`.
-- **`approxNearestNeighbors(dataset, key, numNearestNeighbors, distCol="distCol")`:** hashes a single query vector `key` into its $L$ buckets, filters `dataset` to matching bucket rows, and returns the top-$k$ closest records by exact distance.
+- **`approxNearestNeighbors(dataset, key, numNearestNeighbors, distCol="distCol")`:** Hashes a single query vector `key` into its $L$ buckets, filters `dataset` to matching bucket rows, and returns the top-$k$ closest records by exact distance.
 
 ## 5. Official Apache Spark ML Documentation References
 
@@ -135,7 +142,7 @@ For two merchant records with Jaccard similarity $J = 1 - d_J$:
 | Jaccard Distance $d_J$ | Jaccard Similarity $J = 1 - d_J$ | Collision Prob ($L = 1$) | Collision Prob ($L = 3$) | Collision Prob ($L = 5$) | Collision Prob ($L = 8$) |
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | $0.10$ | $0.90$ | $0.900$ | $0.999$ | $0.99999$ | $1.0000$ |
-| $0.25$ | $0.75$ | $0.750$ | $0.984$ | $0.9990$ | $0.9999$ |
+| $0.25$ | $0.75$ | $0.7500$ | $0.9844$ | $0.9990$ | $1.0000$ (`0.999985`) |
 | $0.40$ | $0.60$ | $0.600$ | $0.936$ | $0.9898$ | $0.9993$ |
 | $0.70$ | $0.30$ | $0.300$ | $0.657$ | $0.8319$ | $0.9424$ |
 | $0.90$ | $0.10$ | $0.100$ | $0.271$ | $0.4095$ | $0.5695$ |

@@ -49,50 +49,41 @@ flowchart TB
     Velox --> Shuffle
 ```
 
-## 3. Mathematical Foundations & 3x3 Hand-Calculated Numerical Example
+## 3. Intuition & One Worked Example
 
-Let us formalize the exact quantitative rules governing **Adaptive Query Execution (AQE) skew partition detection and splitting (`OptimizeSkewedJoin`)**, **UnifiedMemoryManager off-heap reservation sizing**, and **FinOps cost-per-TB normalization**, followed by a complete **3-partition by 3-metric hand-calculated walkthrough**.
+Lessons `03.1` through `03.3` tune three runtime levers that control shuffle stragglers, columnar C++ SIMD throughput, and cluster unit cost: **Adaptive Query Execution (AQE) coalescing and skew splitting**, **Velox off-heap memory sizing**, and **Amdahl qualification (`run-nqe-tool`)**.
 
-### 3.1 AQE Skew Detection Criterion & Target Split Count
-During a shuffle join $L \bowtie_{k} R$, AQE pauses at the map-stage shuffle barrier and inspects the exact byte size $B_p$ of each post-shuffle reducer partition $p \in \lbrace 0, 1, \dots, P - 1 \rbrace$ from the MapOutputTracker metadata:
+### 3.1 AQE Coalescing (`parallelismFirst`), Skew Split Target & Shuffle Sizing Knobs
+- **What it does:** Pauses at each shuffle stage barrier, reads map-output partition byte counts (`MapOutputTracker`), merges tiny adjacent partitions, and splits oversized join partitions across parallel sub-tasks (`OptimizeSkewedJoin`).
+- **Why you care:** A single Zipfian hot key (`450 MB` vs `15 MB` median) stalls 199 finished tasks behind one spilling straggler, while misunderstood coalescing defaults leave small stages over-partitioned.
+- **Knobs to turn (and misleading defaults):**
+  1. **`spark.sql.adaptive.coalescePartitions.parallelismFirst = true` (default):** Prioritizes cluster core parallelism over target byte size! Setting `spark.sql.adaptive.advisoryPartitionSizeInBytes` (`64 MB` default) merges small shuffle partitions all the way up to `64 MB` **only when `parallelismFirst=false`** (contrast this post-shuffle target with **`spark.sql.files.maxPartitionBytes` (`128 MB` default)**, which sizes initial Parquet/Iceberg file-scan splits).
+  2. **Skew detection (`skewedPartitionFactor = 5.0`, `skewedPartitionThresholdInBytes = 256 MB` default):** Partition $p$ is skewed when $B_p > \tau_{\text{skew}} = \max(\alpha \cdot M_{\text{med}}, \thinspace T_{\min})$. Lower $T_{\min}$ to `32 MB`–`64 MB` on mid-sized tables so `100 MB`–`200 MB` stragglers are still split; optionally set **`spark.shuffle.accurateBlockSkewedFactor`** (default `-1.0`, disabled; e.g. `3.0`–`5.0`) so `HighlyCompressedMapStatus` tracks exact byte sizes of skewed map blocks instead of compressed averages.
+  3. **Skew split target (`OptimizeSkewedJoin.targetSize`):** Spark splits each skewed partition toward **`max(advisoryPartitionSizeInBytes, mean of non-skewed partitions)`** along discrete map-output block boundaries:
+     $$B_{\text{target}} = \max\left(B_{\text{advisory}}, \thinspace \frac{1}{\lvert \mathcal{N} \rvert}\sum_{q \in \mathcal{N}} B_q\right), \qquad \mathcal{N} = \lbrace q : B_q \le \tau_{\text{skew}} \rbrace$$
+- **Python intuition:**
+  ```python
+  import math
+  import numpy as np
 
-1. **Median Partition Byte Size:**
-   Let $B_{(1)} \le B_{(2)} \le \dots \le B_{(P)}$ be the sorted partition byte sizes. The sample median is:
-   $$M_{\text{med}} = \begin{cases} B_{((P+1)/2)} & \text{if } P \text{ is odd} \cr \frac{1}{2}\left(B_{(P/2)} + B_{(P/2 + 1)}\right) & \text{if } P \text{ is even} \end{cases}$$
-2. **AQE Skew Threshold (`skewedPartitionFactor` = $\alpha$, `skewedPartitionThresholdInBytes` = $T_{\min}$):**
-   By default in Spark, $\alpha = 5.0$ (`spark.sql.adaptive.skewJoin.skewedPartitionFactor`) and $T_{\min} = 256\text{ MB}$ (or tuned to $64\text{ MB}$ on mid-sized tables via `spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes`). A partition $p$ is classified as **skewed** if and only if:
-   $$B_p > \tau_{\text{skew}} \quad \text{where} \quad \tau_{\text{skew}} = \max\left(\alpha \cdot M_{\text{med}}, \thinspace T_{\min}\right)$$
-3. **Sub-Partition Split Count ($K_p$):**
-   Let $B_{\text{target}} = \max\left(M_{\text{med}}, \thinspace B_{\text{advisory}}\right)$ where $B_{\text{advisory}}$ is `spark.sql.adaptive.advisoryPartitionSizeInBytes` (default $64\text{ MB}$). A skewed partition $p$ is dynamically split into $K_p$ parallel sub-tasks, while the matching partition on the opposite side of the join is replicated $K_p$ times:
-   $$K_p = \max\left(1, \thinspace \left\lceil \frac{B_p}{B_{\text{target}}} \right\rceil\right)$$
+  med_mb = float(np.median(part_mb))
+  skew_thr_mb = max(skew_factor * med_mb, skew_min_mb)          # default: max(5.0 * med, 256.0)
+  non_skew_mean_mb = float(np.mean([b for b in part_mb if b <= skew_thr_mb]))
+  target_mb = max(advisory_mb, non_skew_mean_mb)                # OptimizeSkewedJoin.targetSize
+  ideal_splits = math.ceil(skewed_part_mb / target_mb)          # ~7-8 tasks along map block boundaries
+  ```
+- **Off-heap & SIMD intuition (`03.1`, `03.3`):** Reserve `40%–50%` of container RAM in `spark.memory.offHeap.size` (`spark.memory.offHeap.enabled=true`) so Meta Velox C++ Arrow vectors and hash tables spill cleanly via `UnifiedMemoryManager`, and use $N$-bucket key salting (`F.pmod(F.xxhash64(...), N)`) when skew hits a non-join `GROUP BY`.
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Vectorized vs. row-based processing (`00/07`)](../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Latency anatomy and roofline (`17/01`)](../../../learning/17-inference-optimization-and-serving/01_latency_anatomy_and_roofline.ipynb) · [Batching and KV cache management (`17/03`)](../../../learning/17-inference-optimization-and-serving/03_batching_and_kv_cache_management.ipynb) · [Serving economics simulator (`17/06`)](../../../learning/17-inference-optimization-and-serving/06_serving_economics_simulator.ipynb)
 
-### 3.2 `UnifiedMemoryManager` On-Heap + Off-Heap Allocation Model
-For an executor container provisioned with total physical RAM $M_{\text{container}}$ under YARN / Kubernetes / Serverless Spark:
-1. **Off-Heap Native Pool (`spark.memory.offHeap.size` = $M_{\text{off}}$):** Dedicated to Meta Velox C++ columnar vectors, hash tables, and Arrow buffers when `spark.memory.offHeap.enabled = true`.
-2. **JVM Heap ($M_{\text{heap}}$) & Container Overhead ($M_{\text{overhead}}$):**
-   $$M_{\text{container}} = M_{\text{heap}} + M_{\text{off}} + M_{\text{overhead}}$$
-   Inside the JVM, `UnifiedMemoryManager` manages the unified pool $M_{\text{unified}} = \beta (M_{\text{heap}} - 300\text{ MB}) + M_{\text{off}}$ (with $\beta = 0.60$ default `spark.memory.fraction`), dynamically borrowing between execution (shuffles/joins) and storage (cached blocks).
+### 3.2 Worked Example: AQE Skew Detection & Split Sizing on `[10, 14, 15, 18, 450] MB`
+Consider a 5-partition post-shuffle join stage ($P = 5$) with partition sizes $B = [10, 14, 15, 18, 450]\text{ MB}$, `skewedPartitionFactor = 5.0`, tuned `skewedPartitionThresholdInBytes = 64 MB` (noting default `256 MB` also flags `450 MB`), `advisoryPartitionSizeInBytes = 64 MB`, and `parallelismFirst = false`:
 
-### 3.3 3x3 Hand-Calculated Numerical Example
-Consider a 3-partition shuffle stage ($P = 3$: Partition 0, Partition 1, Partition 2) configured with AQE skew parameters $\alpha = 5.0$, $T_{\min} = 64\text{ MB}$, and $B_{\text{advisory}} = 64\text{ MB}$. Let us work the exact AQE skew threshold, sub-partition split factor $K_p$, and per-task wall-clock duration across the 3 partitions by hand:
+| Partition Group | Post-Shuffle Size $B_p$ | Skew Threshold $\tau_{\text{skew}} = \max(5 \times 15, 64)$ | Non-Skewed Mean & Split Target $B_{\text{target}}$ | Post-AQE Physical Execution Plan | Latency at $16\text{ MB/s}$ (Pre $\to$ Post) |
+| :--- | :---: | :---: | :---: | :--- | :---: |
+| **Partitions 0–3** | `10, 14, 15, 18 MB` (`57 MB` sum) | $M_{\text{med}} = 15\text{ MB} \implies \tau_{\text{skew}} = \mathbf{75\text{ MB}}$ | Mean $= \frac{10 + 14 + 15 + 18}{4} = \mathbf{14.25\text{ MB}}$ | **Normal** ($B_p \le 75\text{ MB}$); coalesced into **1 task** (`57 MB <= 64 MB`) when `parallelismFirst=false` | `1.13 s` max $\to$ **`3.56 s`** (`57 / 16`) |
+| **Partition 4 (Hot Key)** | **`450 MB`** | `450 MB > 75 MB` (**Skewed!**) | $\max(64, 14.25) = \mathbf{64.00\text{ MB}}$ | Split into $\lceil 450 / 64 \rceil = \mathbf{8}$ ideal sub-tasks (**about `7–8` tasks** along map-output block boundaries) | **`28.13 s`** straggler $\to$ **`~3.52–4.02 s`** |
 
-| Partition $p$ | Post-Shuffle Size $B_p$ (MB) | Median & Skew Threshold $\tau_{\text{skew}} = \max(5 M_{\text{med}}, 64)$ | Skew Classification ($B_p > \tau_{\text{skew}}$?) | Target Sub-Task Split Count $K_p = \lceil B_p / B_{\text{target}} \rceil$ | Pre-AQE Task Latency at $16\text{ MB/s}$ (s) | Post-AQE Max Sub-Task Latency at $16\text{ MB/s}$ (s) |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Partition 0** | $12\text{ MB}$ | $M_{\text{med}} = 16\text{ MB}$, $\tau_{\text{skew}} = \max(80, 64) = \mathbf{80\text{ MB}}$ | $12 \le 80$ (**Normal**) | $K_0 = \mathbf{1}$ (Coalesced with Partition 1) | $12 / 16 = \mathbf{0.75\text{ s}}$ | $(12 + 16) / 16 = \mathbf{1.75\text{ s}}$ (Coalesced) |
-| **Partition 1** | $16\text{ MB}$ | $M_{\text{med}} = 16\text{ MB}$, $\tau_{\text{skew}} = \max(80, 64) = \mathbf{80\text{ MB}}$ | $16 \le 80$ (**Normal**) | $K_1 = \mathbf{1}$ (Coalesced with Partition 0) | $16 / 16 = \mathbf{1.00\text{ s}}$ | Merged into 28 MB coalesced task ($\mathbf{1.75\text{ s}}$) |
-| **Partition 2** | $320\text{ MB}$ | $M_{\text{med}} = 16\text{ MB}$, $\tau_{\text{skew}} = \max(80, 64) = \mathbf{80\text{ MB}}$ | $320 > 80$ (**Skewed!**) | $K_2 = \lceil 320 / 64 \rceil = \mathbf{5\text{ sub-tasks}}$ | $320 / 16 = \mathbf{20.00\text{ s}}$ (Straggler!) | $(320 / 5) / 16 = 64 / 16 = \mathbf{4.00\text{ s}}$ |
-
-#### Step-by-Step Hand Verification
-1. **Step 1 — Computing Median $M_{\text{med}}$ and Skew Threshold $\tau_{\text{skew}}$:**
-   - Sorted partition sizes across the $P = 3$ partitions: $B_{(1)} = 12\text{ MB}$, $B_{(2)} = 16\text{ MB}$, $B_{(3)} = 320\text{ MB}$.
-   - Sample median: $M_{\text{med}} = B_{(2)} = 16\text{ MB}$.
-   - Skew threshold: $\tau_{\text{skew}} = \max(\alpha \cdot M_{\text{med}}, T_{\min}) = \max(5.0 \times 16\text{ MB}, 64\text{ MB}) = \max(80\text{ MB}, 64\text{ MB}) = 80\text{ MB}$.
-2. **Step 2 — Evaluating Partition Coalescing (`CoalesceShufflePartitions`) and Skew Splitting (`OptimizeSkewedJoin`):**
-   - Partitions 0 ($12\text{ MB}$) and 1 ($16\text{ MB}$) are both below $\tau_{\text{skew}} = 80\text{ MB}$ and their combined size ($12 + 16 = 28\text{ MB}$) is below $B_{\text{advisory}} = 64\text{ MB}$. AQE's `CoalesceShufflePartitions` rule merges them into a single $28\text{ MB}$ task, saving task scheduling overhead.
-   - Partition 2 ($320\text{ MB}$) exceeds $\tau_{\text{skew}} = 80\text{ MB}$ by $4\times$. With $B_{\text{target}} = \max(M_{\text{med}}, B_{\text{advisory}}) = \max(16\text{ MB}, 64\text{ MB}) = 64\text{ MB}$, AQE splits Partition 2 into $K_2 = \lceil 320 / 64 \rceil = 5$ parallel sub-tasks of $64\text{ MB}$ each (`CustomShuffleReader` with `isSkewed=true`).
-3. **Step 3 — Stage Latency Speedup:**
-   - Before AQE skew splitting, stage wall-clock time is bounded by the slowest straggler task: $\max(0.75, 1.00, 20.00) = 20.00\text{ seconds}$.
-   - After AQE coalescing and 5-way skew splitting across 6 available executor cores, stage wall-clock time drops to $\max(1.75, 4.00) = 4.00\text{ seconds}$—an immediate **$5.0\times$ stage speedup** with zero manual SQL rewrite!
+Because `max(64 MB, 14.25 MB) = 64 MB`, `OptimizeSkewedJoin` splits the `450 MB` straggler into about `7–8` parallel `AQEShuffleRead(skewed)` tasks (replicating the matching right-side partition across those tasks) and cuts stage wall-clock latency from `28.13 s` down to `~3.6–4.0 s` (**`~7x` stage speedup**).
 
 ## 4. Distributed Engine Internals
 
@@ -100,9 +91,15 @@ Consider a 3-partition shuffle stage ($P = 3$: Partition 0, Partition 1, Partiti
 Understanding the exact Google Cloud Managed Service for Apache Spark runtime version matrix is essential when enabling native query execution:
 1. **Dataproc Serverless Interactive Sessions & Batches (`runtime_version="2.3"` Premium Tier):**
    On Serverless Spark, the native Gluten/Velox C++ **Lightning Engine** (`spark.dataproc.lightningEngine.runtime = "native"`) is currently supported on **Serverless Runtime `2.3` (Premium tier)**, while Serverless Runtime `3.0` (Apache Spark `4.1.2`) runs Lightning Engine's enhanced AQE/columnar optimizations on standard tier and awaits upcoming native C++ rollout. Therefore, `spark_ml_lab.sessions.get_spark_session(..., runtime_version="2.3", enable_lightning_nqe=True)` targets `2.3` when demonstrating native C++ Gluten/Velox execution on Serverless, and targets `3.0` (`4.1.2`) for Spark Connect ML, `VariantType`, and GPU workloads.
-2. **Dataproc on Compute Engine Clusters (`3.0.2+` Image Version):**
-   On Dataproc GCE clusters (including **C4A Axion ARM** `c4a-standard-*` and x86 `n2`/`c3` machine families), Lightning Engine native execution is supported on **Dataproc GCE image `3.0.2+`** as well as `2.2` / `2.3` Premium tier clusters.
-3. **Qualification & Speedup Estimation (`run-nqe-tool`):**
+2. **Dataproc on Compute Engine Clusters (`2.3.3+` and `3.0.2+` Image Versions):**
+   On Dataproc GCE clusters (including **C4A Axion ARM** `c4a-standard-*` and x86 `n2`/`c3` machine families), Lightning Engine native execution is supported on **Dataproc GCE images `2.3.3+` and `3.0.2+`**.
+3. **Mandatory Fallback & Unsupported Workload Boundaries (Spark 4.x `ansi.enabled=true`):**
+   Native Velox execution accelerates SQL/DataFrame scans, filters, projections, hash joins, sorts, and aggregations on CPU executors, while automatically falling back or remaining unsupported for four boundary cases:
+   - **ANSI SQL Mode (`spark.sql.ansi.enabled=true`, the Spark 4.x default):** Overflow-checked ANSI arithmetic/cast operators fall back to JVM execution unless supported natively or run with ANSI disabled where policy permits.
+   - **Opaque Python / Java / Hive UDFs:** Force `VeloxColumnarToRow` and `RowToVeloxColumnar` transitions.
+   - **Low-level RDD APIs (`sparkContext` / `.rdd`) and most `pyspark.ml` iterative solvers:** Execute in the JVM or Python workers rather than Velox C++.
+   - **GPU-attached clusters:** Native Velox NQE is a CPU SIMD engine and is incompatible with GPU executor acceleration.
+4. **Qualification & Speedup Estimation (`run-nqe-tool`):**
    Google Cloud provides the Native Query Execution qualification tool (`run-nqe-tool`) which parses Spark event logs (`gs://my-project-id-spark-staging/event-logs/...`) from existing JVM jobs, measures the fraction of CPU time spent in Velox-compatible operators, and outputs a per-application speedup and DCU savings forecast before you migrate production pipelines.
 
 ### 4.2 Iceberg Storage-Partitioned Joins (SPJ) & Key Salting Internals
@@ -123,11 +120,11 @@ sequenceDiagram
     participant AQE as "Catalyst AQE Coordinator<br/>(OptimizeSkewedJoin)"
     participant Red as "Reducer Tasks<br/>(CustomShuffleReader + Velox Join)"
 
-    Map->>Tracker: "1. Emit Shuffle MapStatus (B_0=12MB, B_1=16MB, B_2=320MB)"
+    Map->>Tracker: "1. Emit Shuffle MapStatus ([10, 14, 15, 18, 450] MB)"
     Tracker->>AQE: "2. Report Partition Sizes at Stage Barrier"
-    AQE->>AQE: "3. Compute M_med=16MB, tau_skew=80MB -> Flag Partition 2"
-    AQE->>Red: "4. Coalesce (P0+P1 -> 1 Task) & Split (P2 -> 5 Skew Sub-Tasks)"
-    Red-->>AQE: "5. Complete Native Velox ShuffledHashJoin in 4.0s (5x Speedup)"
+    AQE->>AQE: "3. M_med=15MB, tau_skew=75MB, non-skew mean=14.25MB -> target=max(64,14.25)=64MB"
+    AQE->>Red: "4. Coalesce P0..P3 (parallelismFirst=false) & Split P4 -> ~7-8 Skew Sub-Tasks"
+    Red-->>AQE: "5. Complete Native Velox ShuffledHashJoin (~7x Stage Speedup)"
 ```
 
 ## 5. GCP + Open Source Reference Architecture
@@ -266,7 +263,7 @@ def execute_salted_skew_join(
 Given $P = 5$ post-shuffle partitions with sizes $B = [10, 14, 15, 18, 450]\text{ MB}$, $\alpha = 5.0$, $T_{\min} = 64\text{ MB}$, and $B_{\text{advisory}} = 64\text{ MB}$:
 1. Sorted median ($P = 5$ is odd, index 3): $M_{\text{med}} = 15\text{ MB}$.
 2. Skew threshold: $\tau_{\text{skew}} = \max(5.0 \times 15\text{ MB}, 64\text{ MB}) = \max(75\text{ MB}, 64\text{ MB}) = \mathbf{75\text{ MB}}$.
-3. Partition 5 ($450\text{ MB} > 75\text{ MB}$) is flagged as skewed. Target sub-partition size is $B_{\text{target}} = \max(15\text{ MB}, 64\text{ MB}) = 64\text{ MB}$, so AQE splits Partition 5 into $K_5 = \lceil 450 / 64 \rceil = \lceil 7.03125 \rceil = \mathbf{8\text{ parallel sub-tasks}}$ of $\approx 56.25\text{ MB}$ each, while coalescing the first four partitions ($10 + 14 + 15 + 18 = 57\text{ MB} \le 64\text{ MB}$) into **1 coalesced task** (9 tasks total instead of 1 straggler + 4 tiny tasks).
+3. Partition 5 ($450\text{ MB} > 75\text{ MB}$) is flagged as skewed, and the non-skewed partitions $[10, 14, 15, 18]\text{ MB}$ have mean $\frac{10 + 14 + 15 + 18}{4} = \mathbf{14.25\text{ MB}}$. Target sub-partition size is $B_{\text{target}} = \max(B_{\text{advisory}}, \operatorname{mean}(\text{non-skewed})) = \max(64\text{ MB}, 14.25\text{ MB}) = \mathbf{64\text{ MB}}$, so AQE splits Partition 5 into $\lceil 450 / 64 \rceil = \mathbf{8}$ ideal sub-tasks (**about `7–8` parallel tasks** in practice along map-output block boundaries). Meanwhile, when `spark.sql.adaptive.coalescePartitions.parallelismFirst=false` (overriding Spark's `true` default), AQE coalesces the first four partitions ($57\text{ MB} \le 64\text{ MB}$) into **1 coalesced task**.
 
 #### Solution 3 — When Gluten Falls Back to JVM (`VeloxColumnarToRow`)
 Gluten inserts a `VeloxColumnarToRow` -> JVM operator -> `RowToVeloxColumnar` transition whenever a query invokes:
@@ -488,10 +485,12 @@ The table below provides a complete production copy-paste reference for all Spar
 | `spark.memory.offHeap.enabled` | `true` | `UnifiedMemoryManager` | Enables off-heap memory pool required by Meta Velox Arrow columnar vectors. |
 | `spark.memory.offHeap.size` | `6g` (40%–50% of container) | `UnifiedMemoryManager` | Reserves dedicated off-heap RAM for native hash tables, sorts, and Parquet scanners. |
 | `spark.sql.adaptive.enabled` | `true` | Catalyst AQE | Enables runtime re-optimization at every shuffle stage boundary. |
-| `spark.sql.adaptive.coalescePartitions.enabled` | `true` | Catalyst AQE | Merges small post-shuffle partitions up to `advisoryPartitionSizeInBytes`. |
-| `spark.sql.adaptive.skewJoin.enabled` | `true` | Catalyst AQE | Automatically detects and splits skewed join partitions via `OptimizeSkewedJoin`. |
+| `spark.sql.adaptive.coalescePartitions.enabled` | `true` | Catalyst AQE | Enables post-shuffle coalescing (governed by `parallelismFirst` and `advisoryPartitionSizeInBytes`). |
+| `spark.sql.adaptive.coalescePartitions.parallelismFirst` | `false` (default `true`) | Catalyst AQE | Default `true` favors core parallelism; set `false` so `advisoryPartitionSizeInBytes` (`64 MB`) strictly drives coalescing (vs `spark.sql.files.maxPartitionBytes = 128 MB` on scans). |
+| `spark.sql.adaptive.skewJoin.enabled` | `true` | Catalyst AQE | Splits skewed join partitions toward `max(advisoryPartitionSizeInBytes, mean(non-skewed))`. |
 | `spark.sql.adaptive.skewJoin.skewedPartitionFactor` | `3.0` to `5.0` | Catalyst AQE | Multiplier $\alpha$ over median partition size $M_{\text{med}}$ for flagging skew. |
-| `spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes` | `33554432` ($32\text{ MB}$) to `67108864` ($64\text{ MB}$) | Catalyst AQE | Minimum absolute byte floor $T_{\min}$ before a partition can be split for skew. |
+| `spark.sql.adaptive.skewJoin.skewedPartitionThresholdInBytes` | `33554432` ($32\text{ MB}$) to `67108864` ($64\text{ MB}$) | Catalyst AQE | Minimum byte floor $T_{\min}$ (default `256 MB`) before a partition can be split for skew. |
+| `spark.shuffle.accurateBlockSkewedFactor` | `3.0` to `5.0` (default `-1.0`) | Shuffle Tracker | Optional `spark.shuffle.*` threshold recording exact sizes of oversized map blocks in `HighlyCompressedMapStatus`. |
 | `spark.sql.sources.v2.bucketing.enabled` | `true` | Iceberg SPJ | Enables Storage-Partitioned Joins on co-bucketed BigLake Iceberg tables. |
 | `spark.sql.sources.v2.bucketing.pushPartValues.enabled` | `true` | Iceberg SPJ | Pushes partition bucket keys directly into the V2 scan planner to avoid shuffles. |
 | `spark.sql.iceberg.planning.preserve-data-grouping` | `true` | Iceberg SPJ | Instructs the Iceberg scan planner to group data files by bucket key per task. |

@@ -40,7 +40,7 @@ Each folder answers one core question in the same rhythm: **👀 See → 🛠️
 
 | # | Folder | Core question | ⚡ Express notebooks | Status |
 | :---: | :--- | :--- | :--- | :--- |
-| 00 | [`00-math-for-ai/`](00-math-for-ai/) | What are the ~12 mathematical & computational ideas behind every folder in this curriculum? | *(all 7 self-contained)* | ✅ Ready |
+| 00 | [`00-math-for-ai/`](00-math-for-ai/) | What are the ~12 mathematical & computational ideas behind every folder in this curriculum? | *(all 9 self-contained)* | ✅ Ready |
 
 ### Track 1 — Data and classical ML
 
@@ -116,7 +116,7 @@ Notebooks are committed **with outputs**, so they read well on GitHub before you
 | :--- | :--- |
 | [`shared/learnkit/`](shared/learnkit/) | Tiny helper package: `setup()` / seeding, `colab_setup()` remote Colab bootstrap, `gcp.preflight()` hybrid `# @param` + `.env` cloud config, parity checks and `expect_failure`, bootstrap CIs, latency/token/cost meters, plotting style, cached dataset loaders and synthetic datasets (support tickets, PII samples, a messy web crawl), and `learnkit.llm()` — one interface over an offline **fixture** backend (default), a small **local** Hugging Face model and the **Gemini** API (model name from `.env`) |
 | [`shared/tools/`](shared/tools/) | `py2nb.py` (percent-format source ↔ notebook), `execute_notebooks.py` (headless execution with saved outputs), `lint_notebooks.py` (quality gates, incl. the ⚡ standalone check), `check_links.py` |
-| [`shared/templates/`](shared/templates/) | The notebook template, the folder README template and the [authoring guide](shared/templates/AUTHORING.md) (paired with the [`.gemini/skills/repo-notebook-creator/`](../.gemini/skills/repo-notebook-creator/SKILL.md) workspace skill) |
+| [`shared/templates/`](shared/templates/) | The notebook template, the folder README template and the [authoring guide](shared/templates/AUTHORING.md) |
 | [`shared/fixtures/llm/`](shared/fixtures/llm/) | Recorded and synthetic LLM responses, so notebooks that "call an LLM" run offline and in CI |
 
 ## ✅ Running the checks

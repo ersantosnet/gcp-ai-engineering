@@ -64,53 +64,38 @@ flowchart TB
 2. **Audit the Staged Snapshot:** The quality gate queries `SELECT ... FROM project_lakehouse.gold.customer_features VERSION AS OF 'wap_feature_staging'` to assert zero null primary keys, schema invariants, and Population Stability Index ($\text{PSI} < 0.10$).
 3. **Atomic Fast-Forward Publish (or Drop):** If the audit passes, `CALL project_lakehouse.system.fast_forward('gold.customer_features', 'main', 'wap_feature_staging')` atomically advances the `main` reference from `s0` to `s1` in a single catalog metadata pointer swap ($< 50\text{ ms}$). If the audit fails, the staging branch is dropped (`ALTER TABLE ... DROP BRANCH wap_feature_staging`) and production readers never see a single corrupted row.
 
-## 3. Mathematical Foundations & 3x3 Hand-Calculated Numerical Example
+## 3. Intuition & One Worked Example
 
-In Lesson `02.4`, we resolve duplicate entities and near-duplicate text descriptions across tens of millions of lakehouse records using **Locality-Sensitive Hashing (`MinHashLSH` for sparse shingle sets and `BucketedRandomProjectionLSH` for dense Euclidean vectors)** alongside **FeatureHasher**, **PCA**, and **ChiSqSelector** (`02.3`). Let us derive the mathematics of Jaccard similarity, MinHash permutations, and LSH banding collision probabilities, then work a **3-document by 3-shingle example by hand**.
+Across Lessons `02.1` through `02.4`, open lakehouse metadata pruning (`CLUSTER BY`, Puffin deletion vectors) and randomized sketching (`FeatureHasher`, `MinHashLSH`, `BucketedRandomProjectionLSH`) turn quadratic scans into linear passes.
 
-### 3.1 Jaccard Similarity, MinHash Signatures & LSH Banding Probability
-Given two tokenized documents or categorical feature sets $A, B \subseteq \mathcal{U}$ from a universe of $M$ shingles:
+### 3.1 Feature Hashing, Random Projections & Spark's OR-Only LSH Amplification
+- **Signed vs. unsigned feature hashing (`FeatureHasher`, `02.3`):** Spark maps tokens to `numFeatures` buckets via unsigned `MurmurHash3` (`seed=42`), whereas scikit-learn's `FeatureHasher(alternate_sign=True)` multiplies by a $\pm 1$ sign hash so collisions cancel in expectation. Sizing `numFeatures` well above active vocabulary cardinality bounds collision rates (`MurmurHash3` has no measurable non-power-of-two modulo skew).
+- **Euclidean random projections (`BucketedRandomProjectionLSH`, `02.4`):** Projects dense vectors $u \in \mathbb{R}^d$ onto random unit vectors $\omega_m$ and quantizes into bins of width $w$ (`bucketLength`): $h_{\omega_m, w}(u) = \lfloor (u \cdot \omega_m) / w \rfloor$.
+- **MinHash & OR-only amplification across `numHashTables` (`MinHashLSH`, `02.4`):** For non-empty token sets $A, B$, a single minimum hash collides with probability equal to exact Jaccard similarity $J(A, B) = \lvert A \cap B \rvert / \lvert A \cup B \rvert$ ($d_J = 1 - J$). Unlike textbook LSH schemes that group $b$ bands of $r$ rows ($1 - (1 - J^r)^b$ S-curve), **Spark ML computes one scalar hash per table ($L = \text{numHashTables}$) and applies OR-amplification only**: two records become a candidate pair if they collide in **at least one** of the $L$ tables:
+  $$P_{\text{candidate}}(J) = 1 - (1 - J)^L$$
+- **Python intuition:**
+  ```python
+  # Spark MinHashLSH OR-only candidate inclusion probability across L = numHashTables
+  jaccard = len(set_a & set_b) / len(set_a | set_b)
+  p_candidate = 1.0 - (1.0 - jaccard) ** num_hash_tables
+  # Spark BucketedRandomProjectionLSH scalar bucket ID per hash table
+  bucket_id = np.floor((u_vec @ unit_omega) / bucket_length)
+  ```
+- **Knob to turn:** Raising `numHashTables` ($L$) increases true-match recall ($1 - (1 - J)^L$), and **also increases false-candidate collisions** from low-similarity pairs—relying on `approxSimilarityJoin(..., threshold=...)` to compute exact distances on bucket mates and prune false candidates. Always filter empty vectors (`size == 0`) first so `MinHashLSH` never raises `IllegalArgumentException: Must have at least 1 non zero entry`.
+- **Go deeper:** [Hashing and similarity sketches (`00/08`)](../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb) (MinHash unbiasedness proof & textbook S-curve comparison) · [EDA for text and LLM datasets (`01/05`)](../../../learning/01-exploratory-data-analysis/05_eda_for_text_and_llm_datasets.ipynb) · [Dedup, decontamination, and splits (`19/04`)](../../../learning/19-dataset-engineering-and-synthetic-data/04_dedup_decontamination_and_splits.ipynb) · [Vector indexes and ANN (`08/05`)](../../../learning/08-embeddings/05_vector_indexes_and_ann.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Distributed aggregation and parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Vectorized vs. row-based processing (`00/07`)](../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb)
 
-1. **Exact Jaccard Similarity & Distance:**
-   $$J(A, B) = \frac{\lvert A \cap B \rvert}{\lvert A \cup B \rvert} \in [0, 1] \qquad \text{and} \qquad d_J(A, B) = 1 - J(A, B)$$
-2. **MinHash Unbiased Estimator Theorem:**
-   Let $h: \mathcal{U} \to \lbrace 0, 1, \dots, P - 1 \rbrace$ be a universal random permutation hash function ($h(x) = (a \cdot x + b) \bmod P$), and define the minimum hash signature of set $A$ as $h_{\min}(A) = \min_{x \in A} h(x)$. Because every element in $A \cup B$ is equally likely to map to the minimum hash value across $A \cup B$, the collision probability equals the exact Jaccard similarity:
-   $$\Pr\lbrace h_{\min}(A) = h_{\min}(B) \rbrace = \frac{\lvert A \cap B \rvert}{\lvert A \cup B \rvert} = J(A, B)$$
-3. **Amplification via Banding (`numHashTables` = $b$ bands of $r$ rows each):**
-   Suppose we compute $K = b \cdot r$ independent MinHash functions and partition the signature into $b$ bands (`numHashTables` in Spark `MinHashLSH`, where Spark defaults to $r = 1$ hash per table or concatenates sub-hashes). Two records become a candidate pair if they collide in **at least one** of the $b$ bands. For true Jaccard similarity $s = J(A, B)$:
-   - Probability of matching all $r$ hashes inside a single band: $s^r$
-   - Probability of *not* matching in a single band: $1 - s^r$
-   - Probability of *not* matching in any of the $b$ independent bands: $(1 - s^r)^b$
-   - **Candidate Pair Inclusion Probability (S-Curve):**
-     $$P_{\text{candidate}}(s) = 1 - (1 - s^r)^b$$
-4. **Euclidean LSH (`BucketedRandomProjectionLSH`):**
-   For dense feature vectors $u, v \in \mathbb{R}^d$, each random unit projection vector $\omega_m \sim \mathcal{N}(0, I_d)$ projects $u$ into bucket width $w$ (`bucketLength`):
-   $$h_{\omega_m, w}(u) = \left\lfloor \frac{u \cdot \omega_m}{w} \right\rfloor$$
+### 3.2 Worked Example: `MinHashLSH` Recall vs. Exact-Distance Pruning (`threshold = 0.40`)
+Consider 3 merchant descriptors over 3-gram shingles ($s_0 = \text{"gcp"}$, $s_1 = \text{"pay"}$, $s_2 = \text{"llc"}$) queried with `approxSimilarityJoin(df, df, threshold=0.40)` (requiring exact Jaccard distance $d_J = 1 - J < 0.40$, i.e., $J > 0.60$) across `numHashTables` $L \in \lbrace 1, 3, 5 \rbrace$:
 
-### 3.2 3x3 Hand-Calculated Numerical Example
-Consider 3 merchant descriptor records ($D_1, D_2, D_3$) represented over 3 character 3-gram shingles ($s_0 = \text{"gcp"}$, $s_1 = \text{"pay"}$, $s_2 = \text{"llc"}$) with 3 MinHash functions ($h_1(x) = (x + 1) \bmod 3$, $h_2(x) = (2x + 1) \bmod 3$, and $h_3(x) = (x + 2) \bmod 3$ evaluated on shingle index $x \in \lbrace 0, 1, 2 \rbrace$).
+| Pair vs. $D_1$ (`{gcp, pay, llc}`) | Shingle Overlap $\lvert D_1 \cap D_i \rvert / \lvert D_1 \cup D_i \rvert$ | Exact Jaccard $J$ & Distance $d_J = 1 - J$ | Candidate Prob ($L = 1$): $J$ | Candidate Prob ($L = 3$): $1 - (1 - J)^3$ | Candidate Prob ($L = 5$): $1 - (1 - J)^5$ | Post-Bucket `threshold = 0.40` Outcome |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **$D_1$ (`"gcp pay llc"`)** | $3 / 3$ | $J = 1.0000, \thinspace d_J = 0.0000$ | `1.0000` | `1.0000` | `1.0000` | Self-pair removed (`left_id < right_id`) |
+| **$D_2$ (`"gcp pay"`)** | $2 / 3$ | $J = 0.6667, \thinspace d_J = 0.3333$ | `0.6667` | $26/27 = \mathbf{0.9630}$ | $242/243 = \mathbf{0.9959}$ | **Kept** ($d_J = 0.3333 < 0.40$ true duplicate) |
+| **$D_3$ (`"gcp"`)** | $1 / 3$ | $J = 0.3333, \thinspace d_J = 0.6667$ | `0.3333` | $19/27 = \mathbf{0.7037}$ | $211/243 = \mathbf{0.8683}$ | **Pruned by exact distance check** ($d_J = 0.6667 > 0.40$) |
 
-First, let us evaluate the 3 hash permutations on each shingle index $x \in \lbrace 0, 1, 2 \rbrace$:
-- For $x = 0$: $h_1(0) = 1, \quad h_2(0) = 1, \quad h_3(0) = 2$
-- For $x = 1$: $h_1(1) = 2, \quad h_2(1) = 0, \quad h_3(1) = 0$
-- For $x = 2$: $h_1(2) = 0, \quad h_2(2) = 2, \quad h_3(2) = 1$
-
-Now we assemble the 3-document by 3-shingle characteristic matrix, compute the 3 MinHash signatures $h_{\min}(D_i) = \min_{x \in D_i} h_k(x)$, and evaluate exact vs. estimated Jaccard similarities and $b = 3, r = 1$ LSH collision probabilities:
-
-| Document $D_i$ | Shingle Presence $(s_0, s_1, s_2)$ | Active Shingle Indices | MinHash 1: $h_{1,\min}(D_i)$ | MinHash 2: $h_{2,\min}(D_i)$ | MinHash 3: $h_{3,\min}(D_i)$ | Exact Jaccard vs. $D_1$: $J(D_1, D_i)$ | LSH Candidate Prob ($b=3, r=1$): $1 - (1 - s)^3$ |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **$D_1$ (`"gcp pay llc"`)** | $(1, 1, 1)$ | $\lbrace 0, 1, 2 \rbrace$ | $\min(1, 2, 0) = \mathbf{0}$ | $\min(1, 0, 2) = \mathbf{0}$ | $\min(2, 0, 1) = \mathbf{0}$ | $J(D_1, D_1) = \frac{3}{3} = \mathbf{1.0000}$ | $1 - (1 - 1.0)^3 = \mathbf{1.0000}$ |
-| **$D_2$ (`"gcp pay"`)** | $(1, 1, 0)$ | $\lbrace 0, 1 \rbrace$ | $\min(1, 2) = \mathbf{1}$ | $\min(1, 0) = \mathbf{0}$ | $\min(2, 0) = \mathbf{0}$ | $J(D_1, D_2) = \frac{2}{3} = \mathbf{0.6667}$ | $1 - (1 - 2/3)^3 = \frac{26}{27} = \mathbf{0.9630}$ |
-| **$D_3$ (`"gcp"`)** | $(1, 0, 0)$ | $\lbrace 0 \rbrace$ | $\min(1) = \mathbf{1}$ | $\min(1) = \mathbf{1}$ | $\min(2) = \mathbf{2}$ | $J(D_1, D_3) = \frac{1}{3} = \mathbf{0.3333}$ | $1 - (1 - 1/3)^3 = \frac{19}{27} = \mathbf{0.7037}$ |
-
-#### Step-by-Step Hand Verification
-1. **Comparing $D_1$ and $D_2$:**
-   - Exact intersection $\lvert D_1 \cap D_2 \rvert = \lvert \lbrace 0, 1 \rbrace \rvert = 2$; union $\lvert D_1 \cup D_2 \rvert = \lvert \lbrace 0, 1, 2 \rbrace \rvert = 3 \implies J(D_1, D_2) = \frac{2}{3} \approx 0.6667$, so exact Jaccard distance is $d_J(D_1, D_2) = 1 - \frac{2}{3} = \frac{1}{3} \approx 0.3333$.
-   - MinHash signature match rate across $(h_1, h_2, h_3)$: Signatures are $(0, 0, 0)$ for $D_1$ and $(1, 0, 0)$ for $D_2$. They collide on $h_2$ ($0 = 0$) and $h_3$ ($0 = 0$), yielding an empirical signature agreement of $\frac{2}{3} = 0.6667$ (matching $J(D_1, D_2)$ exactly!).
-   - Because $D_1$ and $D_2$ share bucket `0` in hash tables 2 and 3, `approxSimilarityJoin(df, df, threshold=0.40)` hashes both records into the same reducer partition without ever comparing $D_1$ against unrelated merchants.
-2. **Comparing $D_1$ and $D_3$:**
-   - Exact intersection $\lvert D_1 \cap D_3 \rvert = \lvert \lbrace 0 \rbrace \rvert = 1$; union $\lvert D_1 \cup D_3 \rvert = 3 \implies J(D_1, D_3) = \frac{1}{3} \approx 0.3333$, and distance $d_J(D_1, D_3) = \frac{2}{3} \approx 0.6667 > 0.40$ threshold.
-   - Notice that across all 3 hash tables, $(0, 0, 0)$ and $(1, 1, 2)$ have zero bucket collisions, so the dissimilar pair $(D_1, D_3)$ is pruned before any exact distance computation occurs!
+Notice why the two-stage pipeline matters for dissimilar pair $(D_1, D_3)$:
+1. **OR-amplification widens the candidate funnel:** At $L = 3$ hash tables, $(D_1, D_3)$ still has a **$19/27 \approx 0.7037$ (70.37%) probability** of colliding in at least one bucket (rising to `86.83%` at $L = 5$). Hashing alone only skips pairs that miss *every* bucket across all $L$ tables (over 99% of completely disjoint $J = 0$ merchant pairs).
+2. **Exact-distance threshold prunes false candidates:** Whenever $(D_1, D_3)$ collides in any of the $L$ hash tables, Spark evaluates exact Jaccard distance $d_J(D_1, D_3) = 0.6667$ on the bucketed pair and **prunes $(D_1, D_3)$ via the exact `threshold = 0.40` filter** (`0.6667 > 0.40`), guaranteeing zero false-positive merges while avoiding an $O(N^2)$ Cartesian join.
 
 ## 4. Distributed Engine Internals
 
@@ -302,7 +287,7 @@ def deduplicate_merchants_with_lsh(
     merchants_df: DataFrame,
     jaccard_distance_threshold: float = 0.35,
 ) -> DataFrame:
-    """Resolve near-duplicate merchant descriptions in O(N * b) via MinHashLSH."""
+    """Resolve near-duplicate merchant descriptions in O(N * L) via MinHashLSH (OR-amplification)."""
     tokenizer = RegexTokenizer(
         inputCol="merchant_descriptor",
         outputCol="tokens",
@@ -376,7 +361,7 @@ Use the table below to choose the right Open Lakehouse table format, catalog con
 ### Self-Check Review Questions
 1. **WAP Branch Isolation:** Suppose a streaming feature pipeline sets `spark.wap.branch = "wap_hourly_20261108"` and appends 5 million rows, but the downstream PSI drift check fails. What snapshot does a concurrent BigQuery or Spark reader on `main` see during and after the failed audit, and how many data files on `main` must be rewritten to roll back the failed staging branch?
 2. **BigLake REST Headers:** What two HTTP headers must be configured on `spark.sql.catalog.<alias>.header.*` when connecting Managed Spark to `https://biglake.googleapis.com/iceberg/v1/restcatalog`, and what specific error occurs if `x-goog-user-project` is omitted?
-3. **LSH Collision Probability Calculation:** Two merchant strings have true Jaccard similarity $s = J(A, B) = 0.50$. If you configure `MinHashLSH(numHashTables=4)` ($b = 4, r = 1$), what is the exact probability $P_{\text{candidate}}(0.50) = 1 - (1 - 0.50^1)^4$ that `approxSimilarityJoin` evaluates them as a candidate pair? How does that compare to the cost of an $O(N^2)$ Cartesian join on $N = 10^6$ rows?
+3. **LSH Collision Probability Calculation:** Two merchant strings have true Jaccard similarity $J(A, B) = 0.50$. If you configure `MinHashLSH(numHashTables=4)` ($L = 4$ independent single-hash tables under Spark's OR-only amplification), what is the exact probability $P_{\text{candidate}}(0.50) = 1 - (1 - 0.50)^4$ that `approxSimilarityJoin` evaluates them as a candidate pair, and what step removes false candidates that collide by chance?
 4. **Iceberg v3 Puffin DVs vs. v2 Position Deletes:** Why does Iceberg v3 enforce a cardinality invariant of *at most one* Puffin Deletion Vector per data file, and how does this change read-time scan complexity prior to `rewrite_data_files` compaction?
 
 ### Official Documentation References
@@ -468,9 +453,9 @@ The two required HTTP headers on `spark.sql.catalog.<alias>.header.*` are:
 2. `spark.sql.catalog.<alias>.header.X-Iceberg-Access-Delegation = vended-credentials`: Requests short-lived, table-scoped GCS OAuth tokens vended dynamically by BigLake so Spark executors read and write Parquet/Puffin objects without requiring broad bucket-wide IAM bindings.
 
 #### Solution 3 — LSH Candidate Inclusion Probability & Complexity Reduction
-For true Jaccard similarity $s = 0.50$ with `MinHashLSH(numHashTables=4)` ($b = 4, r = 1$):
-$$P_{\text{candidate}}(0.50) = 1 - (1 - 0.50^1)^4 = 1 - (0.50)^4 = 1 - 0.0625 = \mathbf{0.9375}$$
-This yields a 93.75% candidate recall rate. If we increase `numHashTables` to $b = 6$, recall rises to $1 - 0.50^6 = 0.9844$ (98.44% recall). On $N = 10^6$ merchant records, a naive Cartesian self-join evaluates $\binom{10^6}{2} \approx 5 \times 10^{11}$ pairs ($500\text{ billion}$ comparisons), whereas `MinHashLSH` with $b = 4$ hashes each record 4 times ($4 \times 10^6$ linear hash operations) and only computes exact Jaccard distances inside buckets with collisions—typically reducing total pairwise comparisons by more than 99.5%.
+For true Jaccard similarity $J = 0.50$ with `MinHashLSH(numHashTables=4)` ($L = 4$ OR-amplified tables, one hash per table):
+$$P_{\text{candidate}}(0.50) = 1 - (1 - 0.50)^4 = 1 - (0.50)^4 = 1 - 0.0625 = \mathbf{0.9375}$$
+This yields a 93.75% candidate recall rate (rising to $1 - 0.50^6 = 0.9844$, or 98.44% recall, at $L = 6$). On $N = 10^6$ merchant records, a naive Cartesian self-join evaluates $\binom{10^6}{2} \approx 5 \times 10^{11}$ pairs, whereas `MinHashLSH` hashes each record $L = 4$ times ($4 \times 10^6$ linear hash operations), evaluates exact Jaccard distance only on bucket-colliding candidates, and relies on the exact `threshold` filter to prune any low-similarity pairs that collided in one of the $L$ tables.
 
 #### Solution 4 — Iceberg v3 Puffin Deletion Vector Cardinality Invariant
 In Iceberg Format v2, every `MERGE INTO` or `DELETE` commit can emit a new position-delete Parquet file per data partition. After $K$ commits, a scan over a single data file must open and merge $O(K)$ separate delete files. Iceberg Format v3 enforces **at most one Puffin Deletion Vector (`.puffin` Roaring bitmap) per data file**: whenever a new commit deletes additional row positions from an existing Parquet file, the writer reads the existing Roaring bitmap DV, performs a bitwise OR with the new deleted row positions, and writes a single consolidated Puffin DV. Read-time anti-join lookup per data file therefore remains strictly $O(1)$ bitmap membership testing regardless of how many incremental `MERGE` commits have occurred!

@@ -1,13 +1,13 @@
 # Lesson 03.1 — Lightning Engine, Native Query Execution (Gluten + Velox) & `run-nqe-tool` Qualification
 
 > **Module 03 · Lightning Engine, Native Query Execution, AQE Skew Mitigation & Axion/DWS FinOps**
-> **Cloud Runtime:** Managed Service for Apache Spark Serverless Runtime `2.3` (`dataproc.tier=premium`, `spark.dataproc.engine=lightningEngine`, `spark.dataproc.lightningEngine.runtime=native`) and Dataproc on Compute Engine `3.0.2+`
+> **Cloud Runtime:** Managed Service for Apache Spark Serverless Runtime `2.3` (`dataproc.tier=premium`, `spark.dataproc.engine=lightningEngine`, `spark.dataproc.lightningEngine.runtime=native`) and Dataproc on Compute Engine `2.3.3+` / `3.0.2+`
 > **Lakehouse Assets:** `` `nyc_taxi_iceberg`.public_data.nyc_taxicab ``, `` `project_lakehouse`.silver.nyc_taxi_sample ``, and `` `project_lakehouse`.gold.customer_order_features ``
 
 ## 1. Learning Objectives
 
 By the end of this lesson, you will be able to:
-1. Configure **Google Cloud Lightning Engine** and **Native Query Execution (NQE)** on Managed Service for Apache Spark Serverless Runtime `2.3` (`dataproc.tier="premium"`, `spark.dataproc.engine="lightningEngine"`, `spark.dataproc.lightningEngine.runtime="native"`) and compare its deployment model against Dataproc on Compute Engine `3.0.2+`.
+1. Configure **Google Cloud Lightning Engine** and **Native Query Execution (NQE)** on Managed Service for Apache Spark Serverless Runtime `2.3` (`dataproc.tier="premium"`, `spark.dataproc.engine="lightningEngine"`, `spark.dataproc.lightningEngine.runtime="native"`) and compare its deployment model against Dataproc on Compute Engine `2.3.3+` and `3.0.2+`.
 2. Explain how **Apache Gluten** (Substrait physical plan translator) and **Meta Velox** (C++ SIMD columnar execution engine) offload Parquet/Iceberg scans, hash aggregations, filters, projections, and hash joins from the JVM while avoiding costly JNI `ColumnarToRow` / `RowToColumnar` transitions.
 3. Run offline workload qualification over Spark History Server event logs using **`run-nqe-tool`** and interpret its two primary diagnostic outputs: `AppsRecommendedForBoost.tsv` and `UnsupportedOperators.tsv`.
 4. Diagnose configuration errors such as attempting to launch Serverless Lightning Engine NQE on the `standard` compute tier or passing deprecated/invalid runtime property keys.
@@ -51,39 +51,42 @@ flowchart LR
 
 Google Cloud provides two primary deployment targets for Lightning Engine and Native Query Execution:
 
-| Dimension | Managed Spark Serverless Runtime `2.3` | Dataproc on Compute Engine `3.0.2+` (and `2.2` / `2.3`) |
+| Dimension | Managed Spark Serverless Runtime `2.3` | Dataproc on Compute Engine `2.3.3+` or `3.0.2+` |
 | :--- | :--- | :--- |
 | **Compute Tier Requirement** | **Premium Tier mandatory** (`dataproc.tier=premium`) | Standard or Enterprise GCE clusters (`enable-lightning-engine` / NQE properties) |
 | **Engine Property** | `spark.dataproc.engine=lightningEngine` | `spark.dataproc.engine=lightningEngine` |
 | **Native Vector Runtime Property** | `spark.dataproc.lightningEngine.runtime=native` | `spark.dataproc.lightningEngine.runtime=native` |
-| **Default Spark / Python Stack** | Apache Spark `3.5.x` + Lightning Engine C++ Native Runtime, Python `3.11` | Apache Spark `4.0+` (`3.0.2+` image) or `3.5.x` (`2.3` image) |
+| **Default Spark / Python Stack** | Apache Spark `3.5.x` + Lightning Engine C++ Native Runtime, Python `3.11` | Apache Spark `4.0+` (`3.0.2+` image) or `3.5.x` (`2.3.3+` image) |
 | **Primary Workload Fit** | Serverless interactive sessions (`ManagedSparkSession`) and ephemeral batch feature pipelines (`submit_serverless_batch`) | Long-running dedicated clusters or custom hardware shapes |
 
 > [!IMPORTANT]
 > **Exact Property Contract (`spark.dataproc.lightningEngine.runtime=native`):**
 > Although the native C++ execution layer uses Apache Gluten and Meta Velox internally, the only valid value for `spark.dataproc.lightningEngine.runtime` is `"native"` (or `"default"` for JVM execution). Never set `spark.dataproc.lightningEngine.runtime` to the name of the C++ library, and never use the deprecated property key `spark.dataproc.runtimeEngine`. In `spark_ml_lab`, passing `runtime_version="2.3"` and `enable_lightning_nqe=True` automatically enforces `dataproc.tier="premium"`, `spark.dataproc.engine="lightningEngine"`, and `spark.dataproc.lightningEngine.runtime="native"`.
 
-## 4. Mathematical Performance Model: SIMD Vectorization vs. JNI Row Transitions
+## 🧠 Intuition First
 
-Let $T_{\text{JVM}}$ denote the wall-clock execution time of a multi-stage SQL/feature pipeline on the standard JVM engine. Under Native Query Execution (`spark.dataproc.lightningEngine.runtime=native`), total execution time $T_{\text{NQE}}$ decomposes into:
+### Vectorized C++ SIMD Offload vs. JNI Row Transitions
+- **What it does:** Executes supported SQL scans, filters, joins, and aggregations inside Meta Velox C++ SIMD vector batches over Arrow memory instead of JVM row loops, paying a copy penalty only when an unsupported operator forces a fallback.
+- **Why you care:** Keeping stages inside contiguous columnar batches cuts SQL feature-engineering wall time by `2x`–`3x`, whereas mid-plan fallbacks trigger repeated `ColumnarToRow` and `RowToColumnar` conversions that make NQE slower than standard JVM execution.
+- **Knob to turn:** Set `dataproc.tier="premium"`, `spark.dataproc.engine="lightningEngine"`, and `spark.dataproc.lightningEngine.runtime="native"` on Serverless Runtime **`2.3`** (or Dataproc on Compute Engine **`2.3.3+`** / **`3.0.2+`**; Serverless `3.0` does not support NQE). Watch three production fallback and compatibility rules:
+  1. **Spark 4.x default ANSI mode falls back:** `spark.sql.ansi.enabled=true` is on by default in Spark 4.x (`3.0.2+` Compute Engine) and **falls back** from NQE to the Spark JVM because strict ANSI overflow/cast exceptions differ from Velox defaults; test with `spark.sql.ansi.enabled=false` when qualifying NQE speedups if strict ANSI traps are not required.
+  2. **Workloads not recommended for NQE:** Custom **UDFs** (`@F.udf` / Hive `GenericUDF`), **RDD** transformations, and **most Spark ML libraries** (`pyspark.ml` iterative JVM solvers) are **not recommended** because they bypass Substrait or execute outside native SQL operators.
+  3. **GPU accelerators fail:** **NQE jobs on GPU accelerators fail**; run CPU NQE feature pipelines separately from NVIDIA L4 GPU training batches.
+- **Formula:**
+  $$T_{\text{NQE}} = (1 - f_{\text{offload}}) T_{\text{JVM}} + \frac{f_{\text{offload}} T_{\text{JVM}}}{S_{\text{SIMD}}} + N_{\text{transitions}} \cdot C_{\text{JNI}}$$
+- **Python intuition:**
+  ```python
+  def estimate_nqe_seconds(t_jvm: float, f_offload: float, n_transitions: int, s_simd: float = 3.2, c_jni: float = 6.0) -> float:
+      return (1.0 - f_offload) * t_jvm + (f_offload * t_jvm) / s_simd + n_transitions * c_jni
+  ```
+- **Worked example:** Starting from a `100.0 s` JVM baseline (`s_simd = 3.2`, `c_jni = 6.0 s` per boundary crossing), replacing `8` interleaved row Python UDFs with native `pyspark.sql.functions` expressions flips a **`0.88x` regression (`113.63 s`)** into a **`2.72x` speedup (`36.75 s`)** in the table below.
+- **Go deeper:** [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Latency anatomy and roofline (`17/01`)](../../../../learning/17-inference-optimization-and-serving/01_latency_anatomy_and_roofline.ipynb) · [Folder 00 README](../../../../learning/00-math-for-ai/README.md)
 
-$$T_{\text{NQE}} = (1 - f_{\text{offload}}) T_{\text{JVM}} + \frac{f_{\text{offload}} T_{\text{JVM}}}{S_{\text{SIMD}}} + N_{\text{transitions}} \cdot C_{\text{JNI}}(R, d)$$
-
-where:
-- $f_{\text{offload}} \in [0, 1]$ is the fraction of stage CPU time spent inside operators supported by Apache Gluten / Meta Velox (`NativeFileScan`, `FilterProject`, `HashAggregation`, `HashBuild`, `HashProbe`, `OrderBy`).
-- $S_{\text{SIMD}} \in [2.2, 4.5]$ is the C++ SIMD and off-heap cache-locality speedup factor over JVM Volcano/WholeStageCodegen execution.
-- $N_{\text{transitions}}$ is the number of `ColumnarToRow` and `RowToColumnar` boundary crossings caused by unsupported mid-plan operators (such as opaque row-based Python UDFs), each incurring serialization cost $C_{\text{JNI}}(R, d)$ proportional to row count $R$ and column count $d$.
-
-### Worked Numerical Example (`3x3` Operator Offload Scenarios)
-Suppose a feature aggregation job takes $T_{\text{JVM}} = 100\text{ s}$ with native speedup factor $S_{\text{SIMD}} = 3.2$ and per-transition JNI penalty $C_{\text{JNI}} = 6.0\text{ s}$:
-
-| Scenario | Offloaded Fraction $f_{\text{offload}}$ | Boundary Crossings $N_{\text{transitions}}$ | Native Runtime $T_{\text{NQE}}$ Calculation | Effective Speedup $T_{\text{JVM}} / T_{\text{NQE}}$ |
+| Workload Scenario | Offloaded Share `f_offload` | JNI Crossings `N_transitions` | Native Runtime `T_NQE` | Effective Speedup |
 | :--- | :---: | :---: | :--- | :---: |
-| **1. Pure Native SQL & Feature Expressions** | $0.92$ | $0$ | $(1 - 0.92)(100) + \frac{92}{3.2} + 0 = 8.0 + 28.75 = 36.75\text{ s}$ | **$2.72\times$** |
-| **2. End-of-Plan Arrow Batch UDF (`predict_batch_udf`)** | $0.85$ | $1$ | $(1 - 0.85)(100) + \frac{85}{3.2} + 1(6.0) = 15.0 + 26.56 + 6.0 = 47.56\text{ s}$ | **$2.10\times$** |
-| **3. Interleaved Row Python UDFs (Thrashing)** | $0.50$ | $8$ | $(1 - 0.50)(100) + \frac{50}{3.2} + 8(6.0) = 50.0 + 15.63 + 48.0 = 113.63\text{ s}$ | **$0.88\times$ (Regression!)** |
-
-**Engineering Takeaway:** Eliminating interleaved row-by-row Python UDFs in favor of native `pyspark.sql.functions` expressions flips Scenario 3 ($0.88\times$ regression) into Scenario 1 ($2.72\times$ acceleration).
+| **1. Pure Native SQL & Feature Expressions** | `0.92` | `0` | `8.00 + 28.75 + 0.00 = 36.75 s` | **`2.72x`** |
+| **2. End-of-Plan Arrow Batch UDF (`predict_batch_udf`)** | `0.85` | `1` | `15.00 + 26.56 + 6.00 = 47.56 s` | **`2.10x`** |
+| **3. Interleaved Row Python UDFs (Thrashing)** | `0.50` | `8` | `50.00 + 15.63 + 48.00 = 113.63 s` | **`0.88x` (Regression)** |
 
 ## 5. Offline Workload Qualification with `run-nqe-tool`
 
@@ -136,10 +139,11 @@ Understanding which Catalyst physical operators execute natively inside the C++ 
 In `spark_ml_lab.sessions.build_spark_properties`, enabling `enable_lightning_nqe=True` enforces strict fail-fast contracts before any RPC is dispatched to the Dataproc control plane:
 
 1. **Serverless Runtime Version Contract (`runtime_version == "2.3"`):**
-   - On Managed Service for Apache Spark (Serverless), Native Query Execution (NQE) is supported on Serverless Runtime **`2.3`** (`dataproc.tier="premium"`).
-   - Passing `runtime_version="3.0"` with `enable_lightning_nqe=True` raises a descriptive `ValueError` instructing the caller to select `runtime_version="2.3"` for Serverless NQE or use a Dataproc on Compute Engine `3.0.2+` cluster with `--Tier=premium`.
-2. **Simultaneous NQE + L4 GPU Mutual Exclusion:**
-   - Passing both `enable_lightning_nqe=True` and `enable_l4_gpu=True` on the same session or batch raises `ValueError: Cannot enable both Lightning Engine CPU NQE (2.3) and RAPIDS L4 GPU (2.2) simultaneously`.
+   - On Managed Service for Apache Spark (Serverless), Native Query Execution (NQE) is supported on Serverless Runtime **`2.3`** (`dataproc.tier="premium"`), while Dataproc on Compute Engine supports NQE on **`2.3.3+`** and **`3.0.2+`** images.
+   - Passing `runtime_version="3.0"` (or any unsupported runtime) with `enable_lightning_nqe=True` raises a descriptive `ValueError` before job submission.
+2. **Standard-Tier Rejection & GPU Accelerator Incompatibility:**
+   - Overriding `dataproc.tier="standard"` when `enable_lightning_nqe=True` raises `ValueError` immediately because Serverless NQE requires `dataproc.tier="premium"`.
+   - On Google Cloud, **NQE jobs on GPU accelerators fail**; never attach NVIDIA L4 GPUs (`enable_l4_gpu=True`) to a `spark.dataproc.lightningEngine.runtime="native"` workload.
 3. **Canonical Property Naming:**
    - Always configure `dataproc.tier="premium"`, `spark.dataproc.engine="lightningEngine"`, and `spark.dataproc.lightningEngine.runtime="native"`.
    - Never pass deprecated keys (`spark.dataproc.runtimeEngine`) or non-canonical values for `spark.dataproc.lightningEngine.runtime`.

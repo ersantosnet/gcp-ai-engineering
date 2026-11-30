@@ -47,13 +47,13 @@ Instructors and participants can open the complete Reference Hub directly from t
 
 ### 2.1 Theoretical Lectures (`lectures/01..07_*.md`)
 
-| Module | Theoretical Lecture Document | Core Mathematical & Architectural Topics Covered |
+| Module | Theoretical Lecture Document | Core Intuitions & Architectural Topics |
 | :---: | :--- | :--- |
-| **`01`** | [Lecture 01 — Spark Connect, Catalyst, Tungsten & ML Pipelines](./lectures/01_spark_connect_catalyst_tungsten_and_ml_pipelines.md) | gRPC/Arrow Connect protocol, 4-phase Catalyst, `UnsafeRow`, `SparseVector` $12k+4 < 8d$, `Summarizer`, `@try_remote_fit` & `RemoteModelRef` |
+| **`01`** | [Lecture 01 — Spark Connect, Catalyst, Tungsten & ML Pipelines](./lectures/01_spark_connect_catalyst_tungsten_and_ml_pipelines.md) | gRPC/Arrow Connect protocol, 4-phase Catalyst, `UnsafeRow`, `SparseVector` two-thirds rule (`12 * nnz + 28 < 8 * d + 12`), `Summarizer`, `@try_remote_fit` & `RemoteModelRef` |
 | **`02`** | [Lecture 02 — Open Lakehouse, Iceberg v2/v3, Delta UniForm & LSH](./lectures/02_open_lakehouse_iceberg_delta_uniform_and_lsh.md) | BigLake Iceberg REST catalog, v3 Puffin deletion vectors, WAP branches, Delta 4.0 UniForm + Liquid Clustering, `FeatureHasher`, LSH similarity |
 | **`03`** | [Lecture 03 — Lightning Engine, Gluten/Velox, AQE & Axion FinOps](./lectures/03_lightning_engine_gluten_velox_aqe_and_axion_finops.md) | Substrait plans, Apache Gluten JNI + Meta Velox C++ SIMD, `run-nqe-tool`, AQE dynamic coalescing/skew splitting, `c4a-standard-*` ARM64 FinOps |
 | **`04`** | [Lecture 04 — Distributed Classical ML, GPU XGBoost, ALS & Migration](./lectures/04_distributed_classical_ml_gpu_xgboost_als_and_migration.md) | OWL-QN/L-BFGS, PLANET histograms, `CrossValidator(parallelism=4)`, GPU `SparkXGBClassifier` Rabit AllReduce, blocked `ALS`, `mllib` migration |
-| **`05`** | [Lecture 05 — Distributed Deep Learning: TorchDistributor, DeepSpeed, RayDP & Arrow](./lectures/05_distributed_deep_learning_torch_deepspeed_raydp_and_arrow_udf.md) | Barrier gang scheduling, PyTorch DDP Ring-AllReduce, DeepSpeed ZeRO-2 ($16\Psi \rightarrow (4 + 12/N_g)\Psi$), `RayDP` ASHA HPO, `predict_batch_udf` + `ModelCache` |
+| **`05`** | [Lecture 05 — Distributed Deep Learning: TorchDistributor, DeepSpeed, RayDP & Arrow](./lectures/05_distributed_deep_learning_torch_deepspeed_raydp_and_arrow_udf.md) | Barrier gang scheduling, PyTorch DDP Ring-AllReduce, DeepSpeed ZeRO-2 ($16\Psi \rightarrow (2 + 14/N_g)\Psi$), `RayDP` ASHA HPO, `predict_batch_udf` + `ModelCache` |
 | **`06`** | [Lecture 06 — Multimodal VARIANT, Hybrid RAG, Cloud DLP, Model Armor & Gemini](./lectures/06_multimodal_variant_rag_dlp_model_armor_and_gemini.md) | Spark 4.0 binary `VARIANT`, `gemini-embedding-2`, hybrid LSH + TF-IDF RRF, Cloud DLP **BEFORE** Regional Model Armor, `AI.GENERATE_TABLE` |
 | **`07`** | [Lecture 07 — Enterprise MLOps: Streaming Feature Store, KFP, Managed Spark MCP & ADK](./lectures/07_enterprise_mlops_feature_store_kfp_mcp_and_adk_capstone.md) | Structured Streaming watermarks, dual-tier Vertex AI Feature Store, PSI drift math, 4-stage KFP v2 DAG, Managed Spark MCP & Google ADK 2.x |
 
@@ -164,7 +164,7 @@ Use these per-module facilitation notes and checkpoint criteria during live clas
   - **Instructor Tip:** Walk through the 4 phases of `.explain("formatted")` output (`== Parsed Logical Plan ==`, `== Analyzed Logical Plan ==`, `== Optimized Logical Plan ==`, `== Physical Plan ==`) and highlight `WholeStageCodegenExec` (`*`) stage markers.
   - **Lab Checkpoint:** `demo.py` verifies `PartitionedPredicatePushdown` and zero-copy Arrow transfer (`spark.sql.execution.arrow.pyspark.enabled=true`).
 - **Lesson `01.2` (`01.2_distributed_linear_algebra_and_vector_types`):**
-  - **Instructor Tip:** Derive the $12k + 4 < 8d \implies k/d < 2/3$ crossover equation on the whiteboard before running the sparse vs. dense memory benchmark.
+  - **Instructor Tip:** Walk through the two-thirds sparse crossover rule (`12` bytes per stored `(index, value)` entry vs. `8` bytes per dense slot, or `12 * nnz + 28 < 8 * d + 12` including object headers in Spark 4.2's `Vector.compressed`) before running the sparse vs. dense memory benchmark.
   - **Lab Checkpoint:** Participant converts between `VectorUDT` and `ArrayType(DoubleType())` using `vector_to_array` and `array_to_vector`.
 - **Lesson `01.3` (`01.3_distributed_statistics_and_hypothesis_testing`):**
   - **Instructor Tip:** Emphasize why `Summarizer.metrics("mean", "variance", "count", "numNonZeros")` computes exact moments in one tree-aggregated pass instead of $N$ separate `.agg()` scans.
@@ -193,7 +193,7 @@ Use these per-module facilitation notes and checkpoint criteria during live clas
 - **Lesson `04.3` (`04.3_als_recommenders_clustering_and_frequent_patterns`) & Lesson `04.4` (`04.4_mllib_rdd_to_dataframe_ml_migration`):**
   - **Instructor Tip:** Pair `ALS(coldStartStrategy="drop")` with `RankingEvaluator(metricName="ndcgAtK")`, and use [Cheatsheet 06](./cheatsheets/06_mllib_to_spark4_migration.md) to verify mathematical parity (`np.allclose`) between legacy `pyspark.mllib` and Spark 4.x `pyspark.ml`.
 - **Lesson `05.1` (`05.1_torch_distributor_ddp_on_serverless_gpus`) & Lesson `05.2` (`05.2_multinode_deepspeed_and_ray_on_spark`):**
-  - **Instructor Tip:** Walk through `TorchDistributor` barrier gang scheduling, derive the DeepSpeed ZeRO-2 memory equation ($16\Psi \rightarrow (4 + 12/N_g)\Psi$ bytes) on DWS Flex Start `3.0-ml-ubuntu24` L4 GPU clusters (`ensure_gce_gpu_cluster`), and run `RayDP` distributed ASHA hyperparameter tuning.
+  - **Instructor Tip:** Walk through `TorchDistributor` barrier gang scheduling, verify the DeepSpeed ZeRO-2 memory sizing rule ($16\Psi \rightarrow (2 + 14/N_g)\Psi$ bytes, or `13.50 GB` per GPU for `1.5B` parameters across `2` L4 GPUs) on DWS Flex Start `3.0-ml-ubuntu24` L4 GPU clusters (`ensure_gce_gpu_cluster`), and run `RayDP` distributed ASHA hyperparameter tuning.
 - **Lesson `05.3` (`05.3_arrow_predict_batch_udf_and_model_cache`):**
   - **Instructor Tip:** Emphasize how `predict_batch_udf` + process-level `ModelCache` loads PyTorch/ONNX weights once per worker (`O(1)`) and scores zero-copy Arrow `RecordBatch` tensors.
 
@@ -206,6 +206,14 @@ Use these per-module facilitation notes and checkpoint criteria during live clas
   - **Instructor Tip:** Trace how watermarked Structured Streaming updates BigLake Iceberg tables and syncs to Vertex AI `FeatureOnlineStore`, and show how Population Stability Index ($\text{PSI} \ge 0.25$) triggers the 4-stage KFP v2 retraining pipeline.
 - **Lesson `07.3` (`07.3_managed_spark_mcp_and_autonomous_agent`) & Lesson `07.4` (`07.4_capstone_adk_workflow_lakehouse_platform`):**
   - **Instructor Tip:** Demonstrate live JSON-RPC tool discovery against the public Google-hosted **Managed Spark MCP (`https://dataproc.googleapis.com/mcp`)** and **BigQuery MCP (`https://bigquery.googleapis.com/mcp`)**, then run the Google ADK 2.x multi-agent autonomous SRE & FinOps capstone loop before executing final workshop teardown (`teardown_lakehouse.py`).
+
+### Teaching the Math
+
+Keep live classroom math anchored on operational decisions rather than multi-step chalkboard proofs:
+
+1. **Lead with Intuition, Knobs, and Python:** Introduce each estimator or engine rule through three questions—*what it does*, *what breaks in production*, and *which Spark knob controls the trade-off*—followed by a 1–5 line Python/NumPy expression (`use_sparse = 12 * nnz + 28 < 8 * d + 12`, `zero2_gb = (2 + 14 / n_gpus) * psi_b`, `rrf = sum(1 / (60 + r) for r in ranks)`).
+2. **Highlight Misleading Defaults Explicitly:** Call out `TargetEncoder(smoothing=0.0)` without internal cross-fitting (`01.4`), Spark 4.x default ANSI fallback under Lightning Engine NQE (`03.1`), `coalescePartitions.parallelismFirst=true` overriding `64 MB` advisory coalescing (`03.2`), the `4,096`-feature cap on `GeneralizedLinearRegression` IRLS (`04.1`), `IsotonicRegression` overfitting below `~1,000` rows (`04.2`), and `ALS(coldStartStrategy="nan")` poisoning fold metrics (`04.3`).
+3. **Route Deep Derivations to `learning/00-math-for-ai/`:** Point participants who want full derivations or self-contained NumPy experiments to the [Math Concept Index (`concept_index.md`)](../../learning/00-math-for-ai/concept_index.md), its `Going Deeper Notes` appendix ([Weibull AFT right-censoring](../../learning/00-math-for-ai/concept_index.md#weibull-aft-and-right-censoring), [ALS-WR implicit feedback](../../learning/00-math-for-ai/concept_index.md#als-wr-and-implicit-feedback), [OWL-QN orthant clipping](../../learning/00-math-for-ai/concept_index.md#owl-qn-orthant-clipping)), and the nine foundation notebooks in [`learning/00-math-for-ai/`](../../learning/00-math-for-ai/README.md).
 
 ## 7. Instructor Live Presentation & Marp Slide Deck Rendering Commands
 

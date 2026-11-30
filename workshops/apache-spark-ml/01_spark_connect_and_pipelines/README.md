@@ -70,21 +70,22 @@ The table below provides direct relative links to every runnable notebook and Py
 | **`01.3`** | [`README.md`](./01.3_distributed_statistical_testing_and_eda/README.md) | [`demo.ipynb`](./01.3_distributed_statistical_testing_and_eda/demo.ipynb) | [`demo.py`](./01.3_distributed_statistical_testing_and_eda/demo.py) | [`exercise.py`](./01.3_distributed_statistical_testing_and_eda/exercise.py) | [`solution.py`](./01.3_distributed_statistical_testing_and_eda/solution.py) |
 | **`01.4`** | [`README.md`](./01.4_leakage_free_ml_pipelines_and_persistence/README.md) | [`demo.ipynb`](./01.4_leakage_free_ml_pipelines_and_persistence/demo.ipynb) | [`demo.py`](./01.4_leakage_free_ml_pipelines_and_persistence/demo.py) | [`exercise.py`](./01.4_leakage_free_ml_pipelines_and_persistence/exercise.py) | [`solution.py`](./01.4_leakage_free_ml_pipelines_and_persistence/solution.py) |
 
-## 🧮 Mathematical & Engineering Contracts Enforced in Module 01
+## 🧠 Key Intuitions & Systems Invariants
 
-1. **Decoupled gRPC Client-Server Execution (`01.1`):**
-   Every client action transmits an unresolved logical plan $P_{\text{logical}}$ of size $O(|P|)$ bytes over HTTP/2 gRPC rather than shipping dataset partitions of size $O(N \cdot d)$ across the network:
-   $$T_{\text{total}} = T_{\text{gRPC}}(|P_{\text{logical}}|) + T_{\text{Catalyst}} + \frac{N \cdot d}{B_{\text{executors}}} \ll \frac{N \cdot d}{B_{\text{client-egress}}}$$
-   All runnable code uses standard public `pyspark.ml` APIs (`from pyspark.ml import Pipeline`, `from pyspark.ml.feature import ...`) while avoiding deprecated `pyspark.ml.connect` client-only prototypes and forbidden direct JVM driver calls.
-2. **Exact Sparse vs. Dense Vector Memory Crossover (`01.2`):**
-   In Tungsten and `pyspark.ml.linalg`, a $d$-dimensional `DenseVector` consumes $8d$ bytes of payload (`float64`), whereas a `SparseVector` with $\text{nnz}$ non-zero entries consumes $4 \cdot \text{nnz}$ (`int32` indices) $+ 8 \cdot \text{nnz}$ (`float64` values) $+ 4$ bytes:
-   $$\text{Bytes}_{\text{sparse}}(\text{nnz}) < \text{Bytes}_{\text{dense}}(d) \iff 12 \cdot \text{nnz} + 4 < 8d \iff \frac{\text{nnz}}{d} < \frac{2}{3} - \frac{1}{3d} \approx 0.6667$$
-   Conversions between SQL `ARRAY<DOUBLE>` columns and `VectorUDT` columns use C++/Tungsten-backed `array_to_vector` and `vector_to_array` rather than Python UDFs.
-3. **Single-Pass Distributed Moment & Hypothesis Testing (`01.3`):**
-   `Summarizer.metrics("mean", "variance", "std", "count", "numNonZeros", "min", "max", "normL1", "normL2")` computes all vector moments in a single distributed tree-aggregation pass over `project_lakehouse.silver.penguins_curated`, paired with `Correlation.corr`, `ChiSquareTest.test`, `KolmogorovSmirnovTest.test`, and `MultivariateGaussian`.
-4. **Zero-Leakage Temporal/Stratified Split Prior to `Pipeline.fit(train_df)` (`01.4`):**
-   Data-dependent estimators (`Imputer`, `StringIndexer`, `TargetEncoder`, `RobustScaler`, `StandardScaler`) must compute their sufficient statistics ($\hat{\mu}_{\text{train}}$, $\hat{\sigma}_{\text{train}}$, smoothed target posteriors) exclusively on `train_df` **after** splitting:
-   $$\hat{\theta}_{\text{pipeline}} = \text{Pipeline.fit}(D_{\text{train}}), \qquad \hat{Y}_{\text{test}} = \hat{\theta}_{\text{pipeline}}.\text{transform}(D_{\text{test}})$$
+1. **Decoupled gRPC Plan Shipping (`01.1`):**
+   Spark Connect sends a compact unresolved logical plan over HTTP/2 gRPC while remote executors scan and project partitions in native Arrow and Tungsten buffers (`from pyspark.ml import Pipeline`, zero private `pyspark.ml.connect` imports or local JVM driver handles). Go deeper: [Vectorized vs. row-based processing (`00/07`)](../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb).
+2. **Two-Thirds Sparse Vector Rule (`01.2`):**
+   Each stored `SparseVector` entry costs `12` bytes (`4`-byte `int32` index + `8`-byte `float64` value) versus `8` bytes per `DenseVector` slot. Including object headers, Spark 4.2's `Vector.compressed` keeps sparse storage whenever `12 * nnz + 28 < 8 * d + 12` (fewer than about two-thirds of entries are non-zero). Convert between SQL `ARRAY<DOUBLE>` and `VectorUDT` with Catalyst-native `array_to_vector` and `vector_to_array` rather than Python UDFs. Go deeper: [Vectors, matrices, and shapes (`00/01`)](../../../learning/00-math-for-ai/01_vectors_matrices_and_shapes.ipynb) · [Hashing and similarity sketches (`00/08`)](../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb).
+3. **Single-Pass Mergeable Summaries & Hypothesis Testing (`01.3`):**
+   `Summarizer.metrics("mean", "variance", "std", "count", "numNonZeros", "min", "max", "normL1", "normL2")` summarizes `(count, mean, M2)` per partition and merges the tuples in one `treeAggregate` pass without `float32` cancellation, paired with `Correlation.corr`, `ChiSquareTest.test`, `KolmogorovSmirnovTest.test`, and `MultivariateGaussian`. Go deeper: [Statistics for evaluation (`00/04`)](../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb) · [Distributed aggregation and parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb).
+4. **Split Before `.fit(train_df)` & `TargetEncoder` Shrinkage (`01.4`):**
+   Split `train_df, test_df` strictly before `Pipeline.fit(train_df)` so `Imputer`, `StringIndexer`, `TargetEncoder`, `RobustScaler`, and `StandardScaler` learn statistics on training rows only. PySpark's `TargetEncoder` defaults to `smoothing=0.0` and does not cross-fit internally, so set `smoothing > 0` to shrink rare-category rates toward the global mean. Go deeper: [First look and EDA checklist (`01/01`)](../../../learning/01-exploratory-data-analysis/01_first_look_and_eda_checklist.ipynb) · [Generalization, CV, and model selection (`02/05`)](../../../learning/02-supervised-learning/05_generalization_cv_and_model_selection.ipynb).
+
+```python
+use_sparse = (12 * nnz + 28) < (8 * d + 12)  # Spark 4.2 Vector.compressed (~2/3 non-zero rule)
+w = n_cat / (n_cat + smoothing)              # set TargetEncoder smoothing > 0 after train/test split
+encoded = w * cat_mean + (1.0 - w) * global_mean
+```
 
 ## 🛡️ Module 01 Production Checklist & Performance Guardrails
 

@@ -21,35 +21,42 @@ By completing this lesson, you will be able to:
 5. Score multivariate log-likelihoods and Mahalanobis anomaly distances using `MultivariateGaussian(mean, cov)`.
 6. Diagnose and remediate `NaN` correlation poisoning and multi-pass scan bottlenecks in **Stage 5 ("💥 Break-It at Scale")**.
 
-## 🧮 Conceptual Foundation & Mathematical Formulation
+## 🧠 Intuition First
 
-### 1. Single-Pass Chan-Golub-LeVeque Parallel Variance in `Summarizer`
+### Single-Pass Mergeable Summaries (`Summarizer` & Pearson Gramian)
 
-When `Summarizer.metrics("mean", "variance", "std", "count", "numNonZeros", "normL1", "normL2")` executes across partitions $A$ and $B$ with counts $n_A, n_B$, sample means $\boldsymbol{\mu}_A, \boldsymbol{\mu}_B \in \mathbb{R}^d$, and centered sum-of-squares $\mathbf{M}_{2,A}, \mathbf{M}_{2,B} \in \mathbb{R}^d$, Spark merges partition states via the numerically stable parallel update equations:
-$$\boldsymbol{\delta} = \boldsymbol{\mu}_B - \boldsymbol{\mu}_A, \qquad n_{AB} = n_A + n_B$$
-$$\boldsymbol{\mu}_{AB} = \boldsymbol{\mu}_A + \frac{n_B}{n_{AB}} \boldsymbol{\delta}, \qquad \mathbf{M}_{2,AB} = \mathbf{M}_{2,A} + \mathbf{M}_{2,B} + \frac{n_A n_B}{n_{AB}} (\boldsymbol{\delta} \odot \boldsymbol{\delta})$$
-The unbiased sample variance vector is then recovered in one pass as $\mathbf{s}^2 = \mathbf{M}_{2,AB} / (n_{AB} - 1)$.
+- **What it does:** Summarizes each partition into compact `(count, mean, M2)` and outer-product accumulators, then merges those partition summaries across executors in a single table scan.
+- **Why you care:** Separate `.agg()` calls rescan Iceberg Parquet files multiple times, naive one-pass `E[x^2] - E[x]^2` suffers catastrophic `float32` cancellation on large-mean columns, and `Correlation.corr(..., "spearman")` triggers $d$ global rank-sort shuffles instead of Pearson's single-pass outer-product tree reduce.
+- **Knob to turn:** Request all needed moments at once in `Summarizer.metrics("mean", "variance", "std", "count", "numNonZeros", "min", "max", "normL1", "normL2")`, default `Correlation.corr` to `method="pearson"` (`"spearman"` only on non-Gaussian subsets), and filter or impute `NULL`/`NaN` values first because `VectorAssembler(handleInvalid="keep")` poisons every off-diagonal correlation entry with `NaN`.
+- **Python intuition:**
+  ```python
+  # Numerically stable parallel partition merge inside Spark Summarizer:
+  delta = mean_b - mean_a
+  n_ab = n_a + n_b
+  mean_ab = mean_a + (n_b / n_ab) * delta
+  m2_ab = m2_a + m2_b + (n_a * n_b / n_ab) * (delta ** 2)  # var = m2_ab / (n_ab - 1)
+  ```
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Numerics and precision (`00/06`)](../../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Relationships, correlation, and leakage (`01/04`)](../../../../learning/01-exploratory-data-analysis/04_relationships_correlation_and_leakage.ipynb)
 
-### 2. Distributed Correlation (`Pearson` vs. `Spearman`), `ChiSquareTest` & `KolmogorovSmirnovTest`
+### Distributed Hypothesis Tests & `MultivariateGaussian` Scoring
 
-- **Pearson Correlation Matrix ($\mathbf{R}_{\text{Pearson}} \in \mathbb{R}^{d \times d}$):**
-  Computed in a single distributed tree-aggregation pass from the co-moment matrix $\mathbf{\Sigma}$:
-  $$R_{j,k} = \frac{\sum_{i=1}^N (x_{i,j} - \bar{x}_j)(x_{i,k} - \bar{x}_k)}{\sqrt{\sum_{i=1}^N (x_{i,j} - \bar{x}_j)^2} \sqrt{\sum_{i=1}^N (x_{i,k} - \bar{x}_k)^2}}$$
-- **Pearson's Chi-Square Test of Independence (`ChiSquareTest`):**
-  Given a contingency table of observed counts $O_{r,c}$ between categorical feature level $r \in \lbrace 1, \dots, R \rbrace$ and class label $c \in \lbrace 1, \dots, C \rbrace$ with expected independent counts $E_{r,c} = \frac{(\sum_{c'} O_{r,c'})(\sum_{r'} O_{r',c})}{N}$:
-  $$\chi^2 = \sum_{r=1}^R \sum_{c=1}^C \frac{(O_{r,c} - E_{r,c})^2}{E_{r,c}} \sim \chi^2_{(R-1)(C-1)}$$
-- **Two-Sided Kolmogorov-Smirnov Statistic (`KolmogorovSmirnovTest`):**
-  Measures the supremum distance between the empirical CDF $\hat{F}_N(x) = \frac{1}{N}\sum_{i=1}^N \mathbb{I}(X_i \le x)$ and a theoretical Gaussian CDF $\Phi((x - \mu)/\sigma)$:
-  $$D_{\text{KS}} = \sup_{x \in \mathbb{R}} \lvert \hat{F}_N(x) - \Phi((x - \mu)/\sigma) \rvert$$
-- **Multivariate Gaussian Density (`MultivariateGaussian`):**
-  For mean vector $\boldsymbol{\mu} \in \mathbb{R}^d$ and positive-definite covariance matrix $\mathbf{\Sigma} \in \mathbb{R}^{d \times d}$:
-  $$\log p(\mathbf{x}) = -\frac{d}{2}\log(2\pi) - \frac{1}{2}\log\det(\mathbf{\Sigma}) - \frac{1}{2}(\mathbf{x} - \boldsymbol{\mu})^{\top}\mathbf{\Sigma}^{-1}(\mathbf{x} - \boldsymbol{\mu})$$
+- **What it does:** Tests categorical feature-label association (`ChiSquareTest`), measures maximum empirical-to-Gaussian CDF gap (`KolmogorovSmirnovTest`), and evaluates elliptical log-density (`MultivariateGaussian`) via Cholesky factorization.
+- **Why you care:** Screening features before model training catches uninformative categories and heavy-tailed skew early, while zero-variance or collinear columns make empirical covariance matrices singular and crash Cholesky `logpdf` scoring unless regularized.
+- **Knob to turn:** Pass `flatten=True` to `ChiSquareTest.test` for one tidy row per feature, standardize continuous columns before `KolmogorovSmirnovTest.test(df, col, "norm", 0.0, 1.0)`, and add a small diagonal ridge (`cov + 1e-6 * np.eye(d)`) after pruning zero-variance features for `MultivariateGaussian`.
+- **Formula:**
+  $$\chi^2 = \sum_{r, c} \frac{(O_{r,c} - E_{r,c})^2}{E_{r,c}}, \qquad D_{\text{KS}} = \max_{x} \lvert \hat{F}_N(x) - \Phi(x) \rvert$$
+- **Python intuition:**
+  ```python
+  chi2_stat = float(np.sum((observed - expected) ** 2 / expected))
+  mahal_sq = float((x - mean) @ np.linalg.solve(cov + 1e-6 * np.eye(len(mean)), x - mean))
+  ```
+- **Go deeper:** [Statistics for evaluation (`00/04`)](../../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb) · [Distributions, outliers, and transformations (`01/02`)](../../../../learning/01-exploratory-data-analysis/02_distributions_outliers_and_transformations.ipynb) · [Density, hierarchical, and probabilistic clustering (`03/02`)](../../../../learning/03-unsupervised-learning/02_density_hierarchical_and_probabilistic_clustering.ipynb) · [Dimensionality reduction (`03/03`)](../../../../learning/03-unsupervised-learning/03_dimensionality_reduction_pca_tsne_umap.ipynb)
 
-### 3. `pyspark.ml.stat` Capabilities & Complexity Matrix
+### `pyspark.ml.stat` Capabilities & Complexity Matrix
 
 | API Class | Input Column Types | Physical Execution Pattern | Network Shuffle Cost | Primary AI Engineering Use Case |
 | :--- | :--- | :--- | :--- | :--- |
-| **`Summarizer` / `SummaryBuilder`** | `VectorUDT` (`features`, optional `weightCol`) | Single-pass map-side tree aggregation | $O(d)$ per partition | Simultaneous mean, variance, std, min, max, $L_1$, $L_2$, and $\text{nnz}$ audit |
+| **`Summarizer` / `SummaryBuilder`** | `VectorUDT` (`features`, optional `weightCol`) | Single-pass map-side tree aggregation | $O(d)$ per partition | Simultaneous mean, variance, std, min, max, $L_1$, $L_2$, and `nnz` audit |
 | **`Correlation.corr(..., "pearson")`** | `VectorUDT` (`features`) | Single-pass Gramian outer-product tree reduce | $O(d^2)$ per partition | Fast linear collinearity & redundant feature pruning |
 | **`Correlation.corr(..., "spearman")`** | `VectorUDT` (`features`) | Global sort + rank assignment per feature -> Pearson | $O(d \cdot N \log N)$ shuffle | Monotonic non-linear rank correlation on skewed features |
 | **`ChiSquareTest.test`** | Categorical `VectorUDT` + discrete `label` | Distributed contingency table count aggregation | $O(d \cdot R \cdot C)$ | Categorical feature selection (`island`, `sex` vs `species`) |

@@ -136,7 +136,7 @@ To serve as a self-contained textbook, architecture reference, and live instruct
 
 | Reference Hub Category | Directory / File Pattern | Count | Enforced Structural & Static Quality Gates |
 | :--- | :--- | :---: | :--- |
-| **Textbook Chapters** | `` `lectures/01_*.md` `` .. `` `lectures/07_*.md` `` | **7** | `>= 450` lines each, 9-section textbook rubric, 3x3 hand-worked numerical tables, CommonMark-safe LaTeX, Mermaid diagrams, and embedded `assets/01..07_*.png` charts |
+| **Textbook Chapters** | `` `lectures/01_*.md` `` .. `` `lectures/07_*.md` `` | **7** | `>= 450` lines each, 9-section textbook rubric (`## 3. Intuition & One Worked Example` with operational rules, concise Python/NumPy expressions, one verified Spark worked example, and relative [`learning/`](../../../learning/00-math-for-ai/concept_index.md) deep-dive links), CommonMark-safe LaTeX, Mermaid diagrams, and embedded `assets/01..07_*.png` charts |
 | **Architecture Blueprints** | `architectures/00_*.md` .. `architectures/07_*.md` | **8** | `>= 140` lines each (`>= 150` on `00`), Mermaid execution/sequence diagrams, GFM architectural trade-off tables, and official documentation links |
 | **Production Cheatsheets** | `cheatsheets/README.md` + `cheatsheets/01_*.md` .. `06_*.md` | **6 (+1)** | `>= 120` lines each (`>= 220` on `06_mllib_to_spark4_migration.md` embedding the complete legacy `pyspark.mllib` & migration reference catalog) |
 | **Marp Slide Decks** | `slides/01_*.md` .. `slides/03_*.md` | **3** | `>= 140` lines each, exact Marp YAML frontmatter (`marp: true`, `theme: default`, `paginate: true`), `>= 10` slides per deck, balanced code fences per slide |

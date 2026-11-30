@@ -10,7 +10,7 @@ By the end of this lesson, you will be able to:
 
 1. **Architect Gang-Scheduled Barrier Execution on Serverless L4 GPUs:** Configure `build_serverless_batch_spec(..., enable_l4_gpu=True, disable_dynamic_allocation=True, enable_dws_flex_start=True, dws_allocation_timeout="1800s")` so all $N$ NVIDIA L4 GPU workers launch simultaneously inside a Spark Barrier Stage (`RDDBarrier`).
 2. **Enforce Remote `TorchDistributor(local_mode=False, use_gpu=True)` Execution:** Understand why `TorchDistributor` defaults to `local_mode=True` in OSS PySpark and why cloud-native training must explicitly pass `local_mode=False` and `use_gpu=True` to distribute PyTorch `DistributedDataParallel` (`DDP`) workers across Spark executors instead of crashing the driver.
-3. **Derive NCCL Ring-AllReduce Bandwidth Scaling & Linear Learning-Rate Scaling:** Compute per-GPU communication volume $V(N) = 2\frac{N-1}{N}B_{\text{grad}}$ across the 2-phase Scatter-Reduce + AllGather ring and apply linear learning-rate warmup $\eta(N) = N \cdot \eta_{\text{base}}$ for effective global batch size $B_{\text{global}} = N \cdot B_{\text{local}}$.
+3. **Size NCCL Ring-AllReduce Bandwidth & Linear Learning-Rate Scaling:** Compute per-GPU communication volume (`2 * ((N - 1) / N) * B_grad`) across the 2-phase Scatter-Reduce + AllGather ring and apply linear learning-rate warmup (`lr * world_size`) for global batch size `N * B_local`.
 4. **Diagnose & Remediate Barrier Deadlocks (`Break-It at Scale`):** Prevent `spark.dynamicAllocation.enabled=true` starvation, unequal mini-batch counts across ranks (`drop_last=True` in `DistributedSampler`), and unguarded rank-`0` checkpoint writes.
 
 ---
@@ -47,37 +47,40 @@ flowchart LR
 
 ---
 
-## 3. Mathematical Formulation: Synchronous Data-Parallel SGD & NCCL Ring-AllReduce
+## 🧠 Intuition First
 
-### 3.1 Synchronous Distributed Data-Parallel (`DDP`) Gradient Averaging
+### Synchronous DDP Gradient Averaging & Linear LR Scaling
+- **What it does:** Averages local mini-batch gradients across all $N$ GPU workers before every optimizer step so every replica updates to identical weights.
+- **Why you care:** Scaling from 1 GPU to $N$ GPUs multiplies effective batch throughput (`global_batch = N * B_local`) without exceeding a single `24 GB` L4 GPU's activation memory.
+- **Knob to turn:** `TorchDistributor(num_processes=2, local_mode=False, use_gpu=True)` paired with `spark.dynamicAllocation.enabled="false"` and `DistributedSampler(..., drop_last=True)`. PySpark defaults `local_mode=True` and `use_gpu=False`, which spawns processes on the driver instead of executor GPUs; leaving `drop_last=False` hangs NCCL `all_reduce` whenever one rank gets an extra tail batch. Scale base learning rate by `world_size` after warmup so larger global batches do not under-step.
+- **Python intuition:**
+  ```python
+  global_batch = world_size * batch_size_per_gpu
+  global_grad = sum(worker_grads) / world_size  # exact global mean when drop_last=True
+  scaled_lr = base_lr * world_size
+  ```
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Math Concept Index](../../../../learning/00-math-for-ai/concept_index.md#distributed-aggregation) · [LR schedules, batch size, and stability (`04/05`)](../../../../learning/04-gradient-descent/05_lr_schedules_batch_size_and_stability.ipynb) · [Folder 04 README](../../../../learning/04-gradient-descent/README.md)
 
-Let $\theta_t \in \mathbb{R}^{\Psi}$ denote the neural network parameter vector at step $t$, and let $N$ (`WORLD_SIZE`) NVIDIA L4 GPU workers each draw a disjoint local mini-batch $\mathcal{B}_{t}^{(r)}$ of size $B_{\text{local}}$ ($r \in \lbrace 0, 1, \dots, N-1 \rbrace$). Each worker computes its local gradient via backward propagation:
+### NCCL Ring-AllReduce Bandwidth Scaling
+- **What it does:** Splits each gradient tensor into $N$ equal chunks and passes them around a logical GPU ring in $N - 1$ scatter-reduce steps plus $N - 1$ all-gather steps.
+- **Why you care:** A central parameter server transfers `2 * (N - 1) * B_grad` bytes and bottlenecks linearly with worker count, whereas Ring-AllReduce caps per-GPU transfer below $2 B_{\text{grad}}$ at any scale.
+- **Knob to turn:** `DDP(..., bucket_cap_mb=25)` overlaps backward-pass gradient computation with asynchronous NCCL ring transfers (`48.0 MB` per worker vs. `96.0 MB` parameter-server bottleneck at $N = 2$ in `demo.py`). Larger buckets cut NCCL launch overhead on fast links; smaller buckets start overlap earlier on compact models.
+- **Formula:**
+  $$V_{\text{per-GPU}}(N) = 2 \frac{N - 1}{N} B_{\text{grad}}$$
+- **Python intuition:**
+  ```python
+  ring_per_gpu_mb = 2.0 * ((n_gpus - 1) / n_gpus) * grad_mb
+  param_server_mb = 2.0 * (n_gpus - 1) * grad_mb  # n_gpus x higher bottleneck!
+  ```
+- **Worked example:** For a `25M`-parameter `FP32` network (`B_grad = 100.0 MB`, `B_local = 1,024`) over a `12.5 GB/s` (`100 Gbps`) inter-node fabric, per-GPU ring volume stays bounded below `200.0 MB` while global throughput scales linearly:
 
-$$g_{t}^{(r)} = \frac{1}{B_{\text{local}}} \sum_{(x_i, y_i) \in \mathcal{B}_{t}^{(r)}} \nabla_{\theta} \mathcal{L}\left(f(x_i; \theta_t), y_i\right)$$
+| World Size ($N$ L4 GPUs) | Ring Multiplier `2(N-1)/N` | Ring per GPU (`V_per_GPU`) | Parameter Server (`2(N-1) B_grad`) | Ring Latency (`12.5 GB/s`) | Global Batch (`N * 1,024`) |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **`N = 2`** | `1.00` | `100.0 MB` | `200.0 MB` (`2.0x`) | `8.00 ms` | `2,048 rows/step` |
+| **`N = 4`** | `1.50` | `150.0 MB` | `600.0 MB` (`4.0x`) | `12.00 ms` | `4,096 rows/step` |
+| **`N = 8`** | `1.75` | `175.0 MB` | `1,400.0 MB` (`8.0x`) | `14.00 ms` | `8,192 rows/step` |
 
-Before the optimizer updates parameters, `torch.nn.parallel.DistributedDataParallel` overlaps backward pass computation with an asynchronous **NCCL Ring-AllReduce** across gradient buckets (`25 MB` default bucket size), producing the exact global mini-batch gradient across $B_{\text{global}} = N \cdot B_{\text{local}}$ samples on every rank:
-
-$$\bar{g}_t = \frac{1}{N} \sum_{r=0}^{N-1} g_{t}^{(r)} = \frac{1}{N \cdot B_{\text{local}}} \sum_{r=0}^{N-1} \sum_{(x_i, y_i) \in \mathcal{B}_{t}^{(r)}} \nabla_{\theta} \mathcal{L}\left(f(x_i; \theta_t), y_i\right)$$
-
-To maintain identical stochastic gradient variance scale as $N$ grows, the base learning rate $\eta_{\text{base}}$ scales linearly with world size ($\eta_{\text{eff}} = N \cdot \eta_{\text{base}}$) following a $W$-step linear warmup.
-
-### 3.2 Ring-AllReduce Communication Complexity ($3 \times 3$ Worked Table)
-
-In a naive Parameter Server topology, a central coordinator must receive $N-1$ gradient vectors and broadcast $N-1$ updated weight vectors, creating an $\mathcal{O}(N \cdot B_{\text{grad}})$ network bottleneck:
-
-$$V_{\text{parameter-server}}(N) = 2(N - 1) B_{\text{grad}}$$
-
-By contrast, NCCL Ring-AllReduce partitions a gradient tensor of $B_{\text{grad}} = 4\Psi$ bytes (`FP32`) into $N$ chunks of size $B_{\text{grad}}/N$ and executes $N-1$ **Scatter-Reduce** steps followed by $N-1$ **AllGather** steps around a logical ring of GPU executors. Each GPU sends and receives:
-
-$$V_{\text{per-GPU}}(N) = 2 \frac{N - 1}{N} B_{\text{grad}} \xrightarrow{N \to \infty} 2 B_{\text{grad}} \quad (\mathcal{O}(1)\text{ in } N)$$
-
-For a tabular residual network with $\Psi = 25{,}000{,}000$ `FP32` parameters ($B_{\text{grad}} = 100\text{ MB}$) over a $12.5\text{ GB/s}$ inter-node fabric:
-
-| World Size ($N$ L4 GPUs) | Multiplier $2\frac{N-1}{N}$ | Bytes Sent per GPU ($V_{\text{per-GPU}}$) | Ring Latency ($V_{\text{per-GPU}} / 12.5\text{ GB/s}$) | Effective Global Batch ($B_{\text{global}} = N \cdot 1024$) |
-| :---: | :---: | :---: | :---: | :---: |
-| **$N = 2$** | $2 \times \frac{1}{2} = 1.00$ | $100.0\text{ MB}$ | $8.00\text{ ms}$ | $2{,}048\text{ rows/step}$ |
-| **$N = 4$** | $2 \times \frac{3}{4} = 1.50$ | $150.0\text{ MB}$ | $12.00\text{ ms}$ | $4{,}096\text{ rows/step}$ |
-| **$N = 8$** | $2 \times \frac{7}{8} = 1.75$ | $175.0\text{ MB}$ | $14.00\text{ ms}$ | $8{,}192\text{ rows/step}$ |
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Distributed training on GCP (`06/08`)](../../../../learning/06-attention-and-transformers/08_scale_on_gcp_distributed_training.ipynb)
 
 ---
 
@@ -179,7 +182,7 @@ def train_ddp_on_executor(epochs: int = 4, batch_size: int = 64, lr: float = 1e-
 | :---: | :--- | :--- |
 | **Stage 1** | Cloud Pre-Flight & `TorchDistributor` Contract Imports | Imports `TorchDistributor` from `pyspark.ml.torch.distributor` and masks project ID |
 | **Stage 2** | Gang-Scheduled Serverless L4 GPU Batch Specification | Enforces `spark.dynamicAllocation.enabled="false"`, `accelerator.type="l4"`, `gpu.amount="1"` |
-| **Stage 3** | Cloud `TorchDistributor(local_mode=False, use_gpu=True)` & Ring-AllReduce Math | Instantiates `TorchDistributor(num_processes=2, local_mode=False, use_gpu=True)` and computes $2\frac{N-1}{N}B_{\text{grad}}$ |
+| **Stage 3** | Cloud `TorchDistributor(local_mode=False, use_gpu=True)` & Ring-AllReduce Math | Instantiates `TorchDistributor(num_processes=2, local_mode=False, use_gpu=True)` and computes `2 * ((N - 1) / N) * B_grad` |
 | **Stage 4** | PyTorch DDP Worker Function (`DistributedDataParallel` + `DistributedSampler`) | Runs multi-epoch synchronized gradient descent with `drop_last=True` |
 | **Stage 5** | Break-It Diagnostic: Barrier Starvation & Dynamic Allocation Anti-Pattern | Catches `dynamic_allocation=True` and `num_processes > available_gpu_slots` via `validate_ddp_barrier_config` |
 | **Stage 6** | Fix-It Validation: Balanced Gang-Scheduled L4 GPU Slots | Confirms `num_processes == available_gpu_slots == 2` with `local_mode=False, use_gpu=True` |

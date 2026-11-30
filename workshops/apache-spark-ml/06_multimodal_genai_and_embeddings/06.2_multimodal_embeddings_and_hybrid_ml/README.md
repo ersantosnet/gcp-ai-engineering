@@ -44,36 +44,49 @@ flowchart LR
 
 ---
 
-## 🔬 Deep Dive: Mathematical & Systems Foundations
+## 🧠 Intuition First
 
-### 1. Unit-Hypersphere L2 Normalization & Cosine Equivalence
+### 1. Unit-Sphere L2 Normalization & Cosine Equivalence
+- **What it does:** Scales every `768-D` `gemini-embedding-2` multimodal vector to unit length (`norm = 1.0`) so search compares angular direction rather than vector magnitude.
+- **Why you care:** On unit vectors, cosine similarity, dot product, and squared Euclidean distance rank neighbors in the exact same order ($\cos(\hat{\mathbf{q}}, \hat{\mathbf{e}}) = \hat{\mathbf{q}}^{\top}\hat{\mathbf{e}} = 1 - \frac{1}{2}\lVert \hat{\mathbf{q}} - \hat{\mathbf{e}} \rVert_2^2$). Querying unnormalized vectors (`l2_norm = 14.8` in Stage 5) with `DOT_PRODUCT` lets long notes with large norms drown out closer semantic matches.
+- **Knob to turn:** Pin `output_dimensionality=768` in `ML.GENERATE_EMBEDDING`, L2-normalize before writing to BigLake/BigQuery, and index with `CREATE VECTOR INDEX ... OPTIONS(index_type = 'IVF', distance_type = 'COSINE')` (`TreeAH` for multi-million-row tables).
+- **Python intuition:**
+  ```python
+  e_hat = e / np.maximum(np.linalg.norm(e), 1e-12)
+  cos_sim = float(q_hat @ e_hat)   # equals 1.0 - 0.5 * ||q_hat - e_hat||_2^2 on unit sphere
+  cos_dist = 1.0 - cos_sim         # matches BigQuery VECTOR_SEARCH COSINE distance
+  ```
+- **Go deeper:** [Vectors, matrices, and shapes (`00/01`)](../../../../learning/00-math-for-ai/01_vectors_matrices_and_shapes.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Hashing and similarity sketches (`00/08`)](../../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb) · [Vector indexes and ANN (`08/05`)](../../../../learning/08-embeddings/05_vector_indexes_and_ann.ipynb) · [Multimodal embeddings (`20/05`)](../../../../learning/20-multimodal-ai/05_multimodal_embeddings_and_search.ipynb) · [Folder 08 README](../../../../learning/08-embeddings/README.md)
 
-Let $\mathbf{e} = f_{\text{gemini-embedding-2}}(x_{\text{text}}, x_{\text{image}}) \in \mathbb{R}^{d}$ ($d = 768$) denote the raw multimodal vector. Projecting $\mathbf{e}$ onto the unit sphere $\mathbb{S}^{d-1}$ guarantees:
-$$\hat{\mathbf{e}} = \frac{\mathbf{e}}{\max(\Vert \mathbf{e} \Vert_2, 10^{-12})}, \qquad \Vert \hat{\mathbf{e}} \Vert_2 = \sqrt{\sum_{j=1}^{768} \hat{e}_j^2} = 1.0$$
+### 2. Schema Metadata Sizing with `VectorSizeHint(size=768)`
+- **What it does:** Stamps static length `size = 768` into `emb_vec`'s DataFrame schema metadata (`ml_attr`) between `array_to_vector` and `VectorAssembler`.
+- **Why you care:** `VectorAssembler` resolves feature offsets from schema metadata at `.transform()` planning time before reading rows; `array_to_vector` emits `VectorUDT` without a `size` attribute, so omitting `VectorSizeHint` raises a schema metadata error when fusing `3` tabular columns + `768` embedding dims into `771-D` `hybrid_features`.
+- **Knob to turn:** `VectorSizeHint(inputCol="emb_vec", size=768, handleInvalid="optimistic")` stamps metadata without an extra Spark Connect validation pass; switch `handleInvalid` to `"error"` or `"skip"` when upstream array lengths can vary.
+- **Python intuition:**
+  ```python
+  df_vec = df.withColumn("emb_vec", array_to_vector(F.col("embedding_768d")))
+  hybrid_dim = 3 + 768  # VectorSizeHint(size=768) lets VectorAssembler plan all 771 offsets
+  ```
 
-When both query vector $\hat{\mathbf{q}}$ and stored document vector $\hat{\mathbf{e}}$ are L2-normalized, cosine similarity $\cos(\hat{\mathbf{q}}, \hat{\mathbf{e}})$, inner product $\hat{\mathbf{q}}^{\top}\hat{\mathbf{e}}$, and squared Euclidean distance $\Vert \hat{\mathbf{q}} - \hat{\mathbf{e}} \Vert_2^2$ become monotonically equivalent:
-$$\cos(\hat{\mathbf{q}}, \hat{\mathbf{e}}) = \hat{\mathbf{q}}^{\top}\hat{\mathbf{e}} = 1 - \frac{1}{2}\Vert \hat{\mathbf{q}} - \hat{\mathbf{e}} \Vert_2^2, \qquad d_{\text{cosine}}(\hat{\mathbf{q}}, \hat{\mathbf{e}}) = 1 - \hat{\mathbf{q}}^{\top}\hat{\mathbf{e}}$$
+### 3. Reciprocal Rank Fusion (`RRF`) Across BM25 and `VECTOR_SEARCH`
+- **What it does:** Merges lexical keyword (BM25) rankings and dense `VECTOR_SEARCH` rankings by ordinal position rather than raw score.
+- **Why you care:** Dense embeddings catch paraphrases (*"hydraulic brake line thermal fault"* vs. *"overheated caliper fluid leak"*), whereas BM25 catches exact identifiers (`ERR_NCCL_RING_0x4F`). Because BM25 scores run from `0` to `35+` while cosine similarity stays in `[-1, 1]`, raw score sums let one list drown out the other.
+- **Knob to turn:** Smoothing constant `k` (`k = 60` in `demo.py`, `exercise.py`, and `solution.py`). Smaller `k` (`k = 10`) heavily rewards a `#1` finish in either retriever; larger `k` (`k = 60`) rewards candidates that both retrievers rank well.
+- **Formula:**
+  $$\text{RRF}(d) = \sum_{m \in \lbrace \text{lex}, \text{vec} \rbrace} \frac{1}{k + \text{rank}_m(d)}$$
+- **Python intuition:**
+  ```python
+  rrf_score = sum(1.0 / (k + rank) for rank in ranks_across_retrievers)
+  ```
+- **Worked example:** At `k = 60`, **`INC-6203`** (`#9` lexical, `#2` vector -> `0.030622`) beats **`INC-6202`** (`#1` lexical, `#12` vector -> `0.030282`) for **`#2`**. Lowering `k` to `10` swaps them (`INC-6202` scores `0.136364` `#2` ahead of `INC-6203` at `0.135965` `#3`, behind `INC-6201` at `0.174242` `#1`):
 
-If an unnormalized vector ($\Vert \mathbf{e} \Vert_2 \gg 1$) is stored and queried with `DOT_PRODUCT`, long documents with large vector norms dominate top-$k$ retrieval regardless of angular relevance.
-
-### 2. Why `VectorSizeHint(size=768)` Is Required Between `array_to_vector` and `VectorAssembler`
-
-In PySpark `pyspark.ml`, `VectorAssembler` inspects the DataFrame schema's column `Metadata` (`ml_attr`) at `.transform()` planning time to determine the exact offset of every input feature before materializing rows.
-- When `array_to_vector(F.col("embedding_768d"))` converts a Spark SQL `ArrayType(DoubleType())` column into a `VectorUDT` column `emb_vec`, the resulting column metadata does **not** carry a static vector length attribute (`size`).
-- Insertion of **`VectorSizeHint(inputCol="emb_vec", size=768, handleInvalid="optimistic")`** stamps `size = 768` into `emb_vec`'s schema metadata and validates row lengths, allowing `VectorAssembler` to fuse `["trip_distance", "fare_amount", "surge_multiplier", "emb_vec"]` into a single $771\text{-D}$ `hybrid_features` vector without triggering a schema metadata exception.
-
-### 3. Reciprocal Rank Fusion (`RRF`, $k = 60$) Across Lexical BM25 and Dense `VECTOR_SEARCH`
-
-Dense multimodal embeddings capture semantic similarity (e.g., *"hydraulic brake line thermal fault"* $\leftrightarrow$ *"overheated caliper fluid leak"*), whereas lexical BM25 search excels at exact identifier matches (e.g., error code `ERR_NCCL_RING_0x4F` or serial number `SN-99412`). Combining raw BM25 scores ($\in [0, 35+]$) with cosine similarity ($\in [-1, 1]$) via linear weighting fails whenever score distributions shift across queries.
-
-**Reciprocal Rank Fusion (`RRF`)** fuses the ordinal rank positions $r_{\text{lex}}(d) \in \lbrace 1, 2, \dots \rbrace$ and $r_{\text{vec}}(d) \in \lbrace 1, 2, \dots \rbrace$ using a smoothing constant $k = 60$:
-$$\text{RRF}(d) = \frac{1}{60 + r_{\text{lex}}(d)} + \frac{1}{60 + r_{\text{vec}}(d)}$$
-
-| Document ID | Lexical Rank $r_{\text{lex}}(d)$ | Dense Vector Rank $r_{\text{vec}}(d)$ | Lexical Contribution $\frac{1}{60 + r_{\text{lex}}}$ | Vector Contribution $\frac{1}{60 + r_{\text{vec}}}$ | Total $\text{RRF}(d)$ Score | Final Hybrid Rank |
+| Document ID | Lexical Rank (`r_lex`) | Vector Rank (`r_vec`) | Lexical Term (`1 / (60 + r_lex)`) | Vector Term (`1 / (60 + r_vec)`) | Total RRF (`k = 60`) | Final Hybrid Rank |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **`INC-6201` (Exact Code + Semantic Match)** | `2` | `1` | `0.016129` | `0.016393` | **`0.032522`** | **`#1`** |
-| **`INC-6202` (Lexical-Only Keyword Match)** | `1` | `12` | `0.016393` | `0.013889` | **`0.030282`** | **`#2`** |
-| **`INC-6203` (Semantic-Only Paraphrase)** | `9` | `2` | `0.014493` | `0.016129` | **`0.030622`** | **`#3`** |
+| **`INC-6203` (Semantic-Only Paraphrase)** | `9` | `2` | `0.014493` | `0.016129` | **`0.030622`** | **`#2`** |
+| **`INC-6202` (Lexical-Only Keyword Match)** | `1` | `12` | `0.016393` | `0.013889` | **`0.030282`** | **`#3`** |
+
+- **Go deeper:** [Math Concept Index — Ranking and Retrieval](../../../../learning/00-math-for-ai/concept_index.md#ranking-and-retrieval) · [Semantic search from scratch (`08/04`)](../../../../learning/08-embeddings/04_semantic_search_from_scratch.ipynb) · [TF-IDF and BM25 from scratch (`10/02`)](../../../../learning/10-nlp-foundations/02_tfidf_and_bm25_from_scratch.ipynb) · [Advanced retrieval and RRF (`13/03`)](../../../../learning/13-retrieval-augmented-generation/03_advanced_retrieval.ipynb) · [Folder 13 README](../../../../learning/13-retrieval-augmented-generation/README.md)
 
 ---
 

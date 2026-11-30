@@ -35,11 +35,16 @@ flowchart LR
     E1 <-->|"Rabit Ring AllReduce (G, H)"| E2
 ```
 
-$$\mathcal{L}^{(t)} \approx \sum_{i=1}^{n} \left[ g_i f_t(\mathbf{x}_i) + \frac{1}{2} h_i f_t^2(\mathbf{x}_i) \right] + \gamma T + \frac{1}{2}\lambda \sum_{j=1}^{T} w_j^2$$
+```python
+# Rabit AllReduce sums local gradient and Hessian curvature histograms across GPUs:
+G, H = allreduce_sum(grad_bins), allreduce_sum(hess_bins)
+leaf_weight = -G / (H + reg_lambda)
+```
 
 - **Mandatory Barrier & GPU Settings:**
   - `spark.dynamicAllocation.enabled=false` (prevents mid-ring executor preemption)
   - `tree_method="hist"`, `device="cuda"`, `num_workers=N_GPUS`
+- **Go deeper:** [Calculus for learning (`00/02`)](../../../learning/00-math-for-ai/02_calculus_for_learning.ipynb) • [Trees, forests & boosting (`02/03`)](../../../learning/02-supervised-learning/03_trees_forests_and_boosting.ipynb)
 
 ---
 
@@ -69,20 +74,25 @@ scored_df = xgb_model.transform(test_df)
 
 ## Slide 5 — Blocked ALS Recommendation Systems & Cold-Start (`04.3`)
 
-$$\min_{U, V} \sum_{(u,i) \in \Omega} c_{ui} \left( p_{ui} - \mathbf{u}_u^{\top} \mathbf{v}_i \right)^2 + \lambda \left( \sum_u \Vert\mathbf{u}_u\Vert_2^2 + \sum_i \Vert\mathbf{v}_i\Vert_2^2 \right)$$
+- **Implicit-Feedback Matrix Factorization (`ALS-WR`):** Scores user-item affinity as $\hat{p}_{ui} = \mathbf{u}_u^\top \mathbf{v}_i$ while weighting observed interactions by confidence and scaling `regParam` by positive interaction count $n_u$:
 
-- **InBlock / OutBlock Routing:**
-  - Standard unblocked ALS sends $O(|E|)$ factor vectors across the network per iteration.
-  - Spark `ALS(numUserBlocks=10, numItemBlocks=10)` groups users and items into blocks so each unique factor vector is sent at most once per target block.
-- **Cold-Start Guard (`coldStartStrategy="drop"`):**
-  - Drops unseen test users/items (`NaN` predictions) prior to computing `RegressionEvaluator` (RMSE) or `RankingEvaluator` (`ndcgAtK`, `meanAveragePrecisionAtK`).
+```python
+c_ui = 1 + alpha * r_ui  # Hu-Koren-Volinsky implicit confidence (p_ui = 1 if r_ui > 0 else 0)
+A_u = V.T @ V + (V_u * (c_ui - 1)[:, None]).T @ V_u + (reg_param * n_u) * np.eye(k)
+u_u = np.linalg.solve(A_u, V_u.T @ c_ui)  # ALS-WR count-scaled ridge half-step
+```
+
+- **InBlock / OutBlock Routing & Cold-Start Guard:**
+  - `ALS(numUserBlocks=10, numItemBlocks=10)` sends each unique factor vector at most once per target block instead of $O(|E|)$ times.
+  - Set `coldStartStrategy="drop"` (default `"nan"`) before `RegressionEvaluator` (RMSE) or `RankingEvaluator` (`ndcgAtK`, `meanAveragePrecisionAtK`).
+- **Go deeper:** [Linear algebra for embeddings (`00/05`)](../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) • [ALS-WR & implicit feedback (`concept_index.md`)](../../../learning/00-math-for-ai/concept_index.md#als-wr-and-implicit-feedback) • [Semantic search & NDCG (`08/04`)](../../../learning/08-embeddings/04_semantic_search_from_scratch.ipynb)
 
 ---
 
 ## Slide 6 — Unsupervised Clustering & Frequent Pattern Mining (`04.3`)
 
 - **Scalable `KMeans||` & `BisectingKMeans`:**
-  - `initMode="k-means||"` samples $O(k)$ candidates over $O(\log \psi)$ rounds for near-optimal distributed centroid seeding.
+  - `initMode="k-means||"` samples $O(k)$ candidates (a few rounds; initSteps defaults to 2) for near-optimal distributed centroid seeding.
   - Evaluate cluster separation with `ClusteringEvaluator(metricName="silhouette", distanceMeasure="cosine")`.
 - **Topic Modeling (`LDA`) & Association Rules (`FPGrowth`, `PrefixSpan`):**
   - `LDA(k=10, optimizer="online")` discovers latent trip/merchant probability distributions via variational Bayes.
@@ -125,12 +135,18 @@ def train_ddp_worker(learning_rate: float, epochs: int) -> dict[str, float]:
 
 ## Slide 9 — Multi-Node DeepSpeed ZeRO-2 on DWS Flex Start L4 GPUs (`05.2`)
 
-$$\text{VRAM}(\text{Baseline fp16 Adam}) = 16\Psi \text{ bytes} \implies \text{VRAM}(\text{ZeRO-2 across } N_g \text{ GPUs}) = \left(2 + 2 + \frac{12}{N_g}\right)\Psi \text{ bytes}$$
+$$\text{VRAM}(\text{Baseline fp16 Adam}) = 16\Psi \text{ bytes} \implies \text{VRAM}(\text{ZeRO-2 across } N_g \text{ GPUs}) = \left(2 + \frac{14}{N_g}\right)\Psi \text{ bytes}$$
+
+```python
+zero1_gb = (4 + 12 / n_gpus) * psi_b  # shards fp32 AdamW states only (15.00 GB at 1.5B, 2 GPUs)
+zero2_gb = (2 + 14 / n_gpus) * psi_b  # shards fp16 grads + AdamW states (13.50 GB vs. 24.00 GB DDP)
+```
 
 - **ZeRO Stage 2 Memory Sharding:**
-  - Partitions fp32 master weights, fp32 momentum,fp32 variance ($12\Psi$ bytes), and fp16 gradients ($2\Psi$ bytes) across $N_g$ L4 GPUs via Reduce-Scatter, cutting per-GPU optimizer state + gradient memory by $N_g\times$.
+  - Partitions fp32 master weights, fp32 momentum, fp32 variance ($12\Psi$ bytes), and fp16 gradients ($2\Psi$ bytes) across $N_g$ L4 GPUs (`13.50 GB` per GPU for $\Psi = 1.5\text{B}$ on $N_g = 2$ L4 GPUs).
 - **DWS Flex Start Provisioning (`ensure_gce_gpu_cluster`):**
   - Requests `3.0-ml-ubuntu24` `g2-standard-8` (`nvidia-l4`) workers with `dws_flex_start=True`, `--max-idle=30m`, and `--no-address` across multi-region fallback (`us-central1` $\rightarrow$ `us-east4` $\rightarrow$ `us-west1` $\rightarrow$ `us-east1`).
+- **Go deeper:** [Numerics & precision (`00/06`)](../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb)
 
 ---
 

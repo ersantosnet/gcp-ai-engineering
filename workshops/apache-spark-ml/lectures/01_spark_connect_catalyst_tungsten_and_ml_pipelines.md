@@ -75,62 +75,55 @@ flowchart LR
 - **Server-Side Model Lifetimes (`RemoteModelRef`):** Fitted model parameters live in the remote driver's `MLCache` and can be persisted directly to Google Cloud Storage (`gs://my-project-id-lakehouse/models/...`) via `model.write().overwrite().save(uri)` without ever passing through the client's network interface.
 - **Metadata Propagation via `AttributeRelation`:** Spark ML transformers rely on DataFrame column metadata (`ml_attr`: nominal category dictionaries, vector dimension sizes, feature names) to validate downstream stages. Over Spark Connect, `AttributeRelation` binds the server-side `RemoteModelRef` transform output schema into the Catalyst logical plan so multi-stage `Pipeline` verification works lazily without forcing premature job execution.
 
-## 3. Mathematical Foundations & 3x3 Hand-Calculated Numerical Example
+## 3. Intuition & One Worked Example
 
-Before running distributed linear algebra, statistical hypothesis tests, and feature pipelines over millions of BigLake Iceberg records in Lessons `01.1` through `01.4`, let us derive the exact mathematical formulations executed by `pyspark.ml.linalg`, `pyspark.ml.stat`, and `pyspark.ml.feature` and work a complete **3-row by 3-feature numerical example by hand**.
+Before fitting multi-stage `pyspark.ml` pipelines over millions of BigLake Iceberg rows in Lessons `01.1` through `01.4`, three quantitative intuitions govern memory safety, distributed summary aggregation, and leakage-free categorical encoding.
 
-### 3.1 Distributed Sample Covariance, Pearson Correlation & Gramian Matrix
-Given a feature matrix $X \in \mathbb{R}^{n \times d}$ partitioned row-wise across $P$ Spark executors, where row $i$ is $x_i = (x_{i1}, x_{i2}, \dots, x_{id})^{\top}$ and the global sample mean vector is $\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$:
+### 3.1 Distributed Mergeable Summaries (`Summarizer`, Gramian `treeAggregate`, `StandardScaler`)
+- **What it does:** Summarizes each partition locally into `(count, mean, M2)` or a $d \times d$ outer-product Gramian matrix (`treeAggregate`) and merges those summaries across executors in one pass instead of shuffling raw feature rows.
+- **Why you care:** Computing naive one-pass `float32` variance loses catastrophic precision at scale, and centering wide sparse vectors (`StandardScaler(withMean=True)`) turns every zero into a non-zero float and triggers executor `OutOfMemoryError`.
+- **Knob to turn:** Keep `StandardScaler(withMean=False, withStd=True)` whenever `OneHotEncoder` or `HashingTF` feeds `VectorAssembler`, and compute multi-column moments in one scan with `pyspark.ml.stat.Summarizer`.
+- **Python intuition:**
+  ```python
+  # Parallel Chan / Welford partition merge (exact across arbitrary partition splits)
+  n_ab = n_a + n_b
+  delta = mean_b - mean_a
+  mean_ab = mean_a + delta * (n_b / n_ab)
+  m2_ab = m2_a + m2_b + (delta ** 2) * (n_a * n_b / n_ab)
+  ```
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Numerics and precision (`00/06`)](../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb) · [Relationships, correlation, and leakage (`01/04`)](../../../learning/01-exploratory-data-analysis/04_relationships_correlation_and_leakage.ipynb) · [Statistics for evaluation (`00/04`)](../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb)
 
-1. **Tree-Aggregated Sufficient Statistics (`Summarizer`):**
-   Each executor partition $p \in \lbrace 1, \dots, P \rbrace$ computes local count $n_p$, local component sum $s_p = \sum_{i \in p} x_i$, and local uncentered outer-product Gramian $G_p = \sum_{i \in p} x_i x_i^{\top}$ in a single streaming pass over Parquet/Iceberg columnar batches. Merging partitions requires only $O(d^2)$ communication to form the global centered scatter matrix:
-   $$S = \sum_{i=1}^{n} (x_i - \bar{x})(x_i - \bar{x})^{\top} = \sum_{p=1}^{P} G_p - n \bar{x}\bar{x}^{\top}$$
-2. **Unbiased Sample Covariance Matrix ($\Sigma \in \mathbb{R}^{d \times d}$):**
-   $$\Sigma = \frac{1}{n - 1} S = \frac{1}{n - 1}\sum_{i=1}^{n} (x_i - \bar{x})(x_i - \bar{x})^{\top}$$
-3. **Sample Standard Deviation & `StandardScaler` Transformation:**
-   For feature $j \in \lbrace 1, \dots, d \rbrace$, the sample standard deviation is $\sigma_j = \sqrt{\Sigma_{jj}}$. When `StandardScaler(withMean=True, withStd=True)` transforms row $i$, it produces standardized coordinate $z_{ij}$:
-   $$z_{ij} = \frac{x_{ij} - \bar{x}_j}{\sigma_j}$$
-4. **Pearson Correlation Matrix ($R \in \mathbb{R}^{d \times d}$):**
-   $$R_{jk} = \frac{\Sigma_{jk}}{\sigma_j \sigma_k} \in [-1, 1]$$
+### 3.2 Empirical Bayes `TargetEncoder` Shrinkage & Misleading-Default Guardrail
+- **What it does:** Replaces each high-cardinality category $c$ (such as `pickup_location_id` or `merchant_id`) with a weighted blend of its training-fold target rate $\bar{y}_c$ and the global training prior $\bar{y}$.
+- **Why you care:** Raw category averages let singleton merchants with 1 fraud event memorize `1.0000` on the training set and collapse out-of-sample.
+- **Knob to turn:** `TargetEncoder(smoothing=m, handleInvalid="keep")`. **Misleading-default trap:** PySpark defaults to **`smoothing=0.0`** (zero shrinkage!) and **does not cross-fit** training rows like scikit-learn's `TargetEncoder(cv=5)` — so always fit `TargetEncoder` strictly *inside* `Pipeline` *after* the temporal split and set `smoothing > 0` (e.g., `10.0`–`20.0`).
+- **Formula:**
+  $$\hat{e}_c = w_c \bar{y}_c + (1 - w_c)\bar{y}, \qquad w_c = \frac{n_c}{n_c + m}$$
+- **Python intuition:**
+  ```python
+  w = n_cat / (n_cat + smoothing)
+  encoded = w * cat_mean + (1.0 - w) * global_mean
+  ```
+- **Go deeper:** [Probability and information (`00/03`)](../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [First look and EDA checklist (`01/01`)](../../../learning/01-exploratory-data-analysis/01_first_look_and_eda_checklist.ipynb) · [Generalization, CV, and model selection (`02/05`)](../../../learning/02-supervised-learning/05_generalization_cv_and_model_selection.ipynb)
 
-### 3.2 Empirical Bayes Smoothed `TargetEncoder`
-For a high-cardinality categorical feature $C$ with category value $c$, let $n_c$ be the training row count in category $c$, $\bar{y}_c$ be the category target mean (for binary classification $y \in \lbrace 0, 1 \rbrace$ or continuous regression $y \in \mathbb{R}$), $\bar{y}$ be the global training target mean across all $n$ training rows, and $m \ge 0$ be the `smoothing` hyperparameter. `TargetEncoder` computes the shrinkage posterior estimate:
-$$\hat{e}_c = \frac{n_c \bar{y}_c + m \cdot \bar{y}}{n_c + m} = \lambda_c \bar{y}_c + (1 - \lambda_c)\bar{y} \quad \text{where} \quad \lambda_c = \frac{n_c}{n_c + m}$$
-When $n_c \ll m$ (rare category), $\lambda_c \to 0$ and $\hat{e}_c$ shrinks safely toward the global prior $\bar{y}$, preventing overfitting on singleton categories.
+### 3.3 Worked Example: Smoothed `TargetEncoder` on a 3-Row Training Split ($m = 2.0$)
+Consider 3 historical training trips ($n = 3$) with binary high-tip labels $y = [1, 1, 0]$ (global training prior $\bar{y} = \frac{2}{3} \approx 0.6667$) across pickup zones `"ZoneA"` ($n_{\text{ZoneA}} = 2$, $\bar{y}_{\text{ZoneA}} = 1.0$) and `"ZoneB"` ($n_{\text{ZoneB}} = 1$, $\bar{y}_{\text{ZoneB}} = 0.0$) at `smoothing = 2.0`:
 
-### 3.3 3x3 Hand-Calculated Numerical Example
-Consider a 3-row training micro-batch ($n = 3$) with 3 features ($d = 3$):
-- $x_{i1}$: Trip distance in kilometers
-- $x_{i2}$: Trip duration in minutes
-- $c_i$: Pickup zone category (`"ZoneA"` for rows 1 and 2, `"ZoneB"` for row 3), along with binary high-tip label $y_i \in \lbrace 0, 1 \rbrace$, which we encode into feature 3 ($x_{i3} = \hat{e}_{c_i}$) using `TargetEncoder` with smoothing $m = 2.0$.
+| Row $i$ | Category $c_i$ & Label $y_i$ | Category Count $n_c$ & Raw Mean $\bar{y}_c$ | Shrinkage Weight $w_c = \frac{n_c}{n_c + 2}$ | Smoothed Encoding $x_{i3} = w_c \bar{y}_c + (1 - w_c)\bar{y}$ | Centered Deviation $x_{i3} - \bar{x}_3$ ($\bar{x}_3 = 0.7037$) |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **Row 1** | `"ZoneA"`, $y_1 = 1$ | $n_c = 2, \thinspace \bar{y}_c = 1.0000$ | $2 / 4 = 0.5000$ | $0.5(1.0) + 0.5(2/3) = 5/6 \approx \mathbf{0.8333}$ | $+7/54 \approx \mathbf{+0.1296}$ |
+| **Row 2** | `"ZoneA"`, $y_2 = 1$ | $n_c = 2, \thinspace \bar{y}_c = 1.0000$ | $2 / 4 = 0.5000$ | $0.5(1.0) + 0.5(2/3) = 5/6 \approx \mathbf{0.8333}$ | $+7/54 \approx \mathbf{+0.1296}$ |
+| **Row 3** | `"ZoneB"`, $y_3 = 0$ | $n_c = 1, \thinspace \bar{y}_c = 0.0000$ | $1 / 3 \approx 0.3333$ | $\frac{1}{3}(0.0) + \frac{2}{3}(2/3) = 4/9 \approx \mathbf{0.4444}$ | $-14/54 \approx \mathbf{-0.2593}$ |
 
-The raw input records and exact hand-worked values at each transformation stage are summarized in the 3x3 table below:
+```python
+import numpy as np
 
-| Row $i$ | Raw Feature 1 ($x_{i1}$ km) | Raw Feature 2 ($x_{i2}$ min) | Category $c_i$ & Label $y_i$ | Feature 3: Smoothed Target Encoding $x_{i3} = \hat{e}_{c_i}$ ($m=2$) | Centered Vector $(x_i - \bar{x})^{\top}$ | Standardized Vector $z_i^{\top}$ (`StandardScaler`) |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Row 1** | $2.0$ | $10.0$ | `"ZoneA"`, $y_1 = 1$ | $\frac{2(1.0) + 2(2/3)}{2 + 2} = \frac{10/3}{4} = \mathbf{0.8333}$ | $(-2.0, -10.0, +0.0833)$ | $(-1.0000, -1.0000, +0.5774)$ |
-| **Row 2** | $4.0$ | $20.0$ | `"ZoneA"`, $y_2 = 1$ | $\frac{2(1.0) + 2(2/3)}{2 + 2} = \frac{10/3}{4} = \mathbf{0.8333}$ | $(0.0, 0.0, +0.0833)$ | $(0.0000, 0.0000, +0.5774)$ |
-| **Row 3** | $6.0$ | $30.0$ | `"ZoneB"`, $y_3 = 0$ | $\frac{1(0.0) + 2(2/3)}{1 + 2} = \frac{4/3}{3} = \mathbf{0.4444}$ | $(+2.0, +10.0, -0.1667)$ | $(+1.0000, +1.0000, -1.1547)$ |
+global_mean, m = 2.0 / 3.0, 2.0
+x3 = np.array([(2 * 1.0 + m * global_mean) / (2 + m), (2 * 1.0 + m * global_mean) / (2 + m), (1 * 0.0 + m * global_mean) / (1 + m)])
+centered_x3 = np.round(x3 - x3.mean(), 4)  # [+0.1296, +0.1296, -0.2593]; std(ddof=1) = 0.2245 -> z = [+0.5774, +0.5774, -1.1547]
+```
 
-#### Step-by-Step Hand Verification
-1. **Step 1 — Smoothed Target Encoding ($x_{i3}$):**
-   - Global prior mean across $n = 3$ rows: $\bar{y} = \frac{1 + 1 + 0}{3} = \frac{2}{3} \approx 0.6667$.
-   - For `"ZoneA"` ($n_{\text{ZoneA}} = 2$, $\bar{y}_{\text{ZoneA}} = \frac{1+1}{2} = 1.0$, $m = 2$):
-     $$\hat{e}_{\text{ZoneA}} = \frac{2(1.0) + 2(2/3)}{2 + 2} = \frac{2 + 4/3}{4} = \frac{10}{12} = \frac{5}{6} \approx 0.8333$$
-   - For `"ZoneB"` ($n_{\text{ZoneB}} = 1$, $\bar{y}_{\text{ZoneB}} = 0.0$, $m = 2$):
-     $$\hat{e}_{\text{ZoneB}} = \frac{1(0.0) + 2(2/3)}{1 + 2} = \frac{4/3}{3} = \frac{4}{9} \approx 0.4444$$
-2. **Step 2 — Feature Means ($\bar{x}$) and Sample Variances ($\Sigma_{jj}$ with $n - 1 = 2$ degrees of freedom):**
-   - $\bar{x}_1 = \frac{2.0 + 4.0 + 6.0}{3} = 4.0$, $\quad \Sigma_{11} = \frac{(-2.0)^2 + 0.0^2 + (+2.0)^2}{3 - 1} = \frac{8.0}{2} = 4.0 \implies \sigma_1 = \sqrt{4.0} = 2.0$.
-   - $\bar{x}_2 = \frac{10.0 + 20.0 + 30.0}{3} = 20.0$, $\quad \Sigma_{22} = \frac{(-10.0)^2 + 0.0^2 + (+10.0)^2}{2} = \frac{200.0}{2} = 100.0 \implies \sigma_2 = \sqrt{100.0} = 10.0$.
-   - $\bar{x}_3 = \frac{5/6 + 5/6 + 4/9}{3} = \frac{15/18 + 15/18 + 8/18}{3} = \frac{38}{54} = \frac{19}{27} \approx 0.7037$.
-     Wait: notice that inside the table above we also tracked deviations from the rounded mean or exact mean $\bar{x}_3 = 0.7037$:
-     - Exact deviations for Feature 3: $x_{13} - \bar{x}_3 = \frac{15}{18} - \frac{38}{54} = \frac{45 - 38}{54} = +\frac{7}{54} \approx +0.1296$, $x_{23} - \bar{x}_3 = +\frac{7}{54} \approx +0.1296$, and $x_{33} - \bar{x}_3 = \frac{24 - 38}{54} = -\frac{14}{54} \approx -0.2593$.
-     - Sample variance $\Sigma_{33} = \frac{(7/54)^2 + (7/54)^2 + (-14/54)^2}{2} = \frac{49 + 49 + 196}{2 \times 2916} = \frac{294}{5832} \approx 0.05041 \implies \sigma_3 = \sqrt{0.05041} \approx 0.2245$.
-     - Standardized coordinates: $z_{13} = \frac{+0.1296}{0.2245} = +0.5774 = +\frac{1}{\sqrt{3}}$, $z_{23} = +0.5774$, $z_{33} = \frac{-0.2593}{0.2245} = -1.1547 = -\frac{2}{\sqrt{3}}$.
-3. **Step 3 — 3x3 Sample Covariance ($\Sigma_{12}$) and Pearson Correlation ($R_{12}$):**
-   $$\Sigma_{12} = \frac{(-2.0)(-10.0) + (0.0)(0.0) + (+2.0)(+10.0)}{2} = \frac{20.0 + 0.0 + 20.0}{2} = 20.0$$
-   $$R_{12} = \frac{\Sigma_{12}}{\sigma_1 \sigma_2} = \frac{20.0}{2.0 \times 10.0} = +1.0000$$
-   Because $x_{i2} = 5 x_{i1}$ across all 3 rows, `Correlation.corr(df, "features", "pearson")` returns $R_{12} = 1.0$, immediately signaling perfect collinearity that should be regularized via ElasticNet ($L_1 + L_2$) or projected via `PCA`.
+Singleton `"ZoneB"` shrinks from raw `0.0000` toward the `0.6667` global prior (`0.4444`), and any unseen test-time zone (`"ZoneC"`, $n_c = 0$ under `handleInvalid="keep"`) receives $w_c = 0 \implies \hat{e}_{\text{ZoneC}} = 0.6667$ without crashing scoring.
 
 ## 4. Distributed Engine Internals
 
@@ -174,9 +167,9 @@ When a `PipelineModel.transform(df)` query executes alongside SQL feature expres
 3. **Physical Plan & Tungsten Whole-Stage CodeGen (`WholeStageCodegen`):** Adjacent deterministic operators (`Filter`, `Project`, `HashAggregate`, `vector_to_array`) are fused into a single dynamically compiled Java bytecode loop operating directly on **Tungsten `UnsafeRow` off-heap binary memory**. This eliminates virtual function dispatch, CPU cache misses, and JVM garbage collection pauses.
 
 ### 4.3 `SparseVector` vs. `DenseVector` Memory Layout & `vector_to_array`
-In `pyspark.ml.linalg`, feature vectors use two physical layouts:
-- **`DenseVector`:** Contiguous `float64` array of length $d$, consuming $8d$ bytes of payload per row.
-- **`SparseVector`:** Compressed coordinate format `(size: int32, indices: int32[nnz], values: float64[nnz])`, consuming $4 + 12 \cdot \text{nnz}$ bytes per row. When one-hot encoding high-cardinality categorical columns or TF-IDF vocabularies ($d = 262{,}144$, $\text{nnz} = 15$), `SparseVector` reduces memory footprint from $2.09\text{ MB/row}$ to $184\text{ bytes/row}$ (an $11{,}300\times$ reduction). `VectorAssembler` automatically chooses `SparseVector` vs. `DenseVector` on a per-row basis depending on which representation uses fewer bytes!
+In `pyspark.ml.linalg`, feature vectors use two physical layouts ([`01_vectors_matrices_and_shapes.ipynb`](../../../learning/00-math-for-ai/01_vectors_matrices_and_shapes.ipynb), [`08_hashing_and_similarity_sketches.ipynb`](../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb)):
+- **`DenseVector`:** Contiguous `float64` array of length $d$, consuming $8d$ bytes of **raw coordinate payload** per row ($8d + 12$ bytes including the JVM array/object header in `Vector.compressed`).
+- **`SparseVector`:** Compressed coordinate format `(size: int32, indices: int32[nnz], values: float64[nnz])`, consuming $4 + 12 \cdot \text{nnz}$ bytes of **raw coordinate payload** per row ($12 \cdot \text{nnz} + 28$ bytes including JVM headers in `Vector.compressed`). Spark's `Vector.compressed` chooses `SparseVector` whenever `12 * nnz + 28 < 8 * d + 12`—that is, whenever fewer than about **two-thirds** of entries are non-zero. On one-hot or TF-IDF features ($d = 262{,}144$, $\text{nnz} = 15$), `SparseVector` cuts payload memory from $2.09\text{ MB/row}$ to $184\text{ bytes/row}$ ($208\text{ bytes}$ with headers, an $\approx 10{,}000\times$ reduction).
 - **Catalyst-Native `vector_to_array` & `array_to_vector` (`pyspark.ml.functions`):**
   Whenever downstream SQL, Iceberg tables, or BigQuery sinks require native `ARRAY<DOUBLE>` or `ARRAY<FLOAT>` columns (for example, extracting `probability[1]` or storing embeddings), never use a Python UDF. Calling `vector_to_array(F.col("probability"))` compiles into a native Catalyst expression (`VectorToArray`) that unpacks the `UnsafeRow` struct directly inside the JVM at full memory bandwidth.
 
@@ -410,7 +403,7 @@ To connect the theoretical foundations in this chapter directly to the executabl
 | Lesson Directory | Core Spark 4.x & `pyspark.ml` Primitives | Input Lakehouse Tables | Key Verification Invariants |
 | :--- | :--- | :--- | :--- |
 | **`01.1_serverless_spark_connect_and_catalyst`** | `ManagedSparkSession` (`runtime_version="3.0"`), gRPC `ExecutePlanRequest`, `df.explain("formatted")`, `BatchScan`, `WholeStageCodegen`, AQE runtime plan inspection | `public_lakehouse.ml_datasets.penguins`, `nyc_taxi_iceberg.public_data.nyc_taxicab`, `project_lakehouse.silver.nyc_taxi_sample` | Remote Spark version `>= 4.1`; zero `local[*]` fallback; `spark.sparkContext` intentionally raises `[JVM_ATTRIBUTE_NOT_SUPPORTED]`; predicate pushdown visible in physical plan. |
-| **`01.2_distributed_linalg_vectors_and_matrices`** | `Vectors.dense`, `Vectors.sparse`, `DenseVector`, `SparseVector`, `Matrices.dense`, `Matrices.sparse`, `vector_to_array`, `array_to_vector` | `project_lakehouse.silver.nyc_taxi_sample`, `project_lakehouse.gold.customer_order_features` | Byte-size ratio verifies `SparseVector` compression when $\text{nnz} < \frac{d - 1}{1.5}$; `vector_to_array` compiles to native `VectorToArray` expression without `BatchEvalPython`. |
+| **`01.2_distributed_linalg_vectors_and_matrices`** | `Vectors.dense`, `Vectors.sparse`, `DenseVector`, `SparseVector`, `Matrices.dense`, `Matrices.sparse`, `vector_to_array`, `array_to_vector` | `project_lakehouse.silver.nyc_taxi_sample`, `project_lakehouse.gold.customer_order_features` | `Vector.compressed` selects `SparseVector` when `12 * nnz + 28 < 8 * d + 12` (fewer than ~two-thirds non-zero); `vector_to_array` compiles to native `VectorToArray` without `BatchEvalPython`. |
 | **`01.3_distributed_statistics_correlation_and_hypothesis_testing`** | `Summarizer.metrics("mean", "variance", "count", "normL1", "normL2")`, `Correlation.corr(..., "pearson" / "spearman")`, `ChiSquareTest.test`, `KolmogorovSmirnovTest.test` | `project_lakehouse.silver.penguins_curated`, `project_lakehouse.silver.bikeshare_trips` | Single-pass tree-aggregated `Summarizer` matches exact multi-column moments; degrees of freedom and $p$-values verified against analytical chi-square distribution. |
 | **`01.4_leakage_free_ml_pipelines_and_encoders`** | `Pipeline`, `PipelineModel`, `Imputer`, `StringIndexer`, `OneHotEncoder`, `TargetEncoder`, `StandardScaler`, `RobustScaler`, `VectorAssembler`, `SQLTransformer`, `QuantileDiscretizer` | `project_lakehouse.silver.nyc_taxi_sample`, `project_lakehouse.silver.ecommerce_orders` | Temporal percentile split precedes `.fit()`; `RemoteModelRef` and `AttributeRelation` propagate `ml_attr` metadata lazily; GCS model save/load round-trip matches predictions within $10^{-9}$. |
 
@@ -465,8 +458,8 @@ When `pipeline.fit(train_df)` is invoked on a remote `ManagedSparkSession`:
 
 #### Solution 2 — `DenseVector` vs. `SparseVector` Memory Footprint
 For $d = 50{,}000$ and $\text{nnz} = 12$:
-- **`DenseVector` payload:** $8 \times d = 8 \times 50{,}000 = 400{,}000\text{ bytes}$ ($\approx 390.6\text{ KB/row}$).
-- **`SparseVector` payload:** $4\text{ bytes (size)} + 4 \times 12\text{ bytes (int32 indices)} + 8 \times 12\text{ bytes (float64 values)} = 4 + 48 + 96 = 148\text{ bytes/row}$ (a $2{,}702\times$ memory reduction).
+- **`DenseVector` payload (raw coordinates only):** $8 \times d = 8 \times 50{,}000 = 400{,}000\text{ bytes}$ ($\approx 390.6\text{ KB/row}$; $400{,}012\text{ bytes}$ with `Vector.compressed` JVM header $8d + 12$).
+- **`SparseVector` payload (raw coordinates only):** $4\text{ bytes (size)} + 4 \times 12\text{ bytes (int32 indices)} + 8 \times 12\text{ bytes (float64 values)} = 4 + 48 + 96 = 148\text{ bytes/row}$ ($172\text{ bytes}$ under `Vector.compressed`'s $12 \cdot \text{nnz} + 28$ header rule—over a $2{,}300\times$ memory reduction).
 - If `StandardScaler(withMean=True, withStd=True)` is applied, subtracting a non-zero mean $\bar{x}_j \neq 0$ from every zero coordinate converts all $49{,}988$ zeros into $-\bar{x}_j / \sigma_j \neq 0$, forcing `DenseVector` allocation ($400\text{ KB/row}$) and causing immediate executor OOM on large batches. Always set `withMean=False` when scaling high-dimensional sparse vectors.
 
 #### Solution 3 — Empirical Bayes `TargetEncoder` Shrinkage

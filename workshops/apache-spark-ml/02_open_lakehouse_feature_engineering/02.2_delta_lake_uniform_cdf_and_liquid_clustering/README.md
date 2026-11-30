@@ -21,24 +21,36 @@ By completing this lesson, you will be able to:
 3. Enable and consume **Change Data Feed (`delta.enableChangeDataFeed = 'true'`, `.option("readChangeFeed", "true")`)** to incrementally update `pyspark.ml` feature vectors for only affected `user_id` keys (`_change_type` in `insert`, `update_postimage`, `delete`).
 4. Diagnose and prevent the **`DeletionVectors` (`delta.enableDeletionVectors = 'true'`) + `UniForm` (`delta.universalFormat.enabledFormats = 'iceberg'`)** protocol conflict in **Stage 5 ("💥 Break-It at Scale")**.
 
-## 🧮 Conceptual Foundation & Mathematical Formulation
+## 🧠 Intuition First
 
-### 1. Incremental Feature Aggregation via Change Data Feed (`readChangeFeed`)
+### Incremental Feature Rollups via Change Data Feed (`readChangeFeed`)
 
-Let $F_t(u)$ be an additive customer feature vector (such as total order items, total spend, and order frequency) for user $u$ at table commit version $v_t$. When commit versions $v_{t+1}, \dots, v_{t+k}$ apply row insertions, updates, and deletions, the Change Data Feed stream $\Delta D_{[v_{t+1}, v_{t+k}]}$ emits tuples $(r, \text{op}, v)$ where $\text{op} \in \lbrace \text{insert}, \text{update-preimage}, \text{update-postimage}, \text{delete} \rbrace$.
+- **What it does:** Updates additive user features by scanning only rows modified between Delta commit versions instead of recomputing aggregations across the entire historical table.
+- **Why you care:** When `0.5%` of customers place a new order (`alpha = 0.005`), full-table recomputation wastes `99.5%` of cluster scan and shuffle I/O (`200x` extra bytes).
+- **Knob to turn:** Enable `'delta.enableChangeDataFeed' = 'true'` and read increments with `.option("readChangeFeed", "true").option("startingVersion", last_ver)`. Handle `_change_type` explicitly: filter to `('insert', 'update_postimage')` for latest-state lookups, or apply `+1` / `-1` signed weights across post-images and pre-images/deletes for exact additive rollups.
+- **Formula:**
+  $$F_{\text{new}}(u) = F_{\text{old}}(u) + \sum_{i \in \Delta D_u} w(\text{op}_i) \cdot x_i, \qquad w(\text{op}) \in \lbrace -1, +1 \rbrace$$
+- **Python intuition:**
+  ```python
+  SIGN = {"insert": 1, "update_postimage": 1, "delete": -1, "update_preimage": -1}
+  delta_items = sum(SIGN[r.change_type] * r.order_item_count for r in user_cdf_rows)
+  updated_items = prior_items + delta_items
+  ```
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Math Concept Index (`concept_index.md`)](../../../../learning/00-math-for-ai/concept_index.md)
 
-Define the signed contribution weight $w(\text{op}) \in \lbrace -1, +1 \rbrace$:
-$$w(\text{op}) = \begin{cases} +1 & \text{if } \text{op} \in \lbrace \text{insert}, \text{update-postimage} \rbrace \cr -1 & \text{if } \text{op} \in \lbrace \text{delete}, \text{update-preimage} \rbrace \end{cases}$$
-Then the exact updated feature total at version $v_{t+k}$ is computed by scanning **only** the modified keys $\mathcal{U}_{\Delta} = \lbrace u \in \Delta D_{[v_{t+1}, v_{t+k}]} \rbrace$:
-$$F_{t+k}(u) = F_t(u) + \sum_{i \in \Delta D_{[v_{t+1}, v_{t+k}]}: u_i = u} w(\text{op}_i) \cdot x_i, \qquad \forall u \in \mathcal{U}_{\Delta}$$
-When the mutation ratio $\alpha = \lvert \Delta D \rvert / \lvert D \rvert \ll 1$ (e.g., $\alpha = 0.005$), CDF reduces shuffle and scan bytes by $1/\alpha = 200\times$.
+### Space-Filling Liquid Clustering (`CLUSTER BY`) & `UniForm` v2 Guardrails
 
-### 2. Multi-Dimensional Data Skipping with Liquid Clustering (`CLUSTER BY`)
+- **What it does:** Orders multi-column keys (`user_id`, `status`) along a 1-D Hilbert space-filling curve inside balanced `128–512 MB` Parquet files while generating Iceberg `UniForm` metadata over the same files.
+- **Why you care:** Static Hive `PARTITIONED BY` across multiple columns multiplies directory counts (`C_1 * C_2`) into thousands of tiny `< 1 MB` files, and enabling Delta `DeletionVectors` writes RoaringBitmap sidecars that Iceberg v2 `UniForm` readers (`project_lakehouse`, `spark_ml_workshop`) cannot parse.
+- **Knob to turn:** Use `CLUSTER BY (user_id, status)` with periodic `OPTIMIZE` to cluster newly appended files incrementally, set `'delta.columnMapping.mode' = 'name'` + `'delta.universalFormat.enabledFormats' = 'iceberg'`, and enforce `'delta.enableDeletionVectors' = 'false'` for Iceberg v2 interoperability.
+- **Python intuition:**
+  ```python
+  # Tight Hilbert-clustered file [min, max] bounds prune irrelevant Parquet files on read:
+  can_skip_file = (target_user < file_meta.min_user) or (target_user > file_meta.max_user)
+  ```
+- **Go deeper:** [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb)
 
-Traditional Hive partitioning on $K$ columns with cardinalities $C_1, \dots, C_K$ creates $\prod_{k=1}^K C_k$ physical directories. When $\prod_{k=1}^K C_k$ exceeds $10^4$, average file size collapses below $1\text{ MB}$.
-**Liquid Clustering (`CLUSTER BY (user_id, status)`)** maps multi-dimensional clustering keys $(k_1, k_2) \in \mathbb{Z}^2$ onto a 1-D space-filling **Hilbert curve** $H: \mathbb{Z}^2 \to [0, 2^{2b}-1]$ and packs rows into balanced target-sized Parquet files ($b_{\text{target}} = 128\text{–}512\text{ MB}$) with tight file-level `[minValues, maxValues]` bounding boxes in `_delta_log/*.json` and Iceberg `UniForm` manifests.
-
-### 3. Delta Lake 4.x Capabilities & Open Lakehouse Interoperability Matrix
+### Delta Lake 4.x Capabilities & Open Lakehouse Interoperability Matrix
 
 | Feature | DDL / Table Property / Read Option | Storage & Protocol Behavior | Interoperability Contract with `project_lakehouse` & `spark_ml_workshop` |
 | :--- | :--- | :--- | :--- |
@@ -47,7 +59,7 @@ Traditional Hive partitioning on $K$ columns with cardinalities $C_1, \dots, C_K
 | **Change Data Feed (CDF)** | `'delta.enableChangeDataFeed' = 'true'` + `.option("readChangeFeed", "true").option("startingVersion", 0)` | Appends `_change_data/` CDC blocks or inline CDC projections (`_change_type`, `_commit_version`, `_commit_timestamp`) | Powers sub-second incremental `VectorAssembler` feature refreshes |
 | **Deletion Vectors (`DeletionVectors`)** | `'delta.enableDeletionVectors' = 'false'` *(Required for Iceberg v2 `UniForm`!)* | When `'true'`, writes RoaringBitmap soft-delete `.bin` files instead of rewriting Parquet files on `DELETE`/`UPDATE` | **Must be `'false'`** when `UniForm` targets Iceberg v2 readers (Iceberg v2 lacks Delta deletion vector support; Puffin DVs require Iceberg v3) |
 
-### 4. Change Data Feed (`_change_type`) Metadata Schema & Deduplication Contract
+### Change Data Feed (`_change_type`) Metadata Schema & Deduplication Contract
 
 When `.option("readChangeFeed", "true")` is enabled on a Delta Lake 4.x table, Spark appends three reserved CDC metadata columns to every emitted row:
 
@@ -57,7 +69,7 @@ When `.option("readChangeFeed", "true")` is enabled on a Delta Lake 4.x table, S
 | **`_commit_version`** | `BIGINT` | Monotonically increasing Delta log version ($0, 1, 2, \dots$) | Window by `PARTITION BY user_id ORDER BY _commit_version DESC` to pick the latest post-image per entity |
 | **`_commit_timestamp`** | `TIMESTAMP` | UTC transaction commit timestamp in `_delta_log` | Join against training label cutoffs to prevent temporal feature leakage |
 
-### 5. `DeletionVectors` (`deletion vector`) Compatibility Audit Runbook
+### `DeletionVectors` (`deletion vector`) Compatibility Audit Runbook
 
 Before registering a Delta `UniForm` table with `project_lakehouse` or querying it from `spark_ml_workshop`:
 1. Inspect `SHOW TBLPROPERTIES` and verify `'delta.universalFormat.enabledFormats' = 'iceberg'` and `'delta.columnMapping.mode' = 'name'`.

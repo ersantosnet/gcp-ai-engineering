@@ -8,7 +8,7 @@
 
 By the end of this lesson, you will be able to:
 
-1. **Quantify the Model-State Memory Wall ($16\Psi$ vs $2\Psi + \frac{14\Psi}{N_{\text{GPU}}}$)** and explain why standard PyTorch `DistributedDataParallel` (DDP) fails with CUDA Out-Of-Memory (OOM) once mixed-precision model parameters ($\Psi$) plus FP32 AdamW optimizer states exceed the `24 GB` VRAM ceiling of a single NVIDIA L4 GPU.
+1. **Quantify the Model-State Memory Wall ($16\Psi$ vs. $(2 + 14 / N_g)\Psi$)** and explain why standard PyTorch `DistributedDataParallel` (DDP) fails with CUDA Out-Of-Memory (OOM) once mixed-precision model parameters ($\Psi$) plus FP32 AdamW optimizer states exceed the `24 GB` VRAM ceiling of a single NVIDIA L4 GPU.
 2. **Enforce the Strict CamelCase `DeepspeedTorchDistributor` API Contract** (`from pyspark.ml.deepspeed.deepspeed_distributor import DeepspeedTorchDistributor` with `numGpus=2, nnodes=1, localMode=False, useGpu=True, deepspeedConfig=...`), avoiding the two most common PySpark 4.x pitfalls: importing from the wrong module or passing snake_case `local_mode`.
 3. **Provision and Deterministically Tear Down Ephemeral `3.0-ml-ubuntu24` L4 GPU Clusters** via `build_gce_gpu_cluster_spec`, `ensure_gce_gpu_cluster`, `delete_gce_gpu_cluster`, and `teardown_owner` inside a `try / finally` block with triple defense-in-depth (`--max-idle=30m` / `1800s`, `--max-age=7200s`, and explicit `delete_gce_gpu_cluster`).
 4. **Architect Linux YARN `cgroups v2` GPU Isolation & `RayDP` (`raydp`) Actor Meshes** on Ubuntu 24.04 (`3.0-ml-ubuntu24`) with zero-copy `/dev/shm` Arrow Plasma shared memory and internal-IP-only (`--no-address` / `internal_ip_only=True`) Private Google Access networking.
@@ -29,39 +29,31 @@ While Dataproc Serverless for Apache Spark (`2.3-ml` / `1.3-ml` with L4 GPUs) is
 
 ---
 
-## 3. Mathematical Formulation — DeepSpeed ZeRO Stage 1, 2, and 3 VRAM Sharding
+## 🧠 Intuition First
 
-### 3.1 The $16\Psi$ Mixed-Precision Memory Wall in Standard DDP
+### Mixed-Precision Memory Wall & DeepSpeed ZeRO Sharding
+- **What it does:** Partitions redundant `FP32` AdamW optimizer states ($12\Psi$ bytes) and `BF16` gradients ($2\Psi$ bytes) across $N_g$ GPUs instead of replicating full training state on every worker.
+- **Why you care:** Mixed-precision AdamW in standard DDP stores $16\Psi$ bytes per GPU (`2` bytes `BF16` params + `2` bytes `BF16` grads + `4` bytes `FP32` master weights + `8` bytes `FP32` Adam moments $m_t, v_t$). At $\Psi = 1.5\text{B}$ parameters, static state alone hits **`24.00 GB`**, exhausting a `24 GB` NVIDIA L4 GPU before allocating activations or CUDA context.
+- **Knob to turn:** `"stage": 2` inside `zero_optimization` passed to `DeepspeedTorchDistributor(numGpus=2, nnodes=1, localMode=False, useGpu=True, deepspeedConfig=zero2_cfg)` (from `pyspark.ml.deepspeed.deepspeed_distributor`). Watch the camelCase trap: `DeepspeedTorchDistributor` defaults `localMode=True` (driver-only) and rejects `TorchDistributor`'s snake_case `local_mode`. Stage 2 frees `43.8%` of state VRAM at 2 GPUs with zero extra forward communication, whereas Stage 3 shards parameters too at ~`1.5x` network volume.
+- **Formula:**
+  $$M_{\text{ZeRO-2}}(\Psi, N_g) = \left(2 + \frac{14}{N_g}\right)\Psi \quad \text{bytes per GPU} \quad (\text{vs. } 16\Psi \text{ in DDP})$$
+- **Python intuition:**
+  ```python
+  ddp_gb = 16.0 * params_b                    # 2 BF16 params + 2 BF16 grads + 12 FP32 AdamW
+  zero1_gb = (4.0 + 12.0 / n_gpus) * params_b  # shard FP32 optimizer states (12 * Psi)
+  zero2_gb = (2.0 + 14.0 / n_gpus) * params_b  # shard BF16 grads + FP32 optimizer states
+  zero3_gb = (16.0 / n_gpus) * params_b        # shard params + grads + optimizer states
+  ```
+- **Worked example:** Static model-state VRAM per GPU for a `1.5B`-parameter `BF16` + `AdamW` model across $N_g = 2$ NVIDIA L4 GPUs (`2 × g2-standard-8`, `24.00 GB` physical VRAM per GPU):
 
-Under mixed-precision (`fp16` or `bf16` on NVIDIA L4 Ada Lovelace Tensor Cores) with the AdamW optimizer, a model with $\Psi$ parameters requires four distinct memory buffers during training:
+| Strategy | Sharded Buffers | Per-GPU Sizing Rule | Static VRAM (`1.5B`, `2` GPUs) | Savings vs. DDP | L4 (`24 GB`) Fit |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| **Standard DDP** | None (full replica) | `16 * params_b` | **`24.00 GB`** | `0.0%` | OOM before activations |
+| **ZeRO Stage 1** | `FP32` AdamW (`12 * Psi`) | `(4 + 12 / n_gpus) * params_b` | **`15.00 GB`** | `37.5%` | Tight (`9.00 GB` left) |
+| **ZeRO Stage 2** | Grads + AdamW (`14 * Psi`) | `(2 + 14 / n_gpus) * params_b` | **`13.50 GB`** | `43.8%` | Fits (`10.50 GB` headroom) |
+| **ZeRO Stage 3** | All states (`16 * Psi`) | `(16 / n_gpus) * params_b` | **`12.00 GB`** | `50.0%` | Fits (`1.5x` comm cost) |
 
-1. **FP16 / BF16 Parameters**: $2\Psi$ bytes ($2$ bytes per parameter)
-2. **FP16 / BF16 Gradients**: $2\Psi$ bytes ($2$ bytes per parameter)
-3. **FP32 Master Weights**: $4\Psi$ bytes ($4$ bytes per parameter)
-4. **FP32 Adam First Moment ($m_t$) + Second Moment ($v_t$)**: $4\Psi + 4\Psi = 8\Psi$ bytes
-
-In standard PyTorch `DistributedDataParallel` (DDP), **every GPU replica stores a full copy** of all four buffers:
-
-$$M_{\text{DDP}}(\Psi) = \underbrace{2\Psi}_{\text{params}} + \underbrace{2\Psi}_{\text{grads}} + \underbrace{(4\Psi + 4\Psi + 4\Psi)}_{\text{FP32 master + Adam } m_t, v_t} = 16\Psi \text{ bytes per GPU}$$
-
-For a $\Psi = 1.5 \times 10^9$ (`1.5B`) parameter backbone:
-- $M_{\text{DDP}}(1.5\text{B}) = 16 \times 1.5 \times 10^9 = 24.0\text{ GB}$ of static model states alone — immediately triggering **CUDA Out-Of-Memory (OOM)** on a `24 GB` NVIDIA L4 GPU before allocating a single activation tensor or CUDA context!
-
-### 3.2 ZeRO-1, ZeRO-2, and ZeRO-3 Sharding Equations Across $N_{\text{GPU}}$ Workers
-
-DeepSpeed **Zero Redundancy Optimizer (ZeRO)** eliminates redundant replication across the $N_{\text{GPU}}$ data-parallel ranks launched by `DeepspeedTorchDistributor`:
-
-$$\begin{aligned}
-M_{\text{ZeRO-1}}(\Psi, N_{\text{GPU}}) &= 2\Psi + 2\Psi + \frac{12\Psi}{N_{\text{GPU}}} && \text{(Shard FP32 Optimizer States } O_s\text{)} \cr
-M_{\text{ZeRO-2}}(\Psi, N_{\text{GPU}}) &= 2\Psi + \frac{2\Psi + 12\Psi}{N_{\text{GPU}}} = 2\Psi + \frac{14\Psi}{N_{\text{GPU}}} && \text{(Shard Gradients } G + \text{Optimizer States } O_s\text{)} \cr
-M_{\text{ZeRO-3}}(\Psi, N_{\text{GPU}}) &= \frac{2\Psi + 2\Psi + 12\Psi}{N_{\text{GPU}}} = \frac{16\Psi}{N_{\text{GPU}}} && \text{(Shard Parameters } P + \text{Gradients } G + \text{Optimizer States } O_s\text{)}
-\end{aligned}$$
-
-For $\Psi = 1.5\text{B}$ parameters across $N_{\text{GPU}} = 2$ NVIDIA L4 GPUs (`2 × g2-standard-8` workers):
-- **Standard DDP**: $16 \times 1.5\text{B} = \mathbf{24.00\text{ GB}}$ per L4 GPU (**OOM**)
-- **ZeRO Stage 1**: $4(1.5\text{B}) + \frac{12(1.5\text{B})}{2} = 6.0 + 9.0 = \mathbf{15.00\text{ GB}}$ per L4 GPU (`37.5%` reduction)
-- **ZeRO Stage 2**: $2(1.5\text{B}) + \frac{14(1.5\text{B})}{2} = 3.0 + 10.5 = \mathbf{13.50\text{ GB}}$ per L4 GPU (`43.8%` reduction, leaving `> 10 GB` headroom for micro-batch activations without extra forward all-gather latency)
-- **ZeRO Stage 3**: $\frac{16(1.5\text{B})}{2} = \mathbf{12.00\text{ GB}}$ per L4 GPU (`50.0%` reduction, at the cost of `1.5x` communication volume due to forward/backward parameter all-gathers)
+- **Go deeper:** [Numerics and precision (`00/06`)](../../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb) · [Math Concept Index](../../../../learning/00-math-for-ai/concept_index.md#numerics-and-systems) · [Optimizer zoo — AdamW state (`04/04`)](../../../../learning/04-gradient-descent/04_optimizer_zoo.ipynb) · [Distributed training on GCP (`06/08`)](../../../../learning/06-attention-and-transformers/08_scale_on_gcp_distributed_training.ipynb) · [Quantization from scratch (`17/02`)](../../../../learning/17-inference-optimization-and-serving/02_quantization_from_scratch.ipynb) · [Folder 17 README](../../../../learning/17-inference-optimization-and-serving/README.md)
 
 ---
 

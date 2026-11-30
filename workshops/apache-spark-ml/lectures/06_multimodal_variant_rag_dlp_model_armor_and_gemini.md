@@ -87,97 +87,76 @@ Google Cloud provides three first-class execution engines for batch AI and multi
 2. **Engine 2 — BigQuery AI (`AI.GENERATE_TABLE`, `ML.GENERATE_EMBEDDING`, `VECTOR_SEARCH`)**: Best for declarative SQL-first teams operating directly on BigQuery / BigLake tables who want serverless quota management and native `TreeAH` vector search without managing Python worker pools.
 3. **Engine 3 — BigQuery DataFrames (`BigFrames` `bigframes.ml.llm`)**: Best for pandas/scikit-learn data scientists who want a Pythonic DataFrame API that compiles down to BigQuery SQL and remote function execution under the hood.
 
-## 3. Mathematical Formulation & Vectorized Complexity
+## 3. Intuition & One Worked Example
 
-### 3.1 Token-Bucket Rate Limiting & Full-Jitter Exponential Backoff
+Lessons `06.1` through `06.3` rely on three practical rules for operating multimodal GenAI pipelines at Spark scale: **desynchronizing API retries with full jitter**, **L2-normalizing embeddings onto the unit sphere**, and **fusing keyword + vector rankings via Reciprocal Rank Fusion (`RRF`)**.
 
-Suppose a Regional Vertex AI endpoint enforces a quota of $Q_{\text{RPM}}$ requests per minute and $Q_{\text{TPM}}$ tokens per minute across $W$ concurrent Spark executor tasks. If each request consumes an average of $\bar{\tau}_{\text{tok}}$ tokens (prompt + output), the maximum sustainable per-worker request rate $\lambda_{\text{worker}}$ (requests/second) is bounded by:
+### 3.1 Quota Pacing, Full-Jitter Backoff & Unit-Sphere Cosine Equivalence
+- **Per-worker quota pacing & full-jitter backoff (`06.1`):** Spark sizes partitions for CPU scans (`200+` tasks), which immediately triggers `429 RESOURCE_EXHAUSTED` against regional Vertex AI endpoints unless partitions coalesce to a bounded worker count and sleep uniformly across a growing window on retry (breaking synchronized retry storms):
+  ```python
+  # Sustainable per-worker request rate and full-jitter retry backoff
+  worker_rps = min(rpm_quota / 60.0, tpm_quota / (60.0 * avg_tokens)) / num_workers
+  sleep_s = random.uniform(0.0, min(cap_s, base_s * (2 ** attempt)))
+  ```
+  Meanwhile, `F.parse_json` compiles raw JSON once into a sorted dictionary + offset-indexed binary `VariantVal`, avoiding repeated string scans across nested queries.
+  - *Go deeper:* [Tools and function calling (`16/02`)](../../../learning/16-agents-and-tool-use/02_tools_and_function_calling.ipynb) · [Vectorized vs. row-based processing (`00/07`)](../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Scale on GCP: RAG Engine and BigQuery (`13/07`)](../../../learning/13-retrieval-augmented-generation/07_scale_on_gcp_rag_engine_and_bigquery.ipynb)
+- **L2 normalization & cosine equivalence (`gemini-embedding-2`, `06.2`):** Scaling every embedding to unit length ($\lVert \hat{u} \rVert_2 = \lVert \hat{v} \rVert_2 = 1$) at write time turns cosine similarity into a fast dot product and makes Euclidean distance strictly monotonic with cosine distance:
+  $$\cos(\hat{u}, \hat{v}) = \hat{u}^{\top}\hat{v} = 1 - \frac{1}{2}\lVert \hat{u} - \hat{v} \rVert_2^2$$
+  ```python
+  u_hat = u / max(float(np.linalg.norm(u)), 1e-12)
+  cos_sim = float(u_hat @ v_hat)  # identical rank order across COSINE, DOT_PRODUCT, and EUCLIDEAN
+  ```
+  - *Go deeper:* [Vectors, matrices, and shapes (`00/01`)](../../../learning/00-math-for-ai/01_vectors_matrices_and_shapes.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [From one-hot to dense vectors (`08/01`)](../../../learning/08-embeddings/01_from_one_hot_to_dense_vectors.ipynb)
 
-$$\lambda_{\text{worker}} \le \frac{1}{W} \min\left( \frac{Q_{\text{RPM}}}{60}, \quad \frac{Q_{\text{TPM}}}{60 \cdot \bar{\tau}_{\text{tok}}} \right)$$
-
-When transient `429 RESOURCE_EXHAUSTED` or `503 UNAVAILABLE` responses occur at attempt $a \in \lbrace 0, 1, \dots, A_{\max}-1 \rbrace$, synchronous exponential backoff without jitter causes all throttled Spark tasks to wake up at the exact same millisecond, creating a synchronized retry storm. **Full-Jitter Exponential Backoff** draws the sleep duration $\Delta t_a$ uniformly from:
-
-$$\Delta t_a \sim \text{Uniform}\left(0, \quad \min\left(T_{\text{cap}}, \quad T_{\text{base}} \cdot 2^a \right)\right)$$
-
-with expected wait time $\mathbb{E}[\Delta t_a] = \frac{1}{2} \min(T_{\text{cap}}, T_{\text{base}} \cdot 2^a)$, desynchronizing competing executor retries across the window.
-
-### 3.2 Dense Cosine Similarity & Distance Metrics in `gemini-embedding-2`
-
-Given a query embedding vector $u_i \in \mathbb{R}^D$ and a candidate document embedding vector $v_j \in \mathbb{R}^D$ produced by `gemini-embedding-2`, their cosine similarity $S_{ij} \in [-1, 1]$ and cosine distance $D_{\cos}(u_i, v_j) \in [0, 2]$ are defined as:
-
-$$S_{ij} = \cos(\theta_{ij}) = \frac{u_i \cdot v_j}{\Vert u_i \Vert_2 \Vert v_j \Vert_2} = \frac{\sum_{d=1}^{D} u_{i,d} v_{j,d}}{\sqrt{\sum_{d=1}^{D} u_{i,d}^2} \sqrt{\sum_{d=1}^{D} v_{j,d}^2}}, \qquad D_{\cos}(u_i, v_j) = 1 - S_{ij}$$
-
-When embeddings are L2-normalized at write time ($\hat{u}_i = \frac{u_i}{\Vert u_i \Vert_2}$ and $\hat{v}_j = \frac{v_j}{\Vert v_j \Vert_2}$ so $\Vert \hat{u}_i \Vert_2 = \Vert \hat{v}_j \Vert_2 = 1$), cosine similarity reduces to a single vectorized BLAS `SGEMM` dot product $S_{ij} = \hat{u}_i^{\top} \hat{v}_j$, and squared Euclidean distance satisfies:
-
-$$\Vert \hat{u}_i - \hat{v}_j \Vert_2^2 = \Vert \hat{u}_i \Vert_2^2 + \Vert \hat{v}_j \Vert_2^2 - 2 \hat{u}_i^{\top} \hat{v}_j = 2 (1 - S_{ij}) = 2 D_{\cos}(\hat{u}_i, \hat{v}_j)$$
-
-preserving the exact nearest-neighbor rank ordering across `COSINE`, `DOT_PRODUCT`, and `EUCLIDEAN` distance modes.
-
-### 3.3 Hybrid Reciprocal Rank Fusion (`RRF`)
-
-Let $\text{rank}_{\text{BM25}}(d) \in \lbrace 1, 2, \dots, K \rbrace$ be the 1-based rank of document $d$ under lexical `BM25` scoring and $\text{rank}_{\text{Dense}}(d) \in \lbrace 1, 2, \dots, K \rbrace$ be its 1-based rank under `gemini-embedding-2` dense cosine similarity. Because raw `BM25` scores ($\in [0, \infty)$) and cosine similarities ($\in [-1, 1]$) live on incompatible scales, linear score blending requires fragile per-query calibration.
-
-**Reciprocal Rank Fusion (`RRF`)** combines any set of retrieval modalities $M = \lbrace \text{BM25}, \text{Dense} \rbrace$ calibration-free using a smoothing constant $k \in [10, 60]$:
+### 3.2 Worked Example: Hybrid Reciprocal Rank Fusion (`RRF`) at `k = 60` vs. `k = 10`
+Raw `BM25` keyword scores ($[0, 35+]$) and `gemini-embedding-2` cosine similarities ($[-1, 1]$) live on incompatible scales. **Reciprocal Rank Fusion (`RRF`)** merges 1-based rank positions without score calibration (`k = 60` in Lesson `06.2`):
 
 $$\text{RRF}(d) = \sum_{m \in \lbrace \text{BM25}, \text{Dense} \rbrace} \frac{1}{k + \text{rank}_m(d)}$$
 
-Documents that rank strongly in **both** lexical keyword match and semantic dense similarity rise to the top of the fused ordering without allowing an outlier score in a single modality to dominate.
+```python
+rrf_score = sum(1.0 / (k + rank) for rank in (r_bm25, r_dense))  # Lesson 06.2 default: k = 60
+```
 
-## 4. Hand-Worked 3x3 Numerical Walkthrough
-
-### 4.1 3x3 Dense Cosine Similarity Matrix ($S_{ij}$)
-
-Suppose we evaluate $3$ query vectors ($u_1, u_2, u_3$) against $3$ multimodal knowledge-base document chunks ($v_1, v_2, v_3$) projected onto a 3-dimensional subspace for hand verification:
-- Queries:
-  - $u_1 = [0.80, \quad 0.60, \quad 0.00]$ ($\Vert u_1 \Vert_2 = \sqrt{0.64 + 0.36 + 0} = 1.00$)
-  - $u_2 = [0.00, \quad 0.60, \quad 0.80]$ ($\Vert u_2 \Vert_2 = \sqrt{0 + 0.36 + 0.64} = 1.00$)
-  - $u_3 = [0.60, \quad 0.00, \quad 0.80]$ ($\Vert u_3 \Vert_2 = \sqrt{0.36 + 0 + 0.64} = 1.00$)
-- Documents:
-  - $v_1 = [1.00, \quad 0.00, \quad 0.00]$ (`Doc 1: NCCL Ring-AllReduce Timeout Guide`, $\Vert v_1 \Vert_2 = 1.00$)
-  - $v_2 = [0.60, \quad 0.80, \quad 0.00]$ (`Doc 2: Velox Off-Heap Spill Runbook`, $\Vert v_2 \Vert_2 = 1.00$)
-  - $v_3 = [0.00, \quad 0.00, \quad 1.00]$ (`Doc 3: Model Armor Prompt Injection Policy`, $\Vert v_3 \Vert_2 = 1.00$)
-
-Computing the exact pairwise dot products $S_{ij} = u_i \cdot v_j$:
-- Row $u_1$:
-  - $S_{11} = (0.80)(1.00) + (0.60)(0.00) + (0.00)(0.00) = 0.8000$
-  - $S_{12} = (0.80)(0.60) + (0.60)(0.80) + (0.00)(0.00) = 0.48 + 0.48 = 0.9600$
-  - $S_{13} = (0.80)(0.00) + (0.60)(0.00) + (0.00)(1.00) = 0.0000$
-- Row $u_2$:
-  - $S_{21} = (0.00)(1.00) + (0.60)(0.00) + (0.80)(0.00) = 0.0000$
-  - $S_{22} = (0.00)(0.60) + (0.60)(0.80) + (0.80)(0.00) = 0.4800$
-  - $S_{23} = (0.00)(0.00) + (0.60)(0.00) + (0.80)(1.00) = 0.8000$
-- Row $u_3$:
-  - $S_{31} = (0.60)(1.00) + (0.00)(0.00) + (0.80)(0.00) = 0.6000$
-  - $S_{32} = (0.60)(0.60) + (0.00)(0.80) + (0.80)(0.00) = 0.3600$
-  - $S_{33} = (0.60)(0.00) + (0.00)(0.00) + (0.80)(1.00) = 0.8000$
-
-| Query Vector ($u_i$) | `Doc 1` ($v_1 = [1.0, 0.0, 0.0]$) | `Doc 2` ($v_2 = [0.6, 0.8, 0.0]$) | `Doc 3` ($v_3 = [0.0, 0.0, 1.0]$) | Top Dense Match & Cosine Distance ($1 - S_{ij}$) |
+| Incident Document | Lexical `BM25` Rank $r_{\text{lex}}$ | Dense Vector Rank $r_{\text{vec}}$ | $\text{RRF}(d)$ at **`k = 60`** (`#Rank`) | $\text{RRF}(d)$ at **`k = 10`** (`#Rank` — Knob Swap) |
 | :--- | :---: | :---: | :---: | :---: |
-| **Query $u_1 = [0.8, 0.6, 0.0]$** | $S_{11} = 0.8000$ (Rank 2) | $S_{12} = 0.9600$ (Rank 1) | $S_{13} = 0.0000$ (Rank 3) | **`Doc 2`** ($D_{\cos} = 0.0400$) |
-| **Query $u_2 = [0.0, 0.6, 0.8]$** | $S_{21} = 0.0000$ (Rank 3) | $S_{22} = 0.4800$ (Rank 2) | $S_{23} = 0.8000$ (Rank 1) | **`Doc 3`** ($D_{\cos} = 0.2000$) |
-| **Query $u_3 = [0.6, 0.0, 0.8]$** | $S_{31} = 0.6000$ (Rank 2) | $S_{32} = 0.3600$ (Rank 3) | $S_{33} = 0.8000$ (Rank 1) | **`Doc 3`** ($D_{\cos} = 0.2000$) |
+| **`INC-6201` (Exact Error Code + Semantic Match)** | `2` | `1` | $\frac{1}{62} + \frac{1}{61} = \mathbf{0.032522}$ (**`#1`**) | $\frac{1}{12} + \frac{1}{11} = \mathbf{0.174242}$ (**`#1`**) |
+| **`INC-6203` (Semantic-Only Paraphrase)** | `9` | `2` | $\frac{1}{69} + \frac{1}{62} = \mathbf{0.030622}$ (**`#2`**) | $\frac{1}{19} + \frac{1}{12} = \mathbf{0.135965}$ (**`#3`**) |
+| **`INC-6202` (Lexical-Only Keyword Match)** | `1` | `12` | $\frac{1}{61} + \frac{1}{72} = \mathbf{0.030282}$ (**`#3`**) | $\frac{1}{11} + \frac{1}{22} = \mathbf{0.136364}$ (**`#2`**) |
 
-### 4.2 3x3 Reciprocal Rank Fusion (`RRF`) Hand-Worked Table ($k = 10$)
+- **How the `k` knob behaves:** At `k = 60`, flat denominators reward consensus across retrievers, placing semantic+moderate-lexical match **`INC-6203` (`0.030622`, `#2`)** ahead of keyword-only **`INC-6202` (`0.030282`, `#3`)**. Lowering `k` to **`10`** sharply rewards `#1` finishes in either list, **swapping `#2` and `#3`** so exact error-code match **`INC-6202` (`0.136364`)** edges past **`INC-6203` (`0.135965`)**.
+- **Go deeper:** [Semantic search from scratch (`08/04`)](../../../learning/08-embeddings/04_semantic_search_from_scratch.ipynb) · [TF-IDF and BM25 from scratch (`10/02`)](../../../learning/10-nlp-foundations/02_tfidf_and_bm25_from_scratch.ipynb) · [Advanced retrieval (`13/03`)](../../../learning/13-retrieval-augmented-generation/03_advanced_retrieval.ipynb)
 
-Now consider Query $u_1$, where dense semantic retrieval ranks the documents as $\text{rank}_{\text{Dense}} = (\text{Doc 2}: 1, \text{Doc 1}: 2, \text{Doc 3}: 3)$, while exact lexical keyword matching (`BM25` on error code `ERR_NCCL_RING_0x4F`) ranks them as $\text{rank}_{\text{BM25}} = (\text{Doc 1}: 1, \text{Doc 3}: 2, \text{Doc 2}: 3)$. Using smoothing constant $k = 10$:
-- **`Doc 1` (`NCCL Ring-AllReduce Timeout Guide`)**:
-  - Lexical contribution: $\frac{1}{10 + 1} = \frac{1}{11} \approx 0.09091$
-  - Dense contribution: $\frac{1}{10 + 2} = \frac{1}{12} \approx 0.08333$
-  - Total $\text{RRF}(\text{Doc 1}) = 0.09091 + 0.08333 = 0.17424$ (**Final Rank 1**)
-- **`Doc 2` (`Velox Off-Heap Spill Runbook`)**:
-  - Lexical contribution: $\frac{1}{10 + 3} = \frac{1}{13} \approx 0.07692$
-  - Dense contribution: $\frac{1}{10 + 1} = \frac{1}{11} \approx 0.09091$
-  - Total $\text{RRF}(\text{Doc 2}) = 0.07692 + 0.09091 = 0.16783$ (**Final Rank 2**)
-- **`Doc 3` (`Model Armor Prompt Injection Policy`)**:
-  - Lexical contribution: $\frac{1}{10 + 2} = \frac{1}{12} \approx 0.08333$
-  - Dense contribution: $\frac{1}{10 + 3} = \frac{1}{13} \approx 0.07692$
-  - Total $\text{RRF}(\text{Doc 3}) = 0.08333 + 0.07692 = 0.16026$ (**Final Rank 3**)
+## 4. Distributed Engine Internals
 
-| Candidate Document ($d$) | Lexical `BM25` Rank & Term ($\frac{1}{10 + r_{\text{BM25}}}$) | Dense `gemini-embedding-2` Rank & Term ($\frac{1}{10 + r_{\text{Dense}}}$) | Fused Score $\text{RRF}(d)$ ($k=10$) | Final Hybrid RRF Rank |
-| :--- | :---: | :---: | :---: | :---: |
-| **`Doc 1` (`NCCL Ring-AllReduce`)** | Rank $1$ ($0.09091$) | Rank $2$ ($0.08333$) | **`0.17424`** | **Rank 1** (Strong in both modalities) |
-| **`Doc 2` (`Velox Off-Heap Spill`)** | Rank $3$ ($0.07692$) | Rank $1$ ($0.09091$) | **`0.16783`** | **Rank 2** (High dense, weak lexical) |
-| **`Doc 3` (`Model Armor Policy`)** | Rank $2$ ($0.08333$) | Rank $3$ ($0.07692$) | **`0.16026`** | **Rank 3** (Low dense relevance) |
+### 4.1 Catalyst `VectorSizeHint` Metadata Contract (`array_to_vector` $\to$ `VectorAssembler`)
+
+When Lesson `06.2` fuses `gemini-embedding-2` `ARRAY<DOUBLE>` (`768-D`) embeddings with structured numeric columns (`trip_distance`, `fare_amount`, `surge_multiplier`) to train a hybrid `SparkXGBClassifier`, Catalyst enforces static vector-dimension metadata at logical plan analysis time:
+1. Calling `array_to_vector(F.col("embedding_768d"))` converts the SQL array into `VectorUDT`, **without** stamping a fixed vector length into the column's `ml_attr` schema metadata.
+2. Passing that unannotated `VectorUDT` column directly into `VectorAssembler` raises a planning-time `IllegalArgumentException` because `VectorAssembler` must know feature offsets before scanning rows.
+3. Inserting **`VectorSizeHint(inputCol="emb_vec", size=768, handleInvalid="optimistic")`** stamps `size = 768` into `ml_attr` so `VectorAssembler` builds a `771-D` hybrid vector cleanly:
+
+```python
+from pyspark.ml.feature import VectorAssembler, VectorSizeHint
+from pyspark.ml.functions import array_to_vector
+
+df_vec = df.withColumn("emb_vec", array_to_vector(F.col("embedding_768d")))
+size_hint = VectorSizeHint(inputCol="emb_vec", size=768, handleInvalid="optimistic")
+assembler = VectorAssembler(
+    inputCols=["trip_distance", "fare_amount", "surge_multiplier", "emb_vec"],
+    outputCol="hybrid_features",
+    handleInvalid="keep",
+)
+```
+
+### 4.2 Cloud DLP Table Micro-Batching, Regional Model Armor & Module `06` Lesson Map
+
+Inside `mapInPandas`, grouping `200`–`500` rows per Cloud DLP `ContentItem.table` call amortizes `~15 ms` gRPC setup latency by `250x` while staying below the `524 KB` per-request inspection limit, and Regional Model Armor calls bind strictly to `modelarmor.{location}.rep.googleapis.com`:
+
+| Lesson Directory | Core Spark 4.x, Security & GenAI Primitives | Verification Invariants |
+| :--- | :--- | :--- |
+| **`06.1_spark4_variant_rag_dlp_and_model_armor`** | `parse_json`, `variant_get`, `try_variant_get`, Cloud DLP `deidentify_content`, Regional Model Armor `sanitizeUserPrompt` / `sanitizeModelResponse`, `gemini-3.8-flash` | Malformed JSON casts yield `NULL` via `try_variant_get`; `MATCH_FOUND` prompts route to dead-letter quarantine before token billing. |
+| **`06.2_multimodal_embeddings_and_hybrid_ml`** | `gemini-embedding-2` (`768-D` L2-normalized), `array_to_vector` + `VectorSizeHint(768)` + `VectorAssembler` + `SparkXGBClassifier`, BigQuery `VECTOR_SEARCH` + `RRF(k=60)` | Unit-norm assertion $\lVert \hat{e} \rVert_2 = 1.0$; `RRF(k=60)` ranks `INC-6201 > INC-6203 > INC-6202` (swapping `#2/#3` at `k=10`). |
+| **`06.3_spark_vs_bigquery_ai_and_bigframes`** | PySpark `mapInArrow` vs. BigQuery SQL `AI.GENERATE_TABLE` + `VECTOR_SEARCH` vs. `bigframes.ml.llm.GeminiTextGenerator` | Side-by-side latency, quota governance, and cost-per-100k-row decision boundaries verified across all three engines. |
 
 ## 5. Production Code Blueprint & Execution Semantics
 
@@ -328,9 +307,9 @@ def generate_normalized_embedding_2(text: str, image_uri: str | None = None, dim
 def compute_hybrid_rrf_ranking(
     bm25_ranked_ids: list[str],
     dense_ranked_ids: list[str],
-    k: int = 10,
+    k: int = 60,
 ) -> list[dict[str, Any]]:
-    """Fuses lexical BM25 and gemini-embedding-2 dense rankings via Reciprocal Rank Fusion (RRF)."""
+    """Fuses lexical BM25 and gemini-embedding-2 dense rankings via Reciprocal Rank Fusion (RRF, k=60)."""
     scores: dict[str, float] = {}
     bm25_pos = {doc_id: rank + 1 for rank, doc_id in enumerate(bm25_ranked_ids)}
     dense_pos = {doc_id: rank + 1 for rank, doc_id in enumerate(dense_ranked_ids)}
@@ -345,7 +324,7 @@ def compute_hybrid_rrf_ranking(
     return [
         {
             "doc_id": doc_id,
-            "rrf_score": round(score, 5),
+            "rrf_score": round(score, 6),
             "bm25_rank": bm25_pos.get(doc_id, -1),
             "dense_rank": dense_pos.get(doc_id, -1),
             "final_rank": idx + 1,

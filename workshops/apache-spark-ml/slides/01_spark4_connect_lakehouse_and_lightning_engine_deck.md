@@ -60,12 +60,16 @@ flowchart LR
 
 ## Slide 5 — Sparse vs. Dense `VectorUDT` Storage Physics (`01.2`)
 
-$$\text{Bytes}(\text{DenseVector}) = 8d, \qquad \text{Bytes}(\text{SparseVector}) = 12k + 4$$
+$$12 \cdot \text{nnz} + 28 < 8d + 12 \iff \frac{\text{nnz}}{d} < \frac{2}{3} - \frac{4}{3d} \approx 0.667$$
 
-- **Crossover Sparsity Threshold:**
-  $$12k + 4 < 8d \implies \frac{k}{d} < \frac{2}{3} \approx 0.667$$
-- When non-zero density $k/d < 0.667$ (66.7%), `SparseVector` reduces Tungsten shuffle footprint and network serialization overhead.
-- Use `vector_to_array` and `array_to_vector` (`pyspark.ml.functions`) to bridge `VectorUDT` columns and native Spark SQL array expressions without Python UDF pickling.
+```python
+sparse_bytes, dense_bytes = 12 * nnz + 28, 8 * d + 12
+use_sparse = sparse_bytes < dense_bytes  # Spark 4.2 Vector.compressed (~2/3 rule)
+```
+
+- Each stored non-zero costs `12` bytes (`int32` index + `float64` value) vs. `8` bytes per dense slot (`+28`B vs. `+12`B object headers in `Vector.compressed`).
+- Use `vector_to_array` and `array_to_vector` (`pyspark.ml.functions`) to bridge `VectorUDT` columns and native Spark SQL arrays without Python UDF pickling.
+- **Go deeper:** [Vectors, matrices & shapes (`00/01`)](../../../learning/00-math-for-ai/01_vectors_matrices_and_shapes.ipynb) • [Hashing & similarity sketches (`00/08`)](../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb)
 
 ---
 
@@ -77,6 +81,7 @@ $$\text{Bytes}(\text{DenseVector}) = 8d, \qquad \text{Bytes}(\text{SparseVector}
   - Supports `"pearson"` (linear dependence) and `"spearman"` (rank-transformed monotonic dependence) over `VectorUDT` columns.
 - **Goodness-of-Fit & Independence (`ChiSquareTest`, `KolmogorovSmirnovTest`):**
   - Evaluates categorical feature independence ($\chi^2 = \sum \frac{(O - E)^2}{E}$) and empirical CDF divergence ($D_n = \sup_x |F_n(x) - F(x)|$) across distributed partitions.
+- **Go deeper:** [Statistics for evaluation (`00/04`)](../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb) • [Distributed aggregation & parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb)
 
 ---
 
@@ -134,6 +139,8 @@ pipeline_model = pipeline.fit(train_df)
     $$h_{\mathbf{a}, b}(\mathbf{x}) = \left\lfloor \frac{\mathbf{a} \cdot \mathbf{x} + b}{r} \right\rfloor$$
   - `MinHashLSH` approximates Jaccard distance over sparse binary token sets:
     $$P(h_{\min}(A) = h_{\min}(B)) = J(A, B) = \frac{|A \cap B|}{|A \cup B|}$$
+  - **OR-Only Amplification (`numHashTables=L`):** Spark uses one hash per table (`p_cand = 1 - (1 - J) ** L`), then prunes false candidates using the exact distance threshold.
+- **Go deeper:** [Hashing & similarity sketches (`00/08`)](../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb)
 
 ---
 
@@ -156,8 +163,9 @@ flowchart LR
 ## Slide 12 — Adaptive Query Execution (AQE) & C4A Axion FinOps (`03.2`, `03.3`)
 
 - **3 Runtime AQE Optimizations (`03.2`):**
-  1. **Dynamic Partition Coalescing:** Merges small post-shuffle partitions toward `64 MB` (`advisoryPartitionSizeInBytes`).
+  1. **Dynamic Partition Coalescing:** Merges small post-shuffle partitions toward `64 MB` (`advisoryPartitionSizeInBytes`) when `coalescePartitions.parallelismFirst=false` (default `true` favors cluster parallelism).
   2. **Dynamic Join Switching:** Converts `SortMergeJoin` to `BroadcastHashJoin` when runtime map statistics drop below `10 MB`.
-  3. **Automated Skew Join Splitting:** Splits straggler partitions (`> 256 MB` and `> 5x` median) into balanced sub-partitions.
+  3. **Automated Skew Join Splitting:** Splits straggler partitions (`> 256 MB` and `> 5x` median) toward `max(advisoryPartitionSizeInBytes, mean(non_skewed))`.
 - **Google Axion ARM64 (`c4a-standard-*` + `hyperdisk-balanced`, `03.3`):**
   - Delivers superior rows/sec per USD for CPU-bound Lakehouse ETL and feature engineering compared to baseline x86 instances.
+- **Go deeper:** [Distributed aggregation & parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb)

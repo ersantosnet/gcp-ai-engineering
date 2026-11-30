@@ -23,6 +23,8 @@
 | **05** | Halko–Martinsson–Tropp randomized SVD | Cosine similarity vs Euclidean distance on unit sphere | — | [`05_solutions.py`](solutions/05_solutions.py) |
 | **06** | Stochastic rounding for low-precision quantization | Stable cross-entropy with label smoothing | — | [`06_solutions.py`](solutions/06_solutions.py) |
 | **07** | Vectorized multi-tier token billing & scatter-add `GROUP BY` (`np.bincount`) | Zero-decompression `RLEColumn` kernel & Apache Arrow zero-copy validity verifier | — | [`07_solutions.py`](solutions/07_solutions.py) |
+| **08** | Unbiased signed feature hashing & 5-seed CountSketch inner products | Textbook `(b, r)` banded S-curve (*stretch — not how Spark works*) vs. Spark OR-only `MinHashLSH` | — | [`08_solutions.py`](solutions/08_solutions.py) |
+| **09** | Weighted parallel covariance (`weightCol` Chan merge) | Selective heavy-hitter salting & AQE skew-split planner | — | [`09_solutions.py`](solutions/09_solutions.py) |
 | **🎯 Mini-Project** | **Unified Mathematical Foundations & Evaluation Engine** (AutoDiff + Information Theory + Paired Bootstrap FDR + LoRA SVD + Stable Numerics) | | | [`mini_project_reference.py`](solutions/mini_project_reference.py) |
 
 ```bash
@@ -34,6 +36,8 @@ uv run --offline python 00-math-for-ai/challenges/solutions/04_solutions.py
 uv run --offline python 00-math-for-ai/challenges/solutions/05_solutions.py
 uv run --offline python 00-math-for-ai/challenges/solutions/06_solutions.py
 uv run --offline python 00-math-for-ai/challenges/solutions/07_solutions.py
+uv run --offline python 00-math-for-ai/challenges/solutions/08_solutions.py
+uv run --offline python 00-math-for-ai/challenges/solutions/09_solutions.py
 uv run --offline python 00-math-for-ai/challenges/solutions/mini_project_reference.py
 ```
 
@@ -88,6 +92,20 @@ uv run --offline python 00-math-for-ai/challenges/solutions/mini_project_referen
 
 - **Challenge 1: Vectorized Multi-Tier Token Billing & Scatter-Add `GROUP BY` (`np.bincount`).** Implement piecewise multi-tier LLM request pricing (`np.select`) and per-tenant aggregation (`np.bincount(tenant_ids, weights=...)`) with zero Python loops and zero `dict` accumulators, verifying exact parity against both a row-by-row `dict` loop and `pandas.DataFrame.groupby`.
 - **Challenge 2: Zero-Decompression `RLEColumn` Kernel & Apache Arrow Zero-Copy Verifier.** Evaluate masked weighted sums directly on compressed `(run_values, run_lengths)` arrays in $O(R)$ runs without expanding $O(N)$ elements, and verify zero-copy memory sharing (`np.shares_memory` with `zero_copy_only=True`) plus LSB 1-bit validity bitmap byte parity against `pyarrow.Array.buffers()[0]`.
+
+---
+
+## 08 · Hashing and Similarity Sketches
+
+- **Challenge 1: Unbiased Signed Feature-Hashing Inner-Product Estimator & Multi-Seed CountSketch.** Prove empirically across sparse high-dimensional vectors that unsigned feature hashing (`alternate_sign=False`) introduces positive inner-product bias under collisions while signed `MurmurHash3_x86_32` (`alternate_sign=True`) is unbiased ($\mathbb{E}[\langle \phi(u), \phi(v) \rangle] = \langle u, v \rangle$) with variance scaling as $O(1/\text{numFeatures})$, and verify that taking the median across $5$ independent hash seeds reduces outlier error.
+- **Challenge 2 (Stretch — *not how Spark works*): Textbook `(b, r)` Banded S-Curve vs. Spark's OR-Only `MinHashLSH`.** Implement a classic textbook `(b, r)` AND-then-OR banded MinHash index ($k = b \cdot r$ hashes split into $b = 20$ bands of $r = 5$ rows, yielding the S-curve $1 - (1 - J^r)^b$ — **explicitly note: this `(b, r)` banding is *not how Spark works*; Spark ML hashes one value per table with OR-only amplification $1 - (1 - J)^L$ and prunes false candidates via exact Jaccard distance in `approxSimilarityJoin`**), verify simulated rates within $3\sigma$, and compare candidate volume against Spark's OR-only $L = 5$ pipeline.
+
+---
+
+## 09 · Distributed Aggregation and Parallelism
+
+- **Challenge 1: Weighted Parallel Covariance (`weightCol` Chan Merge).** Generalize Chan's parallel `(count, mean, M2)` merge to positive reliability/frequency weights $w_i > 0$ and cross-covariance $\mathbf{C}_{XY, AB} = \mathbf{C}_{XY, A} + \mathbf{C}_{XY, B} + \frac{W_A W_B}{W_A + W_B}(\bar{\mathbf{x}}_B - \bar{\mathbf{x}}_A)(\bar{\mathbf{y}}_B - \bar{\mathbf{y}}_A)^\top$ (mirroring `Summarizer` with `weightCol`), verifying `rtol=1e-12` parity against `np.cov(..., aweights=w, ddof=0)` across uneven partitions.
+- **Challenge 2: Selective Heavy-Hitter Salting & AQE Skew-Split Planner.** Implement selective hot-key salting—salting only heavy-hitter keys across $S = 16$ buckets while leaving long-tail keys unsalted at $s = 0$, saving over 93% right-table replication bloat—and pair it with a Spark 4.x AQE skew-join splitter (`> 256 MB` and `> 5x` median, splitting toward `max(advisory, mean(non_skewed))`) and `parallelismFirst` coalescer.
 
 ---
 

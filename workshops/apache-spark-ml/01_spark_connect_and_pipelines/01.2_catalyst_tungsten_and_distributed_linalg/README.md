@@ -20,43 +20,45 @@ By completing this lesson, you will be able to:
 4. Convert native Spark SQL `ARRAY<DOUBLE>` columns to and from `pyspark.ml.linalg.Vector` columns entirely inside the JVM/C++ engine using `array_to_vector` and `vector_to_array`.
 5. Diagnose and eliminate the `BatchEvalPython` UDF bottleneck on `VectorUDT` columns in **Stage 5 ("💥 Break-It at Scale")**.
 
-## 🧮 Conceptual Foundation & Mathematical Formulation
+## 🧠 Intuition First
 
-### 1. Exact Byte-Level Crossover Between `DenseVector` and `SparseVector`
+### Sparse vs. Dense Vectors (`Vector.compressed` Two-Thirds Rule)
 
-Let $\mathbf{x} \in \mathbb{R}^d$ be a feature vector with $\text{nnz} = \lvert\lbrace j \in \lbrace 1, \dots, d \rbrace : x_j \neq 0 \rbrace\rvert$ non-zero elements, and define its density $\rho = \text{nnz} / d \in [0, 1]$.
+- **What it does:** Compares the memory cost of storing `(index, value)` pairs for non-zero entries against storing a contiguous `float64` slot for every feature dimension, picking whichever representation is smaller on each row.
+- **Why you care:** Each active sparse entry costs `12` bytes (`4 B` `int32` index + `8 B` `float64` value) versus `8` bytes per dense slot, so `SparseVector` saves massive memory on one-hot or hashed features below two-thirds non-zero and wastes up to `1.5x` RAM when density exceeds two-thirds.
+- **Knob to turn:** Let `VectorAssembler` invoke Spark's `Vector.compressed` per row automatically instead of forcing `Vectors.dense(...)` on sparse encodings, and use Catalyst-native `array_to_vector` / `vector_to_array` rather than Python `@udf` wrappers so execution stays inside Tungsten Whole-Stage CodeGen (`*(1) Project`).
+- **Formula:**
+  $$12 \cdot \text{nnz} + 28 < 8d + 12 \iff \text{nnz} < \frac{2d - 4}{3} \approx \frac{2}{3}d$$
+- **Python intuition:**
+  ```python
+  # Spark 4.2 Vector.compressed JVM footprint rule (includes object + array headers):
+  sparse_bytes = 12 * nnz + 28 < 8 * dim + 12
+  # Raw array payload bytes printed by compute_vector_payload_bytes in 01.2/demo.py:55:
+  payload_dense_b, payload_sparse_b = 8 * dim, 12 * nnz + 4
+  ```
+- **Worked example:** At `dim = 1024` and `nnz = 64` (`6.25%` non-zero), full JVM `Vector.compressed` compares `12 * 64 + 28 = 796 B` sparse against `8 * 1024 + 12 = 8,204 B` dense (`10.3x` smaller). Note that `compute_vector_payload_bytes` in `01.2/demo.py:55` prints **payload-only** array bytes (`772 B` sparse payload vs. `8,192 B` dense payload, omitting the `24 B` / `12 B` JVM object headers); both `12 * nnz + 28 < 8 * d + 12` and the payload-only count yield the same two-thirds sparsity rule.
+- **Go deeper:** [Vectors, matrices, and shapes (`00/01`)](../../../../learning/00-math-for-ai/01_vectors_matrices_and_shapes.ipynb) · [Hashing and similarity sketches (`00/08`)](../../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb) · [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [From one-hot to dense vectors (`08/01`)](../../../../learning/08-embeddings/01_from_one_hot_to_dense_vectors.ipynb)
 
-- **`DenseVector` Payload Footprint:**
-  Stores a contiguous array of $d$ IEEE-754 double-precision (`float64`, 8-byte) values:
-  $$\text{Bytes}_{\text{dense}}(d) = 8d$$
+### Column-Major `DenseMatrix` & CSC `SparseMatrix` Layouts
 
-- **`SparseVector` Payload Footprint:**
-  Stores the integer dimension $d$ (4 bytes), a sorted array of $\text{nnz}$ 32-bit integer indices (`int32`, 4 bytes each), and a parallel array of $\text{nnz}$ double-precision values (`float64`, 8 bytes each):
-  $$\text{Bytes}_{\text{sparse}}(d, \text{nnz}) = 4 + 4 \cdot \text{nnz} + 8 \cdot \text{nnz} = 12 \cdot \text{nnz} + 4$$
+- **What it does:** Stores local projection and covariance matrices in BLAS-native column-major order (`DenseMatrix`) or Compressed Sparse Column pointers (`SparseMatrix` CSC).
+- **Why you care:** Flattening a NumPy row-major array (`order="C"`) directly into `Matrices.dense(m, n, values)` silently transposes off-diagonal weights unless `isTransposed=True` or Fortran column-major flattening (`order="F"`) is used.
+- **Knob to turn:** Pass `isTransposed=True` when wrapping C-contiguous NumPy arrays without copying, or flatten column-first via `arr.ravel(order="F")`; use `Matrices.sparse` CSC whenever non-zero matrix entries stay well below two-thirds of `m * n`.
+- **Python intuition:**
+  ```python
+  col_major_offset = row_idx + col_idx * num_rows  # default isTransposed=False
+  csc_payload_bytes = 4 * (num_cols + 1) + 12 * nnz
+  ```
+- **Go deeper:** [Vectors, matrices, and shapes (`00/01`)](../../../../learning/00-math-for-ai/01_vectors_matrices_and_shapes.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb)
 
-- **Exact Crossover Threshold ($\rho^{\star}$):**
-  `SparseVector` is strictly smaller than `DenseVector` if and only if:
-  $$12 \cdot \text{nnz} + 4 < 8d \iff \text{nnz} < \frac{2}{3}d - \frac{1}{3} \iff \rho = \frac{\text{nnz}}{d} < \frac{2}{3} - \frac{1}{3d} \approx 0.6667$$
-  Notice that `VectorAssembler` automatically inspects each row's non-zero count at runtime and emits either a `DenseVector` or `SparseVector` according to this exact byte-efficiency threshold.
+### `pyspark.ml.linalg` Type & Storage Comparison Matrix
 
-### 2. Column-Major `DenseMatrix` vs. Compressed Sparse Column (`SparseMatrix` CSC)
-
-For a matrix $\mathbf{A} \in \mathbb{R}^{m \times n}$ with $m$ rows and $n$ columns:
-- **`DenseMatrix(numRows=m, numCols=n, values=[...], isTransposed=False)`:**
-  By default (`isTransposed=False`), `pyspark.ml.linalg` follows **FORTRAN / BLAS column-major order**, so element $A_{i,j}$ (0-indexed) resides at linear offset:
-  $$\text{offset}_{\text{col-major}}(i, j) = i + j \cdot m$$
-- **`SparseMatrix(numRows=m, numCols=n, colPtrs=[...], rowIndices=[...], values=[...])`:**
-  Uses **Compressed Sparse Column (CSC)** format with `colPtrs` of length $n + 1$ ($4(n+1)$ bytes), `rowIndices` of length $\text{nnz}$ ($4 \cdot \text{nnz}$ bytes), and `values` of length $\text{nnz}$ ($8 \cdot \text{nnz}$ bytes):
-  $$\text{Bytes}_{\text{CSC}}(m, n, \text{nnz}) = 4(n + 1) + 12 \cdot \text{nnz} < 8mn \iff \text{nnz} < \frac{2mn - n - 1}{3}$$
-
-### 3. `pyspark.ml.linalg` Type & Storage Comparison Matrix
-
-| Class / Function | Storage Layout | Payload Formula (Bytes) | Optimal Workload Regime | Catalyst / Tungsten Integration |
+| Class / Function | Storage Layout | Memory Footprint (JVM / Payload) | Optimal Workload Regime | Catalyst / Tungsten Integration |
 | :--- | :--- | :--- | :--- | :--- |
-| **`DenseVector`** | Contiguous `float64[d]` | $8d$ | Continuous tabular & embedding features ($\rho \ge 2/3$) | Backed by `UnsafeArrayData` inside `VectorUDT` `UnsafeRow` |
-| **`SparseVector`** | `(size: int32, indices: int32[nnz], values: float64[nnz])` | $12 \cdot \text{nnz} + 4$ | One-Hot, `FeatureHasher`, TF-IDF, n-grams ($\rho < 2/3$) | Sorted indices allow $O(\text{nnz})$ sparse dot products |
-| **`DenseMatrix`** | Column-major `float64[m * n]` (BLAS-native) | $8mn$ | PCA loadings, GLM covariance, dense linear projections | Directly compatible with netlib-java / native BLAS `dgemm` |
-| **`SparseMatrix`** | Compressed Sparse Column (`colPtrs`, `rowIndices`, `values`) | $12 \cdot \text{nnz} + 4(n+1)$ | Graph adjacency projections, sparse random projections | $O(\text{nnz})$ matrix-vector multiply $\mathbf{A}\mathbf{x}$ |
+| **`DenseVector`** | Contiguous `float64[d]` | `8d + 12` B JVM (`8d` B payload) | Continuous tabular & embedding features ($\rho \ge 2/3$) | Backed by `UnsafeArrayData` inside `VectorUDT` `UnsafeRow` |
+| **`SparseVector`** | `(size: int32, indices: int32[nnz], values: float64[nnz])` | `12·nnz + 28` B JVM (`12·nnz + 4` B payload) | One-Hot, `FeatureHasher`, TF-IDF, n-grams ($\rho < 2/3$) | Sorted indices allow $O(\text{nnz})$ sparse dot products |
+| **`DenseMatrix`** | Column-major `float64[m * n]` (BLAS-native) | `8mn` B payload | PCA loadings, GLM covariance, dense linear projections | Directly compatible with netlib-java / native BLAS `dgemm` |
+| **`SparseMatrix`** | Compressed Sparse Column (`colPtrs`, `rowIndices`, `values`) | `12·nnz + 4(n + 1)` B payload | Graph adjacency projections, sparse random projections | $O(\text{nnz})$ matrix-vector multiply $\mathbf{A}\mathbf{x}$ |
 | **`array_to_vector`** | Native Catalyst expression (`ARRAY<DOUBLE>` -> `VectorUDT`) | Zero Python copy | Converting SQL/Iceberg arrays into ML `features` column | Runs inside `*(1) Project` Whole-Stage CodeGen |
 | **`vector_to_array`** | Native Catalyst expression (`VectorUDT` -> `ARRAY<DOUBLE>`) | Zero Python copy | Extracting probabilities or feature slices back to SQL/Iceberg | Eliminates `BatchEvalPython` Python UDF barrier |
 

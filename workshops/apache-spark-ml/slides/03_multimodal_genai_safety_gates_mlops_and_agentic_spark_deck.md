@@ -39,10 +39,15 @@ variant_df = raw_events_df.withColumn("payload_var", F.parse_json(F.col("raw_jso
 
 $$\text{sim}_{\cos}(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u} \cdot \mathbf{v}}{\Vert\mathbf{u}\Vert_2 \Vert\mathbf{v}\Vert_2}, \qquad \text{RRF}(d) = \sum_{m \in \lbrace\text{dense}, \text{lexical}\rbrace} \frac{1}{k_0 + \text{rank}_m(d)}$$
 
+```python
+rrf_score = sum(1 / (60 + r) for r in ranks)  # merges dense + lexical ranks without score drift
+```
+
 - **Unified Multimodal Vector Space (`gemini-embedding-2`):**
   - Maps text notes (`driver_note`) and GCS object URIs (dashboard camera / receipt images) into a shared 768-dimensional L2-normalized embedding space via micro-batched `mapInArrow`.
 - **Hybrid Retrieval inside Spark & Iceberg:**
   - Combines `BucketedRandomProjectionLSH` approximate nearest neighbors over dense `gemini-embedding-2` vectors with `CountVectorizer` + `IDF` lexical BM25/TF-IDF scores via Reciprocal Rank Fusion ($k_0 = 60$).
+- **Go deeper:** [Linear algebra for embeddings (`00/05`)](../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) • [Semantic search (`08/04`)](../../../learning/08-embeddings/04_semantic_search_from_scratch.ipynb) • [Advanced retrieval (`13/03`)](../../../learning/13-retrieval-augmented-generation/03_advanced_retrieval.ipynb)
 
 ---
 
@@ -116,12 +121,17 @@ flowchart LR
 
 $$\text{PSI} = \sum_{b=1}^{B} \left( P_b - Q_b \right) \ln\left( \frac{P_b + \varepsilon}{Q_b + \varepsilon} \right)$$
 
+```python
+psi = float(np.sum((p - q) * np.log((p + eps) / (q + eps))))  # >= 0.25 triggers KFP retraining
+```
+
 - **Automated Drift Thresholds:**
   - $\text{PSI} < 0.10$: Stable distribution (`NO_ACTION`).
   - $0.10 \le \text{PSI} < 0.25$: Moderate shift (`WARN_AND_MONITOR`).
   - $\text{PSI} \ge 0.25$: Critical drift (`TRIGGER_RETRAINING` via Vertex AI Pipelines).
 - **4-Stage KFP v2 DAG (`@dsl.pipeline`):**
   1. `spark_feature_prep_and_psi_op` $\rightarrow$ 2. `spark_distributed_train_op` $\rightarrow$ 3. `champion_challenger_eval_op` ($\text{AUC}_{\text{new}} \ge \text{AUC}_{\text{prod}} + 0.005$) $\rightarrow$ 4. `register_vertex_model_op`.
+- **Go deeper:** [Probability & information (`00/03`)](../../../learning/00-math-for-ai/03_probability_and_information.ipynb) • [From EDA to data contracts (`01/06`)](../../../learning/01-exploratory-data-analysis/06_from_eda_to_data_contracts.ipynb) • [LLMOps lifecycle (`18/05`)](../../../learning/18-guardrails-security-and-llmops/05_llmops_lifecycle.ipynb)
 
 ---
 

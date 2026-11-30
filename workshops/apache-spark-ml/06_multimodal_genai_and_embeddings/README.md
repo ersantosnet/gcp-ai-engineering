@@ -64,21 +64,22 @@ flowchart TB
 | **`06.2`** | [`README.md`](./06.2_multimodal_embeddings_and_hybrid_ml/README.md) | [`demo.ipynb`](./06.2_multimodal_embeddings_and_hybrid_ml/demo.ipynb) | [`demo.py`](./06.2_multimodal_embeddings_and_hybrid_ml/demo.py) | [`exercise.py`](./06.2_multimodal_embeddings_and_hybrid_ml/exercise.py) | [`solution.py`](./06.2_multimodal_embeddings_and_hybrid_ml/solution.py) | [`bigquery_vector_search_hybrid_rag.sql`](./06.2_multimodal_embeddings_and_hybrid_ml/bigquery_vector_search_hybrid_rag.sql) |
 | **`06.3`** | [`README.md`](./06.3_spark_vs_bigquery_ai_and_bigframes/README.md) | [`demo.ipynb`](./06.3_spark_vs_bigquery_ai_and_bigframes/demo.ipynb) | [`demo.py`](./06.3_spark_vs_bigquery_ai_and_bigframes/demo.py) | [`exercise.py`](./06.3_spark_vs_bigquery_ai_and_bigframes/exercise.py) | [`solution.py`](./06.3_spark_vs_bigquery_ai_and_bigframes/solution.py) | — |
 
-## 🧮 Mathematical & Systems Invariants Enforced in Module 06
+## 🧠 Key Intuitions & Systems Invariants
 
-1. **Mandatory Two-Gate Security Ordering & Micro-Batching (`Lesson 06.1`):**
-   For every partition micro-batch $B \in [32, 250]$ of raw `VariantType` documents $X_B$, Cloud DLP PII redaction $\mathcal{D}_{\text{DLP}}$ must execute strictly prior to Regional Model Armor prompt screening $\mathcal{A}_{\text{prompt}}$ and LLM generation $\mathcal{G}_{\text{Gemini}}$:
-   $$Y_B = \mathcal{A}_{\text{resp}}\left(\mathcal{G}_{\text{Gemini}}\left(\mathcal{A}_{\text{prompt}}\left(\mathcal{D}_{\text{DLP}}(X_B)\right)\right)\right)$$
-   Packing $B$ rows into a single `dlp_v2` `ContentItem.table` reduces RPC overhead from $N$ sequential calls to $\lceil N / B \rceil$ batched calls while guaranteeing that zero raw PII (`EMAIL_ADDRESS`, `PHONE_NUMBER`, `US_SOCIAL_SECURITY_NUMBER`, `CREDIT_CARD_NUMBER`) ever reaches Model Armor logs, Gemini context windows, or BigQuery vector indexes.
-2. **Unit-Sphere L2 Normalization & Cosine/Dot-Product Equivalence (`Lesson 06.2`):**
-   Every $d=768$ multimodal embedding $\mathbf{e} \in \mathbb{R}^{768}$ returned by `gemini-embedding-2` is projected onto the unit hypersphere $\mathbb{S}^{767}$:
-   $$\hat{\mathbf{e}} = \frac{\mathbf{e}}{\max(\Vert \mathbf{e} \Vert_2, 10^{-12})}, \qquad \Vert \hat{\mathbf{e}} \Vert_2 = 1.0 \implies \cos(\hat{\mathbf{q}}, \hat{\mathbf{e}}) = \hat{\mathbf{q}}^{\top}\hat{\mathbf{e}} = 1 - d_{\text{cosine}}(\hat{\mathbf{q}}, \hat{\mathbf{e}})$$
-3. **Hybrid Feature Concatenation & Reciprocal Rank Fusion (`RRF`, `Lesson 06.2`):**
-   - Tabular feature vector $\mathbf{x}_{\text{tab}} \in \mathbb{R}^{p}$ and semantic embedding $\hat{\mathbf{e}} \in \mathbb{R}^{768}$ (annotated with `VectorSizeHint(size=768)`) are concatenated into $\mathbf{z} = [\mathbf{x}_{\text{tab}} \mathbin{\Vert} \hat{\mathbf{e}}] \in \mathbb{R}^{p + 768}$ for `SparkXGBClassifier`.
-   - Lexical rank $r_{\text{lex}}(d)$ and BigQuery `VECTOR_SEARCH` dense cosine rank $r_{\text{vec}}(d)$ are fused without score calibration drift via Reciprocal Rank Fusion ($k = 60$):
-     $$\text{RRF}(d) = \frac{1}{k + r_{\text{lex}}(d)} + \frac{1}{k + r_{\text{vec}}(d)}$$
-4. **Tiered Gemini Routing & Three-Engine Cost Amortization (`Lesson 06.3`):**
-   Routing routine fraction $\alpha \in [0, 1]$ to `gemini-3.5-flash-lite` ($c_{\text{lite}}$) and complex fraction $(1 - \alpha)$ to `gemini-3.8-flash` ($c_{\text{flash}}$) yields expected per-record token cost $\mathbb{E}[C_{\text{tok}}] = \alpha c_{\text{lite}} + (1 - \alpha) c_{\text{flash}}$, cutting token spend by over 65% compared to single-tier routing.
+1. **Binary `VariantType` & DLP-Before-Armor Micro-Batching (`Lesson 06.1`):**
+   Compiling polymorphic JSON into Spark 4.x binary `VariantType` (`try_parse_json` + `try_variant_get`) avoids repeated string parsing, while packing `32`–`250` rows into a single `dlp_v2` `ContentItem.table` call cuts RPC count to $\lceil N / B \rceil$ and strips PII (`EMAIL_ADDRESS`, `PHONE_NUMBER`, `US_SOCIAL_SECURITY_NUMBER`, `CREDIT_CARD_NUMBER`) **strictly before** Regional Model Armor (`sanitize_user_prompt`) and Gemini generation. Go deeper: [Vectorized vs. row-based processing (`00/07`)](../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Prompt injection lab (`18/02`)](../../../learning/18-guardrails-security-and-llmops/02_prompt_injection_lab.ipynb).
+2. **Unit-Sphere L2 Normalization & `VectorSizeHint` (`Lesson 06.2`):**
+   Scaling each `768`-D `gemini-embedding-2` vector to unit L2 length ($\Vert \hat{\mathbf{e}} \Vert_2 = 1$) turns cosine similarity into a dot product ($\cos(\hat{\mathbf{q}}, \hat{\mathbf{e}}) = \hat{\mathbf{q}}^\top \hat{\mathbf{e}}$) so long documents cannot dominate retrieval, and `VectorSizeHint(size=768)` stamps static width metadata before `VectorAssembler` concatenates tabular and semantic features. Go deeper: [Vectors, matrices, and shapes (`00/01`)](../../../learning/00-math-for-ai/01_vectors_matrices_and_shapes.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb).
+3. **Reciprocal Rank Fusion (`RRF`, `k = 60`, `Lesson 06.2`):**
+   Because BM25 scores (`0` to `35+`) and cosine similarities (`-1` to `1`) sit on incompatible scales, RRF merges keyword and BigQuery `VECTOR_SEARCH` rankings by position via $\text{RRF}(d) = \sum_m \frac{1}{k + \text{rank}_m(d)}$ (`k = 60` rewards strong rank agreement across both retrievers; smaller `k` favors a `#1` finish in either list). Go deeper: [Semantic search from scratch (`08/04`)](../../../learning/08-embeddings/04_semantic_search_from_scratch.ipynb) · [Advanced retrieval (`13/03`)](../../../learning/13-retrieval-augmented-generation/03_advanced_retrieval.ipynb).
+4. **Tiered Gemini Routing & Cross-Engine Selection (`Lesson 06.3`):**
+   Routing routine fraction $\alpha \in [0, 1]$ to `gemini-3.5-flash-lite` and complex fraction $(1 - \alpha)$ to `gemini-3.8-flash` cuts expected per-record token spend by over 65% while keeping Managed Spark (`mapInArrow`), BigQuery AI (`AI.GENERATE_TABLE`), and `BigFrames` aligned over shared BigLake Iceberg tables. Go deeper: [Serving economics simulator (`17/06`)](../../../learning/17-inference-optimization-and-serving/06_serving_economics_simulator.ipynb).
+
+```python
+e_unit = e / max(float(np.linalg.norm(e)), 1e-12)  # unit L2 norm -> cosine == dot product
+rrf_score = sum(1.0 / (60 + rank) for rank in (rank_lexical, rank_vector))
+blended_cost_per_row = alpha * cost_flash_lite + (1.0 - alpha) * cost_flash
+```
 
 ## 🛡️ Module 06 Security, API & Governance Guardrails
 

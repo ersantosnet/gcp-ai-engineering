@@ -20,28 +20,37 @@ By completing this lesson, you will be able to:
 4. Persist and reload a multi-stage `PipelineModel` to and from Google Cloud Storage (`gs://...`) using `MLWritable` / `MLReadable` (`model.write().overwrite().save(gcs_uri)` and `PipelineModel.load(gcs_uri)`).
 5. Quantify the exact test-set optimism bias caused by pre-split `TargetEncoder` + `Imputer` leakage in **Stage 5 ("💥 Break-It at Scale")**.
 
-## 🧮 Conceptual Foundation & Mathematical Formulation
+## 🧠 Intuition First
 
-### 1. The Zero-Leakage Pipeline Composition Theorem
+### Split-Before-Fit Pipeline Isolation & Quantile Scaling (`RobustScaler`)
 
-Let a dataset $D = \lbrace (\mathbf{x}_i, y_i, t_i) \rbrace_{i=1}^N$ be partitioned into disjoint training and test sets $D_{\text{train}} \cap D_{\text{test}} = \emptyset$ (for example, by temporal cutoff $t_i < t_{\text{split}}$ or stratified split). Let a `Pipeline` consist of $K$ sequential stages $S_1, S_2, \dots, S_K$:
-- If stage $S_k$ is a stateless `Transformer`, it maps a DataFrame $X^{(k-1)} \mapsto S_k.\text{transform}(X^{(k-1)})$ without learning data-dependent parameters.
-- If stage $S_k$ is an `Estimator`, calling `pipeline.fit(D_train)` fits parameter state $\hat{\theta}_k$ **exclusively on the transformed training partition** $X_{\text{train}}^{(k-1)}$:
-  $$\hat{\theta}_k = S_k.\text{fit}\left(X_{\text{train}}^{(k-1)}\right), \qquad X_{\text{train}}^{(k)} = M_k(\hat{\theta}_k).\text{transform}\left(X_{\text{train}}^{(k-1)}\right)$$
-- During evaluation (`pipeline_model.transform(D_test)`), every fitted `Model` stage $M_k(\hat{\theta}_k)$ applies its frozen training parameters $\hat{\theta}_k$ to $X_{\text{test}}^{(k-1)}$, guaranteeing zero statistical leakage from $D_{\text{test}}$.
+- **What it does:** Splits raw data into `train_df` and `test_df` before fitting any `Estimator`, freezing training medians, interquartile ranges, vocabularies, and weights inside a single `PipelineModel` saved to Cloud Storage.
+- **Why you care:** Fitting `Imputer`, `RobustScaler`, `StandardScaler`, or `StringIndexer` on the full table before splitting leaks future quantiles and held-out distributions into training rows, inflating offline validation metrics while causing training-serving skew.
+- **Knob to turn:** Partition `raw_df` via temporal `.filter(...)` or deterministic bucketing strictly before `pipeline.fit(train_df)`, set `handleInvalid="keep"` on categorical indexers/encoders so unseen production categories do not abort scoring, and tune `relativeError` (default `0.001`) on quantile-based `Imputer(strategy="median")` and `RobustScaler`.
+- **Python intuition:**
+  ```python
+  # Estimate median & IQR on train_df only, then apply frozen stats to test_df:
+  q25, med, q75 = np.percentile(x_train, [25.0, 50.0, 75.0])
+  x_test_robust = (x_test - med) / max(q75 - q25, 1e-12)
+  ```
+- **Go deeper:** [Statistics for evaluation (`00/04`)](../../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb) · [Distributed aggregation and parallelism (`00/09`)](../../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [Generalization, CV, and model selection (`02/05`)](../../../../learning/02-supervised-learning/05_generalization_cv_and_model_selection.ipynb)
 
-### 2. Smoothed Empirical Bayes Target Encoding (`TargetEncoder`) & Quantile Scaling (`RobustScaler`)
+### Smoothed Target Encoding Shrinkage (`TargetEncoder`)
 
-- **Smoothed `TargetEncoder` Posterior Mean:**
-  For a high-cardinality categorical feature $C$ with category level $c$, training count $n_c = \sum_{i \in D_{\text{train}}} \mathbb{I}(C_i = c)$, category positive-class rate $\bar{y}_c = \frac{1}{n_c}\sum_{i \in D_{\text{train}}: C_i = c} y_i$, global training prior $\bar{y}_{\text{train}}$, and smoothing hyperparameter $m \ge 0$:
-  $$\hat{e}(c) = \frac{n_c \cdot \bar{y}_c + m \cdot \bar{y}_{\text{train}}}{n_c + m}$$
-  When $n_c \gg m$, $\hat{e}(c) \to \bar{y}_c$; when a category is rare ($n_c \ll m$) or unseen in $D_{\text{test}}$ (`handleInvalid="keep"`), $\hat{e}(c)$ shrinks safely toward the global training prior $\bar{y}_{\text{train}}$.
+- **What it does:** Encodes each category as a sample-size-weighted blend between that category's training target rate and the global training prior.
+- **Why you care:** Without shrinkage and strict split discipline, rare or singleton categories memorize their exact training label (`0.0` or `1.0`), turning high-cardinality IDs into severe target leakage that collapses on live traffic.
+- **Knob to turn:** **Misleading default:** PySpark's `TargetEncoder` defaults to **`smoothing=0.0`** (zero shrinkage!) and performs **no internal cross-fitting** on `train_df`—unlike `sklearn.preprocessing.TargetEncoder(smooth="auto", cv=5)`, which automatically cross-fits out-of-fold target encodings with empirical-Bayes smoothing. Always split before `pipeline.fit(train_df)`, set `smoothing > 0` explicitly (for example `smoothing=5.0` with `handleInvalid="keep"`), and place the full `Pipeline` inside `CrossValidator` when tuning.
+- **Formula:**
+  $$\hat{e}(c) = \frac{n_c \bar{y}_c + m \bar{y}_{\text{train}}}{n_c + m} = w_c \bar{y}_c + (1 - w_c)\bar{y}_{\text{train}}, \qquad w_c = \frac{n_c}{n_c + m}$$
+- **Python intuition:**
+  ```python
+  w = n_cat / (n_cat + smoothing)  # PySpark default smoothing=0.0 -> w=1.0 (memorizes singletons!)
+  encoded = w * cat_mean + (1.0 - w) * global_mean
+  ```
+- **Worked example:** With global training positive rate `2/3` (`0.6667`) and `smoothing=2.0`, a `2`-row category with `cat_mean=1.0` encodes to `(2 * 1.0 + 2 * (2/3)) / 4 = 0.8333`, while a singleton (`n_cat=1`, `cat_mean=0.0`) shrinks safely to `0.4444` instead of memorizing `0.0000` under `smoothing=0.0`.
+- **Go deeper:** [Probability and information (`00/03`)](../../../../learning/00-math-for-ai/03_probability_and_information.ipynb) · [First look and EDA checklist (`01/01`)](../../../../learning/01-exploratory-data-analysis/01_first_look_and_eda_checklist.ipynb) · [Generalization, CV, and model selection (`02/05`)](../../../../learning/02-supervised-learning/05_generalization_cv_and_model_selection.ipynb)
 
-- **Quantile-Robust Scaling (`RobustScaler`):**
-   computed from the training median $Q_{0.50}(X_{\text{train}})$ and training interquartile range $\text{IQR}(X_{\text{train}}) = Q_{0.75}(X_{\text{train}}) - Q_{0.25}(X_{\text{train}})$:
-  $$\tilde{x}_{i,j} = \frac{x_{i,j} - Q_{0.50, j}(D_{\text{train}})}{Q_{0.75, j}(D_{\text{train}}) - Q_{0.25, j}(D_{\text{train}})}$$
-
-### 3. `pyspark.ml` Estimator vs. Transformer Architecture Matrix
+### `pyspark.ml` Estimator vs. Transformer Architecture Matrix
 
 | Category | `Estimator` Class (Learns $\hat{\theta}_{\text{train}}$) | Fitted `Model` / Stateless `Transformer` | Learned State Saved to GCS (`MLWritable`) |
 | :--- | :--- | :--- | :--- |

@@ -59,22 +59,21 @@ flowchart TB
 | **`02.3`** | [`README.md`](./02.3_bigquery_storage_api_and_spark_stored_procedures/README.md) | [`02.3_bigquery_storage_api_and_spark_stored_procedures.ipynb`](./02.3_bigquery_storage_api_and_spark_stored_procedures/02.3_bigquery_storage_api_and_spark_stored_procedures.ipynb) | [`demo.py`](./02.3_bigquery_storage_api_and_spark_stored_procedures/demo.py) | [`exercise.py`](./02.3_bigquery_storage_api_and_spark_stored_procedures/exercise.py) | [`solution.py`](./02.3_bigquery_storage_api_and_spark_stored_procedures/solution.py) |
 | **`02.4`** | [`README.md`](./02.4_locality_sensitive_hashing_and_entity_dedup/README.md) | [`02.4_locality_sensitive_hashing_and_entity_dedup.ipynb`](./02.4_locality_sensitive_hashing_and_entity_dedup/02.4_locality_sensitive_hashing_and_entity_dedup.ipynb) | [`demo.py`](./02.4_locality_sensitive_hashing_and_entity_dedup/demo.py) | [`exercise.py`](./02.4_locality_sensitive_hashing_and_entity_dedup/exercise.py) | [`solution.py`](./02.4_locality_sensitive_hashing_and_entity_dedup/solution.py) |
 
-## 🧮 Mathematical & Systems Invariants Enforced in Module 02
+## 🧠 Key Intuitions & Systems Invariants
 
-1. **Point-in-Time Snapshot Isolation (`TIMESTAMP AS OF` & WAP `fast_forward` in `02.1`):**
-   Given a training label observed at event time $t_i$, feature lookup against `project_lakehouse` must resolve against the maximum committed Iceberg snapshot $s^{\star}(t_i)$ satisfying:
-   $$s^{\star}(t_i) = \arg\max_{s \in \mathcal{S}_{\text{main}}} \lbrace t_{\text{commit}}(s) : t_{\text{commit}}(s) \le t_i \rbrace$$
-   Unvalidated feature writes are isolated on a WAP branch (`spark.wap.branch = 'audit_branch'`) and promoted to `main` via `CALL project_lakehouse.system.fast_forward(...)` only after passing null-rate, cardinality, and distribution assertions.
-2. **Incremental Feature Refresh Cost via Delta Change Data Feed (`readChangeFeed` in `02.2`):**
-   When $\Delta N \ll N$ customer order rows mutate between versions $v_0$ and $v_1$, reading `.option("readChangeFeed", "true").option("startingVersion", v_0)` processes only affected `user_id` keys:
-   $$\text{Cost}_{\text{CDF}}(\Delta N) = \Theta(\lvert \lbrace u \in \Delta D_{[v_0, v_1]} \rbrace \rvert) \ll \Theta(N)$$
-3. **Delta `DeletionVectors` vs. Iceberg v2 `UniForm` Compatibility Invariant (`02.2`):**
-   When `delta.universalFormat.enabledFormats = 'iceberg'` targets Iceberg v2 readers (such as BigLake and BigQuery external readers that expect positional or equality delete files rather than Delta RoaringBitmap deletion vectors), tables must enforce:
-   $$\text{delta.universalFormat.enabledFormats} = \text{'iceberg'} \implies \text{delta.enableDeletionVectors} = \text{'false'}$$
-4. **Locality-Sensitive Hashing Collision Probability (`02.4`):**
-   - For Jaccard similarity $J(A, B) = \frac{\lvert A \cap B \rvert}{\lvert A \cup B \rvert}$ under `MinHashLSH` with $L$ hash tables (`numHashTables = L`):
-     $$P_{\text{candidate}}(A, B) = 1 - \left(1 - J(A, B)^r\right)^L$$
-   - For Euclidean distance $d(\mathbf{u}, \mathbf{v}) = \Vert \mathbf{u} - \mathbf{v} \Vert_2$ under `BucketedRandomProjectionLSH` with bucket length $w$ (`bucketLength = w`), projections $h_{\mathbf{a}, b}(\mathbf{x}) = \lfloor (\mathbf{a} \cdot \mathbf{x} + b) / w \rfloor$ concentrate collision probability on nearby pairs $\Vert \mathbf{u} - \mathbf{v} \Vert_2 \ll w$.
+1. **Point-in-Time Snapshot Cutoffs & WAP Branch Isolation (`02.1`):**
+   Query features from the latest committed Iceberg snapshot at or before each label's event timestamp (`SELECT ... TIMESTAMP AS OF cutoff_ts`) so future updates never leak into training. Isolate unvalidated writes on `spark.wap.branch = 'audit_branch'` and promote to `main` via `CALL project_lakehouse.system.fast_forward(...)` only after null-rate, cardinality, and distribution checks pass. Go deeper: [Distributed aggregation and parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb).
+2. **Incremental Change Data Feed & `UniForm` Reader Guardrails (`02.2`):**
+   Reading `.option("readChangeFeed", "true").option("startingVersion", v0)` recomputes aggregates only for `user_id` keys touched between versions instead of re-scanning all $N$ rows, while `CLUSTER BY` maintains Hilbert-curve data skipping without Hive partition skew. When enabling `delta.universalFormat.enabledFormats = 'iceberg'` for Iceberg v2 readers, enforce `delta.enableDeletionVectors = 'false'`. Go deeper: [Vectorized vs. row-based processing (`00/07`)](../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Distributed aggregation and parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb).
+3. **Hash Bucket Sizing & Multiple-Testing Control (`02.3`):**
+   Size `FeatureHasher(numFeatures=...)` well above active vocabulary cardinality to bound unsigned `MurmurHash3` (`seed=42`) collisions, and screen wide BigQuery Storage API feature tables with `UnivariateFeatureSelector` (`selectionMode="fdr"` Benjamini–Hochberg or `"fwe"` Bonferroni) plus `PCA`. Go deeper: [Statistics for evaluation (`00/04`)](../../../learning/00-math-for-ai/04_statistics_for_evaluation.ipynb) · [Linear algebra for embeddings (`00/05`)](../../../learning/00-math-for-ai/05_linear_algebra_for_embeddings.ipynb) · [Hashing and similarity sketches (`00/08`)](../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb).
+4. **OR-Amplified Locality-Sensitive Hashing (`02.4`):**
+   `MinHashLSH` (Jaccard overlap $J(A, B)$, requiring at least one non-zero entry per row) and `BucketedRandomProjectionLSH` (Euclidean bucket width `bucketLength = w`) use one hash per table and **OR-amplification only** across `numHashTables = L`: pairs collide in at least one table with probability $P_{\text{candidate}}(A, B) = 1 - (1 - J(A, B))^L$, and `approxSimilarityJoin`'s exact distance threshold prunes false candidates afterward. Go deeper: [Hashing and similarity sketches (`00/08`)](../../../learning/00-math-for-ai/08_hashing_and_similarity_sketches.ipynb) · [EDA for text and LLM datasets (`01/05`)](../../../learning/01-exploratory-data-analysis/05_eda_for_text_and_llm_datasets.ipynb) · [Dedup, decontamination, and splits (`19/04`)](../../../learning/19-dataset-engineering-and-synthetic-data/04_dedup_decontamination_and_splits.ipynb).
+
+```python
+p_candidate = 1.0 - (1.0 - jaccard_sim) ** num_hash_tables  # Spark OR-only LSH amplification
+brp_bucket = int((unit_proj_a @ x + offset_b) // bucket_length)
+```
 
 ## 🛡️ Module 02 Open Lakehouse Feature Governance & Quality Gates
 

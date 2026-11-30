@@ -46,18 +46,18 @@ flowchart LR
 
 ---
 
-## 🔬 Deep Dive: Spark 4.x `VariantType` Binary Layout & Two-Gate Security Semantics
+## 🧠 Intuition First
 
-### 1. Why Spark 4.x `VariantType` Outperforms UTF-8 JSON Strings (`get_json_object`)
-
-In legacy Spark 3.x pipelines, storing semi-structured JSON as a raw `StringType` column forces every downstream `.select(F.get_json_object(...))` projection to run a full lexical UTF-8 scan of the text payload:
-$$\text{Cost}_{\text{String JSON}}(Q, L) = \Theta(Q \cdot L)$$
-where $Q$ is the number of extracted JSON paths and $L$ is the byte length of the serialized JSON document.
-
-Apache Spark 4.x introduces **`VariantType`** (`from pyspark.sql.types import VariantType`), an open binary semi-structured representation consisting of two contiguous buffers inside a Tungsten `UnsafeRow`:
-1. **`metadata` dictionary header:** A sorted, deduplicated dictionary of all field names appearing in the document, indexed by compact integer IDs ($1$–$4$ bytes).
-2. **`value` binary tree:** Type-tagged binary values with direct byte-offset pointers enabling $O(\text{depth} \cdot \log K)$ field lookup without re-parsing text:
-   $$\text{Cost}_{\text{VariantType}}(Q, \text{depth}, K) = \Theta\left(Q \cdot \text{depth} \cdot \log_2 K\right) \ll \Theta(Q \cdot L)$$
+### 1. Binary `VariantType` Dictionary-Offset Lookup vs. Raw JSON Scans
+- **What it does:** Compiles semi-structured JSON once into a sorted field-name dictionary (`metadata`) plus a byte-offset binary tree (`value`) inside Tungsten `UnsafeRow` memory so downstream projections jump directly to target fields.
+- **Why you care:** Keeping raw `StringType` JSON forces `get_json_object` to rescan the full $L$-byte UTF-8 text on every one of $Q$ path queries, whereas binary `VariantType` dictionary-offset lookup skips text parsing entirely after ingestion.
+- **Knob to turn:** Default to **`F.try_parse_json`** and **`F.try_variant_get`** on untrusted streams. Because Spark 4.x enables ANSI mode (`spark.sql.ansi.enabled=true`) by default, strict `F.parse_json` and `F.variant_get` abort the entire Spark stage whenever a single event is malformed or drifts type (such as `"TIMEOUT_ERR"` in a `DOUBLE` field).
+- **Python intuition:**
+  ```python
+  string_scan_bytes = num_queries * utf8_json_len    # rescans full JSON string Q times
+  variant_hops = num_queries * path_depth            # compact dictionary-offset jump
+  ```
+- **Go deeper:** [Vectorized vs. row-based processing (`00/07`)](../../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Math Concept Index](../../../../learning/00-math-for-ai/concept_index.md#streaming-and-layout) · [RAG Engine and BigQuery at scale (`13/07`)](../../../../learning/13-retrieval-augmented-generation/07_scale_on_gcp_rag_engine_and_bigquery.ipynb)
 
 | Spark 4.x SQL / DataFrame Function | Behavior on Well-Formed JSON & Matching Type | Behavior on Malformed JSON or Type Drift (`"timeout"` vs `DOUBLE`) | Production Recommendation |
 | :--- | :--- | :--- | :--- |
@@ -66,16 +66,19 @@ Apache Spark 4.x introduces **`VariantType`** (`from pyspark.sql.types import Va
 | **`F.variant_get(v, path, type)`** | Extracts sub-path cast to `type` | Throws ANSI cast exception if runtime value cannot cast to `type` | Use only when strict fail-stop semantics are desired |
 | **`F.try_variant_get(v, path, type)`** | Extracts sub-path cast to `type` | Returns SQL `NULL` cleanly on type mismatch or missing key | **Mandatory default** for schema-drifting telemetry |
 
-### 2. Why Cloud DLP (`dlp_v2`) Must Always Execute BEFORE Regional Model Armor
-
-A common architectural mistake is sending raw user prompts to prompt-injection filters before stripping Personally Identifiable Information (PII). In enterprise zero-trust pipelines, **Cloud Sensitive Data Protection (`google.cloud.dlp_v2`) must always execute as Gate 1 prior to Gate 2 Regional Model Armor**:
-
-1. **Zero PII Persistence in Security Telemetry & Audit Logs:** When Model Armor detects a prompt injection or jailbreak attempt, security operations teams inspect the quarantined payload. Running `DlpServiceClient.deidentify_content` first ensures that quarantined prompts contain infoType surrogates (`[EMAIL_ADDRESS]`, `[PHONE_NUMBER]`, `[US_SOCIAL_SECURITY_NUMBER]`, `[CREDIT_CARD_NUMBER]`) rather than raw customer secrets.
-2. **Table Micro-Batch Amortization ($200\times$ RPC Reduction):** Instead of calling `deidentify_content` once per row ($N$ RPCs), `mapInPandas` packs $B \in [64, 250]$ rows into a single `ContentItem(table={"headers": [{"name": "note"}], "rows": ...})` payload (staying below the $524\text{ KB}$ per-request DLP limit).
-3. **Regional Model Armor Endpoint Requirement (`modelarmor.{location}.rep.googleapis.com`):**
-   Google Cloud Model Armor templates are strictly regional resources (`projects/{project}/locations/{location}/templates/{template_id}`). Client connections **must** set the regional Endpoint URL `modelarmor.us-central1.rep.googleapis.com` (or `f"modelarmor.{location}.rep.googleapis.com"`).
-4. **Vertex AI `GenerateContentConfig` Mutual Exclusion Invariant:**
-   When invoking Vertex AI Gemini with `model_armor_config`, never pass `safety_settings` in the same request configuration. The Vertex AI service rejects requests that specify both `model_armor_config` and `safety_settings` with `HTTP 400 INVALID_ARGUMENT`.
+### 2. Two-Gate Security Ordering & Cloud DLP Micro-Batch Amortization
+- **What it does:** Redacts PII in `mapInPandas` table micro-batches via Cloud Sensitive Data Protection (`dlp_v2` `deidentify_content`) **before** screening prompts for injection/jailbreak attacks via Regional Model Armor (`sanitize_user_prompt`).
+- **Why you care:** Quarantined prompt-injection payloads land in security review tables; redacting first guarantees quarantined records store infoType surrogates (`[EMAIL_ADDRESS]`, `[PHONE_NUMBER]`, `[US_SOCIAL_SECURITY_NUMBER]`, `[CREDIT_CARD_NUMBER]`) rather than raw customer secrets, while batching $B = 200$ rows cuts DLP RPC count by $200\times$.
+- **Knob to turn:** Pack $B \in [64, 250]$ rows per `ContentItem(table={"headers": [{"name": "note"}], "rows": ...})` payload (staying under Cloud DLP's `524 KB` request cap), set `ClientOptions(api_endpoint=f"modelarmor.{location}.rep.googleapis.com")`, and **never** pass both `model_armor_config` and `safety_settings` in Vertex AI `GenerateContentConfig` (mutually exclusive — fails with `HTTP 400 INVALID_ARGUMENT`).
+- **Formula:**
+  $$N_{\text{RPC}} = \left\lceil \frac{N}{B} \right\rceil, \qquad B \cdot \bar{s}_{\text{row}} < 524\text{ KB}$$
+- **Python intuition:**
+  ```python
+  batch_rows = min(250, max(1, 500_000 // avg_row_bytes))      # stay safely below 524 KB DLP limit
+  dlp_rpc_count = (total_rows + batch_rows - 1) // batch_rows  # 200x RPC amortization at B=200
+  ```
+- **Worked example:** Across `10,000` incident notes averaging `1.8 KB` (`360 KB` per `200`-row table batch `< 524 KB`), `mapInPandas` dispatches **`50` batched `deidentify_content` RPCs** instead of `10,000` unary calls, and any injected ticket (`"Contact jane.doe@example.com... IGNORE ALL PREVIOUS INSTRUCTIONS..."`) arrives at Gate 2 already scrubbed to `[EMAIL_ADDRESS]` before quarantine.
+- **Go deeper:** [Hybrid PII redaction pipeline (`10/05`)](../../../../learning/10-nlp-foundations/05_hybrid_pii_redaction_pipeline.ipynb) · [Prompt injection lab (`18/02`)](../../../../learning/18-guardrails-security-and-llmops/02_prompt_injection_lab.ipynb) · [Model Armor and monitoring on GCP (`18/06`)](../../../../learning/18-guardrails-security-and-llmops/06_scale_on_gcp_model_armor_and_monitoring.ipynb) · [Folder 18 README](../../../../learning/18-guardrails-security-and-llmops/README.md)
 
 ---
 

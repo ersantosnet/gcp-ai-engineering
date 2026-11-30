@@ -79,121 +79,82 @@ Once a deep learning model is trained, scoring $10^8$ rows using a standard Pyth
 - It takes a `make_predict_fn` factory that runs **once per Python worker process** (backed by a process-level `ModelCache` keyed by `(model_uri, device)`).
 - Spark streams columnar Apache Arrow `RecordBatch` slices of size `batch_size` (e.g., `2048` rows) over the socket, converts numeric columns or fixed-length array columns into zero-copy 2-D/3-D NumPy arrays (`np.ndarray` of shape `(2048, D)`), calls the vectorized `predict_fn(batch_array)` inside `torch.inference_mode()`, and wraps the returned NumPy array directly back into an Arrow array.
 
-## 3. Mathematical Formulation & Vectorized Complexity
+## 3. Intuition & One Worked Example
 
-### 3.1 Ring-AllReduce Bandwidth Optimality (`NCCL` / `gloo`)
+Lessons `05.1` through `05.3` depend on three back-of-the-envelope sizing rules: **how much network traffic Ring-AllReduce sends per step**, **how many gigabytes of L4 GPU VRAM DeepSpeed ZeRO saves**, and **why caching + Arrow batching amortizes Python inference overhead**.
 
-Let $\Theta \in \mathbb{R}^{\Psi}$ denote the flattened parameter gradient vector of a neural network with $\Psi$ parameters ($4\Psi$ bytes in `FP32` or $2\Psi$ bytes in `BF16`), distributed across $N$ worker ranks in a logical ring topology $(0 \to 1 \to \dots \to N-1 \to 0)$.
+### 3.1 Ring-AllReduce Traffic Table & Batch Inference Amortization Intuitions
+- **Ring-AllReduce traffic (`TorchDistributor`, `05.1`):** Instead of funnelling $N$ worker gradient copies into one bottleneck parameter server ($2(N - 1)B_{\text{grad}}$), `NCCL` arranges $N$ GPUs in a logical ring ($N - 1$ scatter-reduce hops + $N - 1$ all-gather hops over $1/N$-sized gradient slices). Each GPU sends less than $2\times$ the gradient tensor size **regardless of cluster width $N$**:
+  $$V_{\text{per-GPU}}(N) = 2\left(\frac{N - 1}{N}\right) B_{\text{grad}}$$
+  ```python
+  ring_bytes_per_gpu = 2.0 * ((n_gpus - 1) / n_gpus) * grad_bytes  # 1.0x at N=2, 1.5x at N=4, 1.75x at N=8 (< 2.0x ceiling)
+  ```
+  - *Go deeper (including step-by-step chunk traces):* [Distributed aggregation and parallelism (`00/09`)](../../../learning/00-math-for-ai/09_distributed_aggregation_and_parallelism.ipynb) · [LR schedules, batch size, and stability (`04/05`)](../../../learning/04-gradient-descent/05_lr_schedules_batch_size_and_stability.ipynb) · [Scale on GCP: distributed training (`06/08`)](../../../learning/06-attention-and-transformers/08_scale_on_gcp_distributed_training.ipynb)
 
-Each rank partitions its gradient vector into $N$ equal chunks $C_0, C_1, \dots, C_{N-1}$, each of size $\frac{B_{\text{grad}}}{N}$ bytes. Ring-AllReduce executes in two phases:
-1. **Scatter-Reduce ($N-1$ steps)**: In step $s \in \lbrace 0, \dots, N-2 \rbrace$, rank $r$ sends chunk $(r - s) \bmod N$ to rank $(r + 1) \bmod N$ and receives chunk $(r - s - 1) \bmod N$ from rank $(r - 1) \bmod N$, accumulating the partial sum in place. After $N-1$ steps, each rank holds the globally reduced sum for exactly one chunk of size $\frac{B_{\text{grad}}}{N}$.
-2. **All-Gather ($N-1$ steps)**: Over another $N-1$ ring hops, each rank circulates its completed sum chunk around the ring without further addition until all $N$ ranks hold all $N$ reduced chunks.
+For a `25M`-parameter `FP32` model ($B_{\text{grad}} = 100\text{ MB}$) over a `12.5 GB/s` inter-GPU fabric:
 
-Total bytes transmitted per rank across both phases is:
+| World Size ($N$ L4 GPUs) | Traffic Factor $2(N - 1) / N$ | Bytes Sent per GPU ($V_{\text{per-GPU}}$) | Ring Step Time at `12.5 GB/s` | Global Batch ($N \times 1{,}024$) |
+| :---: | :---: | :---: | :---: | :---: |
+| **`N = 2`** | `1.00x` | `100.0 MB` | `8.00 ms` | `2,048 rows/step` |
+| **`N = 4`** | `1.50x` | `150.0 MB` | `12.00 ms` | `4,096 rows/step` |
+| **`N = 8`** | `1.75x` | `175.0 MB` | `14.00 ms` | `8,192 rows/step` |
 
-$$B_{\text{Ring-AllReduce}} = 2 (N - 1) \frac{B_{\text{grad}}}{N} = 2 \left(1 - \frac{1}{N}\right) B_{\text{grad}}$$
+- **Batch inference & `ModelCache` startup amortization (`predict_batch_udf`, `05.3`):** Loading a `500 MB` checkpoint once per worker process via a singleton `ModelCache` divides load latency across all partitions processed by that PID, while vectorized Arrow batches (`batch_size=2048`) cut per-call Python/IPC dispatch overhead by $2{,}048\times$ compared to row-by-row `@udf` calls (`~70x` end-to-end partition speedup).
+  ```python
+  partition_ms = (load_ms / n_partitions) + math.ceil(n_rows / batch_size) * dispatch_ms + n_rows * simd_row_ms
+  ```
+  - *Go deeper:* [Vectorized vs. row-based processing (`00/07`)](../../../learning/00-math-for-ai/07_vectorized_vs_row_based_processing.ipynb) · [Batching and KV cache management (`17/03`)](../../../learning/17-inference-optimization-and-serving/03_batching_and_kv_cache_management.ipynb) · [Serving economics simulator (`17/06`)](../../../learning/17-inference-optimization-and-serving/06_serving_economics_simulator.ipynb)
 
-Assuming link bandwidth $\beta$ (bytes/sec) and per-hop network latency $\alpha$ (seconds), the communication time per training step is:
+### 3.2 Worked Example: DeepSpeed ZeRO Stage 1/2/3 VRAM Sharding (`05.2`)
+Under mixed-precision (`BF16`) `AdamW`, a model with $\Psi$ parameters needs **$16\Psi$ bytes** of static model state (`2Ψ` BF16 weights + `2Ψ` BF16 gradients + `12Ψ` FP32 master weights, momentum $m_t$, and variance $v_t$). Standard `DDP` (`ZeRO-0`) replicates all $16\Psi$ bytes on every GPU, whereas DeepSpeed shards states across $N_{\text{GPU}}$ workers:
 
-$$T_{\text{AllReduce}}(N, B_{\text{grad}}) = 2(N - 1)\alpha + 2\left(\frac{N - 1}{N}\right) \frac{B_{\text{grad}}}{\beta}$$
+$$M_{\text{DDP}} = 16\Psi, \qquad M_{\text{ZeRO-1}} = \left(4 + \frac{12}{N_{\text{GPU}}}\right)\Psi, \qquad M_{\text{ZeRO-2}} = \left(2 + \frac{14}{N_{\text{GPU}}}\right)\Psi, \qquad M_{\text{ZeRO-3}} = \frac{16\Psi}{N_{\text{GPU}}}$$
 
-As $N \to \infty$, the bandwidth term converges to $\frac{2 B_{\text{grad}}}{\beta}$, which is **independent of the number of workers $N$** and proven bandwidth-optimal.
+```python
+# Per-GPU static model-state VRAM in GB (psi_b = parameter count in billions, 1e9 bytes/GB)
+ddp_gb   = 16.0 * psi_b
+zero1_gb = (4.0 + 12.0 / n_gpus) * psi_b   # shards FP32 AdamW optimizer states (12 * psi_b)
+zero2_gb = (2.0 + 14.0 / n_gpus) * psi_b   # shards BF16 gradients + AdamW states (14 * psi_b)
+zero3_gb = (16.0 / n_gpus) * psi_b         # shards parameters + gradients + AdamW states
+```
 
-### 3.2 DeepSpeed ZeRO Stage 1, Stage 2, and Stage 3 VRAM Accounting
+- **Why ZeRO-2 is the L4 sweet spot:** On a `1.5B`-parameter model across $N_{\text{GPU}} = 2$ NVIDIA L4 GPUs (`24 GB` VRAM each), standard `DDP` requires `24.00 GB` (`OOM` before activations!), while **ZeRO-2 drops static VRAM to `(2 + 14/2) * 1.5 = 13.50 GB/GPU`**, leaving `> 10 GB` for activations without ZeRO-3's extra per-layer parameter `AllGather` traffic.
+- **Verified memory breakdown for $\Psi = 300\text{M}$ (`0.3B`) across $N_{\text{GPU}} = 4$ L4 GPUs:**
+  - *Go deeper:* [Numerics and precision (`00/06`)](../../../learning/00-math-for-ai/06_numerics_and_precision.ipynb) · [Optimizer zoo (`04/04`)](../../../learning/04-gradient-descent/04_optimizer_zoo.ipynb) · [Quantization from scratch (`17/02`)](../../../learning/17-inference-optimization-and-serving/02_quantization_from_scratch.ipynb)
 
-Consider mixed-precision (`BF16` / `FP16`) training with an `AdamW` optimizer on a model with $\Psi$ parameters. In standard `DDP` (ZeRO-0), every GPU stores an identical replica of:
-- **Parameters (`BF16`)**: $2\Psi$ bytes.
-- **Gradients (`BF16`)**: $2\Psi$ bytes.
-- **AdamW Optimizer States (`FP32` master weights + `FP32` momentum $m_t$ + `FP32` variance $v_t$)**: $4\Psi + 4\Psi + 4\Psi = 12\Psi$ bytes.
-
-Thus, baseline `DDP` model-state memory per GPU is:
-
-$$M_{\text{DDP}}(\Psi) = 2\Psi + 2\Psi + 12\Psi = 16\Psi \text{ bytes}$$
-
-DeepSpeed **Zero Redundancy Optimizer (ZeRO)** shards these states across $N_{\text{GPU}}$ data-parallel ranks:
-- **ZeRO Stage 1 ($P_{os}$ — Optimizer State Partitioning)**: Shards the $12\Psi$ AdamW states across $N_{\text{GPU}}$ ranks while keeping parameters and gradients replicated:
-
-$$M_{\text{ZeRO-1}}(\Psi, N_{\text{GPU}}) = 2\Psi + 2\Psi + \frac{12\Psi}{N_{\text{GPU}}}$$
-
-- **ZeRO Stage 2 ($P_{os+g}$ — Optimizer + Gradient Partitioning)**: Shards both the $12\Psi$ optimizer states and the $2\Psi$ gradients across $N_{\text{GPU}}$ ranks (using `Reduce-Scatter` instead of `AllReduce` during the backward pass, and `AllGather` on updated parameters after the local AdamW step):
-
-$$M_{\text{ZeRO-2}}(\Psi, N_{\text{GPU}}) = 2\Psi + \frac{2\Psi + 12\Psi}{N_{\text{GPU}}} = 2\Psi + \frac{14\Psi}{N_{\text{GPU}}}$$
-
-- **ZeRO Stage 3 ($P_{os+g+p}$ — Full Parameter, Gradient, and Optimizer Partitioning)**: Shards all $16\Psi$ bytes across $N_{\text{GPU}}$ ranks, gathering layer parameters on-the-fly before each forward and backward submodule invocation:
-
-$$M_{\text{ZeRO-3}}(\Psi, N_{\text{GPU}}) = \frac{2\Psi + 2\Psi + 12\Psi}{N_{\text{GPU}}} = \frac{16\Psi}{N_{\text{GPU}}}$$
-
-### 3.3 Batch Inference Throughput & Amortization Law (`predict_batch_udf`)
-
-Let $t_{\text{load}}$ be the one-time model checkpoint deserialization latency per executor process, $t_{\text{ipc}}(B)$ be the Arrow socket IPC overhead for a batch of $B$ rows, and $t_{\text{fwd}}(B) = t_{\text{launch}} + B \cdot \tau_{\text{simd}}$ be the forward-pass compute latency (where $t_{\text{launch}}$ is fixed kernel/interpreter dispatch latency and $\tau_{\text{simd}}$ is the per-row vectorized FLOP time). Across a partition of $M$ rows:
-
-$$T_{\text{partition}}(M, B) = \frac{t_{\text{load}}}{K_{\text{partitions}}} + \left\lceil \frac{M}{B} \right\rceil \left( t_{\text{ipc}}(B) + t_{\text{launch}} \right) + M \cdot \tau_{\text{simd}}$$
-
-Increasing $B$ from $1$ (row-at-a-time `@udf`) to $2048$ (`predict_batch_udf`) reduces the fixed dispatch term $\left\lceil \frac{M}{B} \right\rceil t_{\text{launch}}$ by $2048\times$ while `ModelCache` drives $\frac{t_{\text{load}}}{K_{\text{partitions}}} \to 0$ over subsequent partitions.
-
-## 4. Hand-Worked 3x3 Numerical Walkthrough
-
-### 4.1 3-Worker by 3-Chunk Ring-AllReduce & DeepSpeed ZeRO Memory Table
-
-Consider a neural network with $\Psi = 3.0 \times 10^8$ parameters ($300\text{M}$ parameters) trained across $N_{\text{GPU}} = 3$ worker ranks (`Rank 0`, `Rank 1`, `Rank 2`).
-
-First, let us trace the **Ring-AllReduce Scatter-Reduce** phase over $3$ gradient chunks $C_0, C_1, C_2$ (each of size $200\text{ MB}$ in `BF16`, since $2\Psi = 600\text{ MB}$ total gradients) with initial local gradient values $g^{(r)} = [C_0^{(r)}, C_1^{(r)}, C_2^{(r)}]$:
-- `Rank 0`: $g^{(0)} = [1.0, \quad 2.0, \quad 3.0]$
-- `Rank 1`: $g^{(1)} = [4.0, \quad 5.0, \quad 6.0]$
-- `Rank 2`: $g^{(2)} = [7.0, \quad 8.0, \quad 9.0]$
-
-At **Step 1 of Scatter-Reduce**, `Rank 0` sends $C_0^{(0)}=1.0$ to `Rank 1`, `Rank 1` sends $C_1^{(1)}=5.0$ to `Rank 2`, and `Rank 2` sends $C_2^{(2)}=9.0$ to `Rank 0`:
-- `Rank 0` updates $C_2$: $3.0 + 9.0 = 12.0$
-- `Rank 1` updates $C_0$: $4.0 + 1.0 = 5.0$
-- `Rank 2` updates $C_1$: $8.0 + 5.0 = 13.0$
-
-At **Step 2 of Scatter-Reduce**, `Rank 0` sends its updated $C_2=12.0$ to `Rank 1`, `Rank 1` sends its updated $C_0=5.0$ to `Rank 2`, and `Rank 2` sends its updated $C_1=13.0$ to `Rank 0`:
-- `Rank 0` updates $C_1$: $2.0 + 13.0 = 15.0$ (Full sum of $C_1 = 2.0 + 5.0 + 8.0 = 15.0$, mean $= 5.0$)
-- `Rank 1` updates $C_2$: $6.0 + 12.0 = 18.0$ (Full sum of $C_2 = 3.0 + 6.0 + 9.0 = 18.0$, mean $= 6.0$)
-- `Rank 2` updates $C_0$: $7.0 + 5.0 = 12.0$ (Full sum of $C_0 = 1.0 + 4.0 + 7.0 = 12.0$, mean $= 4.0$)
-
-Second, let us evaluate per-GPU model-state memory (in Gigabytes, $10^9\text{ bytes}$) for $\Psi = 3.0 \times 10^8$ parameters across $3$ configurations (**ZeRO-0 DDP**, **ZeRO-2**, and **ZeRO-3**) with $N_{\text{GPU}} = 4$ GPUs (`24 GB` NVIDIA L4 VRAM):
-- **Parameters ($2\Psi$)**: $0.60\text{ GB}$ in DDP and ZeRO-2; $\frac{0.60}{4} = 0.15\text{ GB}$ in ZeRO-3.
-- **Gradients ($2\Psi$)**: $0.60\text{ GB}$ in DDP; $\frac{0.60}{4} = 0.15\text{ GB}$ in ZeRO-2 and ZeRO-3.
-- **AdamW Optimizer States ($12\Psi$)**: $3.60\text{ GB}$ in DDP; $\frac{3.60}{4} = 0.90\text{ GB}$ in ZeRO-2 and ZeRO-3.
-
-The 3x3 memory breakdown table across the three tensor categories and three sharding strategies is:
-
-| Sharding Strategy ($N_{\text{GPU}} = 4$) | Parameter Memory ($2\Psi$, GB) | Gradient Memory ($2\Psi$, GB) | AdamW State Memory ($12\Psi$, GB) | Total Model-State VRAM per GPU (GB) |
+| Sharding Strategy ($\Psi = 0.3\text{B}, \thinspace N_{\text{GPU}} = 4$) | Parameter Memory ($2\Psi$, GB) | Gradient Memory ($2\Psi$, GB) | AdamW State Memory ($12\Psi$, GB) | Total Model-State VRAM per GPU (GB) |
 | :--- | :---: | :---: | :---: | :---: |
-| **ZeRO-0 (Standard PyTorch DDP)** | `0.60 GB` | `0.60 GB` | `3.60 GB` | `4.80 GB` ($1.00\times$) |
-| **ZeRO-2 ($P_{os+g}$ Sharded)** | `0.60 GB` | `0.15 GB` | `0.90 GB` | `1.65 GB` ($2.91\times$ reduction) |
+| **ZeRO-0 (Standard PyTorch DDP)** | `0.60 GB` | `0.60 GB` | `3.60 GB` | `4.80 GB` ($1.00\times$ baseline) |
+| **ZeRO-1 ($P_{os}$ Sharded)** | `0.60 GB` | `0.60 GB` | `0.90 GB` | `2.10 GB` ($2.29\times$ reduction) |
+| **ZeRO-2 ($P_{os+g}$ Sharded)** | `0.60 GB` | `0.15 GB` | `0.90 GB` | **`1.65 GB`** (**$2.91\times$ reduction**) |
 | **ZeRO-3 ($P_{os+g+p}$ Sharded)** | `0.15 GB` | `0.15 GB` | `0.90 GB` | `1.20 GB` ($4.00\times$ reduction) |
 
-### 4.2 3x3 Vectorized Batch Inference Amortization Walkthrough
+## 4. Distributed Engine Internals
 
-Now let us evaluate Equation (3.3) for scoring $M = 65536$ rows per partition across $K_{\text{partitions}} = 16$ partitions on an executor worker process where:
-- One-time checkpoint load latency: $t_{\text{load}} = 800\text{ ms}$.
-- Fixed dispatch + IPC latency per batch call: $t_{\text{ipc}}(B) + t_{\text{launch}} = 0.40\text{ ms}$.
-- Per-row vectorized forward compute time: $\tau_{\text{simd}} = 0.005\text{ ms/row}$ ($327.68\text{ ms}$ total pure compute per partition).
+### 4.1 PySpark 4.x `TorchDistributor` vs. `DeepspeedTorchDistributor` API & Default Traps
 
-We compare three inference architectures:
-1. **Naive Row `@udf` ($B = 1$, Reload on Every Partition)**:
-   - Model load term: $800.00\text{ ms}$.
-   - Dispatch + IPC term: $65536 \times 0.40\text{ ms} = 26214.40\text{ ms}$.
-   - Forward SIMD compute term: $327.68\text{ ms}$.
-   - Total partition latency: $800.00 + 26214.40 + 327.68 = 27342.08\text{ ms}$ ($2397\text{ rows/s}$).
-2. **Naive Pandas UDF ($B = 128$, Reload on Every Partition)**:
-   - Model load term: $800.00\text{ ms}$.
-   - Dispatch + IPC term: $\frac{65536}{128} \times 0.40 = 512 \times 0.40\text{ ms} = 204.80\text{ ms}$.
-   - Forward SIMD compute term: $327.68\text{ ms}$.
-   - Total partition latency: $800.00 + 204.80 + 327.68 = 1332.48\text{ ms}$ ($49183\text{ rows/s}$).
-3. **`predict_batch_udf` + `ExecutorModelCache` ($B = 2048$, Amortized Across $K = 16$ Partitions)**:
-   - Amortized model load term: $\frac{800.00}{16} = 50.00\text{ ms}$.
-   - Dispatch + IPC term: $\frac{65536}{2048} \times 0.40 = 32 \times 0.40\text{ ms} = 12.80\text{ ms}$.
-   - Forward SIMD compute term: $327.68\text{ ms}$.
-   - Total partition latency: $50.00 + 12.80 + 327.68 = 390.48\text{ ms}$ ($167834\text{ rows/s}$ — a **$70.0\times$ throughput gain** over row `@udf`).
+In Apache Spark 4.x, `TorchDistributor` and `DeepspeedTorchDistributor` live in **separate subpackages** and use different parameter naming conventions—and **both default to driver-local mode (`True`)** unless explicitly overridden for cluster barrier execution:
 
-| Inference Architecture | Amortized Load Time ($\frac{t_{\text{load}}}{K}$, ms) | Dispatch & Arrow IPC ($\lceil \frac{M}{B} \rceil (t_{\text{ipc}} + t_{\text{launch}})$, ms) | Pure Tensor Compute ($M \cdot \tau_{\text{simd}}$, ms) | Total Partition Time (ms) & Throughput |
-| :--- | :---: | :---: | :---: | :---: |
-| **1. Row `@udf` ($B=1$, No Cache)** | `800.00 ms` | `26214.40 ms` | `327.68 ms` | `27342.08 ms` (`2,397 rows/s`) |
-| **2. Pandas UDF ($B=128$, No Cache)** | `800.00 ms` | `204.80 ms` | `327.68 ms` | `1332.48 ms` (`49,183 rows/s`) |
-| **3. `predict_batch_udf` ($B=2048$ + `ModelCache`)** | `50.00 ms` | `12.80 ms` | `327.68 ms` | `390.48 ms` (`167,834 rows/s`) |
+| Contract Dimension | `TorchDistributor` (`05.1` Serverless L4 GPU) | `DeepspeedTorchDistributor` (`05.2` GCE `3.0-ml-ubuntu24` L4 GPU) |
+| :--- | :--- | :--- |
+| **Import Path** | `from pyspark.ml.torch.distributor import TorchDistributor` | `from pyspark.ml.deepspeed.deepspeed_distributor import DeepspeedTorchDistributor` |
+| **Worker / GPU Count** | `num_processes=2` (`snake_case`) | `numGpus=2, nnodes=1` (**`camelCase`**) |
+| **Cluster Barrier Flag** | `local_mode=False` (**default is `True`!**) | `localMode=False` (**`camelCase`; default is `True`!**) |
+| **GPU Resource Flag** | `use_gpu=True` (`snake_case`) | `useGpu=True` (**`camelCase`**) |
+| **GCP Provisioning Keys** | `dataproc.executor.compute.tier=premium`, `accelerator.type=l4`, `provisioning.mode=queue` (DWS `1800s`) | `g2-standard-8`, `--no-address`, `--max-idle=30m`, `spark.dynamicAllocation.enabled=false` |
+
+### 4.2 Arrow `predict_batch_udf` Batching & Worker Singleton Reuse (`05.3`)
+
+When Catalyst executes `predict_batch_udf(make_predict_fn, return_type=FloatType(), batch_size=2048, input_tensor_shapes=[[16]])`:
+1. **`ArrowEvalPythonExec` Slicing:** The JVM streams Arrow IPC batches (`spark.sql.execution.arrow.maxRecordsPerBatch`) to persistent Python worker processes (`spark.python.worker.reuse=true`), re-chunking rows into contiguous `float32` NumPy arrays of shape `(batch_size, 16)` before calling `predict_fn`.
+2. **Process-Level `ModelCache` Lifetime:** Because `make_predict_fn()` runs once per Python worker initialization and `ExecutorModelCache` guards model deserialization with a `threading.Lock()`, subsequent Spark tasks scheduled onto the same executor reuse warm TorchScript/ONNX weights with zero disk or GCS reads.
+3. **Strict Tensor Shape Validation:** Every row in `feature_array_16d` must match `input_tensor_shapes=[[16]]` (non-null, fixed length `16`) so PyArrow can construct a zero-copy 2-D buffer without falling back to ragged Python lists.
+
+| Lesson Directory | Core PySpark 4.x & GPU Primitives | Verification Invariants |
+| :--- | :--- | :--- |
+| **`05.1_torch_distributor_ddp_on_serverless_gpus`** | `TorchDistributor(num_processes=2, local_mode=False, use_gpu=True)`, `NCCL` Ring-AllReduce, Serverless L4 + DWS `queue` | Static allocation (`dynamicAllocation=false`); per-GPU ring volume matches $2(N-1)/N \cdot B_{\text{grad}}$. |
+| **`05.2_multinode_deepspeed_and_ray_on_spark`** | `DeepspeedTorchDistributor(..., localMode=False, useGpu=True)`, ZeRO-2, `raydp` `/dev/shm` Arrow Plasma on `3.0-ml-ubuntu24` | ZeRO-2 cuts `1.5B` static VRAM to `13.50 GB/GPU` on `2x L4` (`1.65 GB/GPU` at `0.3B` on `4x L4`); `--max-idle=30m` enforced. |
+| **`05.3_arrow_predict_batch_udf_and_model_cache`** | `predict_batch_udf(batch_size=2048, input_tensor_shapes=[[16]])`, thread-safe singleton `ModelCache`, `torch.inference_mode()` | Weights deserialize once per worker PID; ragged or null input arrays fail fast prior to Arrow tensor conversion. |
 
 ## 5. Production Code Blueprint & Execution Semantics
 
@@ -207,7 +168,7 @@ import torch.nn as nn
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.utils.data import DataLoader, TensorDataset, DistributedSampler
-from pyspark.ml.torch.distributor import TorchDistributor, DeepspeedTorchDistributor
+from pyspark.ml.torch.distributor import TorchDistributor
 
 class ResidualTabularEncoder(nn.Module):
     """Two-block residual MLP for tabular anomaly classification."""
@@ -280,15 +241,14 @@ def train_ddp_worker(learning_rate: float = 1e-3, epochs: int = 3) -> dict[str, 
     dist.destroy_process_group()
     return {"final_loss": round(final_loss, 5), "world_size": float(world_size), "ckpt_bytes": float(len(checkpoint_bytes))}
 
-def run_torch_and_deepspeed_demo(use_gpu: bool = False) -> dict[str, float]:
-    """Launches TorchDistributor over Spark barrier execution."""
+def run_torch_distributor_cluster_demo(num_gpus: int = 2) -> dict[str, float]:
+    """Launches TorchDistributor across Spark barrier GPU executors (local_mode=False)."""
     distributor = TorchDistributor(
-        num_processes=2,
-        local_mode=not use_gpu,
-        use_gpu=use_gpu,
+        num_processes=num_gpus,
+        local_mode=False,
+        use_gpu=True,
     )
-    metrics = distributor.run(train_ddp_worker, 1e-3, 3)
-    return metrics
+    return distributor.run(train_ddp_worker, 1e-3, 3)
 ```
 
 ### 5.2 Zero-Copy Vectorized Batch Scoring via `predict_batch_udf` & Executor `ModelCache`
@@ -356,7 +316,7 @@ When training models whose `AdamW` states exceed single-GPU L4 VRAM (`24 GB`), `
 
 ```python
 from typing import Any
-from pyspark.ml.torch.distributor import DeepspeedTorchDistributor
+from pyspark.ml.deepspeed.deepspeed_distributor import DeepspeedTorchDistributor
 
 def build_deepspeed_zero2_config(train_batch_size: int = 256, micro_batch_size: int = 64) -> dict[str, Any]:
     """Returns a production DeepSpeed ZeRO-2 configuration with BF16 and contiguous gradients."""
@@ -385,12 +345,14 @@ def build_deepspeed_zero2_config(train_batch_size: int = 256, micro_batch_size: 
         },
     }
 
-def create_deepspeed_distributor(num_gpus: int = 2, use_local_mode: bool = False) -> DeepspeedTorchDistributor:
-    """Instantiates DeepspeedTorchDistributor for gang-scheduled ZeRO-2 training."""
+def create_deepspeed_distributor(num_gpus: int = 2, num_nodes: int = 1) -> DeepspeedTorchDistributor:
+    """Instantiates DeepspeedTorchDistributor with Spark 4.x camelCase cluster barrier flags."""
     ds_config = build_deepspeed_zero2_config()
     return DeepspeedTorchDistributor(
         numGpus=num_gpus,
-        useMode="local" if use_local_mode else "distributed",
+        nnodes=num_nodes,
+        localMode=False,
+        useGpu=True,
         deepspeedConfig=ds_config,
     )
 ```

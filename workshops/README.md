@@ -1,18 +1,18 @@
 # 🎓 GCP AI Engineering Workshops (`workshops/`)
 
-This directory contains **11 hands-on, production-grade AI & ML engineering workshops** (`188` interactive `.ipynb` notebooks across 7 notebook-bearing tracks + 4 pure-Python Google ADK packages; **334 standardized `.ipynb` notebooks** across the repository including [`../learning/`](../learning/README.md)) covering **AI-Native Application Architecture, Agent Skills (`SKILL.md`), Google Antigravity Harness Engineering & MCP Servers**, **Scikit-Learn 1.9**, **Apache Spark 4.0 ML**, **BigQuery AI / BQML / BigFrames**, **BigQuery Graph (ISO GQL)**, **Traditional MLOps on Gemini Enterprise Agent Platform**, **Google Cloud Model Armor**, and the **Google Agent Development Kit (ADK 2.x + Agents CLI)** curriculum.
+This directory contains **11 hands-on, production-grade AI & ML engineering workshops** (`188` interactive `.ipynb` notebooks across 7 notebook-bearing tracks + 4 pure-Python Google ADK packages; **336 standardized `.ipynb` notebooks** across the repository including [`../learning/`](../learning/README.md)) covering **AI-Native Application Architecture, Agent Skills (`SKILL.md`), Google Antigravity Harness Engineering & MCP Servers**, **Scikit-Learn 1.9**, **Apache Spark 4.0 ML**, **BigQuery AI / BQML / BigFrames**, **BigQuery Graph (ISO GQL)**, **Traditional MLOps on Gemini Enterprise Agent Platform**, **Google Cloud Model Armor**, and the **Google Agent Development Kit (ADK 2.x + Agents CLI)** curriculum.
 
 ---
 
-## 🚀 5-Runtime Portability & One-Click Launch Badges (`188` Workshop Notebooks / `334` Repo Total)
+## 🚀 5-Runtime Portability & One-Click Launch Badges (`188` Workshop Notebooks / `336` Repo Total)
 
-Every `.ipynb` notebook in `workshops/` (`188`) and [`../learning/`](../learning/README.md) (`146`) follows a unified 3-cell beginning boilerplate for single-file portability across **Local `uv`**, **Consumer Google Colab**, **Colab Enterprise**, **Vertex AI Workbench**, and **BigQuery Studio**:
+Every `.ipynb` notebook in `workshops/` (`188`) and [`../learning/`](../learning/README.md) (`148`) follows a unified 3-cell beginning boilerplate for single-file portability across **Local `uv`**, **Consumer Google Colab**, **Colab Enterprise**, **Vertex AI Workbench**, and **BigQuery Studio**:
 
 - **`Cell 0` (`tags=["license"]`, `cellView="form"`):** Collapsed comment-only Apache-2.0 Copyright & License header with **Eri Santos** LinkedIn attribution.
 - **`Cell 1` (`markdown`):** Lesson `# H1` heading, non-floating HTML `<table>` one-click launch badge bar targeting the exact `main`-branch notebook path, and a single clickable `**Author:** [Eri Santos](https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)` line:
   - **5 Badges** (`Open in Colab`, `Open in Colab Enterprise`, `Open in Vertex AI Workbench`, `Open in BigQuery Studio`, `View on GitHub`): `bigquery-ai-ml-bigframes` (`32`), `apache-spark-ml` (`26`), `bigquery-graph` (`21`).
   - **4 Badges** (`Open in Colab`, `Open in Colab Enterprise`, `Open in Vertex AI Workbench`, `View on GitHub`): `agent-platform-mlops` (`25`), `model-armor` (`25`), `ai-native-harness-engineering` (`25`) — plus `20` `☁️ scale_on_gcp` notebooks in `learning/`.
-  - **2 Badges** (`Open in Colab`, `View on GitHub`): `machine-learning` (`34`) — plus `126` CPU & `⚡` notebooks in `learning/`.
+  - **2 Badges** (`Open in Colab`, `View on GitHub`): `machine-learning` (`34`) — plus `128` CPU & `⚡` notebooks in `learning/`.
 - **`Cell 2` (`tags=["setup"]`):** Zero-overhead local `uv` setup (`sys.path` + `.env` loader) that automatically sparse-checkouts the workshop directory when opened as a standalone file in remote cloud notebook runtimes, guards `auth.authenticate_user()` on `COLAB_ENTERPRISE`, and prints only masked project IDs (`eri***45`).
 
 ---
