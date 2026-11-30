@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Stride — Time Budget, Consistency &amp; Goal Results</title>
-  <meta name="description" content="Phone-first personal and family time-budgeting, two-tap quick logging, consistency scoring, and measured goal progress." />
+  <title>Stride — Goal-Driven Planning, Execution &amp; Consistency</title>
+  <meta name="description" content="Phone-first goal-driven planning, phased habits, two-tap quick logging, weekly check-ins, and selective household accountability." />
   <meta name="theme-color" content="#F7F6F2" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -32,7 +32,7 @@
         <span id="outbox-status-pill" class="badge-chip badge-chip--info tabular-nums" hidden></span>
         <span id="topbar-streak-pill" class="stat-pill tabular-nums" hidden></span>
         <span id="topbar-points-pill" class="stat-pill tabular-nums" hidden></span>
-        <button type="button" id="help-open-btn" class="icon-pill-btn" aria-label="Open Help and 30-second video guide">?</button>
+        <button type="button" id="help-open-btn" class="icon-pill-btn" aria-label="Open Help Center">?</button>
         <button type="button" id="theme-toggle-btn" class="icon-pill-btn" aria-label="Switch to dark theme" aria-pressed="false">Dark</button>
       </div>
     </header>
@@ -49,12 +49,12 @@
       <button type="button" class="nav-tab is-active" id="nav-tab-today" data-tab="today" aria-current="page">
         <span class="nav-tab__label">Today</span>
       </button>
-      <button type="button" class="nav-tab" id="nav-tab-plan" data-tab="plan">
-        <span class="nav-tab__label">Plan</span>
-      </button>
-      <button type="button" id="open-log-sheet-btn" class="nav-plus-btn" aria-label="Quick log time or activity" aria-haspopup="dialog">+</button>
       <button type="button" class="nav-tab" id="nav-tab-goals" data-tab="goals">
-        <span class="nav-tab__label">Goals</span>
+        <span class="nav-tab__label">Objectives</span>
+      </button>
+      <button type="button" id="open-log-sheet-btn" class="nav-plus-btn" aria-label="Quick log habit, task, or effort" aria-haspopup="dialog">+</button>
+      <button type="button" class="nav-tab" id="nav-tab-checkins" data-tab="checkins">
+        <span class="nav-tab__label">Check-ins</span>
       </button>
       <button type="button" class="nav-tab" id="nav-tab-family" data-tab="family">
         <span class="nav-tab__label">Family</span>

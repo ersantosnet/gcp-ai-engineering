@@ -12,4 +12,4 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Opaque-box E2E test suite for Stride Help Center, '?' popovers, and 30s HyperFrames video."""
+"""Opaque-box E2E test suite for Stride v2 Help Center, '?' popovers, and PWA shell."""

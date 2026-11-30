@@ -1,26 +1,26 @@
 /* Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/) | SPDX-License-Identifier: Apache-2.0 */
 /* Stride Service Worker (sw.js) — Versioned Network-First App Shell & RFC 8030 Push */
 
-const CACHE_NAME = "stride-pwa-v3";
+const CACHE_NAME = "stride-pwa-v4";
 
 const STATIC_ASSETS = [
   "/",
-  "/prototype.html",
   "/manifest.webmanifest",
   "/static/css/tokens.css",
   "/static/css/base.css",
   "/static/css/components.css",
   "/static/css/views.css",
   "/static/js/main.js",
-  "/static/js/prototype.js",
   "/static/js/api.js",
   "/static/js/store.js",
   "/static/js/router.js",
   "/static/js/outbox.js",
   "/static/js/data/help_articles.js",
   "/static/js/views/today.js",
-  "/static/js/views/plan.js",
   "/static/js/views/goals.js",
+  "/static/js/views/wizard.js",
+  "/static/js/views/checkpoint.js",
+  "/static/js/views/checkins.js",
   "/static/js/views/family.js",
   "/static/js/views/me.js",
   "/static/js/views/signin.js",
@@ -35,32 +35,7 @@ const STATIC_ASSETS = [
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/static/icons/apple-touch-icon.png",
-  "/static/media/stride-overview-poster.png",
-  "/static/media/stride-overview-30s.vtt",
 ];
-
-function hasRangeHeader(headers) {
-  if (!headers) {
-    return false;
-  }
-  if (typeof headers.has === "function") {
-    if (headers.has("__stride_probe__")) {
-      return false;
-    }
-    return Boolean(headers.has("range") || headers.has("Range"));
-  }
-  if (typeof headers.get === "function") {
-    const val = headers.get("range") || headers.get("Range");
-    if (!val) {
-      return false;
-    }
-    if (/^\s*bytes\s*=/i.test(String(val))) {
-      return true;
-    }
-    return !headers.get("__stride_probe__");
-  }
-  return Boolean(headers.range || headers.Range);
-}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -98,9 +73,6 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
     return;
   }
-  if (url.pathname.toLowerCase().endsWith(".mp4") || hasRangeHeader(request.headers)) {
-    return;
-  }
 
   event.respondWith(
     fetch(request)
@@ -126,8 +98,7 @@ self.addEventListener("fetch", (event) => {
         if (
           url.pathname.startsWith("/css/") ||
           url.pathname.startsWith("/js/") ||
-          url.pathname.startsWith("/icons/") ||
-          url.pathname.startsWith("/media/")
+          url.pathname.startsWith("/icons/")
         ) {
           const staticCached = await caches.match(`/static${url.pathname}`);
           if (staticCached) {
@@ -139,12 +110,6 @@ self.addEventListener("fetch", (event) => {
             ? request.headers.get("Accept") || request.headers.get("accept") || ""
             : "";
         if (request.mode === "navigate" || accept.includes("text/html")) {
-          if (url.pathname === "/static/prototype.html") {
-            const protoCached = await caches.match("/prototype.html");
-            if (protoCached) {
-              return protoCached;
-            }
-          }
           const shell = await caches.match("/");
           if (shell) {
             return shell;
@@ -161,8 +126,8 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   const fallback = {
-    title: "Stride Pace Check",
-    body: "Review your planned vs logged time and take one catch-up step.",
+    title: "Stride Check-in",
+    body: "Review your weekly execution reality and take one steady next step.",
     icon: "/static/icons/icon-192.png",
     badge: "/static/icons/icon-192.png",
     tag: "stride-reminder",

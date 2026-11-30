@@ -70,10 +70,11 @@ export function closeActiveSheet(doc = globalThis.document) {
   }
 }
 
-/* 1. Two-Tap '+' Quick Log Bottom Sheet (Tap 1 opens with due activity selected; Tap 2 submits) */
+/* 1. Two-Tap '+' Quick Log Bottom Sheet (Tap 1 opens with due habit selected; Tap 2 submits; Life Area optional) */
 export function openQuickLogSheet(
   {
     activities = [],
+    tasks = [],
     categories = [],
     localDate = "2026-11-22",
     onSubmitLog = async () => {},
@@ -94,13 +95,23 @@ export function openQuickLogSheet(
   closeActiveHelpPopover(doc, { restoreFocus: false });
   clearChildren(dialog);
 
-  const activeActivities = activities.filter((a) => !a.archived);
-  const activeCategories = categories.filter((c) => !c.archived);
+  const activeActivities = (Array.isArray(activities) ? activities : []).filter((a) => a && !a.archived);
+  const openTasks = (Array.isArray(tasks) ? tasks : []).filter(
+    (t) => t && t.task_id && t.status === "todo"
+  );
+  const activeCategories = (Array.isArray(categories) ? categories : []).filter(
+    (c) => c && c.category_id && !c.archived
+  );
   const firstUnfinished =
     activeActivities.find((a) => !a.is_met_today) || activeActivities[0] || null;
 
-  let selectedMode = firstUnfinished ? "activity" : "category";
+  let selectedMode = firstUnfinished
+    ? "activity"
+    : openTasks.length > 0
+      ? "task"
+      : "category";
   let selectedActivityId = firstUnfinished ? firstUnfinished.activity_id : "";
+  let selectedTaskId = openTasks[0]?.task_id || "";
   let selectedCategoryId =
     firstUnfinished?.category_id ||
     activeActivities[0]?.category_id ||
@@ -131,9 +142,14 @@ export function openQuickLogSheet(
       selectedMode === "activity"
         ? activeActivities.find((a) => a.activity_id === selectedActivityId) || null
         : null;
+    const task =
+      selectedMode === "task"
+        ? openTasks.find((t) => t.task_id === selectedTaskId) || null
+        : null;
 
     if (act) {
-      selectedCategoryId = act.category_id;
+      selectedCategoryId = act.category_id || "";
+      const actCatId = act.category_id || null;
       const kind = act.kind || "duration";
 
       if (kind === "avoid") {
@@ -152,7 +168,7 @@ export function openQuickLogSheet(
                     click: () =>
                       submitAndClose({
                         activity_id: act.activity_id,
-                        category_id: act.category_id,
+                        category_id: actCatId,
                         minutes: 0,
                         outcome: "kept",
                         title: act.title,
@@ -172,7 +188,7 @@ export function openQuickLogSheet(
                     click: () =>
                       submitAndClose({
                         activity_id: act.activity_id,
-                        category_id: act.category_id,
+                        category_id: actCatId,
                         minutes: 0,
                         outcome: "slip",
                         title: act.title,
@@ -201,7 +217,7 @@ export function openQuickLogSheet(
                 click: () =>
                   submitAndClose({
                     activity_id: act.activity_id,
-                    category_id: act.category_id,
+                    category_id: actCatId,
                     minutes: 0,
                     count_value: 1,
                     outcome: "done",
@@ -225,7 +241,7 @@ export function openQuickLogSheet(
                   click: () =>
                     submitAndClose({
                       activity_id: act.activity_id,
-                      category_id: act.category_id,
+                      category_id: actCatId,
                       minutes: 2,
                       outcome: "minimum",
                       title: act.title,
@@ -261,7 +277,7 @@ export function openQuickLogSheet(
               click: () =>
                 submitAndClose({
                   activity_id: act.activity_id,
-                  category_id: act.category_id,
+                  category_id: actCatId,
                   minutes: Number(inc),
                   outcome: "logged",
                   title: act.title,
@@ -284,7 +300,7 @@ export function openQuickLogSheet(
               click: () =>
                 submitAndClose({
                   activity_id: act.activity_id,
-                  category_id: act.category_id,
+                  category_id: actCatId,
                   minutes: remainingMin,
                   outcome: "done",
                   title: act.title,
@@ -308,7 +324,7 @@ export function openQuickLogSheet(
                 click: () =>
                   submitAndClose({
                     activity_id: act.activity_id,
-                    category_id: act.category_id,
+                    category_id: actCatId,
                     minutes: 2,
                     outcome: "minimum",
                     title: act.title,
@@ -322,7 +338,55 @@ export function openQuickLogSheet(
       }
 
       actionsContainer.appendChild(el("div", { className: "pill-row" }, quickBtns, doc));
-    } else {
+    } else if (task) {
+      const taskCatId = task.category_id || null;
+      const estMin = Math.max(5, Number(task.estimated_minutes) || 30);
+      const taskBtns = [15, 30].map((inc, idx) =>
+        el(
+          "button",
+          {
+            type: "button",
+            className: idx === 0 ? "pill-btn pill-btn--primary tabular-nums" : "pill-btn tabular-nums",
+            text: `+${inc} min`,
+            on: {
+              click: () =>
+                submitAndClose({
+                  task_id: task.task_id,
+                  category_id: taskCatId,
+                  minutes: inc,
+                  outcome: "logged",
+                  title: task.title,
+                }),
+            },
+          },
+          [],
+          doc
+        )
+      );
+      taskBtns.push(
+        el(
+          "button",
+          {
+            type: "button",
+            className: "pill-btn",
+            text: `Done (${estMin}m)`,
+            on: {
+              click: () =>
+                submitAndClose({
+                  task_id: task.task_id,
+                  category_id: taskCatId,
+                  minutes: estMin,
+                  outcome: "done",
+                  title: task.title,
+                }),
+            },
+          },
+          [],
+          doc
+        )
+      );
+      actionsContainer.appendChild(el("div", { className: "pill-row" }, taskBtns, doc));
+    } else if (selectedCategoryId) {
       const catBtns = [15, 30, 60].map((inc, idx) =>
         el(
           "button",
@@ -336,7 +400,7 @@ export function openQuickLogSheet(
                   category_id: selectedCategoryId,
                   minutes: inc,
                   outcome: "logged",
-                  title: "Category block",
+                  title: "Life area block",
                 }),
             },
           },
@@ -345,6 +409,19 @@ export function openQuickLogSheet(
         )
       );
       actionsContainer.appendChild(el("div", { className: "pill-row" }, catBtns, doc));
+    } else {
+      actionsContainer.appendChild(
+        el(
+          "p",
+          {
+            className: "muted-copy",
+            text: "Create a habit or objective first, or add an optional Life Area in Me.",
+          },
+          [],
+          doc
+        )
+      );
+      return;
     }
 
     const customInput = el(
@@ -373,12 +450,28 @@ export function openQuickLogSheet(
               selectedMode === "activity"
                 ? activeActivities.find((a) => a.activity_id === selectedActivityId)
                 : null;
+            const taskCurrent =
+              selectedMode === "task"
+                ? openTasks.find((t) => t.task_id === selectedTaskId)
+                : null;
+            if (!actCurrent && !taskCurrent && !selectedCategoryId) {
+              return;
+            }
             submitAndClose({
               ...(actCurrent ? { activity_id: actCurrent.activity_id } : {}),
-              category_id: actCurrent ? actCurrent.category_id : selectedCategoryId,
+              ...(taskCurrent ? { task_id: taskCurrent.task_id } : {}),
+              category_id: actCurrent
+                ? actCurrent.category_id || null
+                : taskCurrent
+                  ? taskCurrent.category_id || null
+                  : selectedCategoryId || null,
               minutes: mins,
               outcome: "logged",
-              title: actCurrent ? actCurrent.title : "Custom block",
+              title: actCurrent
+                ? actCurrent.title
+                : taskCurrent
+                  ? taskCurrent.title
+                  : "Custom block",
             });
           },
         },
@@ -397,6 +490,12 @@ export function openQuickLogSheet(
     actionsContainer.appendChild(customForm);
   };
 
+  const clearAllTargetActive = () => {
+    for (const b of activityRow.children) b.classList.remove("is-active");
+    for (const b of taskRow.children) b.classList.remove("is-active");
+    for (const b of categoryRow.children) b.classList.remove("is-active");
+  };
+
   const activityPills = activeActivities.map((act) =>
     el(
       "button",
@@ -407,13 +506,13 @@ export function openQuickLogSheet(
             ? "pill-btn is-active"
             : "pill-btn",
         text: act.title,
+        dataset: { quickLogActivity: act.activity_id },
         on: {
           click: (evt) => {
             selectedMode = "activity";
             selectedActivityId = act.activity_id;
-            selectedCategoryId = act.category_id;
-            for (const b of activityRow.children) b.classList.remove("is-active");
-            for (const b of categoryRow.children) b.classList.remove("is-active");
+            selectedCategoryId = act.category_id || "";
+            clearAllTargetActive();
             evt.currentTarget.classList.add("is-active");
             rebuildQuickButtons();
           },
@@ -425,6 +524,34 @@ export function openQuickLogSheet(
   );
   const activityRow = el("div", { className: "pill-row" }, activityPills, doc);
 
+  const taskPills = openTasks.map((task) =>
+    el(
+      "button",
+      {
+        type: "button",
+        className:
+          selectedMode === "task" && task.task_id === selectedTaskId
+            ? "pill-btn is-active"
+            : "pill-btn",
+        text: task.title,
+        dataset: { quickLogTask: task.task_id },
+        on: {
+          click: (evt) => {
+            selectedMode = "task";
+            selectedTaskId = task.task_id;
+            selectedCategoryId = task.category_id || "";
+            clearAllTargetActive();
+            evt.currentTarget.classList.add("is-active");
+            rebuildQuickButtons();
+          },
+        },
+      },
+      [],
+      doc
+    )
+  );
+  const taskRow = el("div", { className: "pill-row" }, taskPills, doc);
+
   const categoryPills = activeCategories.map((cat) =>
     el(
       "button",
@@ -435,12 +562,12 @@ export function openQuickLogSheet(
             ? "pill-btn is-active"
             : "pill-btn",
         text: cat.name,
+        dataset: { quickLogCategory: cat.category_id },
         on: {
           click: (evt) => {
             selectedMode = "category";
             selectedCategoryId = cat.category_id;
-            for (const b of activityRow.children) b.classList.remove("is-active");
-            for (const b of categoryRow.children) b.classList.remove("is-active");
+            clearAllTargetActive();
             evt.currentTarget.classList.add("is-active");
             rebuildQuickButtons();
           },
@@ -525,13 +652,19 @@ export function openQuickLogSheet(
         ),
         activeActivities.length > 0
           ? el("div", { className: "field-group" }, [
-              el("span", { className: "field-label", text: "Activity (tap 2 logs immediately)" }, [], doc),
+              el("span", { className: "field-label", text: "Habit (tap 2 logs immediately)" }, [], doc),
               activityRow,
+            ], doc)
+          : null,
+        openTasks.length > 0
+          ? el("div", { className: "field-group" }, [
+              el("span", { className: "field-label", text: "Or log effort on a task" }, [], doc),
+              taskRow,
             ], doc)
           : null,
         activeCategories.length > 0
           ? el("div", { className: "field-group" }, [
-              el("span", { className: "field-label", text: "Or log directly to a category" }, [], doc),
+              el("span", { className: "field-label", text: "Or log to an optional life area" }, [], doc),
               categoryRow,
             ], doc)
           : null,

@@ -12,15 +12,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Tier 3 opaque-box pairwise & multi-feature cross-interaction E2E suite (12 tests)."""
+"""Tier 3 opaque-box pairwise & multi-feature cross-interaction E2E suite."""
 
 from __future__ import annotations
 
-import re
-import struct
 from collections.abc import Callable
 from datetime import UTC, datetime
-from html.parser import HTMLParser
 from typing import Any
 
 from e2e_tests.conftest import (
@@ -30,64 +27,22 @@ from e2e_tests.conftest import (
     wcag_contrast_ratio,
 )
 from e2e_tests.help_suite.helpers import (
-    EXPECTED_TOOLTIP_MAP,
-    EXPECTED_VIDEO_CHAPTERS,
-    HYPERFRAMES_HTML_PATH,
-    MP4_PATH,
+    EXPECTED_SW_CACHE_NAME,
+    EXPECTED_SW_PRECACHE_COUNT,
     PNG_SIGNATURE,
-    VTT_PATH,
-    evaluate_hyperframes_timeline_in_node,
-    inspect_hyperframes_composition,
+    STATIC_DIR,
+    inspect_rgba_png,
     live_stride_http_bridge,
-    parse_webvtt_cues,
-    probe_mp4_streams_and_format,
     run_node_esm,
 )
 
 
-class _ProtoShellChecker(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.h1_count = 0
-        self.links: list[str] = []
-        self.inline_scripts = 0
-        self.inline_styles = 0
-        self.has_topbar = False
-        self.has_help_btn_in_topbar = False
-        self._topbar_depth = 0
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        amap = {k.lower(): (v if v is not None else "") for k, v in attrs}
-        t = tag.lower()
-        if t == "h1":
-            self.h1_count += 1
-        if t == "script" and not amap.get("src"):
-            self.inline_scripts += 1
-        if t == "style" or "style" in amap:
-            self.inline_styles += 1
-        if t == "header" and amap.get("id") == "app-topbar":
-            self.has_topbar = True
-            self._topbar_depth = 1
-        elif self._topbar_depth > 0 and t not in ("meta", "link", "img", "input", "br", "hr"):
-            self._topbar_depth += 1
-        if amap.get("id") == "help-open-btn" and self._topbar_depth > 0:
-            self.has_help_btn_in_topbar = True
-        for attr in ("href", "src"):
-            val = amap.get(attr, "").strip()
-            if val and not val.startswith("#"):
-                self.links.append(val)
-
-    def handle_endtag(self, tag: str) -> None:
-        if self._topbar_depth > 0:
-            self._topbar_depth -= 1
-
-
-def test_help_t3_01_quick_log_sheet_4b_popover_deeplink_closes_sheet_seeks_0_05_and_returns_to_origin_tab(
+def test_help_t3_01_quick_log_sheet_popover_deeplink_closes_sheet_and_returns_to_origin_tab(
     auth_client: StrideE2EClient,
 ) -> None:
     self_cat = auth_client.category_map()["Self-improvement"]["category_id"]
     act_resp = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_cat, "kind": "duration", "daily_target": 60},
     )
     assert act_resp.status_code == 200
@@ -103,7 +58,7 @@ def test_help_t3_01_quick_log_sheet_4b_popover_deeplink_closes_sheet_seeks_0_05_
             await bootStrideApp(doc, win);
             await flushAsync();
 
-            const tabs = ["today", "plan", "goals", "family", "me"];
+            const tabs = ["today", "goals", "checkins", "family", "me"];
             const outcomes = [];
 
             for (const originTab of tabs) {
@@ -136,7 +91,7 @@ def test_help_t3_01_quick_log_sheet_4b_popover_deeplink_closes_sheet_seeks_0_05_
 
               const sheetClosed = sheet.open === false && !sheet.hasAttribute("open");
               const helpHeading =
-                doc.getElementById("app-page-title").textContent === "Help & 30s Video Guide";
+                doc.getElementById("app-page-title").textContent === "Help Center";
               const zeroActiveNav =
                 doc
                   .getElementById("primary-nav")
@@ -146,9 +101,7 @@ def test_help_t3_01_quick_log_sheet_4b_popover_deeplink_closes_sheet_seeks_0_05_
               const detailsExpanded = Boolean(
                 details && details.open === true && details.hasAttribute("open")
               );
-
-              doc.querySelector('[data-chapter-seconds="4.5"]').click();
-              const seekedTo45 = Number(doc.getElementById("stride-help-video").currentTime) === 4.5;
+              const zeroVideo = doc.querySelectorAll("video").length === 0;
 
               doc.getElementById("help-back-btn").click();
               await flushAsync();
@@ -165,7 +118,7 @@ def test_help_t3_01_quick_log_sheet_4b_popover_deeplink_closes_sheet_seeks_0_05_
                 helpHeading,
                 zeroActiveNav,
                 detailsExpanded,
-                seekedTo45,
+                zeroVideo,
                 returnedTab,
               });
             }
@@ -179,7 +132,7 @@ def test_help_t3_01_quick_log_sheet_4b_popover_deeplink_closes_sheet_seeks_0_05_
         assert all(v is True for k, v in row.items() if k != "originTab"), f"Failure in {row}"
 
 
-def test_help_t3_02_topbar_help_dark_theme_persistence_category_filter_search_chapter_seek_and_back(
+def test_help_t3_02_topbar_help_dark_theme_persistence_category_filter_search_and_back(
     auth_client: StrideE2EClient,
 ) -> None:
     tokens_text = auth_client.get("/static/css/tokens.css").text
@@ -200,9 +153,9 @@ def test_help_t3_02_topbar_help_dark_theme_persistence_category_filter_search_ch
             await bootStrideApp(doc, win);
             await flushAsync();
 
-            doc.getElementById("nav-tab-plan").click();
+            doc.getElementById("nav-tab-checkins").click();
             await flushAsync();
-            const planHeading = doc.getElementById("app-page-title").textContent;
+            const checkinsHeading = doc.getElementById("app-page-title").textContent;
 
             doc.getElementById("help-open-btn").click();
             await flushAsync();
@@ -244,15 +197,13 @@ def test_help_t3_02_topbar_help_dark_theme_persistence_category_filter_search_ch
               .find((b) => /clear|reset|show all/i.test(b.textContent) && !isElementHidden(b));
             resetBtn.click();
             const afterResetCount = getVisibleDetails(viewRoot).length;
-
-            viewRoot.querySelector('[data-chapter-seconds="9.5"]').click();
-            const seek95 = Number(doc.getElementById("stride-help-video").currentTime);
+            const zeroVideo = doc.querySelectorAll("video").length === 0;
 
             doc.getElementById("help-back-btn").click();
             await flushAsync();
 
             emitResult({
-              planHeading,
+              checkinsHeading,
               helpHeading,
               themeAttr,
               metaColor,
@@ -260,10 +211,10 @@ def test_help_t3_02_topbar_help_dark_theme_persistence_category_filter_search_ch
               comboMatch: JSON.stringify(actualComboIds) === JSON.stringify(expectedComboIds),
               zeroCount,
               afterResetCount,
-              seek95,
+              zeroVideo,
               backHeading: doc.getElementById("app-page-title").textContent,
-              backPlanActive:
-                doc.getElementById("nav-tab-plan").getAttribute("aria-current") === "page",
+              backCheckinsActive:
+                doc.getElementById("nav-tab-checkins").getAttribute("aria-current") === "page",
               themeStillDark: doc.documentElement.getAttribute("data-theme") === "dark",
             });
             """,
@@ -271,17 +222,17 @@ def test_help_t3_02_topbar_help_dark_theme_persistence_category_filter_search_ch
         )
 
     assert auth_client.get("/api/me").json()["user"]["theme"] == "dark"
-    assert res["planHeading"] == "Master Plan"
-    assert res["helpHeading"] == "Help & 30s Video Guide"
+    assert res["checkinsHeading"] == "Check-ins"
+    assert res["helpHeading"] == "Help Center"
     assert res["themeAttr"] == "dark"
     assert res["metaColor"] == "#121316"
     assert res["catMatch"] is True
     assert res["comboMatch"] is True
     assert res["zeroCount"] == 0
     assert res["afterResetCount"] >= 1
-    assert res["seek95"] == 9.5
-    assert res["backHeading"] == "Master Plan"
-    assert res["backPlanActive"] is True
+    assert res["zeroVideo"] is True
+    assert res["backHeading"] == "Check-ins"
+    assert res["backCheckinsActive"] is True
     assert res["themeStillDark"] is True
 
 
@@ -306,13 +257,13 @@ def test_help_t3_03_me_launcher_card_back_to_me_then_points_freezes_sharing_tool
             const forms = viewRoot.querySelectorAll("form");
             const formInvariant =
               forms.length === 2 &&
-              Boolean(forms[0].querySelector("#me-active-start")) &&
+              Boolean(forms[0].querySelector("#me-weekly-capacity")) &&
               Boolean(forms[1].querySelector("#me-category-name"));
 
             doc.getElementById("me-open-help-btn").click();
             await flushAsync();
-            const onHelp1 = doc.getElementById("app-page-title").textContent === "Help & 30s Video Guide";
-            const hasVideo = Boolean(doc.getElementById("stride-help-video"));
+            const onHelp1 = doc.getElementById("app-page-title").textContent === "Help Center";
+            const zeroVideo = doc.querySelectorAll("video").length === 0;
             const openCountUnforced = viewRoot
               .querySelectorAll("details")
               .filter((d) => d.open === true).length;
@@ -320,7 +271,7 @@ def test_help_t3_03_me_launcher_card_back_to_me_then_points_freezes_sharing_tool
             doc.getElementById("help-back-btn").click();
             await flushAsync();
             const backOnMe =
-              doc.getElementById("app-page-title").textContent === "Me & Discipline" &&
+              doc.getElementById("app-page-title").textContent === "Me" &&
               doc.getElementById("nav-tab-me").getAttribute("aria-current") === "page";
 
             const meTip = viewRoot.querySelector('[data-help-trigger="points-freezes-sharing"]');
@@ -341,7 +292,7 @@ def test_help_t3_03_me_launcher_card_back_to_me_then_points_freezes_sharing_tool
               meTitle,
               formInvariant,
               onHelp1,
-              hasVideo,
+              zeroVideo,
               openCountUnforced,
               backOnMe,
               tipExpanded,
@@ -352,10 +303,10 @@ def test_help_t3_03_me_launcher_card_back_to_me_then_points_freezes_sharing_tool
         )
 
     assert res == {
-        "meTitle": "Me & Discipline",
+        "meTitle": "Me",
         "formInvariant": True,
         "onHelp1": True,
-        "hasVideo": True,
+        "zeroVideo": True,
         "openCountUnforced": 0,
         "backOnMe": True,
         "tipExpanded": True,
@@ -363,119 +314,16 @@ def test_help_t3_03_me_launcher_card_back_to_me_then_points_freezes_sharing_tool
     }
 
 
-def test_help_t3_04_prototype_html_standalone_zero_network_all_10_tooltips_video_chapters_and_5_panel_back(
-    anon_client: StrideE2EClient,
-) -> None:
-    proto_res = anon_client.get("/prototype.html")
-    assert proto_res.status_code == 200
-    checker = _ProtoShellChecker()
-    checker.feed(proto_res.text)
-    assert checker.has_topbar is True and checker.has_help_btn_in_topbar is True
-    assert len(checker.links) == 7 and len(set(checker.links)) == 7
-    assert checker.h1_count == 1
-    assert checker.inline_scripts == 0 and checker.inline_styles == 0
-
-    res = run_node_esm(
-        r"""
-        const { bootPrototype } = await import("./prototype.js");
-        globalThis.fetch = () => {
-          throw new Error("Zero-network violation in prototype.html");
-        };
-        const doc = hydrateHtmlFromString(PAYLOAD.protoHtml);
-        const win = createMockWindow();
-        bootPrototype(doc, win);
-
-        const tabs = ["today", "plan", "goals", "family", "me"];
-        const panelChecks = [];
-        for (const tab of tabs) {
-          doc.querySelector(`[data-tab="${tab}"]`).click();
-          const priorHeading = doc.getElementById("page-heading").textContent;
-          doc.getElementById("help-open-btn").click();
-          const helpHeading = doc.getElementById("page-heading").textContent === "Help & 30s Video Guide";
-          const tabHidden = isElementHidden(doc.getElementById(`panel-${tab}`));
-          const video = doc.getElementById("stride-help-video");
-          const backBtn = doc.getElementById("help-back-btn");
-          const helpVisible =
-            Boolean(video && backBtn) && !isElementHidden(video) && !isElementHidden(backBtn);
-
-          const seeks = [];
-          for (const sec of ["0", "4.5", "9.5", "16", "21.5", "26"]) {
-            doc.querySelector(`[data-chapter-seconds="${sec}"]`).click();
-            seeks.push(Number(video.currentTime));
-          }
-
-          backBtn.click();
-          const restored =
-            doc.getElementById("page-heading").textContent === priorHeading &&
-            !isElementHidden(doc.getElementById(`panel-${tab}`)) &&
-            isElementHidden(video);
-          panelChecks.push(
-            helpHeading &&
-              tabHidden &&
-              helpVisible &&
-              JSON.stringify(seeks) === JSON.stringify([0, 4.5, 9.5, 16, 21.5, 26]) &&
-              restored
-          );
-        }
-
-        const mountMatrix = [
-          ["today", false, "discipline-score"],
-          ["today", false, "pace-and-catch-up"],
-          ["today", false, "hard-task-timer"],
-          ["today", false, "quick-logging"],
-          ["today", true, "quick-logging"],
-          ["plan", false, "capacity-strip"],
-          ["plan", false, "master-time-budget"],
-          ["plan", false, "cue-stack-and-swap"],
-          ["plan", false, "sunday-weekly-review"],
-          ["goals", false, "outcome-metrics"],
-          ["goals", false, "identity-and-plateau"],
-          ["family", false, "task-requests"],
-          ["me", false, "points-freezes-sharing"],
-        ];
-
-        const tooltipChecks = [];
-        for (const [tab, inSheet, topic] of mountMatrix) {
-          doc.querySelector(`[data-tab="${tab}"]`).click();
-          let scope = doc.getElementById(`panel-${tab}`);
-          if (inSheet) {
-            doc.getElementById("open-log-sheet-btn").click();
-            scope = doc.getElementById("quick-log-sheet");
-          }
-          const trigger = scope.querySelector(`[data-help-trigger="${topic}"]`);
-          trigger.click();
-          const targetArt = PAYLOAD.tooltipMap[topic];
-          const popEl = doc.getElementById(trigger.getAttribute("aria-controls"));
-          popEl.querySelector(`[data-help-article-link="${targetArt}"]`).click();
-          const details = doc.getElementById(`help-article-${targetArt}`);
-          const expanded = Boolean(details && details.open === true);
-          doc.getElementById("help-back-btn").click();
-          const backOk = !isElementHidden(doc.getElementById(`panel-${tab}`));
-          tooltipChecks.push(expanded && backOk);
-        }
-
-        emitResult({
-          allPanelsOk: panelChecks.every(Boolean),
-          allTooltipsOk: tooltipChecks.every(Boolean),
-          tooltipCount: tooltipChecks.length,
-        });
-        """,
-        payload={"protoHtml": proto_res.text, "tooltipMap": EXPECTED_TOOLTIP_MAP},
-    )
-    assert res == {"allPanelsOk": True, "allTooltipsOk": True, "tooltipCount": 13}
-
-
-def test_help_t3_05_live_http_shell_sw_and_media_range_streaming_with_strict_media_src_csp(
+def test_help_t3_05_live_http_shell_sw_and_png_assets_with_strict_media_src_csp(
     anon_client: StrideE2EClient,
     https_anon_client: StrideE2EClient,
 ) -> None:
     routes = (
         "/",
-        "/prototype.html",
+        "/manifest.webmanifest",
         "/sw.js",
-        "/static/media/stride-overview-poster.png",
-        "/static/media/stride-overview-30s.vtt",
-        "/static/media/stride-overview-30s.mp4",
+        "/static/js/views/help.js",
+        "/static/icons/icon-192.png",
     )
     for route in routes:
         res = anon_client.get(route)
@@ -492,101 +340,26 @@ def test_help_t3_05_live_http_shell_sw_and_media_range_streaming_with_strict_med
             assert banned not in csp
         assert res.headers.get("x-content-type-options", "").lower() == "nosniff"
 
-    for https_route in ("/", "/static/media/stride-overview-30s.mp4"):
+    assert anon_client.get("/prototype.html").status_code == 404
+    for https_route in ("/", "/static/js/views/help.js"):
         h_res = https_anon_client.get(https_route)
         assert h_res.status_code == 200
         assert "media-src 'self'" in h_res.headers.get("content-security-policy", "")
 
     sw_res = anon_client.get("/sw.js")
     assert sw_res.headers.get("service-worker-allowed") == "/"
-    assert "stride-pwa-v3" in sw_res.text
-    assert "/static/media/stride-overview-poster.png" in sw_res.text
-    assert "/static/media/stride-overview-30s.vtt" in sw_res.text
-    assert "/static/media/stride-overview-30s.mp4" not in sw_res.text
+    assert EXPECTED_SW_CACHE_NAME in sw_res.text
+    assert "/static/js/views/checkins.js" in sw_res.text
+    assert "/static/js/views/wizard.js" in sw_res.text
+    assert "/static/js/views/checkpoint.js" in sw_res.text
+    assert ".mp4" not in sw_res.text
+    assert "/prototype.html" not in sw_res.text
 
-    poster_res = anon_client.get("/static/media/stride-overview-poster.png")
-    assert poster_res.headers["content-type"].lower() == "image/png"
-    assert poster_res.content[:8] == PNG_SIGNATURE
-    width, height, bit_depth, color_type, _, _, _ = struct.unpack(
-        ">IIBBBBB",
-        poster_res.content[16:29],
-    )
-    assert (width, height, bit_depth, color_type) == (1080, 1920, 8, 6)
-
-    vtt_res = anon_client.get("/static/media/stride-overview-30s.vtt")
-    assert vtt_res.headers["content-type"].lower().startswith("text/vtt")
-    assert vtt_res.text.lstrip("\ufeff").startswith("WEBVTT")
-    assert "00:00.000" in vtt_res.text and "00:30.000" in vtt_res.text
-
-    range_res = anon_client.get(
-        "/static/media/stride-overview-30s.mp4",
-        headers={"Range": "bytes=0-1023"},
-    )
-    assert range_res.status_code == 206
-    assert range_res.headers["content-type"].lower().startswith("video/mp4")
-    assert range_res.headers.get("accept-ranges", "").lower() == "bytes"
-    cr_m = re.match(r"^bytes 0-1023/(\d+)$", range_res.headers.get("content-range", ""))
-    assert cr_m is not None
-    total_size = int(cr_m.group(1))
-    assert 1024 < total_size < 5 * 1024 * 1024
-    assert len(range_res.content) == 1024
-    assert range_res.content[4:8] == b"ftyp"
-    assert "media-src 'self'" in range_res.headers.get("content-security-policy", "")
-
-
-def test_help_t3_06_hyperframes_6_scene_timeline_captions_and_help_video_chapters_3_way_parity() -> None:
-    comp = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    assert comp["root_attrs"] is not None
-    assert comp["root_attrs"].get("data-composition-id") == "stride-overview-30s"
-    assert comp["root_attrs"].get("data-width") == "1080"
-    assert comp["root_attrs"].get("data-height") == "1920"
-
-    clip_pairs = {
-        (round(float(c["data_start"]), 2), round(float(c["data_duration"]), 2))
-        for c in comp["clips"]
-    }
-    expected_scene_pairs = {(0.0, 4.5), (4.5, 5.0), (9.5, 6.5), (16.0, 5.5), (21.5, 4.5), (26.0, 4.0)}
-    assert expected_scene_pairs.issubset(clip_pairs)
-
-    tl_vm = evaluate_hyperframes_timeline_in_node(HYPERFRAMES_HTML_PATH)
-    assert tl_vm["registeredSync"] is True and abs(float(tl_vm["duration"]) - 30.0) < 1e-6
-
-    cues = parse_webvtt_cues(VTT_PATH.read_text(encoding="utf-8"))
-    assert len(cues) >= 6
-    assert abs(cues[0]["start"] - 0.0) <= 0.25 and abs(cues[-1]["end"] - 30.0) <= 0.25
-    joined_vtt = " ".join(c["text"] for c in cues).lower()
-    for beat_word in ("time", "two taps", "measured results", "privacy", "stride"):
-        assert beat_word in joined_vtt, f"Missing storyboard keyword {beat_word!r} in WebVTT"
-
-    mp4_meta = probe_mp4_streams_and_format(MP4_PATH)
-    assert mp4_meta["video_stream"]["codec_name"] == "h264"
-    assert mp4_meta["audio_stream"]["codec_name"] == "aac"
-    assert abs(mp4_meta["duration"] - 30.0) <= 0.15
-
-    ui_meta = run_node_esm(
-        r"""
-        const { HELP_ARTICLES, HELP_VIDEO_CHAPTERS } = await import("./data/help_articles.js");
-        const helpMod = await import("./views/help.js");
-        const doc = createTrackedMemoryDocument();
-        const root = doc.createElement("div");
-        invokeRenderHelpView(helpMod, root, {}, doc);
-        const chipSecs = root
-          .querySelectorAll(".help-chapter-chip")
-          .map((c) => Number(c.getAttribute("data-chapter-seconds")));
-        const validStarts = new Set(HELP_VIDEO_CHAPTERS.map((c) => Number(c.startSeconds)));
-        const allArticleChaptersValid = HELP_ARTICLES.every((a) =>
-          validStarts.has(Number(a.videoChapterSeconds))
-        );
-        emitResult({
-          chapterPairs: HELP_VIDEO_CHAPTERS.map((c) => [c.timeLabel, Number(c.startSeconds)]),
-          chipSecs,
-          allArticleChaptersValid,
-        });
-        """
-    )
-    assert ui_meta["chapterPairs"] == [[lbl, s] for lbl, s, _ in EXPECTED_VIDEO_CHAPTERS]
-    assert ui_meta["chipSecs"] == [s for _, s, _ in EXPECTED_VIDEO_CHAPTERS]
-    assert ui_meta["allArticleChaptersValid"] is True
+    icon_res = anon_client.get("/static/icons/icon-192.png")
+    assert icon_res.headers["content-type"].lower() == "image/png"
+    assert icon_res.content[:8] == PNG_SIGNATURE
+    png_info = inspect_rgba_png(STATIC_DIR / "icons" / "icon-192.png", expected_size=(192, 192))
+    assert png_info["valid"] is True and png_info["color_type"] == 6
 
 
 def test_help_t3_07_today_4_tooltips_interaction_with_dynamic_hard_task_toggle_and_formula_parity(
@@ -602,7 +375,7 @@ def test_help_t3_07_today_4_tooltips_interaction_with_dynamic_hard_task_toggle_a
     work_id = cats["Core work"]["category_id"]
     self_id = cats["Self-improvement"]["category_id"]
     gym_resp = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": self_id,
@@ -614,7 +387,7 @@ def test_help_t3_07_today_4_tooltips_interaction_with_dynamic_hard_task_toggle_a
     assert gym_resp.status_code == 200
     gym = gym_resp.json()["activity"]
     ns_resp = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No refined sugar",
             "category_id": self_id,
@@ -690,7 +463,7 @@ def test_help_t3_07_today_4_tooltips_interaction_with_dynamic_hard_task_toggle_a
           .sort();
 
         const discBtn = root.querySelector('[data-help-trigger="discipline-score"]');
-        const paceBtn = root.querySelector('[data-help-trigger="pace-and-catch-up"]');
+        const paceBtn = root.querySelector('[data-help-trigger="execution-reality"]');
         discBtn.click();
         const discOpened = discBtn.getAttribute("aria-expanded") === "true";
         paceBtn.click();
@@ -704,10 +477,10 @@ def test_help_t3_07_today_4_tooltips_interaction_with_dynamic_hard_task_toggle_a
         invokeRenderHelpView(
           helpMod,
           helpRoot,
-          { articleId: "consistency-score-and-points" },
+          { articleId: "discipline-score-and-hard-task" },
           doc
         );
-        const artDetails = helpRoot.querySelector("#help-article-consistency-score-and-points");
+        const artDetails = helpRoot.querySelector("#help-article-discipline-score-and-hard-task");
 
         emitResult({
           emptyTriggers,
@@ -722,10 +495,10 @@ def test_help_t3_07_today_4_tooltips_interaction_with_dynamic_hard_task_toggle_a
         """,
         payload={"todayEmpty": today_empty, "todayActive": today_active},
     )
-    expected = ["discipline-score", "hard-task-timer", "pace-and-catch-up", "quick-logging"]
+    expected = ["discipline-score", "execution-reality", "hard-task-timer", "quick-logging"]
     assert len(res["emptyTriggers"]) == len(set(res["emptyTriggers"]))
     assert set(res["emptyTriggers"]).issubset(set(expected))
-    assert {"pace-and-catch-up", "quick-logging"}.issubset(set(res["emptyTriggers"]))
+    assert {"execution-reality", "quick-logging"}.issubset(set(res["emptyTriggers"]))
     assert res["activeTriggers"] == expected
     assert res["discOpened"] is True
     assert res["discAutoClosed"] is True
@@ -735,7 +508,7 @@ def test_help_t3_07_today_4_tooltips_interaction_with_dynamic_hard_task_toggle_a
     assert res["artCites15"] is True
 
 
-def test_help_t3_08_plan_3_tooltips_deeplink_and_live_budget_capacity_weekly_review_invariants(
+def test_help_t3_08_checkins_3_tooltips_deeplink_and_live_capacity_weekly_review_invariants(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
@@ -747,7 +520,7 @@ def test_help_t3_08_plan_3_tooltips_deeplink_and_live_budget_capacity_weekly_rev
     self_id = cats["Self-improvement"]["category_id"]
     other_id = cats["Other"]["category_id"]
 
-    bad_budget = auth_client.post(
+    deleted_budget = auth_client.post(
         "/api/plan/budget",
         json={
             "tracked_hours_per_day": 10.0,
@@ -759,7 +532,12 @@ def test_help_t3_08_plan_3_tooltips_deeplink_and_live_budget_capacity_weekly_rev
             ],
         },
     )
-    assert bad_budget.status_code == 422
+    assert deleted_budget.status_code == 404
+    assert auth_client.get("/api/plan?period=today").status_code == 404
+
+    cap_resp = auth_client.post("/api/me/capacity", json={"weekly_capacity_hours": 10.0})
+    assert cap_resp.status_code == 200
+    assert cap_resp.json()["weekly_capacity"]["weekly_capacity_hours"] == 10.0
 
     for part_title in ("Exact budget block A", "Exact budget block B"):
         resp = auth_client.post(
@@ -772,13 +550,9 @@ def test_help_t3_08_plan_3_tooltips_deeplink_and_live_budget_capacity_weekly_rev
             },
         )
         assert resp.status_code == 200
-    mon_exact = next(
-        d
-        for d in auth_client.get("/api/plan?period=today").json()["capacity_strip"]
-        if d["date"] == "2026-11-16"
-    )
-    assert mon_exact["committed_minutes"] == 600
-    assert mon_exact["overloaded"] is False
+    wk_exact = auth_client.get("/api/checkins?period=this_week").json()["weekly_capacity"]
+    assert wk_exact["total_committed_minutes"] == 600
+    assert wk_exact["over_capacity"] is False
 
     over_resp = auth_client.post(
         "/api/tasks",
@@ -790,33 +564,23 @@ def test_help_t3_08_plan_3_tooltips_deeplink_and_live_budget_capacity_weekly_rev
         },
     )
     assert over_resp.status_code == 200
-    mon_over = next(
-        d
-        for d in auth_client.get("/api/plan?period=today").json()["capacity_strip"]
-        if d["date"] == "2026-11-16"
-    )
-    assert mon_over["committed_minutes"] == 630
-    assert mon_over["overloaded"] is True
+    wk_over = auth_client.get("/api/checkins?period=this_week").json()["weekly_capacity"]
+    assert wk_over["total_committed_minutes"] == 630
+    assert wk_over["over_capacity"] is True
 
     rev = auth_client.post(
-        "/api/plan/weekly-review",
+        "/api/checkins/weekly-review",
         json={
             "week_start_date": "2026-11-16",
             "wins_note": "Steady mornings",
             "misses_note": "Monday overcommit",
-            "adjustment_note": "Shift Core work to 50%",
-            "next_week_allocations": [
-                {"category_id": work_id, "percent": 50.0},
-                {"category_id": house_id, "percent": 20.0},
-                {"category_id": self_id, "percent": 20.0},
-                {"category_id": other_id, "percent": 10.0},
-            ],
+            "adjustment_note": "Keep weekly commitments under 10 hours",
         },
     )
     assert rev.status_code == 200
-    pva = auth_client.get("/api/plan?period=today").json()["plan_vs_actual"]
-    work_cat_pva = next(c for c in pva["categories"] if c["category_id"] == work_id)
-    assert work_cat_pva["planned_minutes"] == 300
+    checkins_after = auth_client.get("/api/checkins?period=this_week").json()
+    assert checkins_after["latest_weekly_review"]["wins_note"] == "Steady mornings"
+    assert checkins_after["weekly_capacity"]["total_committed_minutes"] == 630
 
     index_html = auth_client.get("/").text
     with live_stride_http_bridge(auth_client) as base_url:
@@ -829,20 +593,19 @@ def test_help_t3_08_plan_3_tooltips_deeplink_and_live_budget_capacity_weekly_rev
             await bootStrideApp(doc, win);
             await flushAsync();
 
-            doc.getElementById("nav-tab-plan").click();
+            doc.getElementById("nav-tab-checkins").click();
             await flushAsync();
             const viewRoot = doc.getElementById("view-root");
-            const planTriggers = viewRoot
+            const checkinsTriggers = viewRoot
               .querySelectorAll("[data-help-trigger]")
               .map((b) => b.getAttribute("data-help-trigger"))
               .sort();
 
             const deepLinksOk = [];
             for (const [topic, targetArt] of [
-              ["capacity-strip", "master-plan-and-capacity"],
-              ["master-time-budget", "master-plan-and-capacity"],
-              ["cue-stack-and-swap", "habit-playbook"],
-              ["sunday-weekly-review", "master-plan-and-capacity"],
+              ["checkpoints-and-diagnosis", "checkins-and-diagnosis"],
+              ["if-then-and-recovery", "if-then-and-recovery"],
+              ["sunday-weekly-review", "checkins-and-diagnosis"],
             ]) {
               viewRoot.querySelector(`[data-help-trigger="${topic}"]`).click();
               const popId = viewRoot
@@ -857,19 +620,18 @@ def test_help_t3_08_plan_3_tooltips_deeplink_and_live_budget_capacity_weekly_rev
               const opened = Boolean(d && d.open === true);
               doc.getElementById("help-back-btn").click();
               await flushAsync();
-              const backPlan =
-                doc.getElementById("nav-tab-plan").getAttribute("aria-current") === "page";
-              deepLinksOk.push(opened && backPlan);
+              const backCheckins =
+                doc.getElementById("nav-tab-checkins").getAttribute("aria-current") === "page";
+              deepLinksOk.push(opened && backCheckins);
             }
-            emitResult({ planTriggers, allDeepLinksOk: deepLinksOk.every(Boolean) });
+            emitResult({ checkinsTriggers, allDeepLinksOk: deepLinksOk.every(Boolean) });
             """,
             payload={"baseUrl": base_url, "indexHtml": index_html},
         )
     assert res == {
-        "planTriggers": [
-            "capacity-strip",
-            "cue-stack-and-swap",
-            "master-time-budget",
+        "checkinsTriggers": [
+            "checkpoints-and-diagnosis",
+            "if-then-and-recovery",
             "sunday-weekly-review",
         ],
         "allDeepLinksOk": True,
@@ -885,13 +647,13 @@ def test_help_t3_09_goals_and_family_tooltips_empty_vs_populated_state_and_live_
 
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     r_gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     )
     assert r_gym.status_code == 200
     gym = r_gym.json()["activity"]
     r_ns = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     )
     assert r_ns.status_code == 200
@@ -994,7 +756,7 @@ def test_help_t3_09_goals_and_family_tooltips_empty_vs_populated_state_and_live_
     assert (
         auth_client.post(
             f"/api/family/requests/{req1['request_id']}/decide",
-            json={"decision": "accept"},
+            json={"decision": "accept", "category_id": "cat_nonexistent_bad"},
         ).status_code
         == 422
     )
@@ -1035,15 +797,16 @@ def test_help_t3_09_goals_and_family_tooltips_empty_vs_populated_state_and_live_
             const viewRoot = doc.getElementById("view-root");
             const popGoalsTriggers = viewRoot
               .querySelectorAll("[data-help-trigger]")
-              .map((b) => b.getAttribute("data-help-trigger"));
-            const gTip = viewRoot.querySelector('[data-help-trigger="outcome-metrics"]');
+              .map((b) => b.getAttribute("data-help-trigger"))
+              .sort();
+            const gTip = viewRoot.querySelector('[data-help-trigger="objectives-and-phases"]');
             gTip.click();
             doc
               .getElementById(gTip.getAttribute("aria-controls"))
-              .querySelector('[data-help-article-link="goals-and-measurements"]')
+              .querySelector('[data-help-article-link="objectives-and-phases"]')
               .click();
             await flushAsync();
-            const goalsArtOpen = Boolean(doc.getElementById("help-article-goals-and-measurements")?.open);
+            const goalsArtOpen = Boolean(doc.getElementById("help-article-objectives-and-phases")?.open);
             doc.getElementById("help-back-btn").click();
             await flushAsync();
 
@@ -1064,7 +827,8 @@ def test_help_t3_09_goals_and_family_tooltips_empty_vs_populated_state_and_live_
             emitResult({
               emptyGoalsTriggers: gEmptyEl
                 .querySelectorAll("[data-help-trigger]")
-                .map((b) => b.getAttribute("data-help-trigger")),
+                .map((b) => b.getAttribute("data-help-trigger"))
+                .sort(),
               emptyFamilyTriggers: fEmptyEl
                 .querySelectorAll("[data-help-trigger]")
                 .map((b) => b.getAttribute("data-help-trigger")),
@@ -1081,15 +845,15 @@ def test_help_t3_09_goals_and_family_tooltips_empty_vs_populated_state_and_live_
                 "emptyFamily": empty_family,
             },
         )
-    assert res["emptyGoalsTriggers"] == ["outcome-metrics", "identity-and-plateau"]
+    assert res["emptyGoalsTriggers"] == ["objectives-and-phases", "weekly-capacity"]
     assert res["emptyFamilyTriggers"] == ["task-requests"]
-    assert res["popGoalsTriggers"] == ["outcome-metrics", "identity-and-plateau"]
+    assert res["popGoalsTriggers"] == ["objectives-and-phases", "weekly-capacity"]
     assert res["popFamilyTriggers"] == ["task-requests"]
     assert res["goalsArtOpen"] is True
     assert res["familyArtOpen"] is True
 
 
-def test_help_t3_10_sw_v2_upgrade_offline_help_shell_poster_vtt_cache_hit_vs_mp4_range_bypass(
+def test_help_t3_10_sw_v4_upgrade_offline_help_shell_cache_hit_vs_api_and_post_bypass(
     anon_client: StrideE2EClient,
 ) -> None:
     sw_source = anon_client.get("/sw.js").text
@@ -1097,6 +861,7 @@ def test_help_t3_10_sw_v2_upgrade_offline_help_shell_poster_vtt_cache_hit_vs_mp4
         r"""
         const vmSw = evaluateServiceWorkerInVm({ swSource: PAYLOAD.swSource });
         vmSw.cacheBuckets.set("stride-pwa-v1", new Map([["/stale.js", { status: 200 }]]));
+        vmSw.cacheBuckets.set("stride-pwa-v3", new Map([["/old.js", { status: 200 }]]));
 
         let w1 = null;
         vmSw.listeners.get("install")({ waitUntil(p) { w1 = p; } });
@@ -1106,8 +871,8 @@ def test_help_t3_10_sw_v2_upgrade_offline_help_shell_poster_vtt_cache_hit_vs_mp4
         vmSw.listeners.get("activate")({ waitUntil(p) { w2 = p; } });
         await w2;
 
-        const v2Bucket = vmSw.cacheBuckets.get("stride-pwa-v3");
-        const precacheUrls = Array.from(v2Bucket.keys());
+        const v4Bucket = vmSw.cacheBuckets.get(PAYLOAD.cacheName);
+        const precacheUrls = Array.from(v4Bucket.keys());
 
         vmSw.setSimulatedFetch(async () => {
           throw new TypeError("Offline");
@@ -1115,12 +880,13 @@ def test_help_t3_10_sw_v2_upgrade_offline_help_shell_poster_vtt_cache_hit_vs_mp4
 
         const offlineTargets = [
           "/",
-          "/prototype.html",
+          "/manifest.webmanifest",
           "/static/js/views/help.js",
           "/static/js/data/help_articles.js",
           "/static/js/ui/tooltip.js",
-          "/static/media/stride-overview-poster.png",
-          "/static/media/stride-overview-30s.vtt",
+          "/static/js/views/checkins.js",
+          "/static/js/views/wizard.js",
+          "/static/js/views/checkpoint.js",
         ];
         const offlineStatuses = [];
         for (const pathPart of offlineTargets) {
@@ -1144,34 +910,33 @@ def test_help_t3_10_sw_v2_upgrade_offline_help_shell_poster_vtt_cache_hit_vs_mp4
 
         const b1 = checkBypass({
           method: "GET",
-          url: "https://stride.example/static/media/stride-overview-30s.mp4",
+          url: "https://stride.example/api/today",
         });
         const b2 = checkBypass({
-          method: "GET",
-          url: "https://stride.example/static/media/stride-overview-30s.mp4",
-          headers: { get: (k) => (k.toLowerCase() === "range" ? "bytes=0-1023" : null) },
+          method: "POST",
+          url: "https://stride.example/api/log",
         });
         const b3 = checkBypass({
           method: "GET",
-          url: "https://stride.example/static/media/stride-overview-poster.png",
-          headers: { get: (k) => (k.toLowerCase() === "range" ? "bytes=0-63" : null) },
+          url: "https://cdn.example/other.js",
         });
 
         emitResult({
-          v1Deleted: !vmSw.cacheBuckets.has("stride-pwa-v1"),
+          oldDeleted:
+            !vmSw.cacheBuckets.has("stride-pwa-v1") && !vmSw.cacheBuckets.has("stride-pwa-v3"),
           claimed: vmSw.getClaim(),
           precacheCount: precacheUrls.length,
-          hasMp4: precacheUrls.includes("/static/media/stride-overview-30s.mp4"),
+          hasMp4: precacheUrls.some((u) => u.endsWith(".mp4")),
           allOffline200: offlineStatuses.every((s) => s === 200),
           bypassesOk: b1 && b2 && b3,
         });
         """,
-        payload={"swSource": sw_source},
+        payload={"swSource": sw_source, "cacheName": EXPECTED_SW_CACHE_NAME},
     )
     assert res == {
-        "v1Deleted": True,
+        "oldDeleted": True,
         "claimed": True,
-        "precacheCount": 33,
+        "precacheCount": EXPECTED_SW_PRECACHE_COUNT,
         "hasMp4": False,
         "allOffline200": True,
         "bypassesOk": True,
@@ -1209,32 +974,32 @@ def test_help_t3_11_bottom_nav_interrupt_from_help_clears_deeplink_and_reopen_st
             hardTip.click();
             doc
               .getElementById(hardTip.getAttribute("aria-controls"))
-              .querySelector('[data-help-article-link="hard-task-and-reasons"]')
+              .querySelector('[data-help-article-link="discipline-score-and-hard-task"]')
               .click();
             await flushAsync();
 
             const firstDeepOpen =
-              doc.getElementById("app-page-title").textContent === "Help & 30s Video Guide" &&
-              doc.getElementById("help-article-hard-task-and-reasons").open === true;
+              doc.getElementById("app-page-title").textContent === "Help Center" &&
+              doc.getElementById("help-article-discipline-score-and-hard-task").open === true;
 
-            // Exit directly via bottom-nav Goals without clicking Back
+            // Exit directly via bottom-nav Objectives without clicking Back
             doc.getElementById("nav-tab-goals").click();
             await flushAsync();
             const onGoals =
-              doc.getElementById("app-page-title").textContent === "Goals & Results" &&
+              doc.getElementById("app-page-title").textContent === "Objectives" &&
               doc.getElementById("nav-tab-goals").getAttribute("aria-current") === "page";
 
             // Re-open Help via top-bar button
             doc.getElementById("help-open-btn").click();
             await flushAsync();
             const staleCleared =
-              doc.getElementById("app-page-title").textContent === "Help & 30s Video Guide" &&
-              doc.getElementById("help-article-hard-task-and-reasons").open === false;
+              doc.getElementById("app-page-title").textContent === "Help Center" &&
+              doc.getElementById("help-article-discipline-score-and-hard-task").open === false;
 
             doc.getElementById("help-back-btn").click();
             await flushAsync();
             const returnedToGoals =
-              doc.getElementById("app-page-title").textContent === "Goals & Results" &&
+              doc.getElementById("app-page-title").textContent === "Objectives" &&
               doc.getElementById("nav-tab-goals").getAttribute("aria-current") === "page";
 
             emitResult({ firstDeepOpen, onGoals, staleCleared, returnedToGoals });
@@ -1271,7 +1036,8 @@ def test_help_t3_12_unauthenticated_signin_vs_authenticated_help_and_dual_backen
             assert.ok(helpBtn && !isElementHidden(helpBtn), "Expected visible #help-open-btn on Sign-In");
             helpBtn.click();
             await flushAsync();
-            assert.ok(doc.getElementById("stride-help-video"), "Expected #stride-help-video mounted in Help");
+            assert.ok(doc.getElementById("help-search-input"), "Expected #help-search-input mounted in Help");
+            assert.strictEqual(doc.querySelectorAll("video").length, 0, "Expected zero video elements");
             const backBtn = doc.getElementById("help-back-btn");
             assert.ok(backBtn && !isElementHidden(backBtn), "Expected visible #help-back-btn in Help");
             backBtn.click();
@@ -1311,13 +1077,12 @@ def test_help_t3_12_unauthenticated_signin_vs_authenticated_help_and_dual_backen
                 await flushAsync();
                 doc.getElementById("help-open-btn").click();
                 await flushAsync();
-                doc.querySelector('[data-chapter-seconds="26"]').click();
-                const seek26 = Number(doc.getElementById("stride-help-video").currentTime);
+                const helpCount = doc.querySelectorAll(".help-article-card").length;
                 doc.getElementById("help-back-btn").click();
                 await flushAsync();
 
                 emitResult({
-                  seek26,
+                  helpCount,
                   backOnToday:
                     doc.getElementById("nav-tab-today").getAttribute("aria-current") === "page",
                 });
@@ -1325,7 +1090,7 @@ def test_help_t3_12_unauthenticated_signin_vs_authenticated_help_and_dual_backen
                 payload={"baseUrl": b_url, "html": idx_html},
             )
 
-        assert ui_probe == {"seek26": 26.0, "backOnToday": True}
+        assert ui_probe == {"helpCount": 9, "backOnToday": True}
         log_resp = ana.post(
             "/api/log",
             json={"category_id": work_id, "minutes": 30, "idempotency_key": "t3-12-log30"},
@@ -1333,17 +1098,17 @@ def test_help_t3_12_unauthenticated_signin_vs_authenticated_help_and_dual_backen
         assert log_resp.status_code == 200
         today_data = ana.get("/api/today").json()
         me_data = ana.get("/api/me").json()
-        vtt_csp = ana.get("/static/media/stride-overview-30s.vtt").headers.get(
+        help_csp = ana.get("/static/js/views/help.js").headers.get(
             "content-security-policy",
             "",
         )
         backend_results[backend_name] = (
-            today_data["pace"]["expected_minutes"],
-            today_data["pace"]["logged_minutes"],
-            today_data["pace"]["unlogged_minutes"],
+            today_data["execution_reality"]["planned_actions"],
+            today_data["execution_reality"]["done_actions"],
+            today_data["execution_reality"]["adherence_pct"],
             me_data["user"]["theme"],
             me_data["total_points"],
-            "media-src 'self'" in vtt_csp,
+            "media-src 'self'" in help_csp,
         )
 
     assert backend_results["sqlite"] == backend_results["firestore"]

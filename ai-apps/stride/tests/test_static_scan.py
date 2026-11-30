@@ -45,16 +45,11 @@ SCANNABLE_TEXT_SUFFIXES: frozenset[str] = frozenset({
     ".vtt",
 })
 ALLOWED_BINARY_SUFFIXES: frozenset[str] = frozenset({".png", ".mp4"})
-EXPECTED_PRECACHE_COUNT: int = 33
+EXPECTED_PRECACHE_COUNT: int = 31
 EXPECTED_PNG_ICONS: tuple[tuple[str, int, int], ...] = (
     ("icon-192.png", 192, 192),
     ("icon-512.png", 512, 512),
     ("apple-touch-icon.png", 180, 180),
-)
-EXPECTED_MEDIA_POSTER_PNG: tuple[str, int, int] = (
-    "stride-overview-poster.png",
-    1080,
-    1920,
 )
 MAX_MP4_BYTES: int = 5 * 1024 * 1024
 
@@ -2331,13 +2326,7 @@ def scan_static_directory(static_root: Path) -> list[str]:
         return [f"Missing static directory: {static_root}"]
 
     violations: list[str] = []
-    expected_png_dims = {
-        **{name: (w, h) for name, w, h in EXPECTED_PNG_ICONS},
-        EXPECTED_MEDIA_POSTER_PNG[0]: (
-            EXPECTED_MEDIA_POSTER_PNG[1],
-            EXPECTED_MEDIA_POSTER_PNG[2],
-        ),
-    }
+    expected_png_dims = {name: (w, h) for name, w, h in EXPECTED_PNG_ICONS}
     files = sorted(p for p in static_root.rglob("*") if p.is_file())
     if not files:
         return [f"No files found in {static_root}"]
@@ -2701,8 +2690,8 @@ def _extract_sw_precache_urls(sw_source: str) -> list[str]:
 def _precache_url_to_static_rel(url_path: str) -> str:
     if url_path == "/":
         return "index.html"
-    if url_path in ("/prototype.html", "/manifest.webmanifest"):
-        return url_path.lstrip("/")
+    if url_path == "/manifest.webmanifest":
+        return "manifest.webmanifest"
     if url_path.startswith("/static/"):
         return url_path.removeprefix("/static/")
     return url_path.lstrip("/")
@@ -2763,37 +2752,22 @@ def test_exhaustive_static_directory_inventory_and_security_scan() -> None:
 
     assert len(text_files) >= 30, f"Expected >= 30 text files, found {len(text_files)}"
     expected_icon_names = {name for name, _, _ in EXPECTED_PNG_ICONS}
-    poster_path = DEFAULT_STATIC_DIR / "media" / EXPECTED_MEDIA_POSTER_PNG[0]
-    assert poster_path.is_file(), f"Missing rendered poster PNG: {poster_path}"
-    assert len(png_files) == 4, (
-        f"Expected 4 PNG files (3 icons + poster), found {len(png_files)}"
-    )
-    assert {p.name for p in png_files} == expected_icon_names | {
-        EXPECTED_MEDIA_POSTER_PNG[0]
-    }
-    assert len(mp4_files) == 1, f"Expected exact 1 MP4 file, found {len(mp4_files)}"
-    assert (
-        mp4_files[0].relative_to(DEFAULT_STATIC_DIR).as_posix()
-        == "media/stride-overview-30s.mp4"
-    )
-    assert len(all_files) == len(text_files) + len(png_files) + len(mp4_files)
+    assert len(png_files) == 3, f"Expected 3 PNG icon files, found {len(png_files)}"
+    assert {p.name for p in png_files} == expected_icon_names
+    assert len(mp4_files) == 0, f"Expected 0 MP4 files after video retirement, found {len(mp4_files)}"
+    assert len(all_files) == len(text_files) + len(png_files)
+
+    html_files = [
+        p.relative_to(DEFAULT_STATIC_DIR).as_posix()
+        for p in all_files
+        if p.suffix.lower() == ".html"
+    ]
+    assert html_files == ["index.html"], f"Expected index.html as sole HTML file, found {html_files}"
+    assert not (DEFAULT_STATIC_DIR / "media").exists(), "Retired static/media/ directory must not exist"
+    assert not (DEFAULT_STATIC_DIR.parent / "video").exists(), "Retired video/ directory must not exist"
 
     violations = scan_static_directory(DEFAULT_STATIC_DIR)
     assert violations == [], "Static security scan failed:\n" + "\n".join(violations)
-
-    video_dir = DEFAULT_STATIC_DIR.parent / "video"
-    assert video_dir.is_dir(), f"Missing video build directory: {video_dir}"
-    video_sources = [
-        p
-        for p in sorted(video_dir.iterdir())
-        if p.is_file() and p.suffix.lower() in {".html", ".mjs", ".py"}
-    ]
-    assert len(video_sources) >= 3
-    for src_file in video_sources:
-        rel_video = src_file.relative_to(DEFAULT_STATIC_DIR.parent).as_posix()
-        assert (
-            _scan_boundary_leaks(rel_video, src_file.read_text(encoding="utf-8")) == []
-        ), f"Boundary leak in {rel_video}"
 
     # Confirm safe DOM construction primitives and MemElement poison trap in dom.js
     dom_js_path = DEFAULT_STATIC_DIR / "js" / "ui" / "dom.js"
@@ -2804,15 +2778,15 @@ def test_exhaustive_static_directory_inventory_and_security_scan() -> None:
     assert '["inner", "HTML"].join("")' in dom_js
     assert '["outer", "HTML"].join("")' in dom_js
 
-    # Confirm prototype.html's 7 relative asset links resolve cleanly on disk
-    proto_html = (DEFAULT_STATIC_DIR / "prototype.html").read_text(encoding="utf-8")
-    asset_refs = re.findall(r'\b(?:href|src)="([^"#]+)"', proto_html)
-    assert len(asset_refs) == 7
-    assert len(set(asset_refs)) == 7
+    # Confirm index.html's non-fragment asset links resolve cleanly on disk with zero duplicates
+    index_html = (DEFAULT_STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    asset_refs = re.findall(r'\b(?:href|src)="([^"#]+)"', index_html)
+    assert len(asset_refs) >= 9
+    assert len(set(asset_refs)) == len(asset_refs)
     for ref in asset_refs:
-        clean_rel = ref.removeprefix("/static/")
+        clean_rel = ref.removeprefix("/static/").lstrip("/")
         resolved = (DEFAULT_STATIC_DIR / clean_rel).resolve()
-        assert resolved.is_file(), f"prototype.html references missing asset {ref!r}"
+        assert resolved.is_file(), f"index.html references missing asset {ref!r}"
 
 
 # ===========================================================================
@@ -2892,12 +2866,11 @@ def test_responsive_breakpoints_tabular_nums_and_tap_target_tokens() -> None:
     ):
         assert required_sel in floor_selectors, f"Missing {required_sel} in tap floor"
 
-    # Tabular numerals in CSS and HTML shells
+    # Tabular numerals in CSS and index.html shell
     assert re.search(r"font-variant-numeric\s*:\s*tabular-nums", base_clean)
     assert ".tabular-nums" in base_clean
-    for html_name in ("index.html", "prototype.html"):
-        html_text = (DEFAULT_STATIC_DIR / html_name).read_text(encoding="utf-8")
-        assert "tabular-nums" in html_text
+    index_html_text = (DEFAULT_STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert "tabular-nums" in index_html_text
 
     # Responsive 375px mobile-first baseline + 390px, 768px, and 1200px @media breakpoints
     assert "375px" in views_raw
@@ -2923,7 +2896,7 @@ def test_responsive_breakpoints_tabular_nums_and_tap_target_tokens() -> None:
 
 
 # ===========================================================================
-# 3. Live TestClient(create_app()) CSP, 28/28 sw.js Precache & RGBA PNG Icons
+# 3. Live TestClient(create_app()) CSP, 31/31 sw.js Precache & RGBA PNG Icons
 # ===========================================================================
 
 
@@ -2954,6 +2927,7 @@ def test_live_bff_strict_csp_28_of_28_sw_precache_and_rgba_png_icons(
         assert "javascript" in sw_res.headers.get("content-type", "").lower()
         assert sw_res.headers.get("service-worker-allowed") == "/"
         assert validate_csp_header(sw_res.headers.get("content-security-policy", "")) == []
+        assert '"stride-pwa-v4"' in sw_res.text
 
         precached_urls = _extract_sw_precache_urls(sw_res.text)
         assert len(precached_urls) == EXPECTED_PRECACHE_COUNT, (
@@ -2962,16 +2936,12 @@ def test_live_bff_strict_csp_28_of_28_sw_precache_and_rgba_png_icons(
         assert len(set(precached_urls)) == EXPECTED_PRECACHE_COUNT
 
         mapped_rel_files = {_precache_url_to_static_rel(url) for url in precached_urls}
-        assert all(not rel.lower().endswith(".mp4") for rel in mapped_rel_files), (
-            "MP4 streaming media must not be precached in STATIC_ASSETS"
-        )
         runtime_disk_files = {
             p.relative_to(DEFAULT_STATIC_DIR).as_posix()
             for p in DEFAULT_STATIC_DIR.rglob("*")
             if p.is_file()
             and p.relative_to(DEFAULT_STATIC_DIR).as_posix() != "sw.js"
             and not p.relative_to(DEFAULT_STATIC_DIR).as_posix().startswith("js/tests/")
-            and p.suffix.lower() != ".mp4"
         }
         assert mapped_rel_files == runtime_disk_files
 
@@ -2986,18 +2956,9 @@ def test_live_bff_strict_csp_28_of_28_sw_precache_and_rgba_png_icons(
             assert res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
             assert "camera=()" in res.headers.get("permissions-policy", "")
 
-        mp4_url = "/static/media/stride-overview-30s.mp4"
-        mp4_res = client.get(mp4_url)
-        assert mp4_res.status_code == 200
-        assert validate_csp_header(mp4_res.headers.get("content-security-policy", "")) == []
-        assert validate_mp4_bytes("stride-overview-30s.mp4", mp4_res.content) == []
-        mp4_range_res = client.get(mp4_url, headers={"Range": "bytes=0-1023"})
-        assert mp4_range_res.status_code == 206
-        assert len(mp4_range_res.content) == 1024
-        assert (
-            validate_csp_header(mp4_range_res.headers.get("content-security-policy", ""))
-            == []
-        )
+        unknown_html_res = client.get("/retired-shell.html")
+        assert unknown_html_res.status_code == 404
+        assert validate_csp_header(unknown_html_res.headers.get("content-security-policy", "")) == []
 
         health_res = client.get("/api/health")
         assert health_res.status_code == 200
@@ -3012,8 +2973,8 @@ def test_live_bff_strict_csp_28_of_28_sw_precache_and_rgba_png_icons(
         assert method_res.status_code == 405
         assert validate_csp_header(method_res.headers.get("content-security-policy", "")) == []
 
-        for proto_subpath in ("/css/tokens.css", "/js/prototype.js", "/icons/icon-192.png"):
-            sub_res = client.get(proto_subpath)
+        for sub_mount_path in ("/css/tokens.css", "/js/main.js", "/icons/icon-192.png"):
+            sub_res = client.get(sub_mount_path)
             assert sub_res.status_code == 200
             assert validate_csp_header(sub_res.headers.get("content-security-policy", "")) == []
 
@@ -3684,10 +3645,8 @@ def test_iter4_challenger_regressions_ecma262_line_terms_asi_colon_single_pass_f
 
 
 def test_vtt_and_mp4_scanner_negative_vectors() -> None:
-    vtt_live = (DEFAULT_STATIC_DIR / "media" / "stride-overview-30s.vtt").read_text(
-        encoding="utf-8"
-    )
-    assert scan_vtt_captions("media/stride-overview-30s.vtt", vtt_live) == []
+    sample_vtt = "WEBVTT\n\n1\n00:00.000 --> 00:04.500\nSample Stride caption.\n"
+    assert scan_vtt_captions("media/sample.vtt", sample_vtt) == []
 
     bad_vtts = (
         "\ufeffWEBVTT\n\n1\n00:00.000 --> 00:04.000\nBOM header\n",

@@ -23,7 +23,7 @@ const PR_LABELS = [
 const SHARING_FIELDS = [
   ["share_points", "Share points & level (default ON)"],
   ["share_streaks", "Share activity streaks (default ON)"],
-  ["share_plan_vs_actual", "Share plan-vs-actual summary (default ON)"],
+  ["share_execution_summary", "Share weekly execution summary (default ON)"],
   ["share_sent_task_status", "Share status of tasks sent to me (default ON)"],
   ["share_measurements", "Share body & goal measurements (opt-in)"],
   ["share_task_titles", "Share personal task titles (opt-in)"],
@@ -319,8 +319,8 @@ function renderHelpLauncherCard(openHelp, doc) {
         "div",
         { className: "card-header" },
         [
-          el("h2", { className: "card-title", text: "Help & 30s Video Guide" }, [], doc),
-          el("span", { className: "badge-chip badge-chip--info", text: "9 guides · 30s video" }, [], doc),
+          el("h2", { className: "card-title", text: "Help Center" }, [], doc),
+          el("span", { className: "badge-chip badge-chip--info", text: "9 guides" }, [], doc),
         ],
         doc
       ),
@@ -328,7 +328,7 @@ function renderHelpLauncherCard(openHelp, doc) {
         "p",
         {
           className: "muted-copy",
-          text: "Watch the 30-second Calm Daylight walkthrough with captions or search all 9 formula, habit-building, honest-logging, privacy, and iPhone PWA guides.",
+          text: "Search all 9 Stride guides covering phased objectives, flexible schedules, check-ins, 2×2 diagnosis, If-Then recovery, selective family privacy, and iPhone PWA setup.",
         },
         [],
         doc
@@ -343,7 +343,7 @@ function renderHelpLauncherCard(openHelp, doc) {
               id: "me-open-help-btn",
               type: "button",
               className: "pill-btn pill-btn--primary pill-btn--compact",
-              text: "Open Help & 30s Video Guide",
+              text: "Open Help Center",
               on: {
                 click: () => {
                   if (typeof openHelp === "function") {
@@ -365,21 +365,29 @@ function renderHelpLauncherCard(openHelp, doc) {
 
 function renderSettingsAndSharingCard(me, actions, openHelp, doc) {
   const user = me.user || {};
+  const serverSharing = me.sharing || {};
+  const initialExecShare =
+    typeof serverSharing.share_execution_summary === "boolean"
+      ? serverSharing.share_execution_summary
+      : typeof serverSharing.share_plan_vs_actual === "boolean"
+        ? serverSharing.share_plan_vs_actual
+        : true;
   const sharingDraft = {
-    share_points: true,
-    share_streaks: true,
-    share_plan_vs_actual: true,
-    share_sent_task_status: true,
-    share_measurements: false,
-    share_task_titles: false,
-    share_time_entries: false,
-    share_discipline_score: false,
-    share_postpone_reasons: false,
-    ...(me.sharing || {}),
+    share_points: serverSharing.share_points !== false,
+    share_streaks: serverSharing.share_streaks !== false,
+    share_execution_summary: initialExecShare,
+    share_sent_task_status: serverSharing.share_sent_task_status !== false,
+    share_measurements: serverSharing.share_measurements === true,
+    share_task_titles: serverSharing.share_task_titles === true,
+    share_time_entries: serverSharing.share_time_entries === true,
+    share_discipline_score: serverSharing.share_discipline_score === true,
+    share_postpone_reasons: serverSharing.share_postpone_reasons === true,
   };
 
   let soundEnabled = user.sound_enabled !== false;
   let motionEnabled = user.motion_enabled !== false;
+  let weeklyDigestEnabled =
+    (user.weekly_accountability_digest ?? me.weekly_accountability_digest) !== false;
   const initialChannels = Array.isArray(user.reminder_channels)
     ? user.reminder_channels
     : ["web_push"];
@@ -393,6 +401,15 @@ function renderSettingsAndSharingCard(me, actions, openHelp, doc) {
 
   const currentTheme = user.theme || "light";
   const currentTone = user.tone || "balanced";
+  const rawCap = user.weekly_capacity_hours ?? me.weekly_capacity_hours;
+  const initialCapValue =
+    rawCap !== null && rawCap !== undefined && Number.isFinite(Number(rawCap))
+      ? String(Number(rawCap))
+      : "";
+  const rawDrift = user.drift_alert_threshold_pct ?? me.drift_alert_threshold_pct ?? 60;
+  const initialDriftValue = Number.isFinite(Number(rawDrift))
+    ? Math.max(0, Math.min(100, Math.round(Number(rawDrift))))
+    : 60;
 
   const themeSelect = el(
     "select",
@@ -445,26 +462,33 @@ function renderSettingsAndSharingCard(me, actions, openHelp, doc) {
     doc
   );
 
-  const activeStartInput = el(
+  const weeklyCapInput = el(
     "input",
     {
-      id: "me-active-start",
-      type: "time",
-      className: "text-input",
-      value: normHhmm(user.active_window_start, "07:00"),
-      ariaLabel: "Active day start",
+      id: "me-weekly-capacity",
+      type: "number",
+      className: "text-input tabular-nums",
+      min: 1,
+      max: 112,
+      step: "0.5",
+      value: initialCapValue,
+      placeholder: "Optional (1–112)",
+      ariaLabel: "Weekly capacity (hours)",
     },
     [],
     doc
   );
-  const activeEndInput = el(
+  const driftThresholdInput = el(
     "input",
     {
-      id: "me-active-end",
-      type: "time",
-      className: "text-input",
-      value: normHhmm(user.active_window_end, "22:00"),
-      ariaLabel: "Active day end",
+      id: "me-drift-threshold",
+      type: "number",
+      className: "text-input tabular-nums",
+      min: 0,
+      max: 100,
+      step: 1,
+      value: initialDriftValue,
+      ariaLabel: "Drift alert threshold (%)",
     },
     [],
     doc
@@ -528,17 +552,29 @@ function renderSettingsAndSharingCard(me, actions, openHelp, doc) {
               const reminderChannels = [];
               if (pushChannelEnabled) reminderChannels.push("web_push");
               if (emailChannelEnabled) reminderChannels.push("email");
+              const rawCapStr = String(weeklyCapInput.value ?? "").trim();
+              const parsedCap = rawCapStr === "" ? null : Number(rawCapStr);
+              const weeklyCapacityHours =
+                parsedCap !== null && Number.isFinite(parsedCap)
+                  ? Math.max(1, Math.min(112, parsedCap))
+                  : null;
+              const rawDriftNum = Number(driftThresholdInput.value);
+              const driftAlertThresholdPct = Number.isFinite(rawDriftNum)
+                ? Math.max(0, Math.min(100, Math.round(rawDriftNum)))
+                : 60;
               actions?.onSaveSettings?.({
                 theme: themeSelect.value || currentTheme,
                 tone: toneSelect.value || currentTone,
                 timezone: tzInput.value.trim() || "UTC",
-                active_window_start: normHhmm(activeStartInput.value, "07:00"),
-                active_window_end: normHhmm(activeEndInput.value, "22:00"),
+                weekly_capacity_hours: weeklyCapacityHours,
+                drift_alert_threshold_pct: driftAlertThresholdPct,
+                weekly_accountability_digest: weeklyDigestEnabled,
                 quiet_hours_start: normHhmm(quietStartInput.value, "22:00"),
                 quiet_hours_end: normHhmm(quietEndInput.value, "07:00"),
                 reminder_channels: reminderChannels,
                 sound_enabled: soundEnabled,
                 motion_enabled: motionEnabled,
+                share_execution_summary: sharingDraft.share_execution_summary,
                 sharing: { ...sharingDraft },
               });
             },
@@ -550,8 +586,24 @@ function renderSettingsAndSharingCard(me, actions, openHelp, doc) {
             "div",
             { className: "form-row" },
             [
-              el("div", { className: "field-group" }, [el("label", { className: "field-label", for: "me-active-start", text: "Active day start" }, [], doc), activeStartInput], doc),
-              el("div", { className: "field-group" }, [el("label", { className: "field-label", for: "me-active-end", text: "Active day end" }, [], doc), activeEndInput], doc),
+              el(
+                "div",
+                { className: "field-group" },
+                [
+                  el("label", { className: "field-label", for: "me-weekly-capacity", text: "Weekly capacity (hours)" }, [], doc),
+                  weeklyCapInput,
+                ],
+                doc
+              ),
+              el(
+                "div",
+                { className: "field-group" },
+                [
+                  el("label", { className: "field-label", for: "me-drift-threshold", text: "Drift alert threshold (%)" }, [], doc),
+                  driftThresholdInput,
+                ],
+                doc
+              ),
             ],
             doc
           ),
@@ -562,6 +614,14 @@ function renderSettingsAndSharingCard(me, actions, openHelp, doc) {
               el("div", { className: "field-group" }, [el("label", { className: "field-label", for: "me-quiet-start", text: "Quiet hours start" }, [], doc), quietStartInput], doc),
               el("div", { className: "field-group" }, [el("label", { className: "field-label", for: "me-quiet-end", text: "Quiet hours end" }, [], doc), quietEndInput], doc),
             ],
+            doc
+          ),
+          createSwitchRow(
+            "Weekly accountability digest (Sunday summary)",
+            weeklyDigestEnabled,
+            (v) => {
+              weeklyDigestEnabled = v;
+            },
             doc
           ),
           createSwitchRow(
@@ -635,9 +695,9 @@ function renderCategoriesAndAccountCard(me, actions, doc) {
       id: "me-category-name",
       type: "text",
       className: "text-input",
-      placeholder: "New category name",
+      placeholder: "New life area name",
       required: true,
-      ariaLabel: "New category name",
+      ariaLabel: "New life area name",
     },
     [],
     doc
@@ -648,7 +708,7 @@ function renderCategoriesAndAccountCard(me, actions, doc) {
       id: "me-category-color",
       className: "select-input",
       value: CATEGORY_PRESET_COLORS[0].hex,
-      ariaLabel: "Category color",
+      ariaLabel: "Life area color",
     },
     CATEGORY_PRESET_COLORS.map((c) => el("option", { value: c.hex, text: c.label }, [], doc)),
     doc
@@ -656,13 +716,13 @@ function renderCategoriesAndAccountCard(me, actions, doc) {
 
   return el(
     "div",
-    { className: "span-full plan-grid" },
+    { className: "span-full checkins-grid" },
     [
       el(
         "article",
         { className: "card" },
         [
-          el("h2", { className: "card-title", text: "Categories" }, [], doc),
+          el("h2", { className: "card-title", text: "Life areas (optional tags)" }, [], doc),
           el(
             "ul",
             {},
@@ -703,7 +763,7 @@ function renderCategoriesAndAccountCard(me, actions, doc) {
             [
               nameInput,
               colorSelect,
-              el("button", { type: "submit", className: "pill-btn pill-btn--primary", text: "Add category" }, [], doc),
+              el("button", { type: "submit", className: "pill-btn pill-btn--primary", text: "Add life area" }, [], doc),
             ],
             doc
           ),

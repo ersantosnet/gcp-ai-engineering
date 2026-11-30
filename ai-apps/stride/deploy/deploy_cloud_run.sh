@@ -67,11 +67,21 @@ SMTP_USERNAME="${SMTP_USERNAME:-}"
 SMTP_FROM_EMAIL="${SMTP_FROM_EMAIL:-stride@example.com}"
 SMTP_USE_TLS="${SMTP_USE_TLS:-true}"
 
-# Daily reminder cron schedules (evaluated against SCHEDULER_TIME_ZONE; per-user
-# local quiet hours are enforced server-side in Stride)
+# Daily & Sunday digest reminder cron schedules (evaluated against SCHEDULER_TIME_ZONE;
+# per-user local quiet hours and Sunday weekly accountability digests are enforced in Stride)
 CRON_SCHEDULE_MORNING="${CRON_SCHEDULE_MORNING:-0 8 * * *}"
 CRON_SCHEDULE_MIDDAY="${CRON_SCHEDULE_MIDDAY:-30 12 * * *}"
 CRON_SCHEDULE_EVENING="${CRON_SCHEDULE_EVENING:-0 20 * * *}"
+
+# Diagnostic thresholds & optional single-shot Vertex AI plan drafter (off by default)
+DIAG_ADHERENCE_CUTOFF_PCT="${DIAG_ADHERENCE_CUTOFF_PCT:-70}"
+DIAG_ON_PACE_TOLERANCE_PCT="${DIAG_ON_PACE_TOLERANCE_PCT:--10}"
+ENABLE_AI_PLANNER="${ENABLE_AI_PLANNER:-false}"
+STRIDE_PLAN_MODEL="${STRIDE_PLAN_MODEL:-gemini-3.8-flash}"
+GOOGLE_GENAI_USE_VERTEXAI="${GOOGLE_GENAI_USE_VERTEXAI:-true}"
+AI_PLANNER_MAX_REQUESTS_PER_DAY="${AI_PLANNER_MAX_REQUESTS_PER_DAY:-10}"
+AI_PLANNER_TIMEOUT_SECONDS="${AI_PLANNER_TIMEOUT_SECONDS:-15}"
+MODEL_ARMOR_TEMPLATE="${MODEL_ARMOR_TEMPLATE:-}"
 
 for _val in \
   "${PROJECT_ID}" \
@@ -95,7 +105,15 @@ for _val in \
   "${SMTP_PORT}" \
   "${SMTP_USERNAME}" \
   "${SMTP_FROM_EMAIL}" \
-  "${SMTP_USE_TLS}"; do
+  "${SMTP_USE_TLS}" \
+  "${DIAG_ADHERENCE_CUTOFF_PCT}" \
+  "${DIAG_ON_PACE_TOLERANCE_PCT}" \
+  "${ENABLE_AI_PLANNER}" \
+  "${STRIDE_PLAN_MODEL}" \
+  "${GOOGLE_GENAI_USE_VERTEXAI}" \
+  "${AI_PLANNER_MAX_REQUESTS_PER_DAY}" \
+  "${AI_PLANNER_TIMEOUT_SECONDS}" \
+  "${MODEL_ARMOR_TEMPLATE}"; do
   if [[ "${_val}" == *"|"* ]]; then
     echo "ERROR: Environment variable values must not contain the '|' delimiter." >&2
     exit 1
@@ -203,6 +221,10 @@ gcloud services enable \
   iam.googleapis.com \
   --project="${PROJECT_ID}"
 
+if [[ "${ENABLE_AI_PLANNER}" == "true" ]]; then
+  gcloud services enable aiplatform.googleapis.com --project="${PROJECT_ID}"
+fi
+
 echo "==> [2/7] Provisioning least-privilege runtime and scheduler service accounts..."
 ensure_service_account "${RUNTIME_SA_NAME}" "${RUNTIME_SA_EMAIL}" "Stride Cloud Run Runtime SA"
 ensure_service_account "${SCHEDULER_SA_NAME}" "${SCHEDULER_SA_EMAIL}" "Stride Cloud Scheduler OIDC Invoker SA"
@@ -212,6 +234,21 @@ gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
   --role="roles/datastore.user" \
   --condition=None \
   --quiet >/dev/null
+
+if [[ "${ENABLE_AI_PLANNER}" == "true" ]]; then
+  gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+    --member="serviceAccount:${RUNTIME_SA_EMAIL}" \
+    --role="roles/aiplatform.user" \
+    --condition=None \
+    --quiet >/dev/null
+  if [[ -n "${MODEL_ARMOR_TEMPLATE}" ]]; then
+    gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+      --member="serviceAccount:${RUNTIME_SA_EMAIL}" \
+      --role="roles/modelarmor.user" \
+      --condition=None \
+      --quiet >/dev/null
+  fi
+fi
 
 echo "==> [3/7] Ensuring Cloud Firestore Native Mode database (${FIRESTORE_DATABASE}) exists in ${REGION}..."
 if gcloud firestore databases describe --database="${FIRESTORE_DATABASE}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
@@ -261,7 +298,10 @@ INITIAL_PUBLIC_URL="${PUBLIC_BASE_URL:-${EXISTING_SERVICE_URL}}"
 INITIAL_OIDC_AUDIENCE="${CRON_OIDC_AUDIENCE:-${EXISTING_SERVICE_URL:-https://${SERVICE_NAME}.example.run.app}}"
 INITIAL_OAUTH_REDIRECT_URI="${GOOGLE_OAUTH_REDIRECT_URI:-${INITIAL_PUBLIC_URL:+${INITIAL_PUBLIC_URL%/}/api/auth/google/callback}}"
 
-ENV_VARS_SPEC="^|^APP_ENV=production|STORAGE_BACKEND=firestore|LOCAL_DEV_AUTH=false|GOOGLE_CLOUD_PROJECT=${PROJECT_ID}|GOOGLE_CLOUD_LOCATION=${REGION}|FIRESTORE_COLLECTION_PREFIX=${FIRESTORE_COLLECTION_PREFIX}|GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID}|BOOTSTRAP_ADMIN_EMAILS=${BOOTSTRAP_ADMIN_EMAILS}|CRON_SERVICE_ACCOUNT_EMAIL=${SCHEDULER_SA_EMAIL}|CRON_OIDC_AUDIENCE=${INITIAL_OIDC_AUDIENCE}|ENABLE_WEB_PUSH=${ENABLE_WEB_PUSH}|VAPID_SUBJECT=${VAPID_SUBJECT}|VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}|ENABLE_SMTP_EMAIL=${ENABLE_SMTP_EMAIL}|SMTP_HOST=${SMTP_HOST}|SMTP_PORT=${SMTP_PORT}|SMTP_USERNAME=${SMTP_USERNAME}|SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL}|SMTP_USE_TLS=${SMTP_USE_TLS}"
+ENV_VARS_SPEC="^|^APP_ENV=production|STORAGE_BACKEND=firestore|LOCAL_DEV_AUTH=false|GOOGLE_CLOUD_PROJECT=${PROJECT_ID}|GOOGLE_CLOUD_LOCATION=${REGION}|FIRESTORE_COLLECTION_PREFIX=${FIRESTORE_COLLECTION_PREFIX}|GOOGLE_OAUTH_CLIENT_ID=${GOOGLE_OAUTH_CLIENT_ID}|BOOTSTRAP_ADMIN_EMAILS=${BOOTSTRAP_ADMIN_EMAILS}|CRON_SERVICE_ACCOUNT_EMAIL=${SCHEDULER_SA_EMAIL}|CRON_OIDC_AUDIENCE=${INITIAL_OIDC_AUDIENCE}|ENABLE_WEB_PUSH=${ENABLE_WEB_PUSH}|VAPID_SUBJECT=${VAPID_SUBJECT}|VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}|ENABLE_SMTP_EMAIL=${ENABLE_SMTP_EMAIL}|SMTP_HOST=${SMTP_HOST}|SMTP_PORT=${SMTP_PORT}|SMTP_USERNAME=${SMTP_USERNAME}|SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL}|SMTP_USE_TLS=${SMTP_USE_TLS}|DIAG_ADHERENCE_CUTOFF_PCT=${DIAG_ADHERENCE_CUTOFF_PCT}|DIAG_ON_PACE_TOLERANCE_PCT=${DIAG_ON_PACE_TOLERANCE_PCT}|ENABLE_AI_PLANNER=${ENABLE_AI_PLANNER}|STRIDE_PLAN_MODEL=${STRIDE_PLAN_MODEL}|GOOGLE_GENAI_USE_VERTEXAI=${GOOGLE_GENAI_USE_VERTEXAI}|AI_PLANNER_MAX_REQUESTS_PER_DAY=${AI_PLANNER_MAX_REQUESTS_PER_DAY}|AI_PLANNER_TIMEOUT_SECONDS=${AI_PLANNER_TIMEOUT_SECONDS}"
+if [[ -n "${MODEL_ARMOR_TEMPLATE}" ]]; then
+  ENV_VARS_SPEC="${ENV_VARS_SPEC}|MODEL_ARMOR_TEMPLATE=${MODEL_ARMOR_TEMPLATE}"
+fi
 if [[ -n "${INITIAL_PUBLIC_URL}" ]]; then
   ENV_VARS_SPEC="${ENV_VARS_SPEC}|PUBLIC_BASE_URL=${INITIAL_PUBLIC_URL}"
 fi

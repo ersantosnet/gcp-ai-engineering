@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from collections.abc import Sequence
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
@@ -25,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import ValidationError
 
 from stride.api.goals import FiniteSafeAPIRoute
-from stride.clock import Clock, parse_hhmm_minutes
+from stride.clock import Clock
 from stride.config import AppConfig
 from stride.deps import (
     get_clock,
@@ -41,6 +42,7 @@ from stride.models import (
     CategoryUpsertRequest,
     DeleteAccountRequest,
     DeleteAccountResponse,
+    GoalPhase,
     MeResponse,
     PushSubscription,
     PushSubscriptionRequest,
@@ -53,7 +55,6 @@ from stride.models import (
     new_id,
 )
 from stride.security import SessionAndSecurityManager
-from stride.services.budget_service import is_category_allocated_in_budget
 from stride.services.consistency_service import (
     build_30_day_chain,
     compute_activity_consistency,
@@ -77,8 +78,9 @@ def get_me(
     user: Annotated[User, Depends(require_current_user)],
     repo: Annotated[StrideRepository, Depends(get_repo)],
     clock: Annotated[Clock, Depends(get_clock)],
+    config: Annotated[AppConfig, Depends(get_config)],
 ) -> dict[str, Any]:
-    """Returns profile, sharing, points/level/ledger check, 7d & 30d consistency, streaks, PRs, and postpone breakdown."""
+    """Returns profile, sharing, points/level/ledger check, 7d & 30d consistency, streaks, PRs, and v2 settings."""
     all_cats = repo.list_categories(user.user_id, include_archived=True)
     if not all_cats:
         repo.initialize_user_defaults(user.user_id)
@@ -86,6 +88,11 @@ def get_me(
     today_local = clock.today_local(user.timezone)
     categories = repo.list_categories(user.user_id, include_archived=False)
     activities = repo.list_activities(user.user_id, include_archived=False)
+    active_goals = repo.list_goals(user.user_id, status="active")
+    goal_phases_by_goal: dict[str, Sequence[GoalPhase]] = {
+        g.goal_id: g.phases for g in active_goals
+    }
+    month_rollups = repo.list_habit_month_rollups(user.user_id)
     active_entries = repo.list_time_entries(
         user.user_id,
         end_date=today_local,
@@ -101,12 +108,14 @@ def get_me(
         compute_activity_consistency(act, active_entries, today_local, window_days=30)
         for act in activities
     ]
+    streak_source = month_rollups if month_rollups else active_entries
     streaks = [
         compute_activity_streak(
             act,
-            active_entries,
+            streak_source,
             today_local,
             streak_freezes_available=user.streak_freezes_available,
+            goal_phases=goal_phases_by_goal.get(act.goal_id, ()) if act.goal_id else (),
         )
         for act in activities
     ]
@@ -114,6 +123,8 @@ def get_me(
         activities,
         active_entries,
         today_local,
+        month_rollups=(month_rollups if month_rollups else None),
+        goal_phases_by_goal=goal_phases_by_goal,
     )
 
     total_points = repo.sum_score_points(user.user_id)
@@ -145,6 +156,10 @@ def get_me(
         score_events_total_check=score_events_total_check,
         chain_30d=chain_30d,
         consistency_7d_delta_pct=consistency_7d_delta_pct,
+        weekly_capacity_hours=user.weekly_capacity_hours,
+        drift_alert_threshold_pct=int(user.drift_alert_threshold_pct),
+        weekly_accountability_digest=bool(user.weekly_accountability_digest),
+        ai_planner_enabled=bool(config.enable_ai_planner),
     )
     payload = validated.model_dump()
     payload["personal_records"] = serialize_personal_records_with_aliases(prs)
@@ -157,13 +172,13 @@ def post_me_settings(
     user: Annotated[User, Depends(require_current_user)],
     repo: Annotated[StrideRepository, Depends(get_repo)],
 ) -> UserSettingsResponse:
-    """Updates user preferences (timezone, active window, tone, theme, reminders, freezes) and privacy sharing."""
+    """Updates user preferences (timezone, capacity, drift threshold, digest, tone, theme, reminders) and sharing."""
     merged_data = user.model_dump()
     scalar_fields = (
         "name",
         "timezone",
-        "active_window_start",
-        "active_window_end",
+        "drift_alert_threshold_pct",
+        "weekly_accountability_digest",
         "tone",
         "theme",
         "sound_enabled",
@@ -177,6 +192,10 @@ def post_me_settings(
         if incoming_val is not None:
             merged_data[field_name] = incoming_val
 
+    # Distinguish omitted `weekly_capacity_hours` (preserve) vs explicit `null` (clear to None)
+    if "weekly_capacity_hours" in payload.model_fields_set:
+        merged_data["weekly_capacity_hours"] = payload.weekly_capacity_hours
+
     if payload.reminder_channels is not None:
         dedup_channels: list[ReminderChannelType] = []
         for ch in payload.reminder_channels:
@@ -186,14 +205,6 @@ def post_me_settings(
 
     merged_sharing = payload.merge_into_sharing(user.sharing)
     merged_data["sharing"] = merged_sharing.model_dump()
-
-    if parse_hhmm_minutes(str(merged_data["active_window_end"])) <= parse_hhmm_minutes(
-        str(merged_data["active_window_start"])
-    ):
-        raise HTTPException(
-            status_code=422,
-            detail="active_window_end must be strictly after active_window_start.",
-        )
 
     try:
         updated_user = User.model_validate(merged_data)
@@ -214,20 +225,11 @@ def post_me_categories(
     repo: Annotated[StrideRepository, Depends(get_repo)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> CategoryResponse:
-    """Creates or updates a user-owned `Category` (`404` if cross-tenant, `422` if archiving non-zero budget share)."""
+    """Creates or updates a user-owned Life Area `Category` (`404` if cross-tenant)."""
     if payload.category_id is not None:
         existing = repo.get_category(user.user_id, payload.category_id)
         if existing is None:
             raise HTTPException(status_code=404, detail="Category not found.")
-        if payload.archived and is_category_allocated_in_budget(
-            repo,
-            user.user_id,
-            existing.category_id,
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail="Reallocate budget share to 0% before archiving this category.",
-            )
         updated = existing.model_copy(
             update={
                 "name": payload.name,

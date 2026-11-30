@@ -44,11 +44,12 @@ from stride.security import (
 )
 from stride.storage.base import StrideRepository
 from stride.storage.firestore_repo import FirestoreRepository
+from stride.storage.migrate_v2 import backfill_v2_all_users
 from stride.storage.sqlite_repo import SQLiteRepository
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_STATIC_DIR = APP_ROOT / "static"
-DYNAMIC_API_MODULES = ("today", "plan", "goals", "family", "me", "cron")
+DYNAMIC_API_MODULES = ("today", "goals", "checkins", "family", "me", "cron")
 MINIMAL_BOOTSTRAP_HTML = (
     "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -108,6 +109,9 @@ def create_app(
     active_repo = repo if repo is not None else _build_default_repository(active_config)
     active_static_dir = static_dir if static_dir is not None else DEFAULT_STATIC_DIR
 
+    if isinstance(active_repo, SQLiteRepository) and active_repo.count_users() > 0:
+        backfill_v2_all_users(active_repo)
+
     _maybe_seed_development_data(active_config, active_repo, active_clock)
 
     security = SessionAndSecurityManager(
@@ -120,7 +124,7 @@ def create_app(
     )
 
     fastapi_app = FastAPI(
-        title="Stride — Personal & Family Time Budget, Consistency & Goal Measurement",
+        title="Stride — Goal-Driven Planning, Execution, Consistency & Selective Accountability",
         version="0.1.0",
     )
     fastapi_app.router.route_class = FiniteSafeAPIRoute
@@ -199,13 +203,6 @@ def create_app(
         if index_file.is_file():
             return FileResponse(index_file, media_type="text/html; charset=utf-8")
         return HTMLResponse(content=MINIMAL_BOOTSTRAP_HTML)
-
-    @fastapi_app.get("/prototype.html", include_in_schema=False)
-    def serve_prototype() -> FileResponse:
-        proto_file = active_static_dir / "prototype.html"
-        if not proto_file.is_file():
-            raise HTTPException(status_code=404, detail="prototype.html not found.")
-        return FileResponse(proto_file, media_type="text/html; charset=utf-8")
 
     @fastapi_app.get("/manifest.webmanifest", include_in_schema=False)
     def serve_manifest() -> FileResponse:

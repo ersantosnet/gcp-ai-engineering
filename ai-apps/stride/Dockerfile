@@ -19,6 +19,8 @@
 # ============================================================================
 FROM python:3.12-slim
 
+ARG INSTALL_AI=false
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -36,9 +38,14 @@ WORKDIR /app
 
 # Install uv and pinned runtime dependencies into system site-packages
 # without writing root-owned pip/uv caches or installing dev-only test tools.
+# Optional `ai` extra (`google-genai`) is installed only when INSTALL_AI=true.
 COPY .python-version pyproject.toml ./
 RUN pip install --no-cache-dir uv \
-    && uv pip install --system --no-cache -r pyproject.toml \
+    && if [ "$INSTALL_AI" = "true" ]; then \
+         uv pip install --system --no-cache -r pyproject.toml --extra ai; \
+       else \
+         uv pip install --system --no-cache -r pyproject.toml; \
+       fi \
     && rm -rf /root/.cache
 
 # Copy only runtime package and static PWA assets (never .env, *.db, or tests/).

@@ -16,12 +16,12 @@ export function renderSignInView(
     "article",
     { className: "card" },
     [
-      el("h2", { className: "card-title", text: "Own your planned time" }, [], doc),
+      el("h2", { className: "card-title", text: "Turn goals into weekly execution" }, [], doc),
       el(
         "p",
         {
           className: "muted-copy",
-          text: "See the real-time gap between planned and logged time, log effort in two taps, reward consistency, and connect daily effort to measured goal results.",
+          text: "Break big objectives into phased plans, log daily habits in two taps, run honest periodic check-ins, and stay consistent with calm household accountability.",
         },
         [],
         doc

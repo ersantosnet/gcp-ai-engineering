@@ -56,6 +56,7 @@
 /* Mobile 1-Column Grids (375px & 390px) */
 .today-grid,
 .plan-grid,
+.checkins-grid,
 .goals-grid,
 .family-grid,
 .me-grid {
@@ -147,6 +148,7 @@
   .view-root,
   .today-grid,
   .plan-grid,
+  .checkins-grid,
   .goals-grid,
   .family-grid,
   .me-grid {
@@ -177,6 +179,7 @@
 
   .today-grid,
   .plan-grid,
+  .checkins-grid,
   .goals-grid,
   .family-grid,
   .me-grid {
@@ -211,6 +214,7 @@
 
   .today-grid,
   .plan-grid,
+  .checkins-grid,
   .goals-grid,
   .family-grid,
   .me-grid {
@@ -223,7 +227,7 @@
   }
 }
 
-/* Help Center View: 9:16 Portrait Video Hero, Chapter Strip, Search/Filter & 9 Collapsible Guides */
+/* Help Center View: Instant Search, Category Filter & Collapsible Guides */
 .help-view {
   display: flex;
   flex-direction: column;
@@ -244,108 +248,6 @@
 .help-toolbar__lead {
   flex: 1 1 220px;
   min-width: 0;
-  overflow-wrap: break-word;
-}
-
-.help-hero-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-  min-width: 0;
-}
-
-.help-video-frame {
-  width: min(100%, 248px);
-  max-width: 100%;
-  aspect-ratio: 9 / 16;
-  max-height: 440px;
-  margin-inline: auto;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-  box-shadow: var(--shadow-card);
-  overflow: hidden;
-}
-
-.help-video-player {
-  display: block;
-  width: 100%;
-  height: 100%;
-  aspect-ratio: 9 / 16;
-  max-height: 440px;
-  object-fit: contain;
-  background: var(--bg-canvas);
-}
-
-.help-chapters-pane {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.help-chapter-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.help-chapter-chip {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  width: 100%;
-  min-width: var(--tap-min);
-  min-height: var(--tap-min);
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-  font-size: var(--text-label);
-  font-weight: 600;
-  text-align: left;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
-}
-
-.help-chapter-chip:hover {
-  background: var(--bg-hover);
-}
-
-.help-chapter-chip__time {
-  flex: 0 0 auto;
-  font-size: var(--text-caption);
-  font-weight: 700;
-  color: var(--cat-work-text);
-  transition: color var(--duration-fast) var(--ease-out);
-}
-
-.help-chapter-chip__title {
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-
-.help-chapter-chip.is-active {
-  background: var(--accent-ink);
-  border-color: var(--accent-ink);
-  color: var(--accent-ink-fg);
-}
-
-.help-chapter-chip.is-active .help-chapter-chip__time {
-  color: var(--accent-ink-fg);
-}
-
-.help-chapter-caption {
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-subtle);
   overflow-wrap: break-word;
 }
 
@@ -503,29 +405,11 @@
   min-width: 0;
 }
 
-.help-article-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  max-width: 100%;
-}
-
 .help-empty-state {
   align-items: flex-start;
 }
 
 @media (min-width: 768px) {
-  .help-hero-body {
-    grid-template-columns: 248px minmax(0, 1fr);
-    gap: 20px;
-  }
-
-  .help-video-frame {
-    margin-inline: 0;
-  }
-
   .help-article-card {
     padding: 12px 18px;
   }
@@ -675,4 +559,159 @@
   background: var(--bg-subtle);
   border: 1px solid var(--border-control);
 }
+
+/* Stride v2: Objectives Hub, Phase Timelines, Weekly Capacity Bar */
+.objectives-header-card,
+.blueprint-quickstart-card,
+.objective-card {
+  min-width: 0;
+}
+
+.weekly-capacity-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: var(--text-label);
+  min-width: 0;
+}
+
+.weekly-capacity-bar--over {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border-color: var(--border-control);
+}
+
+.phase-timeline-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.phase-timeline-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.metric-block,
+.goal-edit-form,
+.metric-edit-form,
+.objective-plan-drawer,
+.general-habits-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.metric-block {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Stride v2: Check-ins Hub & Sunday Weekly Review */
+.checkins-queue-card,
+.checkins-execution-card,
+.checkins-hotspots-card,
+.checkins-weekly-review-card,
+.checkins-history-card {
+  min-width: 0;
+}
+
+.checkin-queue-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  min-width: 0;
+}
+
+.checkin-queue-row--due {
+  background: var(--status-info-bg);
+  border-color: var(--focus-ring);
+}
+
+.review-digest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .review-digest-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.sunday-placement-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  min-width: 0;
+}
+
+.checkpoint-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.checkpoint-history-item:last-child {
+  border-bottom: 0;
+}
+
+/* Stride v2: Family Shared Objectives Feed */
+.shared-objectives-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.shared-objectives-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.shared-objective-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  min-width: 0;
+}
+
 

@@ -17,18 +17,21 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Sequence
 from typing import Any
 
 from stride.clock import parse_iso_date
 from stride.models import (
-    DEFAULT_TRACKED_HOURS_PER_DAY,
     ID_RE,
     ISO_DATE_RE,
+    YEAR_MONTH_RE,
     Activity,
+    AiDraftUsage,
     Category,
-    CategoryAllocation,
+    Checkpoint,
     DailyRollup,
     Goal,
+    HabitMonthRollup,
     Household,
     HouseholdCheer,
     HouseholdInvitation,
@@ -41,17 +44,20 @@ from stride.models import (
     SessionRecord,
     Task,
     TaskRequest,
-    TimeBudget,
     TimeEntry,
     User,
     WeeklyReview,
+    validate_safe_id,
 )
 from stride.storage.base import (
     StrideRepository,
-    build_default_categories_and_budget,
+    build_default_categories,
+    compute_habit_day_summary,
     deterministic_household_cheer_id,
     normalize_email_key,
     sha256_key,
+    validate_checkpoint_batch,
+    validate_objective_plan_batch,
     verify_owner,
 )
 
@@ -68,11 +74,15 @@ _USER_SUBCOLLECTIONS: tuple[str, ...] = (
     "time_entries",
     "idempotency_keys",
     "daily_rollups",
+    "habit_month_rollups",
     "weekly_reviews",
     "score_events",
     "goals",
     "metrics",
     "measurements",
+    "checkpoints",
+    "checkpoint_idempotency_keys",
+    "ai_draft_usage",
     "push_subscriptions",
     "memberships",
 )
@@ -107,6 +117,11 @@ def _is_exact_iso_date(val: Any) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _is_exact_year_month(val: Any) -> bool:
+    """Returns True iff `val` is an exact, unpadded `YYYY-MM` year-month string."""
+    return isinstance(val, str) and YEAR_MONTH_RE.fullmatch(val) is not None
 
 
 class FirestoreRepository(StrideRepository):
@@ -487,7 +502,7 @@ class FirestoreRepository(StrideRepository):
             items.sort(key=lambda inv: (inv.created_at, inv.invite_id))
             return items
 
-    # ── 4. Categories & TimeBudget ────────────────────────────────────────────
+    # ── 4. Categories ─────────────────────────────────────────────────────────
 
     def upsert_category(self, user_id: str, category: Category) -> Category:
         verify_owner(user_id, category.user_id)
@@ -519,23 +534,6 @@ class FirestoreRepository(StrideRepository):
             items.sort(key=lambda c: (c.sort_order, c.category_id))
             return items
 
-    def upsert_time_budget(self, user_id: str, budget: TimeBudget) -> TimeBudget:
-        verify_owner(user_id, budget.user_id)
-        with self._lock:
-            self._user_subcol(user_id, "meta").document("time_budget").set(
-                budget.model_dump()
-            )
-        return budget
-
-    def get_time_budget(self, user_id: str) -> TimeBudget | None:
-        if not _is_safe_doc_id(user_id):
-            return None
-        with self._lock:
-            snap = self._user_subcol(user_id, "meta").document("time_budget").get()
-            if not snap.exists:
-                return None
-            return TimeBudget.model_validate(snap.to_dict())
-
     # ── 5. Activities, Tasks & Postponements ──────────────────────────────────
 
     def upsert_activity(self, user_id: str, activity: Activity) -> Activity:
@@ -560,6 +558,7 @@ class FirestoreRepository(StrideRepository):
         user_id: str,
         include_archived: bool = False,
         category_id: str | None = None,
+        goal_id: str | None = None,
     ) -> list[Activity]:
         if not _is_safe_doc_id(user_id):
             return []
@@ -570,6 +569,8 @@ class FirestoreRepository(StrideRepository):
                 items = [a for a in items if not a.archived]
             if category_id is not None:
                 items = [a for a in items if a.category_id == category_id]
+            if goal_id is not None:
+                items = [a for a in items if a.goal_id == goal_id]
             items.sort(key=lambda a: (a.created_local_date, a.activity_id))
             return items
 
@@ -597,6 +598,8 @@ class FirestoreRepository(StrideRepository):
         planned_date: str | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
+        category_id: str | None = None,
+        goal_id: str | None = None,
     ) -> list[Task]:
         if not _is_safe_doc_id(user_id):
             return []
@@ -619,6 +622,10 @@ class FirestoreRepository(StrideRepository):
                     for t in items
                     if t.planned_date is not None and t.planned_date <= end_date
                 ]
+            if category_id is not None:
+                items = [t for t in items if t.category_id == category_id]
+            if goal_id is not None:
+                items = [t for t in items if t.goal_id == goal_id]
             items.sort(
                 key=lambda t: (
                     t.planned_date or "9999-99-99",
@@ -628,11 +635,84 @@ class FirestoreRepository(StrideRepository):
             )
             return items
 
-    # ── 6. Append-Only TimeEntry, Soft Undo & Transactional DailyRollup ───────
+    # ── 6. Append-Only TimeEntry, Soft Undo & Transactional Rollups ───────────
 
     @staticmethod
     def _rollup_doc_id(local_date: str, category_id: str) -> str:
         return f"{local_date}__{category_id}"
+
+    @staticmethod
+    def _habit_month_rollup_doc_id(activity_id: str, year_month: str) -> str:
+        return f"{activity_id}__{year_month}"
+
+    def _stage_habit_month_rollup_in_batch(
+        self,
+        batch: Any,
+        user_id: str,
+        activity_id: str,
+        local_date: str,
+        updated_at: str,
+        *,
+        added_entry: TimeEntry | None = None,
+        excluded_entry_id: str | None = None,
+    ) -> None:
+        """Stages an atomic `HabitMonthRollup` update/delete into an open Firestore `WriteBatch`."""
+        activity = self.get_activity(user_id, activity_id)
+        goal_phases = ()
+        if activity is not None and activity.goal_id is not None:
+            goal = self.get_goal(user_id, activity.goal_id)
+            if goal is not None:
+                goal_phases = tuple(goal.phases)
+
+        active_entries = [
+            e
+            for e in self.list_time_entries(
+                user_id,
+                start_date=local_date,
+                end_date=local_date,
+                activity_id=activity_id,
+                include_undone=False,
+            )
+            if excluded_entry_id is None or e.entry_id != excluded_entry_id
+        ]
+        if added_entry is not None and added_entry.undone_at is None:
+            active_entries.append(added_entry)
+            active_entries.sort(key=lambda e: (e.created_at, e.entry_id))
+
+        summary = compute_habit_day_summary(
+            local_date,
+            active_entries,
+            activity,
+            goal_phases=goal_phases,
+        )
+
+        year_month = local_date[:7]
+        doc_id = self._habit_month_rollup_doc_id(activity_id, year_month)
+        hmr_ref = self._user_subcol(user_id, "habit_month_rollups").document(doc_id)
+        hmr_snap = hmr_ref.get()
+        days = (
+            dict(HabitMonthRollup.model_validate(hmr_snap.to_dict()).days)
+            if hmr_snap.exists
+            else {}
+        )
+
+        if summary is None:
+            days.pop(local_date, None)
+            if not days:
+                if hmr_snap.exists:
+                    batch.delete(hmr_ref)
+                return
+        else:
+            days[local_date] = summary
+
+        rollup = HabitMonthRollup(
+            user_id=user_id,
+            activity_id=activity_id,
+            year_month=year_month,
+            days=days,
+            updated_at=updated_at,
+        )
+        batch.set(hmr_ref, rollup.model_dump())
 
     def record_time_entry(
         self, user_id: str, entry: TimeEntry
@@ -661,25 +741,35 @@ class FirestoreRepository(StrideRepository):
             )
 
             if entry.undone_at is None:
-                rollup_id = self._rollup_doc_id(entry.local_date, entry.category_id)
-                rollup_ref = self._user_subcol(user_id, "daily_rollups").document(rollup_id)
-                rollup_snap = rollup_ref.get()
-                if rollup_snap.exists:
-                    prev = DailyRollup.model_validate(rollup_snap.to_dict())
-                    new_minutes = prev.logged_minutes + int(entry.minutes)
-                    new_count = prev.entry_count + 1
-                else:
-                    new_minutes = int(entry.minutes)
-                    new_count = 1
-                rollup = DailyRollup(
-                    user_id=user_id,
-                    local_date=entry.local_date,
-                    category_id=entry.category_id,
-                    logged_minutes=new_minutes,
-                    entry_count=new_count,
-                    updated_at=entry.created_at,
-                )
-                batch.set(rollup_ref, rollup.model_dump())
+                if entry.category_id is not None:
+                    rollup_id = self._rollup_doc_id(entry.local_date, entry.category_id)
+                    rollup_ref = self._user_subcol(user_id, "daily_rollups").document(rollup_id)
+                    rollup_snap = rollup_ref.get()
+                    if rollup_snap.exists:
+                        prev = DailyRollup.model_validate(rollup_snap.to_dict())
+                        new_minutes = prev.logged_minutes + int(entry.minutes)
+                        new_count = prev.entry_count + 1
+                    else:
+                        new_minutes = int(entry.minutes)
+                        new_count = 1
+                    rollup = DailyRollup(
+                        user_id=user_id,
+                        local_date=entry.local_date,
+                        category_id=entry.category_id,
+                        logged_minutes=new_minutes,
+                        entry_count=new_count,
+                        updated_at=entry.created_at,
+                    )
+                    batch.set(rollup_ref, rollup.model_dump())
+                if entry.activity_id is not None:
+                    self._stage_habit_month_rollup_in_batch(
+                        batch,
+                        user_id,
+                        entry.activity_id,
+                        entry.local_date,
+                        entry.created_at,
+                        added_entry=entry,
+                    )
 
             batch.commit()
             return entry, True
@@ -727,25 +817,36 @@ class FirestoreRepository(StrideRepository):
             batch = self._db.batch()
             batch.set(entry_ref, updated.model_dump())
 
-            rollup_id = self._rollup_doc_id(existing.local_date, existing.category_id)
-            rollup_ref = self._user_subcol(user_id, "daily_rollups").document(rollup_id)
-            rollup_snap = rollup_ref.get()
-            if rollup_snap.exists:
-                prev = DailyRollup.model_validate(rollup_snap.to_dict())
-                new_count = prev.entry_count - 1
-                new_minutes = max(0, prev.logged_minutes - int(existing.minutes))
-                if new_count <= 0:
-                    batch.delete(rollup_ref)
-                else:
-                    rollup = DailyRollup(
-                        user_id=user_id,
-                        local_date=existing.local_date,
-                        category_id=existing.category_id,
-                        logged_minutes=new_minutes,
-                        entry_count=new_count,
-                        updated_at=undone_at,
-                    )
-                    batch.set(rollup_ref, rollup.model_dump())
+            if existing.category_id is not None:
+                rollup_id = self._rollup_doc_id(existing.local_date, existing.category_id)
+                rollup_ref = self._user_subcol(user_id, "daily_rollups").document(rollup_id)
+                rollup_snap = rollup_ref.get()
+                if rollup_snap.exists:
+                    prev = DailyRollup.model_validate(rollup_snap.to_dict())
+                    new_count = prev.entry_count - 1
+                    new_minutes = max(0, prev.logged_minutes - int(existing.minutes))
+                    if new_count <= 0:
+                        batch.delete(rollup_ref)
+                    else:
+                        rollup = DailyRollup(
+                            user_id=user_id,
+                            local_date=existing.local_date,
+                            category_id=existing.category_id,
+                            logged_minutes=new_minutes,
+                            entry_count=new_count,
+                            updated_at=undone_at,
+                        )
+                        batch.set(rollup_ref, rollup.model_dump())
+
+            if existing.activity_id is not None:
+                self._stage_habit_month_rollup_in_batch(
+                    batch,
+                    user_id,
+                    existing.activity_id,
+                    existing.local_date,
+                    undone_at,
+                    excluded_entry_id=entry_id,
+                )
 
             batch.commit()
             return updated, True
@@ -1229,45 +1330,316 @@ class FirestoreRepository(StrideRepository):
             ref.delete()
             return True
 
+    # ── 9b. HabitMonthRollups, Checkpoints, Atomic Plan Commits & AI Quota ────
+
+    def upsert_habit_month_rollup(
+        self, rollup: HabitMonthRollup
+    ) -> HabitMonthRollup:
+        doc_id = self._habit_month_rollup_doc_id(rollup.activity_id, rollup.year_month)
+        with self._lock:
+            ref = self._user_subcol(rollup.user_id, "habit_month_rollups").document(doc_id)
+            if not rollup.days:
+                if ref.get().exists:
+                    ref.delete()
+            else:
+                ref.set(rollup.model_dump())
+        return rollup
+
+    def get_habit_month_rollup(
+        self, user_id: str, activity_id: str, year_month: str
+    ) -> HabitMonthRollup | None:
+        if not (
+            _is_safe_doc_id(user_id)
+            and _is_safe_doc_id(activity_id)
+            and _is_exact_year_month(year_month)
+        ):
+            return None
+        with self._lock:
+            doc_id = self._habit_month_rollup_doc_id(activity_id, year_month)
+            snap = (
+                self._user_subcol(user_id, "habit_month_rollups")
+                .document(doc_id)
+                .get()
+            )
+            if not snap.exists:
+                return None
+            return HabitMonthRollup.model_validate(snap.to_dict())
+
+    def list_habit_month_rollups(
+        self,
+        user_id: str,
+        start_ym: str | None = None,
+        end_ym: str | None = None,
+        activity_id: str | None = None,
+    ) -> list[HabitMonthRollup]:
+        if not _is_safe_doc_id(user_id):
+            return []
+        with self._lock:
+            snaps = list(self._user_subcol(user_id, "habit_month_rollups").stream())
+            items = [
+                HabitMonthRollup.model_validate(s.to_dict())
+                for s in snaps
+                if s.exists
+            ]
+            items = [r for r in items if r.days]
+            if start_ym is not None:
+                items = [r for r in items if r.year_month >= start_ym]
+            if end_ym is not None:
+                items = [r for r in items if r.year_month <= end_ym]
+            if activity_id is not None:
+                items = [r for r in items if r.activity_id == activity_id]
+            items.sort(key=lambda r: (r.year_month, r.activity_id))
+            return items
+
+    def list_checkpoints(
+        self, user_id: str, goal_id: str | None = None
+    ) -> list[Checkpoint]:
+        if not _is_safe_doc_id(user_id):
+            return []
+        with self._lock:
+            snaps = list(self._user_subcol(user_id, "checkpoints").stream())
+            items = [Checkpoint.model_validate(s.to_dict()) for s in snaps if s.exists]
+            if goal_id is not None:
+                items = [c for c in items if c.goal_id == goal_id]
+            items.sort(
+                key=lambda c: (c.local_date, c.created_at, c.checkpoint_id),
+                reverse=True,
+            )
+            return items
+
+    def get_checkpoint(
+        self, user_id: str, checkpoint_id: str
+    ) -> Checkpoint | None:
+        if not (_is_safe_doc_id(user_id) and _is_safe_doc_id(checkpoint_id)):
+            return None
+        with self._lock:
+            snap = (
+                self._user_subcol(user_id, "checkpoints")
+                .document(checkpoint_id)
+                .get()
+            )
+            if not snap.exists:
+                return None
+            return Checkpoint.model_validate(snap.to_dict())
+
+    def get_checkpoint_by_idempotency_key(
+        self, user_id: str, idempotency_key: str
+    ) -> Checkpoint | None:
+        if (
+            not _is_safe_doc_id(user_id)
+            or not isinstance(idempotency_key, str)
+            or not idempotency_key
+        ):
+            return None
+        with self._lock:
+            idem_snap = (
+                self._user_subcol(user_id, "checkpoint_idempotency_keys")
+                .document(sha256_key(idempotency_key))
+                .get()
+            )
+            if not idem_snap.exists:
+                return None
+            cid = (idem_snap.to_dict() or {}).get("checkpoint_id")
+            return self.get_checkpoint(user_id, str(cid)) if cid else None
+
+    def commit_objective_plan(
+        self,
+        user_id: str,
+        goal: Goal,
+        metrics: Sequence[Metric],
+        activities: Sequence[Activity],
+        tasks: Sequence[Task],
+    ) -> tuple[Goal, list[Metric], list[Activity], list[Task]]:
+        clean_goal, metrics_list, activities_list, tasks_list = (
+            validate_objective_plan_batch(user_id, goal, metrics, activities, tasks)
+        )
+        with self._lock:
+            batch = self._db.batch()
+            batch.set(
+                self._user_subcol(user_id, "goals").document(clean_goal.goal_id),
+                clean_goal.model_dump(),
+            )
+            for met in metrics_list:
+                batch.set(
+                    self._user_subcol(user_id, "metrics").document(met.metric_id),
+                    met.model_dump(),
+                )
+            for act in activities_list:
+                batch.set(
+                    self._user_subcol(user_id, "activities").document(act.activity_id),
+                    act.model_dump(),
+                )
+            for tsk in tasks_list:
+                batch.set(
+                    self._user_subcol(user_id, "tasks").document(tsk.task_id),
+                    tsk.model_dump(),
+                )
+            batch.commit()
+        return clean_goal, metrics_list, activities_list, tasks_list
+
+    def commit_checkpoint(
+        self,
+        user_id: str,
+        checkpoint: Checkpoint,
+        *,
+        updated_goal: Goal | None = None,
+        updated_metrics: Sequence[Metric] = (),
+        new_measurements: Sequence[Measurement] = (),
+        updated_activities: Sequence[Activity] = (),
+        new_tasks: Sequence[Task] = (),
+        score_event: ScoreEvent | None = None,
+    ) -> tuple[Checkpoint, bool]:
+        (
+            clean_goal,
+            dedup_metrics,
+            measurements_list,
+            dedup_activities,
+            tasks_list,
+            clean_score,
+        ) = validate_checkpoint_batch(
+            user_id,
+            checkpoint,
+            updated_goal=updated_goal,
+            updated_metrics=updated_metrics,
+            new_measurements=new_measurements,
+            updated_activities=updated_activities,
+            new_tasks=new_tasks,
+            score_event=score_event,
+        )
+        idem_hash = sha256_key(checkpoint.idempotency_key)
+        with self._lock:
+            idem_ref = self._user_subcol(
+                user_id, "checkpoint_idempotency_keys"
+            ).document(idem_hash)
+            idem_snap = idem_ref.get()
+            if idem_snap.exists:
+                existing_cid = (idem_snap.to_dict() or {}).get("checkpoint_id")
+                if existing_cid:
+                    existing_chk = self.get_checkpoint(user_id, str(existing_cid))
+                    if existing_chk is not None:
+                        return existing_chk, True
+
+            chk_ref = self._user_subcol(user_id, "checkpoints").document(
+                checkpoint.checkpoint_id
+            )
+            if chk_ref.get().exists:
+                raise ValueError(
+                    f"Duplicate Checkpoint checkpoint_id '{checkpoint.checkpoint_id}'."
+                )
+
+            for ms in measurements_list:
+                if (
+                    self._user_subcol(user_id, "measurements")
+                    .document(ms.measurement_id)
+                    .get()
+                    .exists
+                ):
+                    raise ValueError(
+                        f"Duplicate Measurement measurement_id '{ms.measurement_id}'."
+                    )
+
+            if (
+                clean_score is not None
+                and self._user_subcol(user_id, "score_events")
+                .document(clean_score.event_id)
+                .get()
+                .exists
+            ):
+                raise ValueError(
+                    f"Duplicate ScoreEvent event_id '{clean_score.event_id}'."
+                )
+
+            batch = self._db.batch()
+            batch.set(chk_ref, checkpoint.model_dump())
+            batch.set(
+                idem_ref,
+                {
+                    "checkpoint_id": checkpoint.checkpoint_id,
+                    "idempotency_key": checkpoint.idempotency_key,
+                },
+            )
+            if clean_goal is not None:
+                batch.set(
+                    self._user_subcol(user_id, "goals").document(clean_goal.goal_id),
+                    clean_goal.model_dump(),
+                )
+            for met in dedup_metrics:
+                batch.set(
+                    self._user_subcol(user_id, "metrics").document(met.metric_id),
+                    met.model_dump(),
+                )
+            for ms in measurements_list:
+                batch.set(
+                    self._user_subcol(user_id, "measurements").document(
+                        ms.measurement_id
+                    ),
+                    ms.model_dump(),
+                )
+            for act in dedup_activities:
+                batch.set(
+                    self._user_subcol(user_id, "activities").document(act.activity_id),
+                    act.model_dump(),
+                )
+            for tsk in tasks_list:
+                batch.set(
+                    self._user_subcol(user_id, "tasks").document(tsk.task_id),
+                    tsk.model_dump(),
+                )
+            if clean_score is not None:
+                batch.set(
+                    self._user_subcol(user_id, "score_events").document(
+                        clean_score.event_id
+                    ),
+                    clean_score.model_dump(),
+                )
+            batch.commit()
+            return checkpoint, False
+
+    def increment_ai_draft_usage(
+        self,
+        user_id: str,
+        local_date: str,
+        limit: int,
+        updated_at: str,
+    ) -> tuple[AiDraftUsage, bool]:
+        validate_safe_id(user_id, field_name="user_id")
+        parse_iso_date(local_date)
+        if limit < 0:
+            raise ValueError("AI draft usage limit must be >= 0.")
+        with self._lock:
+            ref = self._user_subcol(user_id, "ai_draft_usage").document(local_date)
+            snap = ref.get()
+            existing = (
+                AiDraftUsage.model_validate(snap.to_dict()) if snap.exists else None
+            )
+            current = existing.request_count if existing is not None else 0
+            if current >= limit:
+                result = existing or AiDraftUsage(
+                    user_id=user_id,
+                    local_date=local_date,
+                    request_count=0,
+                    updated_at=updated_at,
+                )
+                return result, False
+            updated = AiDraftUsage(
+                user_id=user_id,
+                local_date=local_date,
+                request_count=current + 1,
+                updated_at=updated_at,
+            )
+            ref.set(updated.model_dump())
+            return updated, True
+
     # ── 10. Lifecycle Operations (Defaults, Export, Account Deletion) ─────────
 
-    def initialize_user_defaults(
-        self, user_id: str
-    ) -> tuple[list[Category], TimeBudget]:
+    def initialize_user_defaults(self, user_id: str) -> list[Category]:
         with self._lock:
             existing_cats = self.list_categories(user_id, include_archived=True)
-            existing_budget = self.get_time_budget(user_id)
-            if existing_cats and existing_budget is not None:
-                return existing_cats, existing_budget
-
-            default_cats, default_budget = build_default_categories_and_budget(user_id)
-            if not existing_cats:
-                for cat in default_cats:
-                    self.upsert_category(user_id, cat)
-                existing_cats = self.list_categories(user_id, include_archived=True)
-
-            if existing_budget is None:
-                if [c.category_id for c in existing_cats] == [c.category_id for c in default_cats]:
-                    existing_budget = self.upsert_time_budget(user_id, default_budget)
-                else:
-                    n = len(existing_cats)
-                    base_pct = round(100.0 / n, 2)
-                    allocs = [
-                        CategoryAllocation(
-                            category_id=c.category_id,
-                            percent=base_pct if idx < n - 1 else round(100.0 - base_pct * (n - 1), 2),
-                        )
-                        for idx, c in enumerate(existing_cats)
-                    ]
-                    existing_budget = self.upsert_time_budget(
-                        user_id,
-                        TimeBudget(
-                            user_id=user_id,
-                            tracked_hours_per_day=DEFAULT_TRACKED_HOURS_PER_DAY,
-                            allocations=allocs,
-                        ),
-                    )
-            return existing_cats, existing_budget
+            if existing_cats:
+                return existing_cats
+            for cat in build_default_categories(user_id):
+                self.upsert_category(user_id, cat)
+            return self.list_categories(user_id, include_archived=True)
 
     def delete_user_account(self, user_id: str) -> None:
         if not _is_safe_doc_id(user_id):

@@ -117,57 +117,74 @@ test("recursive static security & boundary scan finds zero prohibited patterns a
   }
 });
 
-test("index.html and prototype.html satisfy strict 'self' CSP, zero inline script/style, and single-<h1> invariants", async () => {
+test("index.html is the sole HTML shell and satisfies strict 'self' CSP, zero inline script/style, and single-<h1> invariants", async () => {
   const inlineStyleAttrRe = new RegExp(`\\s${["sty", "le"].join("")}\\s*=`, "i");
   const inlineStyleTagRe = new RegExp(`<${["sty", "le"].join("")}\\b`, "i");
 
-  for (const htmlName of ["index.html", "prototype.html"]) {
-    const htmlPath = path.join(STATIC_ROOT, htmlName);
-    const html = await fs.readFile(htmlPath, "utf8");
+  const allFiles = await walkFiles(STATIC_ROOT);
+  const htmlFiles = allFiles
+    .filter((f) => path.extname(f).toLowerCase() === ".html")
+    .map((f) => path.relative(STATIC_ROOT, f).replace(/\\/g, "/"));
+  assert.deepEqual(htmlFiles, ["index.html"], "index.html must be the sole HTML file in static/");
 
-    assert.match(html, /<html[^>]*\blang="en"/);
-    assert.match(html, /<meta[^>]*\bname="viewport"/);
-
-    const h1Matches = html.match(/<h1\b/gi) || [];
-    assert.equal(h1Matches.length, 1, `${htmlName} must contain a single <h1>`);
-
-    assert.equal(inlineStyleTagRe.test(html), false, `${htmlName} has inline style block`);
-    assert.equal(inlineStyleAttrRe.test(html), false, `${htmlName} has inline style attribute`);
-    assert.equal(/\son[a-z]+\s*=/i.test(html), false, `${htmlName} has inline event handler`);
-
-    const scriptRegex = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
-    let m = scriptRegex.exec(html);
-    assert.ok(m, `${htmlName} must load module entrypoint`);
-    while (m !== null) {
-      const attrs = m[1];
-      const body = m[2];
-      assert.match(attrs, /\bsrc="[^"]+"/i, `${htmlName} <script> must have external src`);
-      assert.equal(body.trim(), "", `${htmlName} <script> body must be empty`);
-      m = scriptRegex.exec(html);
+  for (const retiredDir of [
+    path.join(STATIC_ROOT, "media"),
+    path.resolve(STATIC_ROOT, "..", "video"),
+  ]) {
+    let exists = true;
+    try {
+      await fs.stat(retiredDir);
+    } catch (_err) {
+      exists = false;
     }
-
-    assert.equal(/https?:\/\/fonts\./i.test(html), false, `${htmlName} must not load external fonts`);
+    assert.equal(exists, false, `Retired directory must not exist: ${retiredDir}`);
   }
 
-  /* Verify prototype.html has 7 unique single-prefix relative assets that exist on disk */
-  const protoHtml = await fs.readFile(path.join(STATIC_ROOT, "prototype.html"), "utf8");
+  const htmlName = "index.html";
+  const htmlPath = path.join(STATIC_ROOT, htmlName);
+  const html = await fs.readFile(htmlPath, "utf8");
+
+  assert.match(html, /<html[^>]*\blang="en"/);
+  assert.match(html, /<meta[^>]*\bname="viewport"/);
+
+  const h1Matches = html.match(/<h1\b/gi) || [];
+  assert.equal(h1Matches.length, 1, `${htmlName} must contain a single <h1>`);
+
+  assert.equal(inlineStyleTagRe.test(html), false, `${htmlName} has inline style block`);
+  assert.equal(inlineStyleAttrRe.test(html), false, `${htmlName} has inline style attribute`);
+  assert.equal(/\son[a-z]+\s*=/i.test(html), false, `${htmlName} has inline event handler`);
+
+  const scriptRegex = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  let m = scriptRegex.exec(html);
+  assert.ok(m, `${htmlName} must load module entrypoint`);
+  while (m !== null) {
+    const attrs = m[1];
+    const body = m[2];
+    assert.match(attrs, /\bsrc="[^"]+"/i, `${htmlName} <script> must have external src`);
+    assert.equal(body.trim(), "", `${htmlName} <script> body must be empty`);
+    m = scriptRegex.exec(html);
+  }
+
+  assert.equal(/https?:\/\/fonts\./i.test(html), false, `${htmlName} must not load external fonts`);
+
+  /* Verify every non-fragment href/src asset referenced by index.html exists on disk */
   const allNonFragmentRefs = Array.from(
-    protoHtml.matchAll(/\b(?:href|src)="([^"#]+)"/g),
+    html.matchAll(/\b(?:href|src)="([^"#]+)"/g),
     (match) => match[1]
   );
-  assert.equal(allNonFragmentRefs.length, 7, "prototype.html must carry 7 single asset links");
+  assert.ok(allNonFragmentRefs.length >= 9, "index.html must carry all manifest/icon/CSS/JS asset links");
   assert.equal(
     new Set(allNonFragmentRefs).size,
-    7,
-    "prototype.html must not duplicate asset links"
+    allNonFragmentRefs.length,
+    "index.html must not duplicate asset links"
   );
   for (const rawRef of allNonFragmentRefs) {
     const cleanRel = rawRef.startsWith("/static/")
       ? rawRef.slice("/static/".length)
-      : rawRef;
+      : rawRef.replace(/^\//, "");
     const resolved = path.resolve(STATIC_ROOT, cleanRel);
     const st = await fs.stat(resolved);
-    assert.equal(st.isFile(), true, `Missing prototype asset ${rawRef}`);
+    assert.equal(st.isFile(), true, `Missing index.html asset ${rawRef}`);
   }
 });
 
@@ -312,15 +329,16 @@ test("manifest.webmanifest, binary PNG IHDR dimensions, and sw.js precache manif
     assert.equal(buf.readUInt32BE(20), expH);
   }
 
-  /* Verify sw.js STATIC_ASSETS covers every runtime asset in static/ */
+  /* Verify sw.js STATIC_ASSETS covers all 31 runtime assets in static/ 1-to-1 */
   const swCode = await fs.readFile(path.join(STATIC_ROOT, "sw.js"), "utf8");
   const listMatch = /const\s+STATIC_ASSETS\s*=\s*\[([\s\S]*?)\];/.exec(swCode);
   assert.ok(listMatch, "STATIC_ASSETS array missing in sw.js");
   const precachedUrls = Array.from(listMatch[1].matchAll(/"([^"]+)"/g), (m) => m[1]);
+  assert.equal(precachedUrls.length, 31, "sw.js STATIC_ASSETS must contain exact 31 entries");
+  assert.equal(new Set(precachedUrls).size, 31, "sw.js STATIC_ASSETS must not duplicate entries");
 
   const urlToRelFile = (u) => {
     if (u === "/") return "index.html";
-    if (u === "/prototype.html") return "prototype.html";
     if (u === "/manifest.webmanifest") return "manifest.webmanifest";
     if (u.startsWith("/static/")) return u.slice("/static/".length);
     return u.replace(/^\//, "");
@@ -329,31 +347,29 @@ test("manifest.webmanifest, binary PNG IHDR dimensions, and sw.js precache manif
   const mappedDiskFiles = new Set();
   for (const urlItem of precachedUrls) {
     const rel = urlToRelFile(urlItem);
-    assert.equal(
-      rel.toLowerCase().endsWith(".mp4"),
-      false,
-      `Streaming video ${urlItem} must not be precached in sw.js STATIC_ASSETS`
-    );
     const st = await fs.stat(path.join(STATIC_ROOT, rel));
     assert.equal(st.isFile(), true, `sw.js STATIC_ASSETS entry ${urlItem} missing on disk`);
     mappedDiskFiles.add(rel.replace(/\\/g, "/"));
   }
 
   const allFiles = await walkFiles(STATIC_ROOT);
+  const expectedRuntimeDisk = new Set();
   for (const f of allFiles) {
     const rel = path.relative(STATIC_ROOT, f).replace(/\\/g, "/");
-    if (rel === "sw.js" || rel.startsWith("js/tests/") || rel.toLowerCase().endsWith(".mp4")) {
+    if (rel === "sw.js" || rel.startsWith("js/tests/")) {
       continue;
     }
+    expectedRuntimeDisk.add(rel);
     assert.equal(
       mappedDiskFiles.has(rel),
       true,
       `Runtime static file ${rel} must be included in sw.js STATIC_ASSETS`
     );
   }
+  assert.equal(mappedDiskFiles.size, expectedRuntimeDisk.size);
 });
 
-test("sw.js executes network-first shell caching, offline /prototype.html subresource fallback, strict /api/* bypass, and safe push/notificationclick in node:vm", async () => {
+test("sw.js executes network-first shell caching, offline subresource & navigation fallback, strict /api/* bypass, and safe push/notificationclick in node:vm", async () => {
   const swCode = await fs.readFile(path.join(STATIC_ROOT, "sw.js"), "utf8");
   const listeners = new Map();
   const cacheBuckets = new Map();
@@ -451,7 +467,7 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
   });
   vm.runInContext(swCode, context);
 
-  /* 1. Install populates stride-pwa-v3 and calls skipWaiting */
+  /* 1. Install populates stride-pwa-v4 and calls skipWaiting */
   let installWait = null;
   listeners.get("install")({
     waitUntil(p) {
@@ -460,11 +476,13 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
   });
   await installWait;
   assert.equal(skipWaitingCalled, true);
-  assert.equal(cacheBuckets.has("stride-pwa-v3"), true);
+  assert.equal(cacheBuckets.has("stride-pwa-v4"), true);
+  assert.equal(cacheBuckets.get("stride-pwa-v4").size, 31);
 
-  /* 2. Activate prunes stale stride-pwa-v0 and stride-pwa-v1 */
+  /* 2. Activate prunes stale stride-pwa-v0, v1, and v3 caches */
   cacheBuckets.set("stride-pwa-v0", new Map([["/old.js", {}]]));
   cacheBuckets.set("stride-pwa-v1", new Map([["/old-v1.js", {}]]));
+  cacheBuckets.set("stride-pwa-v3", new Map([["/old-v3.js", {}]]));
   let activateWait = null;
   listeners.get("activate")({
     waitUntil(p) {
@@ -475,7 +493,8 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
   assert.equal(claimCalled, true);
   assert.equal(cacheBuckets.has("stride-pwa-v0"), false);
   assert.equal(cacheBuckets.has("stride-pwa-v1"), false);
-  assert.equal(cacheBuckets.has("stride-pwa-v3"), true);
+  assert.equal(cacheBuckets.has("stride-pwa-v3"), false);
+  assert.equal(cacheBuckets.has("stride-pwa-v4"), true);
 
   /* 3. Fetch strictly bypasses GET /api/today and POST /api/log */
   let apiResponded = false;
@@ -495,35 +514,6 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
   });
   assert.equal(apiResponded, false, "POST /api/log must bypass Service Worker");
 
-  /* 3b. Streaming .mp4 and HTTP Range requests bypass Service Worker respondWith & cache-cloning */
-  let mediaIntercepted = false;
-  for (const mediaReq of [
-    { method: "GET", url: "https://stride.example/static/media/stride-overview-30s.mp4" },
-    {
-      method: "GET",
-      url: "https://stride.example/static/media/stride-overview-30s.mp4",
-      headers: { has: (k) => k.toLowerCase() === "range" },
-    },
-    {
-      method: "GET",
-      url: "https://stride.example/static/media/chunk.bin",
-      headers: { get: (k) => (k.toLowerCase() === "range" ? "bytes=0-1023" : null) },
-    },
-    {
-      method: "GET",
-      url: "https://stride.example/static/media/chunk.bin",
-      headers: { Range: "bytes=1024-2047" },
-    },
-  ]) {
-    listeners.get("fetch")({
-      request: mediaReq,
-      respondWith() {
-        mediaIntercepted = true;
-      },
-    });
-  }
-  assert.equal(mediaIntercepted, false, ".mp4 and Range requests must bypass Service Worker");
-
   /* 4. Static asset 500 error is NOT cached; 200 IS cached and served when offline */
   const mainJsUrl = "https://stride.example/static/js/main.js";
   simulatedFetchImpl = async () => new FakeResponse("Server Error", { status: 500 });
@@ -536,9 +526,9 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
   });
   const res500 = await res500Promise;
   assert.equal(res500.status, 500);
-  assert.equal(cacheBuckets.get("stride-pwa-v3").has(mainJsUrl), false);
+  assert.equal(cacheBuckets.get("stride-pwa-v4").has(mainJsUrl), false);
 
-  simulatedFetchImpl = async () => new FakeResponse("/* fresh v3 */", { status: 200 });
+  simulatedFetchImpl = async () => new FakeResponse("/* fresh v4 */", { status: 200 });
   let res200Promise = null;
   listeners.get("fetch")({
     request: { method: "GET", url: mainJsUrl },
@@ -548,7 +538,7 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
   });
   const res200 = await res200Promise;
   assert.equal(res200.status, 200);
-  assert.equal(cacheBuckets.get("stride-pwa-v3").get(mainJsUrl).body, "/* fresh v3 */");
+  assert.equal(cacheBuckets.get("stride-pwa-v4").get(mainJsUrl).body, "/* fresh v4 */");
 
   simulatedFetchImpl = async () => {
     throw new TypeError("Offline");
@@ -561,21 +551,14 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
     },
   });
   const offlineRes = await offlinePromise;
-  assert.equal(offlineRes.body, "/* fresh v3 */");
+  assert.equal(offlineRes.body, "/* fresh v4 */");
 
-  /* 4b. Offline /prototype.html relative subresources (/css/*, /js/*, /icons/*, /media/*) & /static/prototype.html resolve from precache */
-  cacheBuckets
-    .get("stride-pwa-v3")
-    .set("/static/media/stride-overview-30s.vtt", {
-      status: 200,
-      url: "/static/media/stride-overview-30s.vtt",
-    });
+  /* 4b. Offline relative subresources (/css/*, /js/*, /icons/*) and navigation resolve from precache */
   for (const [subPath, expectedPrecacheKey] of [
     ["/css/tokens.css", "/static/css/tokens.css"],
-    ["/js/prototype.js", "/static/js/prototype.js"],
     ["/js/views/today.js", "/static/js/views/today.js"],
+    ["/js/views/checkins.js", "/static/js/views/checkins.js"],
     ["/icons/icon-192.png", "/static/icons/icon-192.png"],
-    ["/media/stride-overview-30s.vtt", "/static/media/stride-overview-30s.vtt"],
   ]) {
     let subPromise = null;
     listeners.get("fetch")({
@@ -589,27 +572,27 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
     assert.equal(subRes.url, expectedPrecacheKey);
   }
 
-  let staticProtoPromise = null;
+  let navFallbackPromise = null;
   listeners.get("fetch")({
     request: {
       method: "GET",
       mode: "navigate",
-      url: "https://stride.example/static/prototype.html",
+      url: "https://stride.example/objectives",
       headers: { get: () => "text/html" },
     },
     respondWith(p) {
-      staticProtoPromise = p;
+      navFallbackPromise = p;
     },
   });
-  const staticProtoRes = await staticProtoPromise;
-  assert.equal(staticProtoRes.status, 200);
-  assert.equal(staticProtoRes.url, "/prototype.html");
+  const navFallbackRes = await navFallbackPromise;
+  assert.equal(navFallbackRes.status, 200);
+  assert.equal(navFallbackRes.url, "/");
 
   /* 5. Push and same-origin sanitized notificationclick */
   let pushWait = null;
   listeners.get("push")({
     data: {
-      json: () => ({ title: "Midday Pace", body: "Behind by 20m", data: { url: "/?tab=today" } }),
+      json: () => ({ title: "Weekly Check-in", body: "1 objective checkpoint due", data: { url: "/?tab=checkins" } }),
     },
     waitUntil(p) {
       pushWait = p;
@@ -617,7 +600,7 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
   });
   await pushWait;
   assert.equal(shownNotifications.length, 1);
-  assert.equal(shownNotifications[0].title, "Midday Pace");
+  assert.equal(shownNotifications[0].title, "Weekly Check-in");
 
   let clickWait = null;
   listeners.get("notificationclick")({
@@ -633,17 +616,17 @@ test("sw.js executes network-first shell caching, offline /prototype.html subres
   assert.equal(openedWindowUrl, "https://stride.example/");
 });
 
-test("user-facing static UI, Help copy, captions, and video composition contain zero third-party book titles or author names", async () => {
+test("user-facing static UI and Help copy contain zero third-party book titles, author names, or borrowed jargon", async () => {
   const bannedPatterns = [
     new RegExp(["atomic", "habits?"].join("[\\s_-]*"), "i"),
     new RegExp(["james", "clear"].join("\\s+"), "i"),
+    new RegExp(["plateau", "of", "latent", "potential"].join("\\s+"), "i"),
   ];
   const testsDir = path.join(STATIC_ROOT, "js", "tests");
-  const textExt = new Set([".js", ".mjs", ".css", ".html", ".vtt", ".json", ".webmanifest"]);
+  const textExt = new Set([".js", ".mjs", ".css", ".html", ".json", ".webmanifest"]);
   const candidates = (await walkFiles(STATIC_ROOT)).filter(
     (f) => !f.startsWith(testsDir + path.sep) && textExt.has(path.extname(f))
   );
-  candidates.push(path.resolve(STATIC_ROOT, "..", "video", "stride_explainer_30s.html"));
   const offenders = [];
   for (const file of candidates) {
     const text = await fs.readFile(file, "utf8");

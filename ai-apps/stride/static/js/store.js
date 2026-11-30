@@ -5,21 +5,31 @@ function defaultState() {
   return {
     authenticated: false,
     csrfToken: null,
+    session: null,
     localDevAuth: false,
     personas: [],
     user: null,
+    theme: "light",
+    motion: true,
     activeTab: "today",
     previousTab: "today",
     activeHelpArticleId: null,
-    selectedPlanPeriod: "today",
     selectedGoalId: null,
+    checkinsPeriod: "this_week",
+    outboxCount: 0,
     offlineQueueCount: 0,
     activeActivityTimers: {},
+    today: null,
     todayData: null,
-    planData: null,
+    goals: null,
     goalsData: null,
     goalDetail: null,
+    blueprints: null,
+    checkins: null,
+    checkinsData: null,
+    family: null,
     familyData: null,
+    me: null,
     meData: null,
   };
 }
@@ -46,7 +56,38 @@ export function createStore(initialPatch = {}) {
     if (!updates || typeof updates !== "object") {
       return state;
     }
-    state = { ...state, ...updates };
+    const synced = { ...updates };
+    if ("checkins" in updates && !("checkinsData" in updates)) {
+      synced.checkinsData = updates.checkins;
+    } else if ("checkinsData" in updates && !("checkins" in updates)) {
+      synced.checkins = updates.checkinsData;
+    }
+    if ("today" in updates && !("todayData" in updates)) {
+      synced.todayData = updates.today;
+    } else if ("todayData" in updates && !("today" in updates)) {
+      synced.today = updates.todayData;
+    }
+    if ("goals" in updates && !("goalsData" in updates)) {
+      synced.goalsData = updates.goals;
+    } else if ("goalsData" in updates && !("goals" in updates)) {
+      synced.goals = updates.goalsData;
+    }
+    if ("family" in updates && !("familyData" in updates)) {
+      synced.familyData = updates.family;
+    } else if ("familyData" in updates && !("family" in updates)) {
+      synced.family = updates.familyData;
+    }
+    if ("me" in updates && !("meData" in updates)) {
+      synced.meData = updates.me;
+    } else if ("meData" in updates && !("me" in updates)) {
+      synced.me = updates.meData;
+    }
+    if ("outboxCount" in updates && !("offlineQueueCount" in updates)) {
+      synced.offlineQueueCount = updates.outboxCount;
+    } else if ("offlineQueueCount" in updates && !("outboxCount" in updates)) {
+      synced.outboxCount = updates.offlineQueueCount;
+    }
+    state = { ...state, ...synced };
     notify();
     return state;
   }
@@ -70,6 +111,7 @@ export function createStore(initialPatch = {}) {
       localDevAuth: keepDevAuth,
       personas: keepPersonas,
       offlineQueueCount: keepOffline,
+      outboxCount: keepOffline,
     };
     notify();
     return state;
@@ -110,7 +152,7 @@ export function applyTheme(
     metaTheme.setAttribute("content", effective === "dark" ? "#121316" : "#F7F6F2");
   }
 
-  for (const btnId of ["theme-toggle-btn", "proto-theme-btn"]) {
+  for (const btnId of ["theme-toggle-btn"]) {
     const btn = doc.getElementById(btnId);
     if (btn) {
       btn.setAttribute("aria-pressed", effective === "dark" ? "true" : "false");

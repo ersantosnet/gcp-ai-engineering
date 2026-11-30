@@ -5,9 +5,9 @@ import { createApiClient } from "./api.js";
 import { createOutbox } from "./outbox.js";
 import { TAB_IDS, createRouter, syncShellChrome } from "./router.js";
 import { appStore, applyMotionPreference, applyTheme, resolveEffectiveTheme } from "./store.js";
-import { setSafeAttr } from "./ui/dom.js";
 import { celebrate } from "./ui/celebrate.js";
-import { formatLogPraise } from "./ui/format.js";
+import { setSafeAttr } from "./ui/dom.js";
+import { formatLogPraise, shiftIsoDate } from "./ui/format.js";
 import {
   closeActiveSheet,
   openCalendarSheet,
@@ -17,13 +17,15 @@ import {
 } from "./ui/sheet.js";
 import { showToast } from "./ui/toast.js";
 import { closeActiveHelpPopover } from "./ui/tooltip.js";
+import { renderCheckinsView } from "./views/checkins.js";
+import { openCheckpointModal } from "./views/checkpoint.js";
 import { renderFamilyView } from "./views/family.js";
 import { renderGoalsView } from "./views/goals.js";
 import { renderHelpView } from "./views/help.js";
 import { renderMeView } from "./views/me.js";
-import { renderPlanView } from "./views/plan.js";
 import { renderSignInView } from "./views/signin.js";
 import { renderTodayView } from "./views/today.js";
+import { openObjectiveWizard } from "./views/wizard.js";
 
 function urlBase64ToUint8Array(base64String) {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -96,41 +98,41 @@ export async function bootStrideApp(
           applyMotionPreference(patch.user.motion_enabled !== false, doc);
         }
         appStore.setState(patch);
-      } else if (tabId === "plan") {
-        const planData = await api.getPlan(st.selectedPlanPeriod || "today");
-        appStore.setState({ planData });
       } else if (tabId === "goals") {
-        const needsActivities =
-          !st.planData?.activities?.length && !st.todayData?.activities?.length;
-        const [goalsData, auxPlanOrToday] = await Promise.all([
+        const [goalsData, bpRes, auxToday, auxMe] = await Promise.all([
           api.getGoals(),
-          needsActivities
-            ? api
-                .getPlan(st.selectedPlanPeriod || "today")
-                .then((d) => ({ kind: "plan", data: d }))
-                .catch(() =>
-                  !st.todayData
-                    ? api
-                        .getToday()
-                        .then((d) => ({ kind: "today", data: d }))
-                        .catch(() => null)
-                    : null
-                )
-            : Promise.resolve(null),
+          !st.blueprints ? api.listBlueprints().catch(() => null) : Promise.resolve(null),
+          !st.todayData ? api.getToday().catch(() => null) : Promise.resolve(null),
+          !st.meData?.categories?.length ? api.getMe().catch(() => null) : Promise.resolve(null),
         ]);
         const patch = { goalsData };
-        if (auxPlanOrToday?.kind === "plan" && auxPlanOrToday.data) {
-          patch.planData = auxPlanOrToday.data;
-        } else if (auxPlanOrToday?.kind === "today" && auxPlanOrToday.data) {
-          patch.todayData = auxPlanOrToday.data;
+        if (bpRes && Array.isArray(bpRes.blueprints)) {
+          patch.blueprints = bpRes.blueprints;
+        }
+        if (auxToday) {
+          patch.todayData = auxToday;
+        }
+        if (auxMe) {
+          patch.meData = auxMe;
+        }
+        appStore.setState(patch);
+      } else if (tabId === "checkins") {
+        const [checkinsData, auxGoals] = await Promise.all([
+          api.getCheckins(st.checkinsPeriod || "this_week"),
+          !st.goalsData ? api.getGoals().catch(() => null) : Promise.resolve(null),
+        ]);
+        const patch = { checkinsData };
+        if (auxGoals) {
+          patch.goalsData = auxGoals;
         }
         appStore.setState(patch);
       } else if (tabId === "family") {
-        const needsCategories =
-          !st.meData?.categories?.length && !st.planData?.categories?.length;
-        const [familyData, meData] = await Promise.all([
+        const needsCategories = !st.meData?.categories?.length;
+        const needsGoals = !st.goalsData;
+        const [familyData, meData, goalsData] = await Promise.all([
           api.getFamily(),
           needsCategories ? api.getMe().catch(() => null) : Promise.resolve(null),
+          needsGoals ? api.getGoals().catch(() => null) : Promise.resolve(null),
         ]);
         const cur = appStore.getState();
         const patch = { familyData };
@@ -139,6 +141,9 @@ export async function bootStrideApp(
           if (meData.user) {
             patch.user = { ...(meData.user || {}), ...(cur.user || {}) };
           }
+        }
+        if (goalsData) {
+          patch.goalsData = goalsData;
         }
         if (cur.todayData && Array.isArray(familyData?.inbox_requests)) {
           const pendingCount = familyData.inbox_requests.filter(
@@ -182,9 +187,10 @@ export async function bootStrideApp(
           activeHelpArticleId: null,
           activeActivityTimers: {},
           todayData: null,
-          planData: null,
           goalsData: null,
           goalDetail: null,
+          blueprints: null,
+          checkinsData: null,
           familyData: null,
           meData: null,
         });
@@ -203,9 +209,12 @@ export async function bootStrideApp(
 
     onQuickLog: async (payload) => {
       try {
-        const title = payload.title || "Activity";
+        const title = payload.title || "Habit";
         const wirePayload = { ...payload };
         delete wirePayload.title;
+        if (wirePayload.category_id === "") {
+          wirePayload.category_id = null;
+        }
         const res = await api.submitLog(wirePayload);
 
         if (res.queued_offline) {
@@ -268,10 +277,11 @@ export async function bootStrideApp(
             onSecondaryAction: nsa
               ? async () => {
                   const nextKind = nsa.kind || "duration";
+                  const nextCatId = nsa.category_id ?? null;
                   if (nextKind === "avoid") {
                     await actions.onQuickLog({
                       activity_id: nsa.activity_id,
-                      category_id: nsa.category_id,
+                      category_id: nextCatId,
                       minutes: 0,
                       outcome: "kept",
                       local_date: wirePayload.local_date,
@@ -281,7 +291,7 @@ export async function bootStrideApp(
                   } else if (nextKind === "count" || nextKind === "yes_no") {
                     await actions.onQuickLog({
                       activity_id: nsa.activity_id,
-                      category_id: nsa.category_id,
+                      category_id: nextCatId,
                       minutes: 0,
                       count_value: 1,
                       outcome: "done",
@@ -292,7 +302,7 @@ export async function bootStrideApp(
                   } else {
                     await actions.onQuickLog({
                       activity_id: nsa.activity_id,
-                      category_id: nsa.category_id,
+                      category_id: nextCatId,
                       minutes: Math.max(1, Number(nsa.suggested_minutes) || 15),
                       outcome: "logged",
                       local_date: wirePayload.local_date,
@@ -336,7 +346,7 @@ export async function bootStrideApp(
 
       await actions.onQuickLog({
         activity_id: act.activity_id,
-        category_id: act.category_id,
+        category_id: act.category_id ?? null,
         minutes,
         outcome: "logged",
         local_date: localDate,
@@ -381,8 +391,11 @@ export async function bootStrideApp(
     onCreateTask: async (payload) => {
       try {
         await api.createTask(payload);
-        showToast({ message: "Task added to your plan.", kind: "success" }, doc);
+        showToast({ message: "Task added.", kind: "success" }, doc);
         await refreshTabData("today");
+        if (appStore.getState().activeTab !== "today") {
+          await refreshTabData(appStore.getState().activeTab);
+        }
         renderCurrentScreen();
       } catch (err) {
         handleActionError(err);
@@ -404,6 +417,20 @@ export async function bootStrideApp(
           doc
         );
         await refreshTabData("today");
+        if (appStore.getState().activeTab !== "today") {
+          await refreshTabData(appStore.getState().activeTab);
+        }
+        renderCurrentScreen();
+      } catch (err) {
+        handleActionError(err);
+      }
+    },
+
+    onPostponeTask: async (taskId, payload) => {
+      try {
+        await api.postponeTask(taskId, payload);
+        showToast({ message: `Moved to ${payload.to_date}.`, kind: "info" }, doc);
+        await refreshTabData("today");
         renderCurrentScreen();
       } catch (err) {
         handleActionError(err);
@@ -419,14 +446,7 @@ export async function bootStrideApp(
           defaultToDate,
           triggerEl,
           onSelectReason: async ({ reason_code, to_date }) => {
-            try {
-              await api.postponeTask(task.task_id, { to_date, reason_code });
-              showToast({ message: `Moved to ${to_date}.`, kind: "info" }, doc);
-              await refreshTabData("today");
-              renderCurrentScreen();
-            } catch (err) {
-              handleActionError(err);
-            }
+            await actions.onPostponeTask(task.task_id, { to_date, reason_code });
           },
         },
         doc
@@ -449,17 +469,168 @@ export async function bootStrideApp(
       );
     },
 
-    onSelectPeriod: async (period) => {
-      appStore.setState({ selectedPlanPeriod: period });
-      await refreshTabData("plan");
-      renderCurrentScreen();
+    onOpenWizard: async ({ blueprintId = null, triggerEl = null, aiPlannerEnabled } = {}) => {
+      try {
+        let st = appStore.getState();
+        if (!st.blueprints) {
+          const bpRes = await api.listBlueprints().catch(() => null);
+          if (bpRes && Array.isArray(bpRes.blueprints)) {
+            appStore.setState({ blueprints: bpRes.blueprints });
+            st = appStore.getState();
+          }
+        }
+        const resolvedAi =
+          aiPlannerEnabled !== undefined
+            ? Boolean(aiPlannerEnabled)
+            : Boolean(st.goalsData?.ai_planner_enabled ?? st.meData?.ai_planner_enabled ?? false);
+        const categories = (st.meData?.categories || []).filter((c) => c && !c.archived);
+        openObjectiveWizard(doc, {
+          triggerEl,
+          localDate: st.todayData?.local_date || "2026-11-22",
+          categories,
+          blueprints: st.blueprints || undefined,
+          aiPlannerEnabled: resolvedAi,
+          weeklyCapacity: st.goalsData?.weekly_capacity || null,
+          weeklyCapacityHours:
+            st.meData?.weekly_capacity_hours ?? st.user?.weekly_capacity_hours ?? null,
+          initialBlueprintId: blueprintId,
+          onCustomizeBlueprint: actions.onCustomizeBlueprint,
+          onDraftWithAi: actions.onDraftWithAi,
+          onCommitPlan: actions.onCommitPlan,
+        });
+      } catch (err) {
+        handleActionError(err);
+      }
     },
 
-    onSaveBudget: async (payload) => {
+    onCustomizeBlueprint: async (blueprintId, payload) => {
+      return api.customizeBlueprint(blueprintId, payload);
+    },
+
+    onDraftWithAi: async (payload) => {
+      return api.draftObjectiveWithAi(payload);
+    },
+
+    onCommitPlan: async (planPayload) => {
+      const res = await api.createObjectivePlan(planPayload);
+      celebrate({ userPrefs: currentUserPrefs() }, doc, win);
+      showToast(
+        { message: `Objective "${res?.goal?.title || planPayload.title}" created.`, kind: "success" },
+        doc
+      );
+      await Promise.all([
+        refreshTabData("goals"),
+        refreshTabData("today"),
+        appStore.getState().checkinsData ? refreshTabData("checkins") : Promise.resolve(),
+      ]);
+      renderCurrentScreen();
+      return res;
+    },
+
+    onOpenCheckpoint: async (goalId, { triggerEl = null } = {}) => {
       try {
-        await api.saveBudget(payload);
-        showToast({ message: "Daily 100% time budget saved.", kind: "success" }, doc);
-        await refreshTabData("plan");
+        const st = appStore.getState();
+        const existingView = (st.goalsData?.goals || []).find(
+          (g) => g?.goal?.goal_id === goalId
+        );
+        const [preview, cpRes, fetchedView] = await Promise.all([
+          api.getCheckpointPreview(goalId),
+          api.listGoalCheckpoints(goalId).catch(() => ({ checkpoints: [] })),
+          existingView ? Promise.resolve(existingView) : api.getGoal(goalId).catch(() => null),
+        ]);
+        const prefs = currentUserPrefs();
+        openCheckpointModal(doc, {
+          triggerEl,
+          preview,
+          goalView: fetchedView || existingView || {},
+          checkpoints: Array.isArray(cpRes?.checkpoints) ? cpRes.checkpoints : [],
+          tone: prefs.tone || "balanced",
+          localDate: st.todayData?.local_date || preview?.window_end_date || "2026-11-22",
+          onSubmitCheckpoint: actions.onSubmitCheckpoint,
+        });
+      } catch (err) {
+        handleActionError(err);
+      }
+    },
+
+    onSubmitCheckpoint: async (goalId, payload) => {
+      const res = await api.submitCheckpoint(goalId, payload);
+      if (!res?.deduplicated) {
+        celebrate({ userPrefs: currentUserPrefs() }, doc, win);
+      }
+      showToast(
+        {
+          message: res?.deduplicated
+            ? "Check-in already recorded."
+            : `Check-in saved (+${res?.points_awarded ?? 15} pts).`,
+          kind: "success",
+        },
+        doc
+      );
+      await Promise.all([
+        refreshTabData("today"),
+        refreshTabData("goals"),
+        refreshTabData("checkins"),
+      ]);
+      renderCurrentScreen();
+      return res;
+    },
+
+    onExtendPhase: async (goalId, payload) => {
+      try {
+        await api.extendGoalPhase(goalId, payload);
+        showToast({ message: "Current phase extended.", kind: "success" }, doc);
+        const tab = appStore.getState().activeTab;
+        await Promise.all([
+          refreshTabData("goals"),
+          refreshTabData("today"),
+          tab === "checkins" ? refreshTabData("checkins") : Promise.resolve(),
+        ]);
+        renderCurrentScreen();
+      } catch (err) {
+        handleActionError(err);
+      }
+    },
+
+    onEnterRecovery: async (target = {}) => {
+      try {
+        const st = appStore.getState();
+        const localDate = target?.localDate || st.todayData?.local_date || "2026-11-22";
+        const recoveryUntil = shiftIsoDate(localDate, 6);
+        const candidates = target?.activity_id
+          ? [target]
+          : Array.isArray(target?.activities)
+            ? target.activities
+            : st.todayData?.activities || [];
+        const activeTargets = candidates.filter(
+          (a) => a && a.activity_id && !a.archived && a.habit_state !== "paused"
+        );
+        if (activeTargets.length === 0) {
+          showToast({ message: "No active habits available for 7-day recovery.", kind: "info" }, doc);
+          return;
+        }
+        await Promise.all(
+          activeTargets.map((a) =>
+            api.upsertActivity({
+              activity_id: a.activity_id,
+              title: a.title || "Habit",
+              kind: a.kind || "duration",
+              daily_target: Math.max(1, Number(a.daily_target ?? a.current_target) || 1),
+              recovery_until_date: recoveryUntil,
+            })
+          )
+        );
+        showToast(
+          {
+            message: `7-day Recovery active — 2-minute starters count as full adherence through ${recoveryUntil}.`,
+            kind: "success",
+          },
+          doc
+        );
+        await refreshTabData("today");
+        if (appStore.getState().activeTab !== "today") {
+          await refreshTabData(appStore.getState().activeTab);
+        }
         renderCurrentScreen();
       } catch (err) {
         handleActionError(err);
@@ -468,9 +639,38 @@ export async function bootStrideApp(
 
     onSaveActivity: async (payload) => {
       try {
-        await api.saveActivity(payload);
-        showToast({ message: "Activity saved.", kind: "success" }, doc);
-        await refreshTabData("plan");
+        await api.upsertActivity(payload);
+        showToast({ message: "Habit saved.", kind: "success" }, doc);
+        const tab = appStore.getState().activeTab;
+        await refreshTabData("today");
+        if (tab !== "today") {
+          await refreshTabData(tab);
+        }
+        renderCurrentScreen();
+      } catch (err) {
+        handleActionError(err);
+      }
+    },
+
+    onSelectCheckinsPeriod: async (period) => {
+      appStore.setState({ checkinsPeriod: period || "this_week" });
+      await refreshTabData("checkins");
+      renderCurrentScreen();
+    },
+
+    onSelectPeriod: async (period) => {
+      await actions.onSelectCheckinsPeriod(period);
+    },
+
+    onSubmitWeeklyReview: async (payload) => {
+      try {
+        await api.submitWeeklyReview(payload);
+        celebrate({ userPrefs: currentUserPrefs() }, doc, win);
+        showToast({ message: "Weekly review saved.", kind: "success" }, doc);
+        await refreshTabData("checkins");
+        if (appStore.getState().todayData) {
+          await refreshTabData("today");
+        }
         renderCurrentScreen();
       } catch (err) {
         handleActionError(err);
@@ -478,11 +678,18 @@ export async function bootStrideApp(
     },
 
     onSaveWeeklyReview: async (payload) => {
+      await actions.onSubmitWeeklyReview(payload);
+    },
+
+    onUpdateCapacity: async (payload) => {
       try {
-        await api.saveWeeklyReview(payload);
-        celebrate({ userPrefs: currentUserPrefs() }, doc, win);
-        showToast({ message: "Weekly review saved and next week pre-filled.", kind: "success" }, doc);
-        await refreshTabData("plan");
+        const res = await api.updateWeeklyCapacity(payload);
+        if (res?.user) {
+          const cur = appStore.getState();
+          appStore.setState({ user: { ...(cur.user || {}), ...res.user } });
+        }
+        showToast({ message: "Weekly capacity updated.", kind: "success" }, doc);
+        await refreshTabData(appStore.getState().activeTab);
         renderCurrentScreen();
       } catch (err) {
         handleActionError(err);
@@ -491,9 +698,12 @@ export async function bootStrideApp(
 
     onSaveGoal: async (payload) => {
       try {
-        await api.saveGoal(payload);
-        showToast({ message: "Goal created.", kind: "success" }, doc);
+        await api.upsertGoal(payload);
+        showToast({ message: "Objective saved.", kind: "success" }, doc);
         await refreshTabData("goals");
+        if (appStore.getState().todayData) {
+          await refreshTabData("today");
+        }
         renderCurrentScreen();
       } catch (err) {
         handleActionError(err);
@@ -503,7 +713,7 @@ export async function bootStrideApp(
     onCreateMetric: async (goalId, payload) => {
       try {
         await api.createMetric(goalId, payload);
-        showToast({ message: "Metric attached to goal.", kind: "success" }, doc);
+        showToast({ message: "Measure attached to objective.", kind: "success" }, doc);
         await refreshTabData("goals");
         renderCurrentScreen();
       } catch (err) {
@@ -511,9 +721,20 @@ export async function bootStrideApp(
       }
     },
 
-    onLogMeasurement: async (metricId, payload) => {
+    onUpdateMetric: async (goalId, metricId, payload) => {
       try {
-        const res = await api.logMeasurement(metricId, payload);
+        await api.updateMetric(goalId, metricId, payload);
+        showToast({ message: "Measure updated.", kind: "success" }, doc);
+        await refreshTabData("goals");
+        renderCurrentScreen();
+      } catch (err) {
+        handleActionError(err);
+      }
+    },
+
+    onRecordMeasurement: async (metricId, payload) => {
+      try {
+        const res = await api.recordMeasurement(metricId, payload);
         celebrate({ userPrefs: currentUserPrefs() }, doc, win);
         showToast(
           { message: `Measurement recorded (${res.progress_pct ?? 0}% toward target).`, kind: "success" },
@@ -524,6 +745,10 @@ export async function bootStrideApp(
       } catch (err) {
         handleActionError(err);
       }
+    },
+
+    onLogMeasurement: async (metricId, payload) => {
+      await actions.onRecordMeasurement(metricId, payload);
     },
 
     onCreateHousehold: async (payload) => {
@@ -559,15 +784,26 @@ export async function bootStrideApp(
       }
     },
 
+    onSendTaskRequest: async (payload) => {
+      await actions.onSendRequest(payload);
+    },
+
     onDecideRequest: async (requestId, payload) => {
       try {
         await api.decideTaskRequest(requestId, payload);
         showToast({ message: `Request ${payload.decision.replace("_", "-")}.`, kind: "success" }, doc);
         await refreshTabData("family");
+        if (payload.decision === "accept") {
+          await refreshTabData("today");
+        }
         renderCurrentScreen();
       } catch (err) {
         handleActionError(err);
       }
+    },
+
+    onDecideTaskRequest: async (requestId, payload) => {
+      await actions.onDecideRequest(requestId, payload);
     },
 
     onPromptDeclineRequest: (requestId, title, triggerEl) => {
@@ -656,7 +892,7 @@ export async function bootStrideApp(
     onSaveCategory: async (payload) => {
       try {
         await api.saveCategory(payload);
-        showToast({ message: "Category saved.", kind: "success" }, doc);
+        showToast({ message: "Life area saved.", kind: "success" }, doc);
         await refreshTabData("me");
         renderCurrentScreen();
       } catch (err) {
@@ -778,16 +1014,6 @@ export async function bootStrideApp(
   function renderCurrentScreen() {
     const st = appStore.getState();
     closeActiveHelpPopover(doc, { restoreFocus: false });
-    if (st.activeTab !== "help") {
-      const mediaEl = doc?.getElementById?.("stride-help-video") || null;
-      if (mediaEl && typeof mediaEl.pause === "function") {
-        try {
-          mediaEl.pause();
-        } catch (_err) {
-          /* Ignore media pause errors in synthetic DOMs */
-        }
-      }
-    }
     syncShellChrome(
       st,
       { onNavigate: (tab) => router && router.navigate(tab, { focusHeading: true }) },
@@ -820,17 +1046,17 @@ export async function bootStrideApp(
         actions,
         doc,
       });
-    } else if (st.activeTab === "plan") {
-      renderPlanView(viewRoot, {
-        data: st.planData,
+    } else if (st.activeTab === "goals") {
+      renderGoalsView(viewRoot, {
+        data: st.goalsData,
         state: st,
         onOpenHelp: actions.onOpenHelp,
         actions,
         doc,
       });
-    } else if (st.activeTab === "goals") {
-      renderGoalsView(viewRoot, {
-        data: st.goalsData,
+    } else if (st.activeTab === "checkins") {
+      renderCheckinsView(viewRoot, {
+        data: st.checkinsData,
         state: st,
         onOpenHelp: actions.onOpenHelp,
         actions,
@@ -933,22 +1159,13 @@ export async function bootStrideApp(
         await refreshTabData("today");
         st = appStore.getState();
       }
-      const rawCategories =
-        (st.meData?.categories?.length ? st.meData.categories : null) ||
-        (st.planData?.categories?.length ? st.planData.categories : null) ||
-        (st.todayData?.pace?.categories?.length
-          ? st.todayData.pace.categories.map((c) => ({
-              category_id: c.category_id,
-              name: c.name,
-              color: c.color,
-              archived: Boolean(c.archived),
-            }))
-          : []);
+      const rawCategories = st.meData?.categories?.length ? st.meData.categories : [];
       const categories = rawCategories.filter((c) => c && c.category_id && !c.archived);
 
       openQuickLogSheet(
         {
           activities: st.todayData?.activities || [],
+          tasks: st.todayData?.tasks || [],
           categories,
           localDate: st.todayData?.local_date || "2026-11-22",
           triggerEl: plusBtn,

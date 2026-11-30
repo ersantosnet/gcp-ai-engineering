@@ -91,9 +91,9 @@ class _AuthActor:
         )
 
     def first_category_id(self) -> str:
-        plan = self.get("/api/plan")
-        assert plan.status_code == 200, plan.text
-        return str(plan.json()["categories"][0]["category_id"])
+        me = self.get("/api/me")
+        assert me.status_code == 200, me.text
+        return str(me.json()["categories"][0]["category_id"])
 
 
 def test_goal_crud_upsert_and_linked_duration_and_avoid_activities(
@@ -105,7 +105,7 @@ def test_goal_crud_upsert_and_linked_duration_and_avoid_activities(
     cat_id = ana.first_category_id()
 
     gym_res = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": cat_id,
@@ -118,7 +118,7 @@ def test_goal_crud_upsert_and_linked_duration_and_avoid_activities(
     gym_id = gym_res.json()["activity"]["activity_id"]
 
     sugar_res = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No refined sugar",
             "category_id": cat_id,
@@ -229,7 +229,7 @@ def test_goal_linked_activity_ids_malformed_422_and_unowned_404_never_500(
     bob = _AuthActor(app, user_id="user_bob", email="bob@example.com", name="Bob")
     bob_cat = bob.first_category_id()
     bob_act = bob.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Bob secret run",
             "category_id": bob_cat,
@@ -959,7 +959,7 @@ def test_sqlite_and_firestore_exact_projection_parity(
         cat_id = actor.first_category_id()
 
         act1 = actor.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "title": "Run",
                 "category_id": cat_id,
@@ -969,7 +969,7 @@ def test_sqlite_and_firestore_exact_projection_parity(
             },
         ).json()["activity"]["activity_id"]
         act2 = actor.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "title": "No soda",
                 "category_id": cat_id,
@@ -1201,3 +1201,342 @@ def test_raw_nonfinite_json_bodies_return_422_never_500_across_goals_and_metrics
     assert len(repo.list_goals("user_ana", include_archived=True)) == 1
     assert len(repo.list_metrics("user_ana")) == 1
     assert repo.list_measurements("user_ana") == []
+
+
+def test_v2_update_metric_ownership_bounds_and_measure_kind_upgrades(
+    repo: StrideRepository,
+) -> None:
+    from stride.models import (
+        Activity,
+        GoalDraftHabit,
+        GoalDraftMetric,
+        GoalDraftPlan,
+        MetricUpdateRequest,
+        User,
+    )
+    from stride.services.goals_service import (
+        ResourceNotFoundError,
+        create_objective_plan,
+        update_metric,
+    )
+
+    clock = FixedClock("2026-11-10T10:00:00Z")
+    ana = repo.upsert_user(
+        User(user_id="user_ana", email="ana@example.com", name="Ana", timezone="UTC")
+    )
+    bob = repo.upsert_user(
+        User(user_id="user_bob", email="bob@example.com", name="Bob", timezone="UTC")
+    )
+    bob_act = repo.upsert_activity(
+        bob.user_id,
+        Activity(
+            activity_id="act_bob_secret",
+            user_id=bob.user_id,
+            title="Bob Practice",
+            kind="duration",
+            daily_target=30,
+            created_local_date="2026-11-10",
+        ),
+    )
+
+    committed = create_objective_plan(
+        repo,
+        clock,
+        ana,
+        GoalDraftPlan(
+            title="Learn Spanish",
+            start_date="2026-11-10",
+            target_date="2027-02-10",
+            metrics=[
+                GoalDraftMetric(
+                    name="CEFR Level",
+                    unit="level",
+                    measure_kind="ordinal",
+                    direction="increase",
+                    baseline=0.0,
+                    target=2.0,
+                    ordinal_labels=["A1", "A2", "B1", "B2"],
+                    cadence="monthly",
+                )
+            ],
+            habits=[
+                GoalDraftHabit(
+                    title="Spanish Speaking",
+                    kind="duration",
+                    daily_target=30,
+                    schedule_mode="times_per_week",
+                    frequency_target=4,
+                    schedule_days=[],
+                )
+            ],
+        ),
+    )
+    goal = committed.goal
+    metric = committed.metrics[0]
+    habit = committed.activities[0]
+
+    # Update target, ordinal_labels, cadence, and bounds cleanly
+    updated = update_metric(
+        repo,
+        clock,
+        ana,
+        goal.goal_id,
+        metric.metric_id,
+        MetricUpdateRequest(
+            name="Spanish Fluency",
+            target=3.0,
+            ordinal_labels=["A1", "A2", "B1", "B2"],
+            cadence="every_two_weeks",
+        ),
+    )
+    assert updated.name == "Spanish Fluency"
+    assert updated.target == 3.0
+    assert updated.cadence == "every_two_weeks"
+
+    # Switch to cumulative metric linked to owned habit
+    cum_updated = update_metric(
+        repo,
+        clock,
+        ana,
+        goal.goal_id,
+        metric.metric_id,
+        MetricUpdateRequest(
+            measure_kind="cumulative",
+            unit="hrs",
+            baseline=0.0,
+            target=50.0,
+            source_activity_ids=[habit.activity_id],
+            cumulative_source_field="hours",
+        ),
+    )
+    assert cum_updated.measure_kind == "cumulative"
+    assert cum_updated.cumulative_source_field == "hours"
+    assert cum_updated.source_activity_ids == [habit.activity_id]
+
+    # Cross-tenant 404 (Bob trying to update Ana's metric; Ana using Bob's activity or wrong goal)
+    with pytest.raises(ResourceNotFoundError):
+        update_metric(
+            repo, clock, bob, goal.goal_id, metric.metric_id, MetricUpdateRequest(target=60.0)
+        )
+    with pytest.raises(ResourceNotFoundError):
+        update_metric(
+            repo,
+            clock,
+            ana,
+            goal.goal_id,
+            metric.metric_id,
+            MetricUpdateRequest(source_activity_ids=[bob_act.activity_id]),
+        )
+    with pytest.raises(ResourceNotFoundError):
+        update_metric(
+            repo, clock, ana, "goal_missing", metric.metric_id, MetricUpdateRequest(target=60.0)
+        )
+
+    # Validation error 422 on inverted direction (target <= baseline for increase)
+    with pytest.raises(GoalsValidationError):
+        update_metric(
+            repo, clock, ana, goal.goal_id, metric.metric_id, MetricUpdateRequest(baseline=80.0)
+        )
+
+
+def test_v2_archive_or_pause_goal_zero_denominator_penalty_and_every_n_days_reanchor(
+    repo: StrideRepository,
+) -> None:
+    from stride.models import (
+        GoalDraftHabit,
+        GoalDraftMetric,
+        GoalDraftPlan,
+        User,
+    )
+    from stride.services.consistency_service import compute_activity_period_stats
+    from stride.services.goals_service import (
+        archive_or_pause_goal,
+        create_objective_plan,
+        list_due_checkpoints,
+    )
+
+    clock = FixedClock("2026-11-02T09:00:00Z")
+    ana = repo.upsert_user(
+        User(user_id="user_ana", email="ana@example.com", name="Ana", timezone="UTC")
+    )
+    committed = create_objective_plan(
+        repo,
+        clock,
+        ana,
+        GoalDraftPlan(
+            title="Strength Base",
+            start_date="2026-11-02",
+            target_date="2026-12-28",
+            metrics=[
+                GoalDraftMetric(
+                    name="Deadlift",
+                    unit="kg",
+                    direction="increase",
+                    baseline=80.0,
+                    target=120.0,
+                )
+            ],
+            habits=[
+                GoalDraftHabit(
+                    title="Barbell Session",
+                    kind="duration",
+                    daily_target=45,
+                    schedule_mode="every_n_days",
+                    frequency_target=3,
+                    schedule_days=[],
+                ),
+                GoalDraftHabit(
+                    title="Daily Mobility",
+                    kind="yes_no",
+                    daily_target=1,
+                    schedule_mode="fixed_days",
+                    schedule_days=[0, 1, 2, 3, 4, 5, 6],
+                ),
+            ],
+        ),
+    )
+    goal_id = committed.goal.goal_id
+    barbell_id = committed.activities[0].activity_id
+    mobility_id = committed.activities[1].activity_id
+    assert committed.activities[0].cycle_anchor_date == "2026-11-02"
+
+    # Pause goal -> linked habits become paused (0 denominator penalty!) and due checkpoints suppressed
+    clock.set_utc("2026-11-10T09:00:00Z")
+    paused_goal = archive_or_pause_goal(repo, clock, ana, goal_id, "paused")
+    assert paused_goal.status == "paused"
+    assert list_due_checkpoints(repo, clock, ana) == []
+
+    paused_barbell = repo.get_activity(ana.user_id, barbell_id)
+    paused_mobility = repo.get_activity(ana.user_id, mobility_id)
+    assert paused_barbell is not None and paused_barbell.habit_state == "paused"
+    assert paused_mobility is not None and paused_mobility.habit_state == "paused"
+
+    # Zero denominator penalty while paused
+    stats_paused = compute_activity_period_stats(
+        paused_mobility, [], "2026-11-10", "2026-11-16", as_of_date="2026-11-16"
+    )
+    assert stats_paused.planned_actions == 0
+    assert stats_paused.missed_actions == 0
+
+    # Resume goal on 2026-11-17 -> habits restored to 'building' and every_n_days re-anchored to today_local!
+    clock.set_utc("2026-11-17T09:00:00Z")
+    resumed_goal = archive_or_pause_goal(repo, clock, ana, goal_id, "active")
+    assert resumed_goal.status == "active"
+    assert resumed_goal.next_checkpoint_date is not None
+    assert resumed_goal.next_checkpoint_date > "2026-11-17"
+
+    resumed_barbell = repo.get_activity(ana.user_id, barbell_id)
+    resumed_mobility = repo.get_activity(ana.user_id, mobility_id)
+    assert resumed_barbell is not None and resumed_barbell.habit_state == "building"
+    assert resumed_barbell.cycle_anchor_date == "2026-11-17"
+    assert resumed_mobility is not None and resumed_mobility.habit_state == "building"
+
+
+def test_v2_enriched_goal_attaches_diagnostic_piecewise_curve_and_zero_book_jargon(
+    repo: StrideRepository,
+) -> None:
+    from stride.models import (
+        DraftPhaseHabitOverride,
+        DraftPhaseMetricTarget,
+        GoalDraftHabit,
+        GoalDraftMetric,
+        GoalDraftPhase,
+        GoalDraftPlan,
+        GoalDraftTask,
+        User,
+    )
+    from stride.services.goals_service import (
+        create_objective_plan,
+        get_enriched_goal,
+        list_enriched_goals,
+    )
+
+    clock = FixedClock("2026-11-02T09:00:00Z")
+    ana = repo.upsert_user(
+        User(user_id="user_ana", email="ana@example.com", name="Ana", timezone="UTC")
+    )
+    committed = create_objective_plan(
+        repo,
+        clock,
+        ana,
+        GoalDraftPlan(
+            title="Half Marathon",
+            start_date="2026-11-02",
+            target_date="2026-12-27",
+            metrics=[
+                GoalDraftMetric(
+                    name="Weekly km",
+                    unit="km",
+                    direction="increase",
+                    baseline=15.0,
+                    target=30.0,
+                )
+            ],
+            phases=[
+                GoalDraftPhase(
+                    title="Base",
+                    start_date="2026-11-02",
+                    end_date="2026-11-29",
+                    metric_targets=[
+                        DraftPhaseMetricTarget(metric_name="Weekly km", target_value=25.0)
+                    ],
+                    habit_overrides=[
+                        DraftPhaseHabitOverride(habit_title="Easy Run", daily_target=35)
+                    ],
+                ),
+                GoalDraftPhase(
+                    title="Peak",
+                    start_date="2026-11-30",
+                    end_date="2026-12-27",
+                    metric_targets=[
+                        DraftPhaseMetricTarget(metric_name="Weekly km", target_value=30.0)
+                    ],
+                    habit_overrides=[
+                        DraftPhaseHabitOverride(habit_title="Easy Run", daily_target=50)
+                    ],
+                ),
+            ],
+            habits=[
+                GoalDraftHabit(
+                    title="Easy Run",
+                    kind="duration",
+                    daily_target=35,
+                    schedule_mode="times_per_week",
+                    frequency_target=3,
+                    schedule_days=[],
+                )
+            ],
+            tasks=[
+                GoalDraftTask(
+                    title="Register for race",
+                    due_offset_days=5,
+                    phase_label="Base",
+                )
+            ],
+        ),
+    )
+    goal_id = committed.goal.goal_id
+    met_id = committed.metrics[0].metric_id
+
+    clock.set_utc("2026-11-16T09:00:00Z")
+    detail = get_enriched_goal(repo, clock, ana, goal_id)
+    listed = list_enriched_goals(repo, clock, ana).goals
+    assert len(listed) == 1
+    for view in (detail, listed[0]):
+        assert view.diagnostic is not None
+        assert view.active_phase is not None and view.active_phase.title == "Base"
+        assert view.checkpoints_count == 0
+        assert met_id in view.expected_curve
+        assert len(view.expected_curve[met_id]) >= 3
+        assert len(view.linked_tasks) == 1
+        assert view.linked_tasks[0].phase_id == committed.goal.phases[0].phase_id
+        for text_blob in (
+            view.diagnostic.headline,
+            view.diagnostic.summary,
+            view.momentum_signal.summary,
+        ):
+            lowered = text_blob.lower()
+            assert "atomic habits" not in lowered
+            assert "james clear" not in lowered
+            assert "plateau of latent potential" not in lowered
+

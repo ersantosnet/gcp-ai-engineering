@@ -4,11 +4,12 @@
 import { createOutbox, generateIdempotencyKey } from "./outbox.js";
 
 export class ApiError extends Error {
-  constructor(status, message, detail = null) {
+  constructor(status, message, detail = null, payload = null) {
     super(message || `HTTP ${status}`);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
+    this.payload = payload;
   }
 }
 
@@ -38,7 +39,24 @@ function extractErrorMessage(status, data) {
   if (status === 404) return "Requested item was not found.";
   if (status === 422) return "Please check the form values and try again.";
   if (status === 429) return "Too many requests. Please wait a moment.";
+  if (status === 502) return "Upstream draft service returned an unexpected response.";
+  if (status === 503) return "Optional AI drafting is currently unavailable.";
   return `Request failed (HTTP ${status}).`;
+}
+
+function toQueryString(params) {
+  if (params instanceof URLSearchParams) {
+    return params.toString();
+  }
+  const qs = new URLSearchParams();
+  if (params && typeof params === "object") {
+    for (const [key, val] of Object.entries(params)) {
+      if (val !== undefined && val !== null && val !== "") {
+        qs.set(key, String(val));
+      }
+    }
+  }
+  return qs.toString();
 }
 
 export function createApiClient({
@@ -57,7 +75,7 @@ export function createApiClient({
   async function syncQueueCount() {
     const count = await activeOutbox.getPendingCount({ userId: currentStoreUserId() });
     if (store) {
-      store.setState({ offlineQueueCount: count });
+      store.setState({ offlineQueueCount: count, outboxCount: count });
     }
     return count;
   }
@@ -104,7 +122,8 @@ export function createApiClient({
       throw new ApiError(
         res.status,
         extractErrorMessage(res.status, data),
-        data?.detail ?? data
+        data?.detail ?? data,
+        data
       );
     }
 
@@ -179,6 +198,18 @@ export function createApiClient({
     return summary;
   }
 
+  const undoLog = (entryId) => post(`/api/log/${encodeURIComponent(entryId)}/undo`, {});
+  const getGoal = (goalId) => get(`/api/goals/${encodeURIComponent(goalId)}`);
+  const upsertGoal = (payload) => post("/api/goals", payload);
+  const recordMeasurement = (metricId, payload) =>
+    post(`/api/metrics/${encodeURIComponent(metricId)}/measurements`, payload);
+  const upsertActivity = (payload) => post("/api/activities", payload);
+  const submitWeeklyReview = (payload) => post("/api/checkins/weekly-review", payload);
+  const updateSettings = (payload) => post("/api/me/settings", payload);
+  const upsertCategory = (payload) => post("/api/me/categories", payload);
+  const registerPushSubscription = (payload) => post("/api/me/push-subscriptions", payload);
+  const exportData = () => get("/api/me/export");
+
   return {
     get,
     post,
@@ -201,7 +232,9 @@ export function createApiClient({
     getToday: () => get("/api/today"),
     submitLog,
     logTimeEntry: submitLog,
-    undoLog: (entryId) => post(`/api/log/${encodeURIComponent(entryId)}/undo`, {}),
+    logEntry: submitLog,
+    undoLog,
+    undoEntry: undoLog,
     createTask: (payload) => post("/api/tasks", payload),
     completeTask: (taskId, payload = {}) =>
       post(`/api/tasks/${encodeURIComponent(taskId)}/complete`, {
@@ -213,28 +246,51 @@ export function createApiClient({
     hardTimer: (taskId, payload) =>
       post(`/api/tasks/${encodeURIComponent(taskId)}/hard-timer`, payload),
 
-    /* 3. Plan, Budget, Capacity Strip & Weekly Review */
-    getPlan: (period = "today", weekStart = "") => {
-      const qs = new URLSearchParams({ period });
+    /* 3. Objectives, Phases, Metrics, Checkpoints, Blueprints, AI Draft & Activities */
+    getGoals: (includeArchived = false) =>
+      get(includeArchived ? "/api/goals?include_archived=true" : "/api/goals"),
+    getGoal,
+    getGoalDetail: getGoal,
+    upsertGoal,
+    saveGoal: upsertGoal,
+    createObjectivePlan: (payload) => post("/api/goals/plan", payload),
+    createMetric: (goalId, payload) =>
+      post(`/api/goals/${encodeURIComponent(goalId)}/metrics`, payload),
+    updateMetric: (goalId, metricId, payload) =>
+      post(
+        `/api/goals/${encodeURIComponent(goalId)}/metrics/${encodeURIComponent(metricId)}`,
+        payload
+      ),
+    recordMeasurement,
+    logMeasurement: recordMeasurement,
+    extendGoalPhase: (goalId, payload) =>
+      post(`/api/goals/${encodeURIComponent(goalId)}/phases/extend`, payload),
+    getCheckpointPreview: (goalId) =>
+      get(`/api/goals/${encodeURIComponent(goalId)}/checkpoint-preview`),
+    submitCheckpoint: (goalId, payload) =>
+      post(`/api/goals/${encodeURIComponent(goalId)}/checkpoints`, payload),
+    listGoalCheckpoints: (goalId) =>
+      get(`/api/goals/${encodeURIComponent(goalId)}/checkpoints`),
+    listBlueprints: () => get("/api/blueprints"),
+    customizeBlueprint: (blueprintId, payload = {}) =>
+      post(`/api/blueprints/${encodeURIComponent(blueprintId)}/customize`, payload),
+    draftObjectiveWithAi: (payload) => post("/api/goals/ai-draft", payload),
+    upsertActivity,
+    saveActivity: upsertActivity,
+
+    /* 4. Check-ins Hub, Sunday Weekly Review & Optional Weekly Capacity */
+    getCheckins: (period = "this_week", weekStart = "") => {
+      const qs = new URLSearchParams({ period: period || "this_week" });
       if (weekStart) {
         qs.set("week_start", weekStart);
       }
-      return get(`/api/plan?${qs.toString()}`);
+      return get(`/api/checkins?${qs.toString()}`);
     },
-    saveBudget: (payload) => post("/api/plan/budget", payload),
-    saveActivity: (payload) => post("/api/plan/activities", payload),
-    saveWeeklyReview: (payload) => post("/api/plan/weekly-review", payload),
+    submitWeeklyReview,
+    saveWeeklyReview: submitWeeklyReview,
+    updateWeeklyCapacity: (payload) => post("/api/me/capacity", payload),
 
-    /* 4. Goals & Measurements */
-    getGoals: () => get("/api/goals"),
-    getGoalDetail: (goalId) => get(`/api/goals/${encodeURIComponent(goalId)}`),
-    saveGoal: (payload) => post("/api/goals", payload),
-    createMetric: (goalId, payload) =>
-      post(`/api/goals/${encodeURIComponent(goalId)}/metrics`, payload),
-    logMeasurement: (metricId, payload) =>
-      post(`/api/metrics/${encodeURIComponent(metricId)}/measurements`, payload),
-
-    /* 5. Family, Households, TaskRequests & Sharing */
+    /* 5. Family, Households, TaskRequests & Selective Accountability */
     getFamily: () => get("/api/family"),
     createHousehold: (payload) => post("/api/family/households", payload),
     inviteMember: (payload) => post("/api/family/invitations", payload),
@@ -243,12 +299,16 @@ export function createApiClient({
       post(`/api/family/requests/${encodeURIComponent(requestId)}/decide`, payload),
     sendCheer: (payload) => post("/api/family/cheers", payload),
 
-    /* 6. Me, Settings, Categories, Push, Export & Delete */
+    /* 6. Me, Settings, Life Areas, Push, Export & Delete */
     getMe: () => get("/api/me"),
-    saveSettings: (payload) => post("/api/me/settings", payload),
-    saveCategory: (payload) => post("/api/me/categories", payload),
-    savePushSubscription: (payload) => post("/api/me/push-subscriptions", payload),
-    exportUserData: () => get("/api/me/export"),
+    updateSettings,
+    saveSettings: updateSettings,
+    upsertCategory,
+    saveCategory: upsertCategory,
+    registerPushSubscription,
+    savePushSubscription: registerPushSubscription,
+    exportData,
+    exportUserData: exportData,
     deleteAccount: async (confirmWord = "DELETE") => {
       const res = await post("/api/me/delete-account", { confirm: confirmWord });
       if (store) {
@@ -257,10 +317,14 @@ export function createApiClient({
       return res;
     },
 
-    /* 7. Stateless Calendar Link */
+    /* 7. Stateless Calendar Link & ICS Export */
     getCalendarLink: (params) => {
-      const qs = params instanceof URLSearchParams ? params : new URLSearchParams(params);
-      return get(`/api/calendar/link?${qs.toString()}`);
+      const qs = toQueryString(params);
+      return get(qs ? `/api/calendar/link?${qs}` : "/api/calendar/link");
+    },
+    getCalendarIcsUrl: (params) => {
+      const qs = toQueryString(params);
+      return qs ? `/api/calendar/ics?${qs}` : "/api/calendar/ics";
     },
   };
 }

@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import random
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from html.parser import HTMLParser
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -35,6 +37,7 @@ from .conftest import (
     NodeTestRunner,
     StrideE2EClient,
     expand_hex_color,
+    load_stride_symbol,
     parse_css_theme_tokens,
     strip_js_comments,
     wcag_contrast_ratio,
@@ -141,7 +144,7 @@ def test_t2_fa1_01_static_assets_zero_unsafe_dom_dialogs_storage_or_inline() -> 
 def test_t2_fa1_02_csp_and_security_headers_forbid_unsafe_inline_and_unsafe_eval(
     anon_client: StrideE2EClient,
 ) -> None:
-    for path in ("/", "/prototype.html", "/manifest.webmanifest", "/sw.js", "/api/health"):
+    for path in ("/", "/manifest.webmanifest", "/sw.js", "/static/css/tokens.css", "/api/health"):
         res = anon_client.get(path)
         assert res.status_code == 200, f"{path} returned {res.status_code}: {res.text}"
         csp = res.headers.get("content-security-policy", "")
@@ -155,6 +158,13 @@ def test_t2_fa1_02_csp_and_security_headers_forbid_unsafe_inline_and_unsafe_eval
         assert res.headers.get("x-frame-options", "").upper() == "DENY"
         if path.startswith("/api/"):
             assert "no-store" in res.headers.get("cache-control", "").lower()
+
+    missing_html = anon_client.get("/unknown-shell.html")
+    assert missing_html.status_code == 404
+    missing_csp = missing_html.headers.get("content-security-policy", "")
+    assert "default-src 'self'" in missing_csp and "unsafe-inline" not in missing_csp
+    assert missing_html.headers.get("x-content-type-options", "").lower() == "nosniff"
+    assert missing_html.headers.get("x-frame-options", "").upper() == "DENY"
 
 
 def test_t2_fa1_03_tokens_css_wcag_aa_contrast_boundary_light_and_dark() -> None:
@@ -239,33 +249,52 @@ def test_t2_fa1_04_copy_tone_boundary_identical_numbers_and_invalid_tone_422(
     assert bad_theme.status_code == 422
 
     auth_client.post("/api/me/settings", json={"timezone": "UTC"})
-    e2e_harness.clock.set_local("2026-11-16", "14:30", "UTC")
+    e2e_harness.clock.set_local("2026-11-16", "09:00", "UTC")
     cats = auth_client.category_map()
-    work_id = cats["Core work"]["category_id"]
-    house_id = cats["Housekeeping"]["category_id"]
     self_id = cats["Self-improvement"]["category_id"]
-    other_id = cats["Other"]["category_id"]
 
-    auth_client.post(
-        "/api/plan/activities",
-        json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60, "quick_increments": [15, 30, 60]},
-    )
-    auth_client.post("/api/log", json={"category_id": work_id, "minutes": 120, "idempotency_key": "t-w"})
-    auth_client.post("/api/log", json={"category_id": house_id, "minutes": 90, "idempotency_key": "t-h"})
-    auth_client.post("/api/log", json={"category_id": self_id, "minutes": 25, "idempotency_key": "t-s"})
-    auth_client.post("/api/log", json={"category_id": other_id, "minutes": 30, "idempotency_key": "t-o"})
+    plan = auth_client.post(
+        "/api/goals/plan",
+        json={
+            "title": "Strength Consistency",
+            "why": "Energy",
+            "target_date": "2027-02-15",
+            "metrics": [
+                {
+                    "name": "Weekly Gym Sessions",
+                    "unit": "sessions",
+                    "direction": "increase",
+                    "baseline": 0.0,
+                    "target": 40.0,
+                    "cadence": "weekly",
+                }
+            ],
+            "habits": [
+                {
+                    "title": "Gym",
+                    "category_id": self_id,
+                    "kind": "duration",
+                    "daily_target": 60,
+                    "schedule_days": [0, 1, 2, 3, 4, 5, 6],
+                    "quick_increments": [15, 30, 60],
+                }
+            ],
+        },
+    ).json()
+    goal_id = plan["goal"]["goal_id"]
+    e2e_harness.clock.set_local("2026-11-18", "14:30", "UTC")
 
     num_tokens_by_tone: list[list[str]] = []
     prose_by_tone: list[str] = []
     for tone in ("supportive", "balanced", "direct"):
         res = auth_client.post("/api/me/settings", json={"tone": tone})
         assert res.status_code == 200, res.text
-        msg = auth_client.get("/api/today").json()["pace"]["catch_up_step"]["message"]
+        msg = auth_client.get(f"/api/goals/{goal_id}").json()["diagnostic"]["summary"]
         prose_by_tone.append(msg)
         num_tokens_by_tone.append(sorted(re.findall(r"\d+", msg)))
 
     assert num_tokens_by_tone[0] == num_tokens_by_tone[1] == num_tokens_by_tone[2]
-    assert len(set(prose_by_tone)) >= 2
+    assert len(set(prose_by_tone)) == 3
 
 
 def test_t2_fa1_05_outbox_double_replay_idempotency_three_not_six(
@@ -277,11 +306,11 @@ def test_t2_fa1_05_outbox_double_replay_idempotency_three_not_six(
     cats = auth_client.category_map()
     self_id = cats["Self-improvement"]["category_id"]
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     no_sugar = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
 
@@ -514,9 +543,12 @@ def test_t2_fa2_03_oauth_uninvited_email_rejected_403_vs_invited_first_login_see
     admin_cb = admin.oauth_login(email="admin@example.com", name="Admin")
     assert admin_cb.status_code in (302, 303, 307)
 
-    plan_1 = admin.get("/api/plan?period=today").json()
-    assert len(plan_1["categories"]) == 4
-    assert sorted(a["percent"] for a in plan_1["budget"]["allocations"]) == [10.0, 20.0, 30.0, 40.0]
+    assert admin.get("/api/plan?period=today").status_code == 404
+    assert admin.post("/api/plan/budget", json={}).status_code == 404
+
+    me_1 = admin.get("/api/me").json()
+    assert len(me_1["categories"]) == 4
+    assert me_1["user"]["weekly_capacity_hours"] == 15.0
 
     hh_res = admin.post("/api/family/households", json={"name": "Invite Gate Home"})
     assert hh_res.status_code == 200, hh_res.text
@@ -531,37 +563,22 @@ def test_t2_fa2_03_oauth_uninvited_email_rejected_403_vs_invited_first_login_see
     assert member_cb.status_code in (302, 303, 307), member_cb.text
     assert invited_member.get("/api/family").json()["role"] == "member"
 
-    member_plan = invited_member.get("/api/plan?period=today").json()
-    assert len(member_plan["categories"]) == 4
-    assert {c["name"] for c in member_plan["categories"]} == {
+    member_me = invited_member.get("/api/me").json()
+    assert len(member_me["categories"]) == 4
+    assert {c["name"] for c in member_me["categories"]} == {
         "Core work",
         "Housekeeping",
         "Self-improvement",
         "Other",
     }
-    assert member_plan["budget"]["tracked_hours_per_day"] == 10.0
-    assert sorted(a["percent"] for a in member_plan["budget"]["allocations"]) == [
-        10.0,
-        20.0,
-        30.0,
-        40.0,
-    ]
-    cat_name_by_id = {c["category_id"]: c["name"] for c in member_plan["categories"]}
-    pct_by_name = {
-        cat_name_by_id[a["category_id"]]: a["percent"]
-        for a in member_plan["budget"]["allocations"]
-    }
-    assert pct_by_name == {
-        "Core work": 40.0,
-        "Housekeeping": 30.0,
-        "Self-improvement": 20.0,
-        "Other": 10.0,
-    }
+    assert member_me["user"]["weekly_capacity_hours"] == 15.0
+    member_chk = invited_member.get("/api/checkins?period=this_week").json()
+    assert member_chk["weekly_capacity"]["weekly_capacity_hours"] == 15.0
 
     invited_member.logout()
     second_cb = invited_member.oauth_login(email="stranger@example.com", name="Stranger")
     assert second_cb.status_code in (302, 303, 307)
-    assert len(invited_member.get("/api/plan?period=today").json()["categories"]) == 4
+    assert len(invited_member.get("/api/me").json()["categories"]) == 4
 
 
 def test_t2_fa2_04_scheme_aware_session_cookies_http_vs_https_and_logout_revocation(
@@ -629,18 +646,35 @@ def test_t2_fa2_05_csrf_missing_or_tampered_403_and_unauthenticated_post_401(
         ("/api/tasks/tsk_1/postpone", {"to_date": "2026-11-17", "reason_code": "low_energy"}),
         ("/api/tasks/tsk_1/hard-timer", {"action": "start"}),
         (
-            "/api/plan/budget",
-            {"tracked_hours_per_day": 10.0, "allocations": [{"category_id": "cat_1", "percent": 100.0}]},
-        ),
-        (
-            "/api/plan/activities",
+            "/api/activities",
             {"title": "A", "category_id": "cat_1", "kind": "duration", "daily_target": 30},
         ),
         (
-            "/api/plan/weekly-review",
+            "/api/checkins/weekly-review",
             {"week_start_date": "2026-11-16", "wins_note": "W", "misses_note": "M", "adjustment_note": "A"},
         ),
+        ("/api/me/capacity", {"weekly_capacity_hours": 15.0}),
         ("/api/goals", {"title": "G", "why": "W", "target_date": "2027-01-01"}),
+        (
+            "/api/goals/plan",
+            {
+                "title": "G",
+                "why": "W",
+                "target_date": "2027-01-01",
+                "metrics": [
+                    {
+                        "name": "M",
+                        "unit": "u",
+                        "direction": "increase",
+                        "baseline": 0.0,
+                        "target": 10.0,
+                        "cadence": "weekly",
+                    }
+                ],
+            },
+        ),
+        ("/api/goals/ai-draft", {"user_goal": "Run a 10K in 8 weeks"}),
+        ("/api/blueprints/weight_loss/customize", {}),
         (
             "/api/goals/goal_1/metrics",
             {
@@ -652,6 +686,9 @@ def test_t2_fa2_05_csrf_missing_or_tampered_403_and_unauthenticated_post_401(
                 "cadence": "weekly",
             },
         ),
+        ("/api/goals/goal_1/metrics/met_1", {"name": "Weight"}),
+        ("/api/goals/goal_1/phases/extend", {"phase_id": "ph_1", "extra_days": 7}),
+        ("/api/goals/goal_1/checkpoints", {"idempotency_key": "cp-csrf-1"}),
         ("/api/metrics/met_1/measurements", {"value": 71.2}),
         ("/api/family/households", {"name": "H"}),
         ("/api/family/invitations", {"email": "eri@example.com", "role": "member"}),
@@ -665,6 +702,7 @@ def test_t2_fa2_05_csrf_missing_or_tampered_403_and_unauthenticated_post_401(
             },
         ),
         ("/api/family/requests/req_1/decide", {"decision": "decline", "decline_reason": "low_energy"}),
+        ("/api/family/cheers", {"recipient_user_id": "user_2", "cheer_code": "streak"}),
         ("/api/me/settings", {"tone": "balanced"}),
         ("/api/me/categories", {"name": "Focus", "color": "#2F66D0", "icon": "star"}),
         (
@@ -681,9 +719,9 @@ def test_t2_fa2_05_csrf_missing_or_tampered_403_and_unauthenticated_post_401(
         ("/api/me/delete-account", {"confirm": "DELETE"}),
         ("/api/auth/logout", {}),
     ]
-    assert len(protected_posts) == 21
+    assert len(protected_posts) == 28
     for idx, (path, body) in enumerate(protected_posts):
-        if idx == 11:
+        if idx > 0 and idx % 9 == 0:
             anon_client.rotate_network_ip()
             user_a.rotate_network_ip()
         r_unauth = anon_client.post(path, json=body, include_csrf=False)
@@ -706,9 +744,12 @@ def test_t2_fa2_06_disallowed_http_verbs_405_prod_dev_login_403_and_rate_limit_4
     make_harness: Callable[..., E2EHarness],
 ) -> None:
     actor = e2e_harness.make_actor()
-    assert actor.request("PUT", "/api/plan/budget", json={}).status_code == 405
+    assert actor.request("PUT", "/api/me/capacity", json={}).status_code == 405
     assert actor.request("DELETE", "/api/me").status_code == 405
     assert actor.request("PATCH", "/api/today", json={}).status_code == 405
+    assert actor.post("/api/plan/budget", json={}, include_csrf=False).status_code == 401
+    authed = e2e_harness.create_authenticated_actor(email="ana@example.com", name="Ana")
+    assert authed.post("/api/plan/budget", json={}).status_code == 404
 
     prod_harness = make_harness(app_env="production", local_dev_auth=False)
     prod_actor = prod_harness.make_actor()
@@ -729,87 +770,87 @@ def test_t2_fa2_06_disallowed_http_verbs_405_prod_dev_login_403_and_rate_limit_4
 
 
 # ===========================================================================
-# FA3: User-Defined Categories & TimeBudget 100% Validation (6 Tests)
+# FA3: User-Defined Categories, Weekly Capacity & Drift Thresholds (6 Tests)
 # ===========================================================================
 
 
-def test_t2_fa3_01_time_budget_allocations_not_summing_to_100_return_422(
+def test_t2_fa3_01_deleted_plan_budget_routes_404_and_weekly_capacity_bounds(
     auth_client: StrideE2EClient,
 ) -> None:
-    cats = auth_client.category_map()
-    ids = [
-        cats["Core work"]["category_id"],
-        cats["Housekeeping"]["category_id"],
-        cats["Self-improvement"]["category_id"],
-        cats["Other"]["category_id"],
-    ]
-    bad_allocation_sets = [
-        [{"category_id": ids[0], "percent": 40}, {"category_id": ids[1], "percent": 30}, {"category_id": ids[2], "percent": 20}, {"category_id": ids[3], "percent": 9}],
-        [{"category_id": ids[0], "percent": 40}, {"category_id": ids[1], "percent": 30}, {"category_id": ids[2], "percent": 20}, {"category_id": ids[3], "percent": 11}],
-        [],
-        [{"category_id": ids[0], "percent": 110}, {"category_id": ids[1], "percent": -10}, {"category_id": ids[2], "percent": 0}, {"category_id": ids[3], "percent": 0}],
-    ]
-    for bad_allocs in bad_allocation_sets:
-        res = auth_client.post(
-            "/api/plan/budget",
-            json={"tracked_hours_per_day": 10.0, "allocations": bad_allocs},
-        )
-        assert res.status_code == 422, f"Expected 422 for {bad_allocs}, got {res.status_code}"
+    assert auth_client.get("/api/plan?period=today").status_code == 404
+    assert auth_client.post("/api/plan/budget", json={"tracked_hours_per_day": 10.0}).status_code == 404
+    assert auth_client.post("/api/plan/activities", json={"title": "Legacy"}).status_code == 404
+    assert auth_client.post("/api/plan/weekly-review", json={}).status_code == 404
 
-    preserved = auth_client.get("/api/plan?period=today").json()["budget"]
-    assert sorted(a["percent"] for a in preserved["allocations"]) == [10.0, 20.0, 30.0, 40.0]
+    for bad_hours in (0.0, -4.0, 0.5, 112.5, True):
+        r = auth_client.post("/api/me/capacity", json={"weekly_capacity_hours": bad_hours})
+        assert r.status_code == 422, f"Expected 422 for weekly_capacity_hours={bad_hours!r}, got {r.status_code}"
+
+    # Preserved default after invalid writes.
+    assert auth_client.get("/api/me").json()["user"]["weekly_capacity_hours"] == 15.0
+
+    # Exact valid bounds: 1.0h, 112.0h, and explicit None (null).
+    r_min = auth_client.post("/api/me/capacity", json={"weekly_capacity_hours": 1.0})
+    assert r_min.status_code == 200 and r_min.json()["user"]["weekly_capacity_hours"] == 1.0
+
+    r_max = auth_client.post("/api/me/capacity", json={"weekly_capacity_hours": 112.0})
+    assert r_max.status_code == 200 and r_max.json()["user"]["weekly_capacity_hours"] == 112.0
+
+    # Omitting weekly_capacity_hours in /api/me/settings preserves existing value; explicit null clears it.
+    assert auth_client.post("/api/me/settings", json={"tone": "direct"}).status_code == 200
+    assert auth_client.get("/api/me").json()["user"]["weekly_capacity_hours"] == 112.0
+
+    r_null = auth_client.post("/api/me/settings", json={"weekly_capacity_hours": None})
+    assert r_null.status_code == 200
+    assert r_null.json()["user"]["weekly_capacity_hours"] is None
 
 
-def test_t2_fa3_02_time_budget_tracked_hours_boundaries_0_negative_gt24_422_vs_24h_exact_200(
+def test_t2_fa3_02_drift_alert_threshold_pct_boundaries_and_invalid_values_422(
     auth_client: StrideE2EClient,
 ) -> None:
-    cats = auth_client.category_map()
-    ids = [
-        cats["Core work"]["category_id"],
-        cats["Housekeeping"]["category_id"],
-        cats["Self-improvement"]["category_id"],
-        cats["Other"]["category_id"],
-    ]
-    valid_allocs = [
-        {"category_id": ids[0], "percent": 40.0},
-        {"category_id": ids[1], "percent": 30.0},
-        {"category_id": ids[2], "percent": 20.0},
-        {"category_id": ids[3], "percent": 10.0},
-    ]
-    for bad_hours in (0.0, -4.0, 24.5):
-        r = auth_client.post(
-            "/api/plan/budget",
-            json={"tracked_hours_per_day": bad_hours, "allocations": valid_allocs},
-        )
-        assert r.status_code == 422
+    for bad_pct in (-1, 101, 150, True, "sixty"):
+        r = auth_client.post("/api/me/settings", json={"drift_alert_threshold_pct": bad_pct})
+        assert r.status_code == 422, f"Expected 422 for drift_alert_threshold_pct={bad_pct!r}, got {r.status_code}"
 
-    thirds_allocs = [
-        {"category_id": ids[0], "percent": 33.3333333},
-        {"category_id": ids[1], "percent": 33.3333333},
-        {"category_id": ids[2], "percent": 33.3333334},
-        {"category_id": ids[3], "percent": 0.0},
-    ]
-    ok = auth_client.post(
-        "/api/plan/budget",
-        json={"tracked_hours_per_day": 24.0, "allocations": thirds_allocs},
-    )
-    assert ok.status_code == 200, ok.text
-    plan = auth_client.get("/api/plan?period=today").json()
-    assert plan["plan_vs_actual"]["total_budget_minutes"] == 1440
+    for valid_pct in (0, 60, 100):
+        ok = auth_client.post("/api/me/settings", json={"drift_alert_threshold_pct": valid_pct})
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["user"]["drift_alert_threshold_pct"] == valid_pct
+        assert auth_client.get("/api/today").json()["execution_reality"]["drift_threshold_pct"] == valid_pct
 
 
-def test_t2_fa3_03_missing_or_blank_category_id_rejected_422_across_activity_task_and_log(
+def test_t2_fa3_03_blank_category_id_rejected_422_and_optional_null_category_allowed_on_activity_task(
     auth_client: StrideE2EClient,
 ) -> None:
+    # Missing/blank category_id on /api/log, task without category_id or goal_id, and invalid category_id tokens -> 422.
     assert auth_client.post("/api/log", json={"minutes": 15, "idempotency_key": "no-cat-1"}).status_code == 422
     assert auth_client.post("/api/log", json={"category_id": "", "minutes": 15, "idempotency_key": "no-cat-2"}).status_code == 422
-    assert auth_client.post("/api/tasks", json={"title": "No category task"}).status_code == 422
+    assert auth_client.post("/api/tasks", json={"title": "Unlinked task", "planned_date": "2026-11-16"}).status_code == 422
     assert auth_client.post("/api/tasks", json={"title": "Blank category task", "category_id": ""}).status_code == 422
-    assert auth_client.post("/api/plan/activities", json={"title": "No cat act", "kind": "duration", "daily_target": 30}).status_code == 422
-    assert auth_client.post("/api/plan/activities", json={"title": "Blank cat act", "category_id": "", "kind": "duration", "daily_target": 30}).status_code == 422
+    assert auth_client.post("/api/activities", json={"title": "Bad cat act", "category_id": "cat/bad!", "kind": "duration", "daily_target": 30}).status_code == 422
+
+    # In v2, category_id is optional on goal-linked tasks and on activities (blank "" normalizes to None).
+    goal = auth_client.post(
+        "/api/goals",
+        json={"title": "Milestone Goal", "why": "Focus", "target_date": "2027-02-01"},
+    ).json()["goal"]
+    ok_task = auth_client.post(
+        "/api/tasks",
+        json={"title": "Goal milestone task", "goal_id": goal["goal_id"], "planned_date": "2026-11-16"},
+    )
+    assert ok_task.status_code == 200, ok_task.text
+    assert ok_task.json()["task"]["category_id"] is None
+
+    ok_act = auth_client.post("/api/activities", json={"title": "Untagged habit", "kind": "duration", "daily_target": 20})
+    assert ok_act.status_code == 200, ok_act.text
+    assert ok_act.json()["activity"]["category_id"] is None
+
+    blank_act = auth_client.post("/api/activities", json={"title": "Blank cat act", "category_id": "", "kind": "duration", "daily_target": 30})
+    assert blank_act.status_code == 200, blank_act.text
+    assert blank_act.json()["activity"]["category_id"] is None
 
 
-def test_t2_fa3_04_unknown_or_cross_tenant_category_id_rejected_on_budget_activity_task_log(
+def test_t2_fa3_04_unknown_or_cross_tenant_category_id_rejected_on_goal_plan_activity_task_log(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
@@ -817,12 +858,34 @@ def test_t2_fa3_04_unknown_or_cross_tenant_category_id_rejected_on_budget_activi
     b_cat_id = user_b.category_map()["Core work"]["category_id"]
 
     for bad_cat in ("cat_nonexistent_xyz", b_cat_id):
-        r_b = auth_client.post(
-            "/api/plan/budget",
-            json={"tracked_hours_per_day": 10.0, "allocations": [{"category_id": bad_cat, "percent": 100.0}]},
+        r_gp = auth_client.post(
+            "/api/goals/plan",
+            json={
+                "title": "Bad cat goal",
+                "why": "Check",
+                "target_date": "2027-02-01",
+                "metrics": [
+                    {
+                        "name": "M",
+                        "unit": "u",
+                        "direction": "increase",
+                        "baseline": 0.0,
+                        "target": 10.0,
+                        "cadence": "weekly",
+                    }
+                ],
+                "habits": [
+                    {
+                        "title": "Bad cat habit",
+                        "category_id": bad_cat,
+                        "kind": "duration",
+                        "daily_target": 30,
+                    }
+                ],
+            },
         )
         r_a = auth_client.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={"title": "Bad cat act", "category_id": bad_cat, "kind": "duration", "daily_target": 30},
         )
         r_t = auth_client.post(
@@ -833,7 +896,7 @@ def test_t2_fa3_04_unknown_or_cross_tenant_category_id_rejected_on_budget_activi
             "/api/log",
             json={"category_id": bad_cat, "minutes": 15, "idempotency_key": f"bad-cat-{bad_cat}"},
         )
-        for resp in (r_b, r_a, r_t, r_l):
+        for resp in (r_gp, r_a, r_t, r_l):
             assert resp.status_code in (404, 422), f"Expected 404/422 for {bad_cat}, got {resp.status_code}"
 
 
@@ -853,7 +916,7 @@ def test_t2_fa3_05_category_schema_bounds_invalid_hex_color_empty_name_and_contr
         assert res.status_code == 422, f"Expected 422 for {payload}, got {res.status_code}"
 
 
-def test_t2_fa3_06_archiving_in_use_budget_category_or_cross_tenant_category_edit_guarded(
+def test_t2_fa3_06_archiving_category_and_cross_tenant_category_edit_guarded(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
@@ -877,10 +940,7 @@ def test_t2_fa3_06_archiving_in_use_budget_category_or_cross_tenant_category_edi
             "archived": True,
         },
     )
-    if archive_active.status_code != 422:
-        assert archive_active.status_code == 200
-        budget_after = auth_client.get("/api/plan?period=today").json()["budget"]
-        assert abs(sum(a["percent"] for a in budget_after["allocations"]) - 100.0) < 1e-5
+    assert archive_active.status_code == 200, archive_active.text
 
     zero_cat = auth_client.post(
         "/api/me/categories",
@@ -945,11 +1005,11 @@ def test_t2_fa4_02_duplicate_idempotency_key_creates_single_entry_and_isolates_p
     b_self = user_b.category_map()["Self-improvement"]["category_id"]
 
     a_gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym A", "category_id": a_self, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     b_gym = user_b.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym B", "category_id": b_self, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -982,11 +1042,11 @@ def test_t2_fa4_03_avoid_activity_double_kept_single_entry_vs_log_slip_resets_st
     e2e_harness.clock.set_local("2026-11-16", "12:00", "UTC")
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     no_sugar = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -1063,7 +1123,7 @@ def test_t2_fa4_04_undo_entry_restores_time_and_points_and_rejects_cross_tenant_
     user_b = e2e_harness.create_authenticated_actor(email="admin@example.com", name="Admin")
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -1088,7 +1148,8 @@ def test_t2_fa4_04_undo_entry_restores_time_and_points_and_rejects_cross_tenant_
         assert u2.status_code in (400, 404)
 
     restored = auth_client.get("/api/today").json()
-    assert restored["pace"]["logged_minutes"] == baseline["pace"]["logged_minutes"]
+    assert restored["activities"][0]["logged_today_minutes"] == 0
+    assert restored["execution_reality"]["done_actions"] == baseline["execution_reality"]["done_actions"]
     assert restored["total_points"] == baseline["total_points"]
 
 
@@ -1146,7 +1207,7 @@ def test_t2_fa4_06_log_minutes_bounds_negative_over1440_422_and_minimum_2min_str
     assert auth_client.post("/api/log", json={"category_id": self_id, "minutes": 1441, "idempotency_key": "big-m"}).status_code == 422
 
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60, "minimum_version": "2-min stretch"},
     ).json()["activity"]
 
@@ -1167,93 +1228,170 @@ def test_t2_fa4_06_log_minutes_bounds_negative_over1440_422_and_minimum_2min_str
 
 
 # ===========================================================================
-# FA5: Active-Window Pace, 5-Period Plan, Capacity Strip, Rollups & Review (6)
+# FA5: Checkpoints, Phases, Rollups, Check-ins, AI Draft & Weekly Review (6)
 # ===========================================================================
 
 
-def test_t2_fa5_01_pace_checkpoints_0615_0700_1430_2200_2315_and_largest_deficit_catch_up(
+def test_t2_fa5_01_checkpoint_idempotency_replay_and_cross_goal_key_collision_422(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
     auth_client.post("/api/me/settings", json={"timezone": "UTC"})
-    cats = auth_client.category_map()
-    self_id = cats["Self-improvement"]["category_id"]
-    auth_client.post(
-        "/api/plan/activities",
-        json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60, "quick_increments": [15, 30, 60]},
+    e2e_harness.clock.set_local("2026-11-16", "09:00", "UTC")
+    user_b = e2e_harness.create_authenticated_actor(email="admin@example.com", name="Admin")
+
+    g1 = auth_client.post(
+        "/api/goals/plan",
+        json={
+            "title": "Goal Alpha",
+            "why": "Focus",
+            "target_date": "2027-02-01",
+            "metrics": [
+                {
+                    "name": "Alpha Metric",
+                    "unit": "pts",
+                    "direction": "increase",
+                    "baseline": 0.0,
+                    "target": 100.0,
+                    "cadence": "weekly",
+                }
+            ],
+        },
+    ).json()
+    g2 = auth_client.post(
+        "/api/goals/plan",
+        json={
+            "title": "Goal Beta",
+            "why": "Stretch",
+            "target_date": "2027-02-01",
+            "metrics": [
+                {
+                    "name": "Beta Metric",
+                    "unit": "pts",
+                    "direction": "increase",
+                    "baseline": 0.0,
+                    "target": 100.0,
+                    "cadence": "weekly",
+                }
+            ],
+        },
+    ).json()
+    g1_id = g1["goal"]["goal_id"]
+    g2_id = g2["goal"]["goal_id"]
+    m1_id = g1["metrics"][0]["metric_id"]
+
+    # Cross-tenant checkpoint submission & preview rejected 404.
+    assert user_b.get(f"/api/goals/{g1_id}/checkpoint-preview").status_code == 404
+    assert (
+        user_b.post(
+            f"/api/goals/{g1_id}/checkpoints",
+            json={"idempotency_key": "cp-foreign-1"},
+        ).status_code
+        == 404
     )
 
-    e2e_harness.clock.set_local("2026-11-16", "06:15", "UTC")
-    p_pre = auth_client.get("/api/today").json()["pace"]
-    assert p_pre["elapsed_fraction"] == 0.0 and p_pre["expected_minutes"] == 0 and p_pre["status"] == "on_pace"
+    payload_g1 = {
+        "idempotency_key": "cp-shared-key-01",
+        "measurements": [{"metric_id": m1_id, "value": 25.0}],
+        "reflection_note": "Solid start",
+    }
+    first = auth_client.post(f"/api/goals/{g1_id}/checkpoints", json=payload_g1)
+    assert first.status_code == 200, first.text
+    assert first.json()["deduplicated"] is False
+    assert first.json()["points_awarded"] == 15
 
-    e2e_harness.clock.set_local("2026-11-16", "07:00", "UTC")
-    p_open = auth_client.get("/api/today").json()["pace"]
-    assert p_open["elapsed_fraction"] == 0.0 and p_open["expected_minutes"] == 0
+    # Exact same key on the same goal -> idempotent replay (+0 pts).
+    replay = auth_client.post(f"/api/goals/{g1_id}/checkpoints", json=payload_g1)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["deduplicated"] is True
+    assert replay.json()["points_awarded"] == 0
+    assert replay.json()["checkpoint"]["checkpoint_id"] == first.json()["checkpoint"]["checkpoint_id"]
 
-    e2e_harness.clock.set_local("2026-11-16", "14:30", "UTC")
-    auth_client.post("/api/log", json={"category_id": cats["Core work"]["category_id"], "minutes": 120, "idempotency_key": "pc-w"})
-    auth_client.post("/api/log", json={"category_id": cats["Housekeeping"]["category_id"], "minutes": 90, "idempotency_key": "pc-h"})
-    auth_client.post("/api/log", json={"category_id": self_id, "minutes": 25, "idempotency_key": "pc-s"})
-    auth_client.post("/api/log", json={"category_id": cats["Other"]["category_id"], "minutes": 30, "idempotency_key": "pc-o"})
-
-    p_mid = auth_client.get("/api/today").json()["pace"]
-    assert p_mid["elapsed_fraction"] == 0.5
-    assert p_mid["expected_minutes"] == 300
-    assert p_mid["logged_minutes"] == 265
-    assert p_mid["deficit_minutes"] == 35
-    assert p_mid["status"] == "behind"
-    assert p_mid["catch_up_step"]["category_name"] == "Self-improvement"
-    assert p_mid["catch_up_step"]["title"] == "Gym"
-
-    e2e_harness.clock.set_local("2026-11-16", "22:00", "UTC")
-    p_close = auth_client.get("/api/today").json()["pace"]
-    assert p_close["elapsed_fraction"] == 1.0 and p_close["expected_minutes"] == 600
-
-    e2e_harness.clock.set_local("2026-11-16", "23:15", "UTC")
-    p_post = auth_client.get("/api/today").json()["pace"]
-    assert p_post["elapsed_fraction"] == 1.0 and p_post["expected_minutes"] == 600
+    # Reusing the same idempotency_key on a DIFFERENT goal -> 422 collision.
+    collision = auth_client.post(
+        f"/api/goals/{g2_id}/checkpoints",
+        json={"idempotency_key": "cp-shared-key-01", "reflection_note": "Cross-goal collision"},
+    )
+    assert collision.status_code == 422, collision.text
+    assert auth_client.get(f"/api/goals/{g2_id}/checkpoints").json()["checkpoints"] == []
 
 
-def test_t2_fa5_02_capacity_strip_flags_overloaded_days_and_exact_budget_boundary(
+def test_t2_fa5_02_completed_phase_extension_rejected_422_and_extra_days_bounds(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
+    auth_client.post("/api/me/settings", json={"timezone": "UTC"})
     e2e_harness.clock.set_local("2026-11-16", "09:00", "UTC")
-    work_id = auth_client.category_map()["Core work"]["category_id"]
 
-    auth_client.post(
-        "/api/plan/activities",
+    plan = auth_client.post(
+        "/api/goals/plan",
         json={
-            "title": "Daily Core",
-            "category_id": work_id,
-            "kind": "duration",
-            "daily_target": 300,
-            "schedule_days": [0, 1, 2, 3, 4, 5, 6],
+            "title": "Phased Marathon",
+            "why": "Finish strong",
+            "start_date": "2026-10-01",
+            "target_date": "2026-12-31",
+            "phases": [
+                {
+                    "title": "Base (Completed)",
+                    "start_date": "2026-10-01",
+                    "end_date": "2026-10-31",
+                },
+                {
+                    "title": "Build (Active)",
+                    "start_date": "2026-11-01",
+                    "end_date": "2026-12-10",
+                },
+                {
+                    "title": "Taper (Upcoming)",
+                    "start_date": "2026-12-11",
+                    "end_date": "2026-12-31",
+                },
+            ],
+            "metrics": [
+                {
+                    "name": "Long Run",
+                    "unit": "km",
+                    "direction": "increase",
+                    "baseline": 8.0,
+                    "target": 21.1,
+                    "cadence": "weekly",
+                }
+            ],
         },
-    )
-    auth_client.post(
-        "/api/tasks",
-        json={"title": "Exact boundary task", "category_id": work_id, "planned_date": "2026-11-16", "estimated_minutes": 300},
-    )
-    auth_client.post(
-        "/api/tasks",
-        json={"title": "Overload by 1 min", "category_id": work_id, "planned_date": "2026-11-17", "estimated_minutes": 301},
-    )
-    auth_client.post(
-        "/api/tasks",
-        json={"title": "Under budget", "category_id": work_id, "planned_date": "2026-11-18", "estimated_minutes": 250},
-    )
+    ).json()
+    goal_id = plan["goal"]["goal_id"]
+    completed_ph_id = plan["goal"]["phases"][0]["phase_id"]
+    active_ph_id = plan["goal"]["phases"][1]["phase_id"]
 
-    strip = auth_client.get("/api/plan?period=this_week&week_start=2026-11-16").json()["capacity_strip"]
-    assert len(strip) == 7
-    by_date = {d["date"]: d for d in strip}
-    assert by_date["2026-11-16"]["committed_minutes"] == 600
-    assert by_date["2026-11-16"]["overloaded"] is False
-    assert by_date["2026-11-17"]["committed_minutes"] == 601
-    assert by_date["2026-11-17"]["overloaded"] is True
-    assert by_date["2026-11-18"]["committed_minutes"] == 550
-    assert by_date["2026-11-18"]["overloaded"] is False
+    # Extending a historical completed phase is strictly forbidden (422).
+    r_done = auth_client.post(
+        f"/api/goals/{goal_id}/phases/extend",
+        json={"phase_id": completed_ph_id, "extra_days": 7},
+    )
+    assert r_done.status_code == 422, r_done.text
+
+    # extra_days bounds (1..90).
+    for bad_days in (0, -3, 91):
+        assert (
+            auth_client.post(
+                f"/api/goals/{goal_id}/phases/extend",
+                json={"phase_id": active_ph_id, "extra_days": bad_days},
+            ).status_code
+            == 422
+        )
+
+    # Extending active phase shifts active end_date, upcoming phase dates, and target_date.
+    r_ok = auth_client.post(
+        f"/api/goals/{goal_id}/phases/extend",
+        json={"phase_id": active_ph_id, "extra_days": 14, "shift_target_date": True},
+    )
+    assert r_ok.status_code == 200, r_ok.text
+    updated = r_ok.json()["goal"]
+    assert updated["phases"][0]["end_date"] == "2026-10-31"  # historical phase immutable
+    assert updated["phases"][1]["end_date"] == "2026-12-24"
+    assert updated["phases"][2]["start_date"] == "2026-12-25"
+    assert updated["phases"][2]["end_date"] == "2027-01-14"
+    assert updated["target_date"] == "2027-01-14"
 
 
 def test_t2_fa5_03_randomized_multiday_logs_and_undos_rollup_equals_raw_active_sum(
@@ -1261,18 +1399,33 @@ def test_t2_fa5_03_randomized_multiday_logs_and_undos_rollup_equals_raw_active_s
     auth_client: StrideE2EClient,
 ) -> None:
     e2e_harness.clock.set_local("2026-11-22", "16:00", "UTC")
-    cat_ids = [c["category_id"] for c in auth_client.category_map().values()]
+    cats = auth_client.category_map()
+    cat_ids = [c["category_id"] for c in cats.values()]
+    self_id = cats["Self-improvement"]["category_id"]
     valid_dates = ["2026-11-20", "2026-11-21", "2026-11-22"]
     rng = random.Random(42)
+
+    act = auth_client.post(
+        "/api/activities",
+        json={
+            "title": "Daily Practice",
+            "category_id": self_id,
+            "kind": "duration",
+            "daily_target": 30,
+            "schedule_days": [0, 1, 2, 3, 4, 5, 6],
+        },
+    ).json()["activity"]
 
     entry_ids: list[str] = []
     for idx in range(36):
         if idx == 18:
             auth_client.rotate_network_ip()
+        attach_act = idx % 2 == 0
         r = auth_client.post(
             "/api/log",
             json={
-                "category_id": rng.choice(cat_ids),
+                "activity_id": act["activity_id"] if attach_act else None,
+                "category_id": self_id if attach_act else rng.choice(cat_ids),
                 "minutes": rng.randint(5, 90),
                 "local_date": rng.choice(valid_dates),
                 "idempotency_key": f"rand-log-{idx}",
@@ -1287,10 +1440,14 @@ def test_t2_fa5_03_randomized_multiday_logs_and_undos_rollup_equals_raw_active_s
 
     exported = auth_client.get("/api/me/export").json()
     raw_sums: dict[tuple[str, str], int] = {}
+    raw_act_sums: dict[str, int] = {}
     for entry in exported["time_entries"]:
         if entry.get("undone_at") is None:
             key = (entry["local_date"], entry["category_id"])
             raw_sums[key] = raw_sums.get(key, 0) + (entry.get("minutes") or 0)
+            if entry.get("activity_id") == act["activity_id"]:
+                d_str = entry["local_date"]
+                raw_act_sums[d_str] = raw_act_sums.get(d_str, 0) + (entry.get("minutes") or 0)
 
     rollup_sums = {
         (r["local_date"], r["category_id"]): r["logged_minutes"]
@@ -1299,90 +1456,224 @@ def test_t2_fa5_03_randomized_multiday_logs_and_undos_rollup_equals_raw_active_s
     }
     assert rollup_sums == raw_sums
 
-    plan_7d = auth_client.get("/api/plan?period=last_7_days").json()
-    assert plan_7d["plan_vs_actual"]["total_logged_minutes"] == sum(raw_sums.values())
-
-
-def test_t2_fa5_04_plan_five_periods_unlogged_clamped_at_zero_on_overlog_and_invalid_period_422(
-    auth_client: StrideE2EClient,
-) -> None:
-    for period in ("today", "this_week", "last_7_days", "this_month", "last_30_days"):
-        r = auth_client.get(f"/api/plan?period={period}")
-        assert r.status_code == 200
-        assert r.json()["plan_vs_actual"]["unlogged_minutes"] >= 0
-
-    assert auth_client.get("/api/plan?period=decade").status_code == 422
-    assert auth_client.get("/api/plan?period=this_week&week_start=2026-99-99").status_code == 422
-
-    work_id = auth_client.category_map()["Core work"]["category_id"]
-    over = auth_client.post(
-        "/api/log",
-        json={"category_id": work_id, "minutes": 750, "idempotency_key": "overlog-750"},
-    )
-    assert over.status_code == 200
-    pva = auth_client.get("/api/plan?period=today").json()["plan_vs_actual"]
-    assert pva["total_logged_minutes"] == 750
-    assert pva["unlogged_minutes"] == 0
-
-
-def test_t2_fa5_05_active_window_end_le_start_rejected_422(auth_client: StrideE2EClient) -> None:
-    assert auth_client.post(
-        "/api/me/settings",
-        json={"active_window_start": "22:00", "active_window_end": "07:00"},
-    ).status_code == 422
-    assert auth_client.post(
-        "/api/me/settings",
-        json={"active_window_start": "10:00", "active_window_end": "10:00"},
-    ).status_code == 422
-    assert auth_client.post(
-        "/api/me/settings",
-        json={"active_window_start": "99:00"},
-    ).status_code == 422
-
-
-def test_t2_fa5_06_weekly_review_prefills_valid_next_week_budget_and_rejects_bad_sum_422(
-    auth_client: StrideE2EClient,
-) -> None:
-    cats = auth_client.category_map()
-    bad_allocs = [
-        {"category_id": cats["Core work"]["category_id"], "percent": 50.0},
-        {"category_id": cats["Housekeeping"]["category_id"], "percent": 20.0},
-        {"category_id": cats["Self-improvement"]["category_id"], "percent": 10.0},
-        {"category_id": cats["Other"]["category_id"], "percent": 10.0},
+    act_rollups = [
+        r for r in exported["habit_month_rollups"] if r["activity_id"] == act["activity_id"]
     ]
-    r_bad = auth_client.post(
-        "/api/plan/weekly-review",
-        json={
-            "week_start_date": "2026-11-16",
-            "wins_note": "W",
-            "misses_note": "M",
-            "adjustment_note": "A",
-            "next_week_allocations": bad_allocs,
+    assert len(act_rollups) == 1
+    rollup_act_sums = {
+        day_key: summary["logged_minutes"]
+        for day_key, summary in act_rollups[0]["days"].items()
+        if summary["logged_minutes"] > 0
+    }
+    assert rollup_act_sums == raw_act_sums
+
+
+def test_t2_fa5_04_checkins_four_periods_and_invalid_period_or_week_start_422(
+    auth_client: StrideE2EClient,
+) -> None:
+    for period in ("this_week", "last_7_days", "last_14_days", "last_30_days"):
+        r = auth_client.get(f"/api/checkins?period={period}")
+        assert r.status_code == 200, r.text
+        assert r.json()["period"] == period
+        assert r.json()["weekly_capacity"] is not None
+
+    for bad_period in ("decade", "today", "this_month"):
+        assert auth_client.get(f"/api/checkins?period={bad_period}").status_code == 422
+    assert auth_client.get("/api/checkins?period=this_week&week_start=2026-99-99").status_code == 422
+
+
+def test_t2_fa5_05_ai_draft_input_bounds_503_502_and_cold_start_durable_429_cap(
+    make_harness: Callable[..., E2EHarness],
+) -> None:
+    # 1. Disabled by default -> 503 with fallback blueprints.
+    h_off = make_harness(backend_name="sqlite", env_overrides={"ENABLE_AI_PLANNER": "false"})
+    a_off = h_off.create_authenticated_actor(email="ana@example.com", name="Ana")
+    r_503 = a_off.post("/api/goals/ai-draft", json={"user_goal": "Learn conversational Spanish"})
+    assert r_503.status_code == 503
+    assert r_503.json()["reason"] == "disabled"
+    assert len(r_503.json()["fallback_blueprints"]) == 3
+
+    # 2. Enabled with daily limit = 2 -> test 422 (>500 chars/blank), 502 (malformed JSON), 200, then cold-start 429!
+    h_on = make_harness(
+        backend_name="sqlite",
+        env_overrides={
+            "ENABLE_AI_PLANNER": "true",
+            "GOOGLE_GENAI_USE_VERTEXAI": "false",
+            "GEMINI_API_KEY": "e2e-test-ai-draft-key",
+            "AI_PLANNER_MAX_REQUESTS_PER_DAY": "2",
         },
     )
-    assert r_bad.status_code == 422
+    a_on = h_on.create_authenticated_actor(email="ana@example.com", name="Ana")
 
-    good_allocs = [
-        {"category_id": cats["Core work"]["category_id"], "percent": 50.0},
-        {"category_id": cats["Housekeeping"]["category_id"], "percent": 25.0},
-        {"category_id": cats["Self-improvement"]["category_id"], "percent": 15.0},
-        {"category_id": cats["Other"]["category_id"], "percent": 10.0},
-    ]
+    assert a_on.post("/api/goals/ai-draft", json={"user_goal": ""}).status_code == 422
+    assert a_on.post("/api/goals/ai-draft", json={"user_goal": "x" * 501}).status_code == 422
+
+    valid_draft_json = json.dumps(
+        {
+            "title": "Spanish B1 Roadmap",
+            "why": "Speak confidently while traveling",
+            "start_date": "2026-11-16",
+            "target_date": "2027-02-07",
+            "checkpoint_cadence": "weekly",
+            "expected_lag_days": 14,
+            "phases": [
+                {"title": "Foundation", "start_date": "2026-11-16", "end_date": "2026-12-27"},
+                {"title": "Fluency", "start_date": "2026-12-28", "end_date": "2027-02-07"},
+            ],
+            "metrics": [
+                {
+                    "name": "Speaking Sessions",
+                    "unit": "sessions",
+                    "direction": "increase",
+                    "baseline": 0.0,
+                    "target": 24.0,
+                    "cadence": "weekly",
+                }
+            ],
+            "habits": [
+                {
+                    "title": "Spanish Listening & Speaking",
+                    "kind": "duration",
+                    "daily_target": 25,
+                    "schedule_mode": "times_per_week",
+                    "frequency_target": 4,
+                    "minimum_version": "5-min flashcards",
+                }
+            ],
+            "tasks": [],
+        }
+    )
+    response_queue = ["{malformed-json", valid_draft_json, valid_draft_json]
+
+    def _fake_genai_factory(**_kwargs: object) -> object:
+        class _Models:
+            def generate_content(self, **_gen_kwargs: object) -> object:
+                return SimpleNamespace(text=response_queue.pop(0), parsed=None)
+
+        return SimpleNamespace(models=_Models())
+
+    h_on.app.state.genai_client_factory = _fake_genai_factory
+
+    # Call 1: malformed LLM JSON -> 502 (still consumes 1 usage credit safely).
+    r_502 = a_on.post("/api/goals/ai-draft", json={"user_goal": "Speak Spanish B1 in 12 weeks"})
+    assert r_502.status_code == 502, r_502.text
+
+    # Call 2: valid structured output -> 200 (draft NOT auto-saved; remaining_requests_today == 0).
+    r_ok = a_on.post(
+        "/api/goals/ai-draft",
+        json={"user_goal": "Speak Spanish B1 in 12 weeks", "target_weeks": 12},
+    )
+    assert r_ok.status_code == 200, r_ok.text
+    assert r_ok.json()["remaining_requests_today"] == 0
+    assert a_on.get("/api/goals").json()["goals"] == []  # never auto-committed
+
+    # Simulate Cloud Run cold start: fresh FastAPI app bound to the exact same persistent repo.
+    create_app = load_stride_symbol("stride.main", "create_app")
+    restarted_app = create_app(
+        config=h_on.app.state.config,
+        repo=h_on.repo,
+        clock=h_on.clock,
+        oidc_verifier=h_on.fake_oidc,
+        oauth_exchanger=h_on.fake_oauth,
+        push_sender=h_on.fake_push,
+        email_sender=h_on.fake_email,
+    )
+    restarted_app.state.genai_client_factory = _fake_genai_factory
+    restarted_harness = E2EHarness(
+        app=restarted_app,
+        repo=h_on.repo,
+        backend_name="sqlite",
+        clock=h_on.clock,
+        fake_oauth=h_on.fake_oauth,
+        fake_oidc=h_on.fake_oidc,
+        fake_push=h_on.fake_push,
+        fake_email=h_on.fake_email,
+    )
+    a_restarted = restarted_harness.create_authenticated_actor(email="ana@example.com", name="Ana")
+    r_429 = a_restarted.post(
+        "/api/goals/ai-draft",
+        json={"user_goal": "Speak Spanish B1 after cold start"},
+    )
+    assert r_429.status_code == 429, r_429.text
+
+
+def test_t2_fa5_06_weekly_review_validates_planned_week_days_and_rejects_foreign_activity(
+    e2e_harness: E2EHarness,
+    auth_client: StrideE2EClient,
+) -> None:
+    user_b = e2e_harness.create_authenticated_actor(email="admin@example.com", name="Admin")
+    b_self = user_b.category_map()["Self-improvement"]["category_id"]
+    b_act = user_b.post(
+        "/api/activities",
+        json={
+            "title": "B Flex",
+            "category_id": b_self,
+            "kind": "duration",
+            "daily_target": 30,
+            "schedule_mode": "times_per_week",
+            "frequency_target": 3,
+        },
+    ).json()["activity"]
+
+    a_self = auth_client.category_map()["Self-improvement"]["category_id"]
+    a_act = auth_client.post(
+        "/api/activities",
+        json={
+            "title": "A Flex",
+            "category_id": a_self,
+            "kind": "duration",
+            "daily_target": 30,
+            "schedule_mode": "times_per_week",
+            "frequency_target": 3,
+        },
+    ).json()["activity"]
+
+    # Invalid weekday (8) -> 422.
+    assert (
+        auth_client.post(
+            "/api/checkins/weekly-review",
+            json={
+                "week_start_date": "2026-11-16",
+                "wins_note": "W",
+                "misses_note": "M",
+                "adjustment_note": "A",
+                "planned_week_days_by_activity": {a_act["activity_id"]: [0, 8]},
+            },
+        ).status_code
+        == 422
+    )
+
+    # Foreign activity_id -> 404.
+    assert (
+        auth_client.post(
+            "/api/checkins/weekly-review",
+            json={
+                "week_start_date": "2026-11-16",
+                "wins_note": "W",
+                "misses_note": "M",
+                "adjustment_note": "A",
+                "planned_week_days_by_activity": {b_act["activity_id"]: [0, 2, 4]},
+            },
+        ).status_code
+        == 404
+    )
+
+    # Valid review + day placement -> 200.
     r_ok = auth_client.post(
-        "/api/plan/weekly-review",
+        "/api/checkins/weekly-review",
         json={
             "week_start_date": "2026-11-16",
-            "wins_note": "Hit gym 5x",
-            "misses_note": "Late afternoons",
-            "adjustment_note": "Boost Core work to 50%",
-            "next_week_allocations": good_allocs,
+            "wins_note": "Hit gym 3x",
+            "misses_note": "Busy Thursday",
+            "adjustment_note": "Place workouts Mon/Wed/Sat",
+            "planned_week_days_by_activity": {a_act["activity_id"]: [0, 2, 5]},
         },
     )
     assert r_ok.status_code == 200, r_ok.text
-    plan = auth_client.get("/api/plan?period=this_week&week_start=2026-11-16").json()
-    assert plan["latest_weekly_review"]["wins_note"] == "Hit gym 5x"
-    pct_by_id = {a["category_id"]: a["percent"] for a in plan["budget"]["allocations"]}
-    assert pct_by_id[cats["Core work"]["category_id"]] == 50.0
+    chk = auth_client.get("/api/checkins?period=this_week&week_start=2026-11-16").json()
+    assert chk["latest_weekly_review"]["wins_note"] == "Hit gym 3x"
+    flex = next(a for a in chk["flexible_habits"] if a["activity_id"] == a_act["activity_id"])
+    assert flex["planned_week_days"] == [0, 2, 5]
 
 
 # ===========================================================================
@@ -1397,7 +1688,7 @@ def test_t2_fa6_01_young_activity_under_7_days_excludes_pre_creation_days_from_d
     e2e_harness.clock.set_local("2026-11-20", "12:00", "UTC")
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     med = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Meditation", "category_id": self_id, "kind": "duration", "daily_target": 20},
     ).json()["activity"]
 
@@ -1425,7 +1716,7 @@ def test_t2_fa6_02_weekday_only_schedule_excludes_weekend_and_zero_due_days_no_d
     e2e_harness.clock.set_local("2026-11-16", "10:00", "UTC")
     work_id = auth_client.category_map()["Core work"]["category_id"]
     deep = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep Work",
             "category_id": work_id,
@@ -1444,7 +1735,7 @@ def test_t2_fa6_02_weekday_only_schedule_excludes_weekend_and_zero_due_days_no_d
 
     e2e_harness.clock.set_local("2026-11-21", "10:00", "UTC")
     sat_habit = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "New Weekday Habit",
             "category_id": work_id,
@@ -1474,7 +1765,7 @@ def test_t2_fa6_03_timezone_day_boundary_consistency_splits_same_utc_day_into_tw
     e2e_harness.clock.set_utc(datetime(2026, 11, 22, 2, 30, 0, tzinfo=UTC))
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -1505,15 +1796,15 @@ def test_t2_fa6_04_hand_computed_weighted_discipline_score_fixture_and_formula_d
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
 
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60, "schedule_days": [0, 1, 2, 3, 4, 5, 6]},
     ).json()["activity"]
     reading = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Reading", "category_id": self_id, "kind": "count", "daily_target": 20, "schedule_days": [0, 1, 2, 3, 4]},
     ).json()["activity"]
     no_sugar = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1, "schedule_days": [0, 1, 2, 3, 4, 5, 6]},
     ).json()["activity"]
 
@@ -1565,7 +1856,7 @@ def test_t2_fa6_06_streak_freeze_bridges_single_missed_due_day_and_breaks_when_e
     e2e_harness.clock.set_local("2026-11-16", "10:00", "UTC")
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     act = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Vitamins", "category_id": self_id, "kind": "yes_no", "daily_target": 1},
     ).json()["activity"]
 
@@ -1594,11 +1885,11 @@ def test_t2_fa7_01_daily_target_point_cap_300_minutes_on_60_min_target_earns_60_
 ) -> None:
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Unlogged anchor", "category_id": self_id, "kind": "duration", "daily_target": 30},
     )
 
@@ -1678,11 +1969,11 @@ def test_t2_fa7_03_backdating_gate_future_and_3day_422_vs_2day_late_0pts_vs_1day
     e2e_harness.clock.set_local("2026-11-22", "15:00", "UTC")
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Second due", "category_id": self_id, "kind": "duration", "daily_target": 30},
     )
 
@@ -1755,11 +2046,11 @@ def test_t2_fa7_05_score_event_ledger_recomputation_parity_across_caps_all_due_b
 ) -> None:
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     reading = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Reading", "category_id": self_id, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
 
@@ -1802,7 +2093,7 @@ def test_t2_fa7_06_levels_monotonic_and_seven_personal_records_non_negative_on_u
 ) -> None:
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -1995,7 +2286,7 @@ def test_t2_fa8_05_goal_linked_to_avoid_activity_and_slip_updates_linked_consist
     e2e_harness.clock.set_local("2026-11-16", "12:00", "UTC")
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     no_sugar = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
     goal = auth_client.post(
@@ -2032,7 +2323,7 @@ def test_t2_fa8_06_cross_tenant_goal_metric_measurement_and_activity_link_idor_4
     user_b = e2e_harness.create_authenticated_actor(email="admin@example.com", name="Admin")
     b_self = user_b.category_map()["Self-improvement"]["category_id"]
     b_act = user_b.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "B Act", "category_id": b_self, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
     b_goal = user_b.post(
@@ -2077,7 +2368,7 @@ def test_t2_fa9_01_cross_tenant_idor_returns_404_across_entries_tasks_activities
 
     b_cat = user_b.category_map()["Core work"]["category_id"]
     b_act = user_b.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Eri Private Act", "category_id": b_cat, "kind": "duration", "daily_target": 45},
     ).json()["activity"]
     b_task = user_b.post(
@@ -2102,7 +2393,7 @@ def test_t2_fa9_01_cross_tenant_idor_returns_404_across_entries_tasks_activities
     ).status_code == 404
     assert user_a.post(f"/api/tasks/{b_task['task_id']}/hard-timer", json={"action": "start"}).status_code == 404
     assert user_a.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"activity_id": b_act["activity_id"], "title": "Tamper", "category_id": a_cat, "kind": "duration", "daily_target": 10},
     ).status_code == 404
     assert user_a.get(f"/api/goals/{b_goal['goal_id']}").status_code == 404
@@ -2184,13 +2475,17 @@ def test_t2_fa9_03_task_request_non_recipient_decide_403_and_double_decision_rej
     assert again.status_code in (400, 409, 422)
 
 
-def test_t2_fa9_04_task_request_accept_without_category_422_and_decline_without_reason_422(
+def test_t2_fa9_04_task_request_foreign_category_or_goal_rejected_optional_category_allowed_and_decline_422(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
     user_b = e2e_harness.onboard_household_member(auth_client, email="eri@example.com", name="Eri")
     b_uid = user_b.user["user_id"]  # type: ignore[index]
     a_cat = auth_client.category_map()["Housekeeping"]["category_id"]
+    a_goal = auth_client.post(
+        "/api/goals",
+        json={"title": "Ana Private Goal", "why": "Personal", "target_date": "2027-02-01"},
+    ).json()["goal"]
 
     req = auth_client.post(
         "/api/family/requests",
@@ -2198,13 +2493,14 @@ def test_t2_fa9_04_task_request_accept_without_category_422_and_decline_without_
     ).json()["task_request"]
     rid = req["request_id"]
 
-    assert user_b.post(
-        f"/api/family/requests/{rid}/decide",
-        json={"decision": "accept", "planned_date": "2026-11-16"},
-    ).status_code == 422
+    # Foreign category_id or foreign goal_id rejected while request remains pending.
     assert user_b.post(
         f"/api/family/requests/{rid}/decide",
         json={"decision": "accept", "category_id": a_cat},
+    ).status_code in (404, 422)
+    assert user_b.post(
+        f"/api/family/requests/{rid}/decide",
+        json={"decision": "accept", "goal_id": a_goal["goal_id"]},
     ).status_code in (404, 422)
     assert user_b.post(
         f"/api/family/requests/{rid}/decide",
@@ -2219,8 +2515,16 @@ def test_t2_fa9_04_task_request_accept_without_category_422_and_decline_without_
         json={"decision": "counter_propose"},
     ).status_code == 422
 
+    # In v2, category_id is optional on accept (None spawns an untagged task).
+    ok_accept = user_b.post(
+        f"/api/family/requests/{rid}/decide",
+        json={"decision": "accept", "planned_date": "2026-11-16"},
+    )
+    assert ok_accept.status_code == 200, ok_accept.text
+    assert ok_accept.json()["spawned_task"]["category_id"] is None
 
-def test_t2_fa9_05_default_family_sharing_strictly_omits_private_fields_until_opt_in(
+
+def test_t2_fa9_05_default_family_sharing_and_private_vs_household_objective_isolation(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
@@ -2239,13 +2543,29 @@ def test_t2_fa9_05_default_family_sharing_strictly_omits_private_fields_until_op
     user_b.post("/api/log", json={"category_id": b_cat, "minutes": 45, "idempotency_key": "priv-b-log"})
     goal = user_b.post(
         "/api/goals",
-        json={"title": "Private Goal", "why": "Health", "target_date": "2027-02-01"},
+        json={"title": "Private Goal", "why": "Health", "target_date": "2027-02-01", "visibility": "private"},
     ).json()["goal"]
     metric = user_b.post(
         f"/api/goals/{goal['goal_id']}/metrics",
         json={"name": "Weight", "unit": "kg", "direction": "decrease", "baseline": 74.0, "target": 68.0, "cadence": "weekly"},
     ).json()["metric"]
     user_b.post(f"/api/metrics/{metric['metric_id']}/measurements", json={"value": 71.2})
+
+    hh_goal = user_b.post(
+        "/api/goals",
+        json={
+            "title": "Household 10K",
+            "why": "Team run",
+            "target_date": "2027-02-01",
+            "visibility": "household",
+            "share_measurements_with_household": False,
+        },
+    ).json()["goal"]
+    hh_metric = user_b.post(
+        f"/api/goals/{hh_goal['goal_id']}/metrics",
+        json={"name": "Long Run", "unit": "km", "direction": "increase", "baseline": 4.0, "target": 10.0, "cadence": "weekly"},
+    ).json()["metric"]
+    user_b.post(f"/api/metrics/{hh_metric['metric_id']}/measurements", json={"value": 6.4})
 
     auth_client.post(
         "/api/family/requests",
@@ -2254,18 +2574,26 @@ def test_t2_fa9_05_default_family_sharing_strictly_omits_private_fields_until_op
 
     fam_1 = auth_client.get("/api/family")
     assert "Confidential Therapy Session" not in fam_1.text
+    assert "Private Goal" not in fam_1.text
     assert "71.2" not in fam_1.text
+    assert "6.4" not in fam_1.text  # share_measurements_with_household=False hides values
     assert fam_1.json()["sent_requests"][0]["sender_status"] == "pending"
 
     b_card_1 = next(m for m in fam_1.json()["members"] if m["user_id"] == b_uid)
+    assert [o["title"] for o in b_card_1["shared_objectives"]] == ["Household 10K"]
+    assert b_card_1["shared_objectives"][0]["measurements"] == []
     for key in ("measurements", "task_titles", "time_entries", "discipline_score", "postpone_reasons"):
         assert key not in b_card_1
 
-    upd = user_b.update_sharing(share_discipline_score=True)
+    upd = user_b.update_sharing(share_discipline_score=True, share_measurements=True)
     assert upd.status_code == 200
-    b_card_2 = next(m for m in auth_client.get("/api/family").json()["members"] if m["user_id"] == b_uid)
+    fam_2 = auth_client.get("/api/family")
+    assert "Private Goal" not in fam_2.text
+    assert "71.2" not in fam_2.text  # private goal NEVER leaks even with share_measurements=True
+    b_card_2 = next(m for m in fam_2.json()["members"] if m["user_id"] == b_uid)
     assert "discipline_score" in b_card_2
-    for key in ("measurements", "task_titles", "time_entries", "postpone_reasons"):
+    assert any(m["value"] == 6.4 for m in b_card_2["measurements"])
+    for key in ("task_titles", "time_entries", "postpone_reasons"):
         assert key not in b_card_2
 
 

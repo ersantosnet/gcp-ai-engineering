@@ -18,15 +18,18 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 
+from stride.clock import parse_iso_date
 from stride.models import (
-    DEFAULT_TRACKED_HOURS_PER_DAY,
     Activity,
+    AiDraftUsage,
     Category,
-    CategoryAllocation,
+    Checkpoint,
     DailyRollup,
     Goal,
+    HabitMonthRollup,
     Household,
     HouseholdCheer,
     HouseholdInvitation,
@@ -39,16 +42,19 @@ from stride.models import (
     SessionRecord,
     Task,
     TaskRequest,
-    TimeBudget,
     TimeEntry,
     User,
     WeeklyReview,
+    validate_safe_id,
 )
 from stride.storage.base import (
     StrideRepository,
-    build_default_categories_and_budget,
+    build_default_categories,
+    compute_habit_day_summary,
     deterministic_household_cheer_id,
     normalize_email_key,
+    validate_checkpoint_batch,
+    validate_objective_plan_batch,
     verify_owner,
 )
 
@@ -110,15 +116,10 @@ CREATE TABLE IF NOT EXISTS categories (
     PRIMARY KEY (user_id, category_id)
 );
 
-CREATE TABLE IF NOT EXISTS time_budgets (
-    user_id TEXT PRIMARY KEY,
-    payload_json TEXT NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS activities (
     user_id TEXT NOT NULL,
     activity_id TEXT NOT NULL,
-    category_id TEXT NOT NULL,
+    category_id TEXT NOT NULL DEFAULT '',
     created_local_date TEXT NOT NULL,
     archived INTEGER NOT NULL DEFAULT 0,
     stack_after_activity_id TEXT,
@@ -131,7 +132,7 @@ CREATE INDEX IF NOT EXISTS idx_activities_user_cat ON activities (user_id, categ
 CREATE TABLE IF NOT EXISTS tasks (
     user_id TEXT NOT NULL,
     task_id TEXT NOT NULL,
-    category_id TEXT NOT NULL,
+    category_id TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
     planned_date TEXT,
     due_date TEXT,
@@ -144,7 +145,7 @@ CREATE INDEX IF NOT EXISTS idx_tasks_user_planned ON tasks (user_id, planned_dat
 CREATE TABLE IF NOT EXISTS time_entries (
     user_id TEXT NOT NULL,
     entry_id TEXT NOT NULL,
-    category_id TEXT NOT NULL,
+    category_id TEXT NOT NULL DEFAULT '',
     activity_id TEXT,
     task_id TEXT,
     local_date TEXT NOT NULL,
@@ -168,6 +169,14 @@ CREATE TABLE IF NOT EXISTS daily_rollups (
     updated_at TEXT NOT NULL,
     payload_json TEXT NOT NULL,
     PRIMARY KEY (user_id, local_date, category_id)
+);
+
+CREATE TABLE IF NOT EXISTS habit_month_rollups (
+    user_id TEXT NOT NULL,
+    activity_id TEXT NOT NULL,
+    year_month TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (user_id, activity_id, year_month)
 );
 
 CREATE TABLE IF NOT EXISTS weekly_reviews (
@@ -225,6 +234,27 @@ CREATE TABLE IF NOT EXISTS measurements (
     PRIMARY KEY (user_id, measurement_id)
 );
 CREATE INDEX IF NOT EXISTS idx_measurements_user_metric ON measurements (user_id, metric_id, local_date);
+
+CREATE TABLE IF NOT EXISTS checkpoints (
+    user_id TEXT NOT NULL,
+    checkpoint_id TEXT NOT NULL,
+    goal_id TEXT NOT NULL,
+    local_date TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (user_id, checkpoint_id),
+    UNIQUE (user_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_checkpoints_user_goal_date
+    ON checkpoints (user_id, goal_id, local_date);
+
+CREATE TABLE IF NOT EXISTS ai_draft_usage (
+    user_id TEXT NOT NULL,
+    local_date TEXT NOT NULL,
+    request_count INTEGER NOT NULL DEFAULT 0,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (user_id, local_date)
+);
 
 CREATE TABLE IF NOT EXISTS task_requests (
     request_id TEXT PRIMARY KEY,
@@ -684,7 +714,7 @@ class SQLiteRepository(StrideRepository):
                 for r in rows
             ]
 
-    # ── 4. Categories & TimeBudget ────────────────────────────────────────────
+    # ── 4. Categories ─────────────────────────────────────────────────────────
 
     def upsert_category(self, user_id: str, category: Category) -> Category:
         verify_owner(user_id, category.user_id)
@@ -736,63 +766,40 @@ class SQLiteRepository(StrideRepository):
             ).fetchall()
             return [Category.model_validate_json(r["payload_json"]) for r in rows]
 
-    def upsert_time_budget(self, user_id: str, budget: TimeBudget) -> TimeBudget:
-        verify_owner(user_id, budget.user_id)
-        with self._lock, self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO time_budgets (user_id, payload_json)
-                VALUES (?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET
-                    payload_json = excluded.payload_json
-                """,
-                (user_id, budget.model_dump_json()),
-            )
-        return budget
-
-    def get_time_budget(self, user_id: str) -> TimeBudget | None:
-        with self._lock:
-            row = self._conn.execute(
-                "SELECT payload_json FROM time_budgets WHERE user_id = ?",
-                (user_id,),
-            ).fetchone()
-            return (
-                TimeBudget.model_validate_json(row["payload_json"])
-                if row is not None
-                else None
-            )
-
     # ── 5. Activities, Tasks & Postponements ──────────────────────────────────
+
+    def _upsert_activity_locked(self, user_id: str, activity: Activity) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO activities (
+                user_id, activity_id, category_id, created_local_date, archived,
+                stack_after_activity_id, cue_time, payload_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, activity_id) DO UPDATE SET
+                category_id = excluded.category_id,
+                created_local_date = excluded.created_local_date,
+                archived = excluded.archived,
+                stack_after_activity_id = excluded.stack_after_activity_id,
+                cue_time = excluded.cue_time,
+                payload_json = excluded.payload_json
+            """,
+            (
+                user_id,
+                activity.activity_id,
+                activity.category_id or "",
+                activity.created_local_date,
+                1 if activity.archived else 0,
+                activity.stack_after_activity_id,
+                activity.cue_time,
+                activity.model_dump_json(),
+            ),
+        )
 
     def upsert_activity(self, user_id: str, activity: Activity) -> Activity:
         verify_owner(user_id, activity.user_id)
         with self._lock, self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO activities (
-                    user_id, activity_id, category_id, created_local_date, archived,
-                    stack_after_activity_id, cue_time, payload_json
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id, activity_id) DO UPDATE SET
-                    category_id = excluded.category_id,
-                    created_local_date = excluded.created_local_date,
-                    archived = excluded.archived,
-                    stack_after_activity_id = excluded.stack_after_activity_id,
-                    cue_time = excluded.cue_time,
-                    payload_json = excluded.payload_json
-                """,
-                (
-                    user_id,
-                    activity.activity_id,
-                    activity.category_id,
-                    activity.created_local_date,
-                    1 if activity.archived else 0,
-                    activity.stack_after_activity_id,
-                    activity.cue_time,
-                    activity.model_dump_json(),
-                ),
-            )
+            self._upsert_activity_locked(user_id, activity)
         return activity
 
     def get_activity(self, user_id: str, activity_id: str) -> Activity | None:
@@ -812,6 +819,7 @@ class SQLiteRepository(StrideRepository):
         user_id: str,
         include_archived: bool = False,
         category_id: str | None = None,
+        goal_id: str | None = None,
     ) -> list[Activity]:
         with self._lock:
             rows = self._conn.execute(
@@ -825,36 +833,42 @@ class SQLiteRepository(StrideRepository):
                 """,
                 (user_id, 1 if include_archived else 0, category_id, category_id),
             ).fetchall()
-            return [Activity.model_validate_json(r["payload_json"]) for r in rows]
+            items = [Activity.model_validate_json(r["payload_json"]) for r in rows]
+            if goal_id is not None:
+                items = [a for a in items if a.goal_id == goal_id]
+            return items
+
+    def _upsert_task_locked(self, user_id: str, task: Task) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO tasks (
+                user_id, task_id, category_id, status, planned_date, due_date, is_hard_task, payload_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, task_id) DO UPDATE SET
+                category_id = excluded.category_id,
+                status = excluded.status,
+                planned_date = excluded.planned_date,
+                due_date = excluded.due_date,
+                is_hard_task = excluded.is_hard_task,
+                payload_json = excluded.payload_json
+            """,
+            (
+                user_id,
+                task.task_id,
+                task.category_id or "",
+                task.status,
+                task.planned_date,
+                task.due_date,
+                1 if task.is_hard_task else 0,
+                task.model_dump_json(),
+            ),
+        )
 
     def upsert_task(self, user_id: str, task: Task) -> Task:
         verify_owner(user_id, task.user_id)
         with self._lock, self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO tasks (
-                    user_id, task_id, category_id, status, planned_date, due_date, is_hard_task, payload_json
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id, task_id) DO UPDATE SET
-                    category_id = excluded.category_id,
-                    status = excluded.status,
-                    planned_date = excluded.planned_date,
-                    due_date = excluded.due_date,
-                    is_hard_task = excluded.is_hard_task,
-                    payload_json = excluded.payload_json
-                """,
-                (
-                    user_id,
-                    task.task_id,
-                    task.category_id,
-                    task.status,
-                    task.planned_date,
-                    task.due_date,
-                    1 if task.is_hard_task else 0,
-                    task.model_dump_json(),
-                ),
-            )
+            self._upsert_task_locked(user_id, task)
         return task
 
     def get_task(self, user_id: str, task_id: str) -> Task | None:
@@ -876,6 +890,8 @@ class SQLiteRepository(StrideRepository):
         planned_date: str | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
+        category_id: str | None = None,
+        goal_id: str | None = None,
     ) -> list[Task]:
         with self._lock:
             rows = self._conn.execute(
@@ -903,9 +919,109 @@ class SQLiteRepository(StrideRepository):
                     end_date,
                 ),
             ).fetchall()
-            return [Task.model_validate_json(r["payload_json"]) for r in rows]
+            items = [Task.model_validate_json(r["payload_json"]) for r in rows]
+            if category_id is not None:
+                items = [t for t in items if t.category_id == category_id]
+            if goal_id is not None:
+                items = [t for t in items if t.goal_id == goal_id]
+            return items
 
-    # ── 6. Append-Only TimeEntry, Soft Undo & Transactional DailyRollup ───────
+    # ── 6. Append-Only TimeEntry, Soft Undo & Transactional Rollups ───────────
+
+    def _recompute_habit_month_rollup_locked(
+        self,
+        user_id: str,
+        activity_id: str,
+        local_date: str,
+        updated_at: str,
+    ) -> None:
+        """Atomically recomputes `(activity_id, local_date)` inside `habit_month_rollups`."""
+        act_row = self._conn.execute(
+            "SELECT payload_json FROM activities WHERE user_id = ? AND activity_id = ?",
+            (user_id, activity_id),
+        ).fetchone()
+        activity = (
+            Activity.model_validate_json(act_row["payload_json"])
+            if act_row is not None
+            else None
+        )
+        goal_phases = ()
+        if activity is not None and activity.goal_id is not None:
+            goal_row = self._conn.execute(
+                "SELECT payload_json FROM goals WHERE user_id = ? AND goal_id = ?",
+                (user_id, activity.goal_id),
+            ).fetchone()
+            if goal_row is not None:
+                goal_phases = tuple(
+                    Goal.model_validate_json(goal_row["payload_json"]).phases
+                )
+
+        active_rows = self._conn.execute(
+            """
+            SELECT payload_json
+            FROM time_entries
+            WHERE user_id = ?
+              AND activity_id = ?
+              AND local_date = ?
+              AND undone_at IS NULL
+            ORDER BY created_at ASC, entry_id ASC
+            """,
+            (user_id, activity_id, local_date),
+        ).fetchall()
+        active_entries = [
+            TimeEntry.model_validate_json(r["payload_json"]) for r in active_rows
+        ]
+        summary = compute_habit_day_summary(
+            local_date,
+            active_entries,
+            activity,
+            goal_phases=goal_phases,
+        )
+
+        year_month = local_date[:7]
+        hmr_row = self._conn.execute(
+            """
+            SELECT payload_json FROM habit_month_rollups
+            WHERE user_id = ? AND activity_id = ? AND year_month = ?
+            """,
+            (user_id, activity_id, year_month),
+        ).fetchone()
+        days = (
+            dict(HabitMonthRollup.model_validate_json(hmr_row["payload_json"]).days)
+            if hmr_row is not None
+            else {}
+        )
+
+        if summary is None:
+            days.pop(local_date, None)
+            if not days:
+                self._conn.execute(
+                    """
+                    DELETE FROM habit_month_rollups
+                    WHERE user_id = ? AND activity_id = ? AND year_month = ?
+                    """,
+                    (user_id, activity_id, year_month),
+                )
+                return
+        else:
+            days[local_date] = summary
+
+        rollup = HabitMonthRollup(
+            user_id=user_id,
+            activity_id=activity_id,
+            year_month=year_month,
+            days=days,
+            updated_at=updated_at,
+        )
+        self._conn.execute(
+            """
+            INSERT INTO habit_month_rollups (user_id, activity_id, year_month, payload_json)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id, activity_id, year_month) DO UPDATE SET
+                payload_json = excluded.payload_json
+            """,
+            (user_id, activity_id, year_month, rollup.model_dump_json()),
+        )
 
     def record_time_entry(
         self, user_id: str, entry: TimeEntry
@@ -937,7 +1053,7 @@ class SQLiteRepository(StrideRepository):
                 (
                     user_id,
                     entry.entry_id,
-                    entry.category_id,
+                    entry.category_id or "",
                     entry.activity_id,
                     entry.task_id,
                     entry.local_date,
@@ -950,50 +1066,58 @@ class SQLiteRepository(StrideRepository):
             )
 
             if entry.undone_at is None:
-                rollup_row = self._conn.execute(
-                    """
-                    SELECT payload_json FROM daily_rollups
-                    WHERE user_id = ? AND local_date = ? AND category_id = ?
-                    """,
-                    (user_id, entry.local_date, entry.category_id),
-                ).fetchone()
-                if rollup_row is not None:
-                    prev = DailyRollup.model_validate_json(rollup_row["payload_json"])
-                    new_minutes = prev.logged_minutes + int(entry.minutes)
-                    new_count = prev.entry_count + 1
-                else:
-                    new_minutes = int(entry.minutes)
-                    new_count = 1
-                rollup = DailyRollup(
-                    user_id=user_id,
-                    local_date=entry.local_date,
-                    category_id=entry.category_id,
-                    logged_minutes=new_minutes,
-                    entry_count=new_count,
-                    updated_at=entry.created_at,
-                )
-                self._conn.execute(
-                    """
-                    INSERT INTO daily_rollups (
-                        user_id, local_date, category_id, logged_minutes, entry_count, updated_at, payload_json
+                if entry.category_id is not None:
+                    rollup_row = self._conn.execute(
+                        """
+                        SELECT payload_json FROM daily_rollups
+                        WHERE user_id = ? AND local_date = ? AND category_id = ?
+                        """,
+                        (user_id, entry.local_date, entry.category_id),
+                    ).fetchone()
+                    if rollup_row is not None:
+                        prev = DailyRollup.model_validate_json(rollup_row["payload_json"])
+                        new_minutes = prev.logged_minutes + int(entry.minutes)
+                        new_count = prev.entry_count + 1
+                    else:
+                        new_minutes = int(entry.minutes)
+                        new_count = 1
+                    rollup = DailyRollup(
+                        user_id=user_id,
+                        local_date=entry.local_date,
+                        category_id=entry.category_id,
+                        logged_minutes=new_minutes,
+                        entry_count=new_count,
+                        updated_at=entry.created_at,
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(user_id, local_date, category_id) DO UPDATE SET
-                        logged_minutes = excluded.logged_minutes,
-                        entry_count = excluded.entry_count,
-                        updated_at = excluded.updated_at,
-                        payload_json = excluded.payload_json
-                    """,
-                    (
+                    self._conn.execute(
+                        """
+                        INSERT INTO daily_rollups (
+                            user_id, local_date, category_id, logged_minutes, entry_count, updated_at, payload_json
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(user_id, local_date, category_id) DO UPDATE SET
+                            logged_minutes = excluded.logged_minutes,
+                            entry_count = excluded.entry_count,
+                            updated_at = excluded.updated_at,
+                            payload_json = excluded.payload_json
+                        """,
+                        (
+                            user_id,
+                            entry.local_date,
+                            entry.category_id,
+                            rollup.logged_minutes,
+                            rollup.entry_count,
+                            rollup.updated_at,
+                            rollup.model_dump_json(),
+                        ),
+                    )
+                if entry.activity_id is not None:
+                    self._recompute_habit_month_rollup_locked(
                         user_id,
+                        entry.activity_id,
                         entry.local_date,
-                        entry.category_id,
-                        rollup.logged_minutes,
-                        rollup.entry_count,
-                        rollup.updated_at,
-                        rollup.model_dump_json(),
-                    ),
-                )
+                        entry.created_at,
+                    )
             return entry, True
 
     def get_time_entry(self, user_id: str, entry_id: str) -> TimeEntry | None:
@@ -1042,47 +1166,56 @@ class SQLiteRepository(StrideRepository):
                 (undone_at, updated.model_dump_json(), user_id, entry_id),
             )
 
-            rollup_row = self._conn.execute(
-                """
-                SELECT payload_json FROM daily_rollups
-                WHERE user_id = ? AND local_date = ? AND category_id = ?
-                """,
-                (user_id, existing.local_date, existing.category_id),
-            ).fetchone()
-            if rollup_row is not None:
-                prev = DailyRollup.model_validate_json(rollup_row["payload_json"])
-                new_count = prev.entry_count - 1
-                new_minutes = max(0, prev.logged_minutes - int(existing.minutes))
-                if new_count <= 0:
-                    self._conn.execute(
-                        "DELETE FROM daily_rollups WHERE user_id = ? AND local_date = ? AND category_id = ?",
-                        (user_id, existing.local_date, existing.category_id),
-                    )
-                else:
-                    rollup = DailyRollup(
-                        user_id=user_id,
-                        local_date=existing.local_date,
-                        category_id=existing.category_id,
-                        logged_minutes=new_minutes,
-                        entry_count=new_count,
-                        updated_at=undone_at,
-                    )
-                    self._conn.execute(
-                        """
-                        UPDATE daily_rollups
-                        SET logged_minutes = ?, entry_count = ?, updated_at = ?, payload_json = ?
-                        WHERE user_id = ? AND local_date = ? AND category_id = ?
-                        """,
-                        (
-                            rollup.logged_minutes,
-                            rollup.entry_count,
-                            rollup.updated_at,
-                            rollup.model_dump_json(),
-                            user_id,
-                            existing.local_date,
-                            existing.category_id,
-                        ),
-                    )
+            if existing.category_id is not None:
+                rollup_row = self._conn.execute(
+                    """
+                    SELECT payload_json FROM daily_rollups
+                    WHERE user_id = ? AND local_date = ? AND category_id = ?
+                    """,
+                    (user_id, existing.local_date, existing.category_id),
+                ).fetchone()
+                if rollup_row is not None:
+                    prev = DailyRollup.model_validate_json(rollup_row["payload_json"])
+                    new_count = prev.entry_count - 1
+                    new_minutes = max(0, prev.logged_minutes - int(existing.minutes))
+                    if new_count <= 0:
+                        self._conn.execute(
+                            "DELETE FROM daily_rollups WHERE user_id = ? AND local_date = ? AND category_id = ?",
+                            (user_id, existing.local_date, existing.category_id),
+                        )
+                    else:
+                        rollup = DailyRollup(
+                            user_id=user_id,
+                            local_date=existing.local_date,
+                            category_id=existing.category_id,
+                            logged_minutes=new_minutes,
+                            entry_count=new_count,
+                            updated_at=undone_at,
+                        )
+                        self._conn.execute(
+                            """
+                            UPDATE daily_rollups
+                            SET logged_minutes = ?, entry_count = ?, updated_at = ?, payload_json = ?
+                            WHERE user_id = ? AND local_date = ? AND category_id = ?
+                            """,
+                            (
+                                rollup.logged_minutes,
+                                rollup.entry_count,
+                                rollup.updated_at,
+                                rollup.model_dump_json(),
+                                user_id,
+                                existing.local_date,
+                                existing.category_id,
+                            ),
+                        )
+
+            if existing.activity_id is not None:
+                self._recompute_habit_month_rollup_locked(
+                    user_id,
+                    existing.activity_id,
+                    existing.local_date,
+                    undone_at,
+                )
             return updated, True
 
     def list_time_entries(
@@ -1225,35 +1358,38 @@ class SQLiteRepository(StrideRepository):
             ).fetchall()
             return [WeeklyReview.model_validate_json(r["payload_json"]) for r in rows]
 
+    def _insert_score_event_locked(self, user_id: str, event: ScoreEvent) -> None:
+        existing = self._conn.execute(
+            "SELECT 1 FROM score_events WHERE user_id = ? AND event_id = ?",
+            (user_id, event.event_id),
+        ).fetchone()
+        if existing is not None:
+            raise ValueError(f"Duplicate ScoreEvent event_id '{event.event_id}'.")
+        self._conn.execute(
+            """
+            INSERT INTO score_events (
+                user_id, event_id, local_date, points, reason,
+                source_entry_id, source_task_id, created_at, payload_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                event.event_id,
+                event.local_date,
+                int(event.points),
+                event.reason,
+                event.source_entry_id,
+                event.source_task_id,
+                event.created_at,
+                event.model_dump_json(),
+            ),
+        )
+
     def append_score_event(self, user_id: str, event: ScoreEvent) -> ScoreEvent:
         verify_owner(user_id, event.user_id)
         with self._lock, self._conn:
-            existing = self._conn.execute(
-                "SELECT 1 FROM score_events WHERE user_id = ? AND event_id = ?",
-                (user_id, event.event_id),
-            ).fetchone()
-            if existing is not None:
-                raise ValueError(f"Duplicate ScoreEvent event_id '{event.event_id}'.")
-            self._conn.execute(
-                """
-                INSERT INTO score_events (
-                    user_id, event_id, local_date, points, reason,
-                    source_entry_id, source_task_id, created_at, payload_json
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    user_id,
-                    event.event_id,
-                    event.local_date,
-                    int(event.points),
-                    event.reason,
-                    event.source_entry_id,
-                    event.source_task_id,
-                    event.created_at,
-                    event.model_dump_json(),
-                ),
-            )
+            self._insert_score_event_locked(user_id, event)
         return event
 
     def list_score_events(
@@ -1307,28 +1443,31 @@ class SQLiteRepository(StrideRepository):
 
     # ── 8. Goals, Metrics & Measurements ──────────────────────────────────────
 
+    def _upsert_goal_locked(self, user_id: str, goal: Goal) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO goals (user_id, goal_id, status, target_date, identity_statement, payload_json)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, goal_id) DO UPDATE SET
+                status = excluded.status,
+                target_date = excluded.target_date,
+                identity_statement = excluded.identity_statement,
+                payload_json = excluded.payload_json
+            """,
+            (
+                user_id,
+                goal.goal_id,
+                goal.status,
+                goal.target_date,
+                goal.identity_statement,
+                goal.model_dump_json(),
+            ),
+        )
+
     def upsert_goal(self, user_id: str, goal: Goal) -> Goal:
         verify_owner(user_id, goal.user_id)
         with self._lock, self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO goals (user_id, goal_id, status, target_date, identity_statement, payload_json)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(user_id, goal_id) DO UPDATE SET
-                    status = excluded.status,
-                    target_date = excluded.target_date,
-                    identity_statement = excluded.identity_statement,
-                    payload_json = excluded.payload_json
-                """,
-                (
-                    user_id,
-                    goal.goal_id,
-                    goal.status,
-                    goal.target_date,
-                    goal.identity_statement,
-                    goal.model_dump_json(),
-                ),
-            )
+            self._upsert_goal_locked(user_id, goal)
         return goal
 
     def get_goal(self, user_id: str, goal_id: str) -> Goal | None:
@@ -1371,19 +1510,22 @@ class SQLiteRepository(StrideRepository):
             ).fetchall()
             return [Goal.model_validate_json(r["payload_json"]) for r in rows]
 
+    def _upsert_metric_locked(self, user_id: str, metric: Metric) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO metrics (user_id, metric_id, goal_id, payload_json)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id, metric_id) DO UPDATE SET
+                goal_id = excluded.goal_id,
+                payload_json = excluded.payload_json
+            """,
+            (user_id, metric.metric_id, metric.goal_id, metric.model_dump_json()),
+        )
+
     def upsert_metric(self, user_id: str, metric: Metric) -> Metric:
         verify_owner(user_id, metric.user_id)
         with self._lock, self._conn:
-            self._conn.execute(
-                """
-                INSERT INTO metrics (user_id, metric_id, goal_id, payload_json)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(user_id, metric_id) DO UPDATE SET
-                    goal_id = excluded.goal_id,
-                    payload_json = excluded.payload_json
-                """,
-                (user_id, metric.metric_id, metric.goal_id, metric.model_dump_json()),
-            )
+            self._upsert_metric_locked(user_id, metric)
         return metric
 
     def get_metric(self, user_id: str, metric_id: str) -> Metric | None:
@@ -1414,36 +1556,41 @@ class SQLiteRepository(StrideRepository):
             ).fetchall()
             return [Metric.model_validate_json(r["payload_json"]) for r in rows]
 
+    def _insert_measurement_locked(
+        self, user_id: str, measurement: Measurement
+    ) -> None:
+        existing = self._conn.execute(
+            "SELECT 1 FROM measurements WHERE user_id = ? AND measurement_id = ?",
+            (user_id, measurement.measurement_id),
+        ).fetchone()
+        if existing is not None:
+            raise ValueError(
+                f"Duplicate Measurement measurement_id '{measurement.measurement_id}'."
+            )
+        self._conn.execute(
+            """
+            INSERT INTO measurements (
+                user_id, measurement_id, metric_id, goal_id, local_date, created_at, payload_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                measurement.measurement_id,
+                measurement.metric_id,
+                measurement.goal_id,
+                measurement.local_date,
+                measurement.created_at,
+                measurement.model_dump_json(),
+            ),
+        )
+
     def add_measurement(
         self, user_id: str, measurement: Measurement
     ) -> Measurement:
         verify_owner(user_id, measurement.user_id)
         with self._lock, self._conn:
-            existing = self._conn.execute(
-                "SELECT 1 FROM measurements WHERE user_id = ? AND measurement_id = ?",
-                (user_id, measurement.measurement_id),
-            ).fetchone()
-            if existing is not None:
-                raise ValueError(
-                    f"Duplicate Measurement measurement_id '{measurement.measurement_id}'."
-                )
-            self._conn.execute(
-                """
-                INSERT INTO measurements (
-                    user_id, measurement_id, metric_id, goal_id, local_date, created_at, payload_json
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    user_id,
-                    measurement.measurement_id,
-                    measurement.metric_id,
-                    measurement.goal_id,
-                    measurement.local_date,
-                    measurement.created_at,
-                    measurement.model_dump_json(),
-                ),
-            )
+            self._insert_measurement_locked(user_id, measurement)
         return measurement
 
     def list_measurements(
@@ -1729,45 +1876,295 @@ class SQLiteRepository(StrideRepository):
             )
             return cur.rowcount > 0
 
+    # ── 9b. HabitMonthRollups, Checkpoints, Atomic Plan Commits & AI Quota ────
+
+    def upsert_habit_month_rollup(
+        self, rollup: HabitMonthRollup
+    ) -> HabitMonthRollup:
+        with self._lock, self._conn:
+            if not rollup.days:
+                self._conn.execute(
+                    """
+                    DELETE FROM habit_month_rollups
+                    WHERE user_id = ? AND activity_id = ? AND year_month = ?
+                    """,
+                    (rollup.user_id, rollup.activity_id, rollup.year_month),
+                )
+            else:
+                self._conn.execute(
+                    """
+                    INSERT INTO habit_month_rollups (user_id, activity_id, year_month, payload_json)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(user_id, activity_id, year_month) DO UPDATE SET
+                        payload_json = excluded.payload_json
+                    """,
+                    (
+                        rollup.user_id,
+                        rollup.activity_id,
+                        rollup.year_month,
+                        rollup.model_dump_json(),
+                    ),
+                )
+        return rollup
+
+    def get_habit_month_rollup(
+        self, user_id: str, activity_id: str, year_month: str
+    ) -> HabitMonthRollup | None:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT payload_json FROM habit_month_rollups
+                WHERE user_id = ? AND activity_id = ? AND year_month = ?
+                """,
+                (user_id, activity_id, year_month),
+            ).fetchone()
+            return (
+                HabitMonthRollup.model_validate_json(row["payload_json"])
+                if row is not None
+                else None
+            )
+
+    def list_habit_month_rollups(
+        self,
+        user_id: str,
+        start_ym: str | None = None,
+        end_ym: str | None = None,
+        activity_id: str | None = None,
+    ) -> list[HabitMonthRollup]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT payload_json
+                FROM habit_month_rollups
+                WHERE user_id = ?
+                  AND (? IS NULL OR year_month >= ?)
+                  AND (? IS NULL OR year_month <= ?)
+                  AND (? IS NULL OR activity_id = ?)
+                ORDER BY year_month ASC, activity_id ASC
+                """,
+                (
+                    user_id,
+                    start_ym,
+                    start_ym,
+                    end_ym,
+                    end_ym,
+                    activity_id,
+                    activity_id,
+                ),
+            ).fetchall()
+            items = [
+                HabitMonthRollup.model_validate_json(r["payload_json"]) for r in rows
+            ]
+            return [r for r in items if r.days]
+
+    def list_checkpoints(
+        self, user_id: str, goal_id: str | None = None
+    ) -> list[Checkpoint]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT payload_json
+                FROM checkpoints
+                WHERE user_id = ?
+                  AND (? IS NULL OR goal_id = ?)
+                """,
+                (user_id, goal_id, goal_id),
+            ).fetchall()
+            items = [Checkpoint.model_validate_json(r["payload_json"]) for r in rows]
+            items.sort(
+                key=lambda c: (c.local_date, c.created_at, c.checkpoint_id),
+                reverse=True,
+            )
+            return items
+
+    def get_checkpoint(
+        self, user_id: str, checkpoint_id: str
+    ) -> Checkpoint | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT payload_json FROM checkpoints WHERE user_id = ? AND checkpoint_id = ?",
+                (user_id, checkpoint_id),
+            ).fetchone()
+            return (
+                Checkpoint.model_validate_json(row["payload_json"])
+                if row is not None
+                else None
+            )
+
+    def get_checkpoint_by_idempotency_key(
+        self, user_id: str, idempotency_key: str
+    ) -> Checkpoint | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT payload_json FROM checkpoints WHERE user_id = ? AND idempotency_key = ?",
+                (user_id, idempotency_key),
+            ).fetchone()
+            return (
+                Checkpoint.model_validate_json(row["payload_json"])
+                if row is not None
+                else None
+            )
+
+    def commit_objective_plan(
+        self,
+        user_id: str,
+        goal: Goal,
+        metrics: Sequence[Metric],
+        activities: Sequence[Activity],
+        tasks: Sequence[Task],
+    ) -> tuple[Goal, list[Metric], list[Activity], list[Task]]:
+        clean_goal, metrics_list, activities_list, tasks_list = (
+            validate_objective_plan_batch(user_id, goal, metrics, activities, tasks)
+        )
+        with self._lock, self._conn:
+            self._upsert_goal_locked(user_id, clean_goal)
+            for met in metrics_list:
+                self._upsert_metric_locked(user_id, met)
+            for act in activities_list:
+                self._upsert_activity_locked(user_id, act)
+            for tsk in tasks_list:
+                self._upsert_task_locked(user_id, tsk)
+        return clean_goal, metrics_list, activities_list, tasks_list
+
+    def commit_checkpoint(
+        self,
+        user_id: str,
+        checkpoint: Checkpoint,
+        *,
+        updated_goal: Goal | None = None,
+        updated_metrics: Sequence[Metric] = (),
+        new_measurements: Sequence[Measurement] = (),
+        updated_activities: Sequence[Activity] = (),
+        new_tasks: Sequence[Task] = (),
+        score_event: ScoreEvent | None = None,
+    ) -> tuple[Checkpoint, bool]:
+        (
+            clean_goal,
+            dedup_metrics,
+            measurements_list,
+            dedup_activities,
+            tasks_list,
+            clean_score,
+        ) = validate_checkpoint_batch(
+            user_id,
+            checkpoint,
+            updated_goal=updated_goal,
+            updated_metrics=updated_metrics,
+            new_measurements=new_measurements,
+            updated_activities=updated_activities,
+            new_tasks=new_tasks,
+            score_event=score_event,
+        )
+        with self._lock, self._conn:
+            existing_idem = self._conn.execute(
+                "SELECT payload_json FROM checkpoints WHERE user_id = ? AND idempotency_key = ?",
+                (user_id, checkpoint.idempotency_key),
+            ).fetchone()
+            if existing_idem is not None:
+                return Checkpoint.model_validate_json(existing_idem["payload_json"]), True
+
+            existing_id = self._conn.execute(
+                "SELECT 1 FROM checkpoints WHERE user_id = ? AND checkpoint_id = ?",
+                (user_id, checkpoint.checkpoint_id),
+            ).fetchone()
+            if existing_id is not None:
+                raise ValueError(
+                    f"Duplicate Checkpoint checkpoint_id '{checkpoint.checkpoint_id}'."
+                )
+
+            self._conn.execute(
+                """
+                INSERT INTO checkpoints (
+                    user_id, checkpoint_id, goal_id, local_date, idempotency_key, payload_json
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    checkpoint.checkpoint_id,
+                    checkpoint.goal_id,
+                    checkpoint.local_date,
+                    checkpoint.idempotency_key,
+                    checkpoint.model_dump_json(),
+                ),
+            )
+            if clean_goal is not None:
+                self._upsert_goal_locked(user_id, clean_goal)
+            for met in dedup_metrics:
+                self._upsert_metric_locked(user_id, met)
+            for ms in measurements_list:
+                self._insert_measurement_locked(user_id, ms)
+            for act in dedup_activities:
+                self._upsert_activity_locked(user_id, act)
+            for tsk in tasks_list:
+                self._upsert_task_locked(user_id, tsk)
+            if clean_score is not None:
+                self._insert_score_event_locked(user_id, clean_score)
+            return checkpoint, False
+
+    def increment_ai_draft_usage(
+        self,
+        user_id: str,
+        local_date: str,
+        limit: int,
+        updated_at: str,
+    ) -> tuple[AiDraftUsage, bool]:
+        validate_safe_id(user_id, field_name="user_id")
+        parse_iso_date(local_date)
+        if limit < 0:
+            raise ValueError("AI draft usage limit must be >= 0.")
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                "SELECT payload_json FROM ai_draft_usage WHERE user_id = ? AND local_date = ?",
+                (user_id, local_date),
+            ).fetchone()
+            existing = (
+                AiDraftUsage.model_validate_json(row["payload_json"])
+                if row is not None
+                else None
+            )
+            current = existing.request_count if existing is not None else 0
+            if current >= limit:
+                result = existing or AiDraftUsage(
+                    user_id=user_id,
+                    local_date=local_date,
+                    request_count=0,
+                    updated_at=updated_at,
+                )
+                return result, False
+            updated = AiDraftUsage(
+                user_id=user_id,
+                local_date=local_date,
+                request_count=current + 1,
+                updated_at=updated_at,
+            )
+            self._conn.execute(
+                """
+                INSERT INTO ai_draft_usage (user_id, local_date, request_count, payload_json)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id, local_date) DO UPDATE SET
+                    request_count = excluded.request_count,
+                    payload_json = excluded.payload_json
+                """,
+                (
+                    user_id,
+                    local_date,
+                    int(updated.request_count),
+                    updated.model_dump_json(),
+                ),
+            )
+            return updated, True
+
     # ── 10. Lifecycle Operations (Defaults, Export, Account Deletion) ─────────
 
-    def initialize_user_defaults(
-        self, user_id: str
-    ) -> tuple[list[Category], TimeBudget]:
+    def initialize_user_defaults(self, user_id: str) -> list[Category]:
         with self._lock, self._conn:
             existing_cats = self.list_categories(user_id, include_archived=True)
-            existing_budget = self.get_time_budget(user_id)
-            if existing_cats and existing_budget is not None:
-                return existing_cats, existing_budget
-
-            default_cats, default_budget = build_default_categories_and_budget(user_id)
-            if not existing_cats:
-                for cat in default_cats:
-                    self.upsert_category(user_id, cat)
-                existing_cats = self.list_categories(user_id, include_archived=True)
-
-            if existing_budget is None:
-                if [c.category_id for c in existing_cats] == [c.category_id for c in default_cats]:
-                    existing_budget = self.upsert_time_budget(user_id, default_budget)
-                else:
-                    n = len(existing_cats)
-                    base_pct = round(100.0 / n, 2)
-                    allocs = [
-                        CategoryAllocation(
-                            category_id=c.category_id,
-                            percent=base_pct if idx < n - 1 else round(100.0 - base_pct * (n - 1), 2),
-                        )
-                        for idx, c in enumerate(existing_cats)
-                    ]
-                    existing_budget = self.upsert_time_budget(
-                        user_id,
-                        TimeBudget(
-                            user_id=user_id,
-                            tracked_hours_per_day=DEFAULT_TRACKED_HOURS_PER_DAY,
-                            allocations=allocs,
-                        ),
-                    )
-            return existing_cats, existing_budget
+            if existing_cats:
+                return existing_cats
+            for cat in build_default_categories(user_id):
+                self.upsert_category(user_id, cat)
+            return self.list_categories(user_id, include_archived=True)
 
     def delete_user_account(self, user_id: str) -> None:
         with self._lock, self._conn:
@@ -1779,16 +2176,23 @@ class SQLiteRepository(StrideRepository):
 
             self._conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM categories WHERE user_id = ?", (user_id,))
-            self._conn.execute("DELETE FROM time_budgets WHERE user_id = ?", (user_id,))
+            has_legacy_tb = self._conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'time_budgets'"
+            ).fetchone()
+            if has_legacy_tb is not None:
+                self._conn.execute("DELETE FROM time_budgets WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM activities WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM tasks WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM time_entries WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM daily_rollups WHERE user_id = ?", (user_id,))
+            self._conn.execute("DELETE FROM habit_month_rollups WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM weekly_reviews WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM score_events WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM goals WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM metrics WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM measurements WHERE user_id = ?", (user_id,))
+            self._conn.execute("DELETE FROM checkpoints WHERE user_id = ?", (user_id,))
+            self._conn.execute("DELETE FROM ai_draft_usage WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM push_subscriptions WHERE user_id = ?", (user_id,))
             self._conn.execute("DELETE FROM memberships WHERE user_id = ?", (user_id,))
             self._conn.execute(

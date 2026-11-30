@@ -28,7 +28,6 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 
-from stride.api import today as today_api
 from stride.api.goals import (
     _is_json_content_type,
     _sanitize_nonfinite_json_data,
@@ -69,15 +68,7 @@ from stride.security import (
     default_oauth_code_exchanger,
     validate_google_id_claims,
 )
-from stride.services import goals_service, scoring_service
-from stride.services.budget_service import (
-    BudgetValidationError,
-    compute_pace_summary,
-    compute_plan_vs_actual,
-    ensure_user_budget,
-    is_category_allocated_in_budget,
-    validate_owned_categories,
-)
+from stride.services import diagnostics_service, scoring_service
 from stride.services.consistency_service import (
     compute_today_consistency_bundle,
     next_monotonic_id,
@@ -194,36 +185,43 @@ def _generate_subscriber_keys() -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 
 
-def test_adv_01_deep_nested_json_arrays_and_objects_all_20_post_routes_422_with_csp(
+def test_adv_01_deep_nested_json_arrays_and_objects_all_27_post_routes_422_with_csp(
     repo: StrideRepository,
 ) -> None:
-    """Verifies 10,000-deep JSON arrays/objects return HTTP 422 with CSP on all 20 body POST routes."""
+    """Verifies 10,000-deep JSON arrays/objects return HTTP 422 with CSP on all 27 body POST routes."""
     client, _clock = _make_app_client(repo)
     authed = _AuthedClient(client)
 
     body_post_routes: tuple[str, ...] = (
+        "/api/activities",
         "/api/auth/dev-login",
+        "/api/blueprints/weight_loss/customize",
+        "/api/checkins/weekly-review",
+        "/api/family/cheers",
         "/api/family/households",
         "/api/family/invitations",
         "/api/family/requests",
         "/api/family/requests/req_sample/decide",
         "/api/goals",
+        "/api/goals/ai-draft",
+        "/api/goals/plan",
+        "/api/goals/goal_sample/checkpoints",
         "/api/goals/goal_sample/metrics",
+        "/api/goals/goal_sample/metrics/met_sample",
+        "/api/goals/goal_sample/phases/extend",
         "/api/log",
+        "/api/me/capacity",
         "/api/me/categories",
         "/api/me/delete-account",
         "/api/me/push-subscriptions",
         "/api/me/settings",
         "/api/metrics/met_sample/measurements",
-        "/api/plan/activities",
-        "/api/plan/budget",
-        "/api/plan/weekly-review",
         "/api/tasks",
         "/api/tasks/tsk_sample/complete",
         "/api/tasks/tsk_sample/hard-timer",
         "/api/tasks/tsk_sample/postpone",
     )
-    assert len(body_post_routes) == 20
+    assert len(body_post_routes) == 27
 
     deep_array_10k = b"[" * 10_000 + b"]" * 10_000
     deep_object_10k = b'{"a":' * 10_000 + b"1" + b"}" * 10_000
@@ -283,7 +281,7 @@ def test_adv_02_complete_task_cross_task_and_cross_endpoint_idempotency_collisio
         json={"title": "Task Beta", "category_id": work_id, "estimated_minutes": 40},
     ).json()["task"]
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No Sugar", "category_id": self_id, "kind": "avoid"},
     ).json()["activity"]
 
@@ -380,15 +378,15 @@ def test_adv_03_log_time_entry_cross_endpoint_and_cross_entity_idempotency_colli
     self_id = cats["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     reading = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Reading", "category_id": self_id, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No Sugar", "category_id": self_id, "kind": "avoid"},
     ).json()["activity"]
     task_a = ana.post(
@@ -1091,7 +1089,7 @@ def test_adv_13_cron_flexible_sender_signatures_coroutines_and_all_window_tones(
             reminder_channels=["web_push", "email"],
         )
         sqlite_repo.upsert_user(u)
-        cats, _ = sqlite_repo.initialize_user_defaults(uid)
+        cats = sqlite_repo.initialize_user_defaults(uid)
         work_cat = cats[0].category_id
         # Log 480 min so user is strictly "on_track" / "ahead" at midday
         sqlite_repo.record_time_entry(
@@ -1179,7 +1177,7 @@ def test_adv_13_cron_flexible_sender_signatures_coroutines_and_all_window_tones(
     assert len(zero_arg_calls) == 3
     bodies = "\n".join(b for _, b in two_arg_emails)
     assert "+15 min quick log" in bodies
-    assert "All scheduled activities met for today." in bodies
+    assert "All scheduled habits met for today." in bodies
 
 
 # ---------------------------------------------------------------------------
@@ -1326,15 +1324,15 @@ def test_adv_16_quick_log_activity_kind_outcome_matrix_and_timer_done_resolution
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     dur = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Piano", "category_id": self_id, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
     cnt = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Water", "category_id": self_id, "kind": "count", "daily_target": 8},
     ).json()["activity"]
     yn = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Vitamins", "category_id": self_id, "kind": "yes_no"},
     ).json()["activity"]
 
@@ -1440,151 +1438,64 @@ def test_adv_16_quick_log_activity_kind_outcome_matrix_and_timer_done_resolution
 # ---------------------------------------------------------------------------
 
 
-def test_adv_17_pace_catch_up_full_6_tier_priority_ladder_and_archived_logged_category(
+def test_adv_17_deleted_plan_budget_routes_404_and_today_execution_reality_priorities(
     repo: StrideRepository,
 ) -> None:
-    """Walks all 6 _select_catch_up_step priority tiers and archived-category historical rollups."""
+    """Verifies legacy /api/plan/* routes return 404 and Today execution reality honors weighted credit + drift."""
     clock = FixedClock("2026-11-18T18:00:00Z")
-    user = User(user_id="usr_pace6", email="pace6@example.com", name="Pace Six", timezone="UTC")
-    repo.upsert_user(user)
-    budget = ensure_user_budget(repo, user.user_id)
-    cats = repo.list_categories(user.user_id)
-    work_cat = next(c for c in cats if c.name == "Core work")
-    other_cat = next(c for c in cats if c.name == "Other")
-    assert budget.tracked_hours_per_day > 0
+    client, _ = _make_app_client(repo, clock)
+    ana = _AuthedClient(client, user_id="usr_exec_real", email="exec@example.com", name="Exec Real")
 
-    # Priority 6: Category-level fallback when no tasks/activities exist in largest-deficit category ("Core work")
-    p6 = compute_pace_summary(repo, clock, user, local_date="2026-11-18")
-    assert p6.catch_up_step is not None
-    assert p6.catch_up_step.target_type == "category" and p6.catch_up_step.target_id == ""
+    # Legacy plan/budget routes are cleanly deleted -> HTTP 404
+    assert ana.get("/api/plan").status_code == 404
+    assert ana.post("/api/plan/budget", json={"tracked_hours_per_day": 10}).status_code == 404
+    assert ana.post("/api/plan/activities", json={"title": "Old"}).status_code == 404
+    assert ana.post("/api/plan/weekly-review", json={"week_start_date": "2026-11-16"}).status_code == 404
 
-    # Add a duration activity (target 30m) -> Priority 2 (unfinished due duration)
-    act_dur = Activity(
-        activity_id="act_p_dur",
-        user_id=user.user_id,
-        category_id=work_cat.category_id,
-        title="Code Review",
-        kind="duration",
-        daily_target=30,
-        quick_increments=[10, 20],
-        created_local_date="2026-11-18",
-    )
-    repo.upsert_activity(user.user_id, act_dur)
-    p2 = compute_pace_summary(repo, clock, user, local_date="2026-11-18")
-    assert p2.catch_up_step is not None and p2.catch_up_step.target_id == "act_p_dur"
+    user = repo.get_user(ana.user_id)
+    assert user is not None
 
-    # Add an open hard task today -> Priority 1 beats Priority 2
-    t_hard = Task(
-        task_id="tsk_p_hard",
-        user_id=user.user_id,
-        category_id=work_cat.category_id,
-        title="Hard Migration",
-        planned_date="2026-11-18",
-        estimated_minutes=25,
-        is_hard_task=True,
-    )
-    repo.upsert_task(user.user_id, t_hard)
-    p1 = compute_pace_summary(repo, clock, user, local_date="2026-11-18")
-    assert p1.catch_up_step is not None and p1.catch_up_step.target_id == "tsk_p_hard"
+    # Create 2 category-less habits: 1 full met + 1 minimum rescued -> weighted adherence = 1.5 / 2 = 75%
+    a1 = ana.post(
+        "/api/activities",
+        json={"title": "Deep Study", "kind": "duration", "daily_target": 30, "minimum_version": "5m read"},
+    ).json()["activity"]
+    a2 = ana.post(
+        "/api/activities",
+        json={"title": "Mobility", "kind": "duration", "daily_target": 20, "minimum_version": "2m stretch"},
+    ).json()["activity"]
+    assert a1["category_id"] is None and a2["category_id"] is None
 
-    # Complete hard task and satisfy duration activity (30m logged, Core work still has deficit) -> Priority 5!
-    repo.upsert_task(user.user_id, t_hard.model_copy(update={"status": "done"}))
-    repo.record_time_entry(
-        user.user_id,
-        TimeEntry(
-            entry_id="ent_p_30",
-            user_id=user.user_id,
-            activity_id="act_p_dur",
-            category_id=work_cat.category_id,
-            minutes=30,
-            outcome="logged",
-            local_date="2026-11-18",
-            idempotency_key="p-dur-30",
-            created_at=clock.now_utc_iso(),
-        ),
+    ana.post(
+        "/api/log",
+        json={"activity_id": a1["activity_id"], "minutes": 30, "idempotency_key": "er-full-1"},
     )
-    p5 = compute_pace_summary(repo, clock, user, local_date="2026-11-18")
-    assert p5.catch_up_step is not None
-    assert p5.catch_up_step.target_id == "act_p_dur"
-    assert p5.catch_up_step.suggested_minutes == 10
+    ana.post(
+        "/api/log",
+        json={"activity_id": a2["activity_id"], "outcome": "minimum", "idempotency_key": "er-min-2"},
+    )
 
-    # Add a yes_no activity -> Priority 4 beats Priority 5
-    act_yn = Activity(
-        activity_id="act_p_yn",
-        user_id=user.user_id,
-        category_id=work_cat.category_id,
-        title="Standup Notes",
-        kind="yes_no",
-        created_local_date="2026-11-18",
-    )
-    repo.upsert_activity(user.user_id, act_yn)
-    p4 = compute_pace_summary(repo, clock, user, local_date="2026-11-18")
-    assert p4.catch_up_step is not None and p4.catch_up_step.target_id == "act_p_yn"
-
-    # Add a standard todo task today -> Priority 3 beats Priority 4
-    t_std = Task(
-        task_id="tsk_p_std",
-        user_id=user.user_id,
-        category_id=work_cat.category_id,
-        title="Standard Spec",
-        planned_date="2026-11-18",
-        estimated_minutes=20,
-        is_hard_task=False,
-    )
-    repo.upsert_task(user.user_id, t_std)
-    p3 = compute_pace_summary(repo, clock, user, local_date="2026-11-18")
-    assert p3.catch_up_step is not None and p3.catch_up_step.target_id == "tsk_p_std"
-
-    # Reallocate "Other" to 0%, log 25m on "Other", archive it, verify positive allocation rejected & 25m kept
-    reallocated = budget.model_copy(
-        update={
-            "allocations": [
-                a.model_copy(
-                    update={
-                        "percent": (
-                            50.0
-                            if a.category_id == work_cat.category_id
-                            else (0.0 if a.category_id == other_cat.category_id else a.percent)
-                        )
-                    }
-                )
-                for a in budget.allocations
-            ]
-        }
-    )
-    repo.upsert_time_budget(user.user_id, reallocated)
-    assert is_category_allocated_in_budget(repo, user.user_id, other_cat.category_id) is False
-    repo.record_time_entry(
-        user.user_id,
-        TimeEntry(
-            entry_id="ent_other_25",
-            user_id=user.user_id,
-            category_id=other_cat.category_id,
-            minutes=25,
-            outcome="logged",
-            local_date="2026-11-18",
-            idempotency_key="p-other-25",
-            created_at=clock.now_utc_iso(),
-        ),
-    )
-    repo.upsert_category(user.user_id, other_cat.model_copy(update={"archived": True}))
-    with pytest.raises(BudgetValidationError, match="archived category"):
-        validate_owned_categories(
-            repo,
-            user.user_id,
-            [other_cat.category_id],
-            reject_archived_positive={other_cat.category_id},
-        )
-    pva = compute_plan_vs_actual(
-        repo,
+    reality = diagnostics_service.compute_today_execution_reality(
         user,
-        reallocated,
-        period="today",
-        today_date=date(2026, 11, 18),
-        week_monday=date(2026, 11, 16),
+        repo.list_goals(ana.user_id, include_archived=False),
+        repo.list_activities(ana.user_id, include_archived=False),
+        repo.list_habit_month_rollups(ana.user_id),
+        repo.list_tasks(ana.user_id),
+        "2026-11-18",
     )
-    other_rows = [r for r in pva.categories if r.category_id == other_cat.category_id]
-    assert len(other_rows) == 1 and other_rows[0].logged_minutes == 25
+    assert reality.done_actions == 1
+    assert reality.minimum_rescued_actions == 1
+    assert reality.missed_actions == 0
+    assert reality.remaining_actions == 8
+    assert reality.planned_actions == 10
+    assert reality.adherence_pct == pytest.approx(75.0)
+    assert reality.drift_alert is False
+
+    today_payload = ana.get("/api/today").json()
+    assert "pace" not in today_payload
+    assert today_payload["execution_reality"]["done_actions"] == 1
+    assert today_payload["execution_reality"]["minimum_rescued_actions"] == 1
+    assert today_payload["execution_reality"]["adherence_pct"] == pytest.approx(75.0)
 
 
 # ---------------------------------------------------------------------------
@@ -1596,6 +1507,8 @@ def test_adv_18_dst_spring_forward_fall_back_leap_day_month_and_future_created_a
     sqlite_repo: StrideRepository,
 ) -> None:
     """Verifies DST transitions, 29-day leap February vs 28-day February, and clock guards."""
+    from stride.services.consistency_service import compute_activity_today_urgency
+
     assert is_valid_timezone("America/New_York") is True
     assert is_valid_timezone("Mars/Olympus_Mons") is False
     with pytest.raises(ValueError):
@@ -1629,26 +1542,25 @@ def test_adv_18_dst_spring_forward_fall_back_leap_day_month_and_future_created_a
         timezone="America/New_York",
     )
     sqlite_repo.upsert_user(user)
-    cats, budget = sqlite_repo.initialize_user_defaults(user.user_id)
+    cats = sqlite_repo.initialize_user_defaults(user.user_id)
 
-    feb_2026 = compute_plan_vs_actual(
-        sqlite_repo,
-        user,
-        budget,
-        period="this_month",
-        today_date=date(2026, 2, 15),
-        week_monday=date(2026, 2, 9),
+    # Verify times_per_month calendar month bounds on 28-day Feb 2026 vs 29-day leap Feb 2028
+    tpm_act = Activity(
+        activity_id="act_leap_tpm",
+        user_id=user.user_id,
+        category_id=cats[0].category_id,
+        title="Monthly Strength",
+        kind="yes_no",
+        schedule_mode="times_per_month",
+        frequency_target=4,
+        schedule_days=[],
+        created_local_date="2026-02-01",
     )
-    feb_2028_leap = compute_plan_vs_actual(
-        sqlite_repo,
-        user,
-        budget,
-        period="this_month",
-        today_date=date(2028, 2, 29),
-        week_monday=date(2028, 2, 28),
-    )
-    assert feb_2026.days_in_period == 28
-    assert feb_2028_leap.days_in_period == 29
+    sqlite_repo.upsert_activity(user.user_id, tpm_act)
+    w_feb_2026 = compute_activity_today_urgency(tpm_act, [], date(2026, 2, 25))
+    w_feb_2028 = compute_activity_today_urgency(tpm_act, [], date(2028, 2, 25))
+    assert w_feb_2026.days_left_in_window == 4  # Feb 25..28 (28-day Feb)
+    assert w_feb_2028.days_left_in_window == 5  # Feb 25..29 (29-day leap Feb)
 
     sqlite_repo.upsert_activity(
         user.user_id,
@@ -1665,7 +1577,8 @@ def test_adv_18_dst_spring_forward_fall_back_leap_day_month_and_future_created_a
     cards, _extras, score, _formula, streak = compute_today_consistency_bundle(
         sqlite_repo, user, "2026-11-18"
     )
-    assert len(cards) == 1 and cards[0].current_streak == 0 and score == 0 and streak == 0
+    future_card = next(c for c in cards if c.activity_id == "act_future")
+    assert future_card.current_streak == 0 and score == 0 and streak == 0
 
 
 # ---------------------------------------------------------------------------
@@ -1680,7 +1593,7 @@ def test_adv_19_personal_records_multi_postpone_interior_gap_and_task_only_engag
     clock = FixedClock("2026-11-18T12:00:00Z")
     user = User(user_id="usr_pr_gap", email="pr@example.com", name="PR Gap", timezone="UTC")
     repo.upsert_user(user)
-    cats, _ = repo.initialize_user_defaults(user.user_id)
+    cats = repo.initialize_user_defaults(user.user_id)
     work_id = cats[0].category_id
 
     done_task = Task(
@@ -1767,7 +1680,7 @@ def test_adv_20_family_all_9_privacy_flags_toggle_isolation_and_orphan_member_re
 
     eri_self = eri_client.categories_by_name()["Self-improvement"]["category_id"]
     act = eri_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Secret Guitar", "category_id": eri_self, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
     eri_client.post(
@@ -1782,7 +1695,10 @@ def test_adv_20_family_all_9_privacy_flags_toggle_isolation_and_orphan_member_re
         f"/api/tasks/{t_secret['task_id']}/postpone",
         json={"to_date": "2026-11-19", "reason_code": "low_energy"},
     )
-    goal = eri_client.post("/api/goals", json={"title": "Secret Marathon"}).json()["goal"]
+    goal = eri_client.post(
+        "/api/goals",
+        json={"title": "Shared Marathon", "visibility": "household"},
+    ).json()["goal"]
     met = eri_client.post(
         f"/api/goals/{goal['goal_id']}/metrics",
         json={"name": "5K Time", "unit": "min", "direction": "decrease", "baseline": 28.0, "target": 22.0},
@@ -1795,7 +1711,7 @@ def test_adv_20_family_all_9_privacy_flags_toggle_isolation_and_orphan_member_re
     all_9_flags = (
         "share_points",
         "share_streaks",
-        "share_plan_vs_actual",
+        "share_execution_summary",
         "share_sent_task_status",
         "share_measurements",
         "share_task_titles",
@@ -1819,6 +1735,7 @@ def test_adv_20_family_all_9_privacy_flags_toggle_isolation_and_orphan_member_re
         "level",
         "streak_days",
         "streaks",
+        "execution_summary",
         "plan_vs_actual_summary",
         "sent_task_status",
         "measurements",
@@ -1840,7 +1757,7 @@ def test_adv_20_family_all_9_privacy_flags_toggle_isolation_and_orphan_member_re
     eri_card_on = next(m for m in fam_on["members"] if m["user_id"] == "usr_fam_eri")
     assert eri_card_on["total_points"] > 0
     assert eri_card_on["streak_days"] >= 1
-    assert eri_card_on["plan_vs_actual_summary"]["logged_minutes"] == 30
+    assert eri_card_on["execution_summary"]["done_actions"] == 1
     assert "sent_task_status" in eri_card_on
     assert len(eri_card_on["measurements"]) == 1
     assert "Secret Surprise Task" in eri_card_on["task_titles"]
@@ -1879,7 +1796,7 @@ def test_adv_21_calendar_non_duration_15m_default_custom_30m_unsafe_ids_and_emoj
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     yn = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Morning Mobility", "category_id": self_id, "kind": "yes_no"},
     ).json()["activity"]
 
@@ -1947,7 +1864,12 @@ def test_adv_22_goals_max_linked_activities_parent_goal_missing_and_today_fallba
             MeasurementCreateRequest(value=78.0),
         )
 
-    real_goal = Goal(goal_id="goal_active_1", user_id=ana.user_id, title="Active Goal")
+    real_goal = Goal(
+        goal_id="goal_active_1",
+        user_id=ana.user_id,
+        title="Active Goal",
+        next_checkpoint_date="2026-11-18",
+    )
     repo.upsert_goal(ana.user_id, real_goal)
     real_metric = Metric(
         metric_id="met_active_1",
@@ -1961,17 +1883,10 @@ def test_adv_22_goals_max_linked_activities_parent_goal_missing_and_today_fallba
         cadence="weekly",
     )
     repo.upsert_metric(ana.user_id, real_metric)
-    for hook in (
-        "list_due_measurement_prompts",
-        "get_due_measurement_prompts",
-        "compute_due_measurements",
-        "list_due_measurements",
-    ):
-        if hasattr(goals_service, hook):
-            monkeypatch.delattr(goals_service, hook)
 
-    fallback_prompts = today_api._resolve_due_measurements(repo, clock, user_obj, "2026-11-18")
-    assert any(p.metric_id == "met_active_1" for p in fallback_prompts)
+    today_body = ana.get("/api/today").json()
+    assert any(p["metric_id"] == "met_active_1" for p in today_body["due_measurements"])
+    assert any(c["goal_id"] == "goal_active_1" for c in today_body["due_checkpoints"])
 
 
 # ---------------------------------------------------------------------------
@@ -1979,10 +1894,10 @@ def test_adv_22_goals_max_linked_activities_parent_goal_missing_and_today_fallba
 # ---------------------------------------------------------------------------
 
 
-def test_adv_23_repository_preseeded_custom_categories_equal_budget_and_duplicate_id_guards(
+def test_adv_23_repository_preseeded_custom_categories_and_duplicate_id_guards(
     repo: StrideRepository,
 ) -> None:
-    """Verifies equal-split budget on 3 pre-seeded categories and duplicate ID ValueErrors on both DBs."""
+    """Verifies pre-seeded custom categories are preserved on init and duplicate IDs raise ValueError."""
     uid = "usr_custom_seed"
     repo.upsert_user(User(user_id=uid, email="seed@example.com", name="Seed User"))
     for idx, cname in enumerate(("Research", "Music", "Fitness")):
@@ -1997,11 +1912,8 @@ def test_adv_23_repository_preseeded_custom_categories_equal_budget_and_duplicat
             ),
         )
 
-    cats, budget = repo.initialize_user_defaults(uid)
-    assert len(cats) == 3
-    pcts = sorted(float(a.percent) for a in budget.allocations)
-    assert pcts == [33.33, 33.33, 33.34]
-    assert round(sum(pcts), 2) == 100.0
+    cats = repo.initialize_user_defaults(uid)
+    assert [c.name for c in cats] == ["Research", "Music", "Fitness"]
 
     e1 = TimeEntry(
         entry_id="ent_dup_fixed",
@@ -2084,7 +1996,7 @@ def test_adv_24_app_factory_missing_static_bootstrap_query_validation_422_and_co
     assert "<h1>Stride</h1>" in root_res.text
     assert "content-security-policy" in {k.lower() for k in root_res.headers}
 
-    for missing_asset in ("/prototype.html", "/manifest.webmanifest", "/sw.js"):
+    for missing_asset in ("/unknown-shell.html", "/manifest.webmanifest", "/sw.js"):
         r404 = client.get(missing_asset)
         assert r404.status_code == 404
         assert "content-security-policy" in {k.lower() for k in r404.headers}

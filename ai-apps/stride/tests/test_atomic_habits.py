@@ -97,7 +97,7 @@ class _Actor:
         )
 
     def categories_by_name(self) -> dict[str, dict[str, Any]]:
-        res = self.get("/api/plan")
+        res = self.get("/api/me")
         assert res.status_code == 200, res.text
         return {c["name"]: c for c in res.json()["categories"]}
 
@@ -113,7 +113,7 @@ def test_preserve_on_none_vs_empty_clear_upserts_and_sqlite_pragma_migration(
 
     # 1. Create defaults when optional fields are omitted
     created_default = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Morning Writing", "category_id": work_cat, "kind": "duration", "daily_target": 45},
     )
     assert created_default.status_code == 200, created_default.text
@@ -130,7 +130,7 @@ def test_preserve_on_none_vs_empty_clear_upserts_and_sqlite_pragma_migration(
     # 2. Populate all optional cue, stack, reward, friction, and minimum fields
     anchor_id = act_def["activity_id"]
     populated_res = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep Study",
             "category_id": work_cat,
@@ -154,7 +154,7 @@ def test_preserve_on_none_vs_empty_clear_upserts_and_sqlite_pragma_migration(
 
     # 3. Partial update (Goldilocks-style target resize) omitting optional fields preserves them
     resized_res = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "activity_id": pop_id,
             "title": "Deep Study",
@@ -177,7 +177,7 @@ def test_preserve_on_none_vs_empty_clear_upserts_and_sqlite_pragma_migration(
 
     # 4. Explicit empty string "" clears stored strings and sets cue_time / stack_after_activity_id to None
     cleared_res = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "activity_id": pop_id,
             "title": "Deep Study",
@@ -274,7 +274,7 @@ def test_preserve_on_none_vs_empty_clear_upserts_and_sqlite_pragma_migration(
         mig_actor = _Actor(migrated_app, user_id="user_mig", email="mig@example.com", name="Mig")
         mig_cat = mig_actor.categories_by_name()["Core work"]["category_id"]
         r_act = mig_actor.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={"title": "Migrated Habit", "category_id": mig_cat, "cue_time": "07:45"},
         )
         assert r_act.status_code == 200
@@ -298,14 +298,14 @@ def test_habit_stack_validation_404_ownership_and_422_self_archived_cycle(
     bob_cat = bob.categories_by_name()["Core work"]["category_id"]
 
     bob_act = bob.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Bob Private Habit", "category_id": bob_cat},
     ).json()["activity"]["activity_id"]
 
     # Unknown or foreign stack_after_activity_id -> 404
     for unknown_or_foreign in ("act_missing_404", bob_act):
         res_404 = ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "title": "Follower",
                 "category_id": ana_cat,
@@ -318,7 +318,7 @@ def test_habit_stack_validation_404_ownership_and_422_self_archived_cycle(
     for bad_time in ("25:00", "9:00", "08:60", "not-a-time"):
         assert (
             ana.post(
-                "/api/plan/activities",
+                "/api/activities",
                 json={"title": "Bad Time", "category_id": ana_cat, "cue_time": bad_time},
             ).status_code
             == 422
@@ -326,7 +326,7 @@ def test_habit_stack_validation_404_ownership_and_422_self_archived_cycle(
     for bad_id in ("../bad", "a/b", "__reserved__", "x" * 65):
         assert (
             ana.post(
-                "/api/plan/activities",
+                "/api/activities",
                 json={
                     "title": "Bad Stack ID",
                     "category_id": ana_cat,
@@ -337,22 +337,22 @@ def test_habit_stack_validation_404_ownership_and_422_self_archived_cycle(
         )
 
     act_a = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Habit A", "category_id": ana_cat},
     ).json()["activity"]["activity_id"]
     act_b = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Habit B", "category_id": ana_cat, "stack_after_activity_id": act_a},
     ).json()["activity"]["activity_id"]
     act_c = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Habit C", "category_id": ana_cat, "stack_after_activity_id": act_b},
     ).json()["activity"]["activity_id"]
 
     # Self-link (a -> a) -> 422
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": act_a,
                 "title": "Habit A",
@@ -366,7 +366,7 @@ def test_habit_stack_validation_404_ownership_and_422_self_archived_cycle(
     # 2-node cycle (a -> b -> a) and 3-node cycle (a -> c -> b -> a) -> 422
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": act_a,
                 "title": "Habit A",
@@ -378,7 +378,7 @@ def test_habit_stack_validation_404_ownership_and_422_self_archived_cycle(
     )
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": act_a,
                 "title": "Habit A",
@@ -391,12 +391,12 @@ def test_habit_stack_validation_404_ownership_and_422_self_archived_cycle(
 
     # Archived anchor -> 422
     archived_anchor = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Old Anchor", "category_id": ana_cat, "archived": True},
     ).json()["activity"]["activity_id"]
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "title": "Cannot Stack Archived",
                 "category_id": ana_cat,
@@ -416,20 +416,20 @@ def test_today_topological_cue_and_stack_ordering_and_label_fallback(
     cat = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     untimed_root = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Untimed Reading", "category_id": cat},
     ).json()["activity"]["activity_id"]
     clock.advance(days=1)  # 2026-11-17 so untimed_root has strictly earlier created_local_date
     late_root = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Evening Stretch", "category_id": cat, "cue_time": "20:00"},
     ).json()["activity"]["activity_id"]
     early_root = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Morning Espresso", "category_id": cat, "cue_time": "07:00"},
     ).json()["activity"]["activity_id"]
     child_1 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Journal 5 Lines",
             "category_id": cat,
@@ -438,7 +438,7 @@ def test_today_topological_cue_and_stack_ordering_and_label_fallback(
         },
     ).json()["activity"]["activity_id"]
     grandchild = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Plan Top Priority",
             "category_id": cat,
@@ -457,7 +457,7 @@ def test_today_topological_cue_and_stack_ordering_and_label_fallback(
     # ordered after untimed_root (2026-11-16 < 2026-11-17), keeping grandchild right after child_1
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": early_root,
                 "title": "Morning Espresso",
@@ -524,7 +524,7 @@ def test_praise_message_untouched_and_post_log_feedback_across_all_return_sites(
     cat_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     anchor = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Run",
             "category_id": cat_id,
@@ -535,7 +535,7 @@ def test_praise_message_untouched_and_post_log_feedback_across_all_return_sites(
         },
     ).json()["activity"]
     follower = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Mobility",
             "category_id": cat_id,
@@ -547,11 +547,11 @@ def test_praise_message_untouched_and_post_log_feedback_across_all_return_sites(
         },
     ).json()["activity"]
     standalone_plain = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Plain Check", "category_id": cat_id, "kind": "yes_no"},
     ).json()["activity"]
     avoid_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No Soda",
             "category_id": cat_id,
@@ -723,7 +723,7 @@ def test_full_history_one_vote_per_day_avoid_kept_ratio_and_undo_reversal_past_d
     cat_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     build_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Guitar Practice",
             "category_id": cat_id,
@@ -733,7 +733,7 @@ def test_full_history_one_vote_per_day_avoid_kept_ratio_and_undo_reversal_past_d
         },
     ).json()["activity"]["activity_id"]
     avoid_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No Late Scrolling",
             "category_id": cat_id,
@@ -864,7 +864,7 @@ def test_never_miss_twice_skips_rest_days_rescues_chain_and_prioritizes_evening_
     cat_id = ana.categories_by_name()["Core work"]["category_id"]
 
     steady_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Alpha Steady",
             "category_id": cat_id,
@@ -875,7 +875,7 @@ def test_never_miss_twice_skips_rest_days_rescues_chain_and_prioritizes_evening_
         },
     ).json()["activity"]["activity_id"]
     at_risk_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Zeta BounceBack",
             "category_id": cat_id,
@@ -954,11 +954,11 @@ def test_me_30d_chain_statuses_and_consistency_7d_delta_cold_start(
 
     # Cold-start: created on 2026-11-10 -> prior 7d has 0 due days -> consistency_7d_delta_pct is None
     build_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Mobility", "category_id": cat_id, "kind": "duration", "daily_target": 20},
     ).json()["activity"]["activity_id"]
     avoid_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No Caffeine Late", "category_id": cat_id, "kind": "avoid"},
     ).json()["activity"]["activity_id"]
 
@@ -1010,11 +1010,11 @@ def test_goal_momentum_signal_all_five_states_on_list_and_detail(
     cat_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     high_effort_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Steady Training", "category_id": cat_id, "kind": "yes_no"},
     ).json()["activity"]["activity_id"]
     low_effort_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Sporadic Drill", "category_id": cat_id, "kind": "yes_no"},
     ).json()["activity"]["activity_id"]
 
@@ -1110,7 +1110,7 @@ def test_plan_review_digest_and_goldilocks_three_rules_cold_start_and_noop_guard
 
     # 1. Habits covering scale_down, add_minimum, level_up, plus floor (10m) & cap (180m) no-op guards
     scale_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Overambitious Reading",
             "category_id": cat_id,
@@ -1120,7 +1120,7 @@ def test_plan_review_digest_and_goldilocks_three_rules_cold_start_and_noop_guard
         },
     ).json()["activity"]["activity_id"]
     min_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Daily Sketch",
             "category_id": cat_id,
@@ -1129,7 +1129,7 @@ def test_plan_review_digest_and_goldilocks_three_rules_cold_start_and_noop_guard
         },
     ).json()["activity"]["activity_id"]
     level_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Steady Coding",
             "category_id": cat_id,
@@ -1139,7 +1139,7 @@ def test_plan_review_digest_and_goldilocks_three_rules_cold_start_and_noop_guard
         },
     ).json()["activity"]["activity_id"]
     floor_noop = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Floor Habit",
             "category_id": cat_id,
@@ -1149,7 +1149,7 @@ def test_plan_review_digest_and_goldilocks_three_rules_cold_start_and_noop_guard
         },
     ).json()["activity"]["activity_id"]
     cap_noop = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Cap Habit",
             "category_id": cat_id,
@@ -1160,7 +1160,7 @@ def test_plan_review_digest_and_goldilocks_three_rules_cold_start_and_noop_guard
     ).json()["activity"]["activity_id"]
 
     # Cold start on Day 1: 0 suggestions
-    assert ana.get("/api/plan").json()["goldilocks_suggestions"] == []
+    assert ana.get("/api/checkins").json()["goldilocks_suggestions"] == []
 
     # Simulate 14 days (2026-11-09 .. 2026-11-22):
     # - level_act & cap_noop met on all 13 prior days (days 0..12), 0 entries yet on today (day 13 = 2026-11-22) -> 13/14 = 93% >= 90%, last 5 completed due days all met!
@@ -1186,13 +1186,13 @@ def test_plan_review_digest_and_goldilocks_three_rules_cold_start_and_noop_guard
     ana.post(f"/api/tasks/{tsk}/postpone", json={"to_date": "2026-11-21", "reason_code": "low_energy"})
     ana.post(f"/api/tasks/{tsk}/postpone", json={"to_date": "2026-11-22", "reason_code": "low_energy"})
 
-    plan = ana.get("/api/plan").json()
-    digest = plan["review_digest"]
+    checkins = ana.get("/api/checkins").json()
+    digest = checkins["review_digest"]
     assert digest["chains_rescued_7d"] >= 1
     assert digest["identity_votes_7d"] > 0
     assert digest["top_postpone_reason"] == "low_energy"
 
-    suggestions = plan["goldilocks_suggestions"]
+    suggestions = checkins["goldilocks_suggestions"]
     assert len(suggestions) == 3
     by_act = {s["activity_id"]: s for s in suggestions}
     assert floor_noop not in by_act

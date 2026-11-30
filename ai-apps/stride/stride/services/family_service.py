@@ -16,15 +16,23 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any
 
 from pydantic import ValidationError
 
 from stride.clock import Clock, parse_iso_date
+from stride.config import AppConfig
 from stride.models import (
     CHEER_CODE_LABELS,
+    Activity,
+    Checkpoint,
     FamilyResponse,
+    Goal,
+    GoalPhase,
+    HabitMonthRollup,
     Household,
     HouseholdCheer,
     HouseholdCheerView,
@@ -33,11 +41,14 @@ from stride.models import (
     HouseholdInvitation,
     HouseholdInviteRequest,
     HouseholdInviteResponse,
+    Measurement,
     Membership,
+    Metric,
     SendCheerRequest,
     SendCheerResponse,
     SenderRequestStatusType,
     SentRequestStatusView,
+    SharedObjectiveView,
     SharingSettings,
     Task,
     TaskRequest,
@@ -45,10 +56,11 @@ from stride.models import (
     TaskRequestDecideRequest,
     TaskRequestDecideResponse,
     TaskRequestResponse,
+    TimeEntry,
     User,
     validate_safe_id,
 )
-from stride.services import budget_service, scoring_service
+from stride.services import diagnostics_service, scoring_service
 from stride.services.consistency_service import (
     compute_activity_streak,
     compute_discipline_score,
@@ -160,10 +172,25 @@ def compute_my_on_time_rate_pct(
     return half_up_round_pct(on_time_count, evaluated_count)
 
 
-def can_member_receive_cheer(sharing: SharingSettings) -> bool:
-    """Returns True when the member shares at least one summary surface (`points`, `streaks`, or `plan_vs_actual`)."""
+def _member_has_active_shared_objectives(repo: StrideRepository, user_id: str) -> bool:
+    """Returns True when `user_id` has at least one active `visibility == 'household'` objective."""
+    return any(
+        g.visibility == "household" and g.status == "active"
+        for g in repo.list_goals(user_id, include_archived=False)
+    )
+
+
+def can_member_receive_cheer(
+    sharing: SharingSettings,
+    *,
+    has_shared_objectives: bool = False,
+) -> bool:
+    """Returns True when the member shares a summary surface or >=1 active household objective."""
     return bool(
-        sharing.share_points or sharing.share_streaks or sharing.share_plan_vs_actual
+        sharing.share_points
+        or sharing.share_streaks
+        or sharing.share_execution_summary
+        or has_shared_objectives
     )
 
 
@@ -183,6 +210,221 @@ def to_household_cheer_view(cheer: HouseholdCheer) -> HouseholdCheerView:
     )
 
 
+def _resolve_shared_goal_window_start(
+    goal: Goal,
+    linked_activities: Sequence[Activity],
+    today_local: str,
+) -> str:
+    """Matches `goals_service._resolve_checkpoint_window_start` so shared adherence matches Objectives."""
+    today_dt = parse_iso_date(today_local)
+    if goal.last_checkpoint_date is not None:
+        last_dt = parse_iso_date(goal.last_checkpoint_date)
+        candidate_dt = last_dt + timedelta(days=1) if last_dt < today_dt else today_dt
+        return min(candidate_dt, today_dt).isoformat()
+    if goal.start_date is not None:
+        return min(parse_iso_date(goal.start_date), today_dt).isoformat()
+    if goal.phases:
+        ordered = sorted(goal.phases, key=lambda p: (p.start_date, p.sort_order, p.phase_id))
+        return min(parse_iso_date(ordered[0].start_date), today_dt).isoformat()
+    if linked_activities:
+        earliest_act = min(a.created_local_date for a in linked_activities)
+        return min(parse_iso_date(earliest_act), today_dt).isoformat()
+    if goal.created_at and len(goal.created_at) >= 10:
+        try:
+            return min(parse_iso_date(goal.created_at[:10]), today_dt).isoformat()
+        except ValueError:
+            pass
+    return today_local
+
+
+def build_shared_objectives_for_member(
+    repo: StrideRepository,
+    clock: Clock,
+    member: User,
+    *,
+    config: AppConfig | None = None,
+    member_goals: Sequence[Goal] | None = None,
+    member_activities: Sequence[Activity] | None = None,
+    member_tasks: Sequence[Task] | None = None,
+    member_rollups: Sequence[HabitMonthRollup] | None = None,
+    member_entries: Sequence[TimeEntry] | None = None,
+) -> list[SharedObjectiveView]:
+    """Projects ONLY `visibility == 'household'` non-archived objectives (STRICT PRIVACY INVARIANT Q5).
+
+    Objectives with `visibility == 'private'` are strictly filtered out and never serialized.
+    Measurements are included ONLY when `goal.share_measurements_with_household == True`.
+    """
+    all_non_archived_goals = (
+        list(member_goals)
+        if member_goals is not None
+        else repo.list_goals(member.user_id, include_archived=False)
+    )
+    shared_goals = [
+        g
+        for g in all_non_archived_goals
+        if g.visibility == "household" and g.status != "archived"
+    ]
+    if not shared_goals:
+        return []
+
+    member_today_date = clock.today_local_date(member.timezone)
+    member_today = member_today_date.isoformat()
+
+    activities = (
+        list(member_activities)
+        if member_activities is not None
+        else repo.list_activities(member.user_id, include_archived=False)
+    )
+    tasks = (
+        list(member_tasks)
+        if member_tasks is not None
+        else repo.list_tasks(member.user_id)
+    )
+    rollups = (
+        list(member_rollups)
+        if member_rollups is not None
+        else repo.list_habit_month_rollups(member.user_id)
+    )
+    if rollups:
+        source_data: Sequence[HabitMonthRollup] | Sequence[TimeEntry] = rollups
+    elif member_entries is not None:
+        source_data = member_entries
+    else:
+        source_data = repo.list_time_entries(
+            member.user_id,
+            end_date=member_today,
+            include_undone=False,
+        )
+
+    metrics_by_goal: dict[str, list[Metric]] = defaultdict(list)
+    for met in repo.list_metrics(member.user_id):
+        metrics_by_goal[met.goal_id].append(met)
+
+    measurements_by_metric: dict[str, list[Measurement]] = defaultdict(list)
+    for ms in repo.list_measurements(member.user_id):
+        measurements_by_metric[ms.metric_id].append(ms)
+
+    checkpoints_by_goal: dict[str, list[Checkpoint]] = defaultdict(list)
+    for cp in repo.list_checkpoints(member.user_id):
+        checkpoints_by_goal[cp.goal_id].append(cp)
+
+    cutoff_pct = config.diag_adherence_cutoff_pct if config is not None else 70
+    views: list[SharedObjectiveView] = []
+    for goal in shared_goals:
+        linked_ids = set(goal.linked_activity_ids)
+        goal_acts = [
+            a
+            for a in activities
+            if not a.archived and (a.goal_id == goal.goal_id or a.activity_id in linked_ids)
+        ]
+        goal_tasks = [t for t in tasks if t.goal_id == goal.goal_id and t.status != "archived"]
+        window_start = _resolve_shared_goal_window_start(goal, goal_acts, member_today)
+
+        audit = diagnostics_service.compute_objective_execution_audit(
+            goal,
+            goal_acts,
+            source_data,
+            goal_tasks,
+            window_start,
+            member_today,
+            as_of_date=member_today,
+            adherence_cutoff_pct=cutoff_pct,
+        )
+        goal_metrics = metrics_by_goal.get(goal.goal_id, [])
+        metric_paces = [
+            diagnostics_service.resolve_metric_value_and_pace(
+                goal,
+                met,
+                measurements_by_metric.get(met.metric_id, []),
+                member_today,
+                month_rollups_or_entries=source_data,
+            )
+            for met in goal_metrics
+        ]
+        diagnostic = diagnostics_service.compute_objective_verdict(
+            goal,
+            audit,
+            metric_paces,
+            checkpoints_count=len(checkpoints_by_goal.get(goal.goal_id, [])),
+            tone=member.tone,
+            config=config,
+            drift_alert_threshold_pct=int(member.drift_alert_threshold_pct),
+        )
+
+        best_streak = 0
+        for act in goal_acts:
+            streak_info = compute_activity_streak(
+                act,
+                source_data,
+                member_today,
+                streak_freezes_available=int(member.streak_freezes_available),
+                goal_phases=goal.phases,
+            )
+            best_streak = max(best_streak, int(streak_info["current_streak"]))
+
+        due_checkpoint = bool(
+            goal.status == "active"
+            and goal.next_checkpoint_date is not None
+            and goal.next_checkpoint_date <= member_today
+        )
+
+        # Measurements strictly gated on per-objective `share_measurements_with_household == True`
+        shared_measurements: list[dict[str, Any]] = []
+        if goal.share_measurements_with_household:
+            pace_by_id = {p.metric_id: p for p in metric_paces}
+            for met in goal_metrics:
+                met_ms = sorted(
+                    (
+                        ms
+                        for ms in measurements_by_metric.get(met.metric_id, [])
+                        if ms.local_date <= member_today
+                    ),
+                    key=lambda m: (m.local_date, m.created_at, m.measurement_id),
+                )
+                latest_ms = met_ms[-1] if met_ms else None
+                pace = pace_by_id.get(met.metric_id)
+                shared_measurements.append(
+                    {
+                        "metric_id": met.metric_id,
+                        "metric_name": met.name,
+                        "measure_kind": met.measure_kind,
+                        "unit": met.unit,
+                        "direction": met.direction,
+                        "baseline": float(met.baseline),
+                        "target": float(met.target),
+                        "ordinal_labels": list(met.ordinal_labels),
+                        "latest_value": pace.current_value if pace is not None else None,
+                        "progress_pct": round(pace.actual_progress_pct) if pace is not None else 0,
+                        "last_measured_date": latest_ms.local_date if latest_ms is not None else None,
+                    }
+                )
+
+        views.append(
+            SharedObjectiveView(
+                goal_id=goal.goal_id,
+                title=goal.title,
+                status=goal.status,
+                active_phase_title=(
+                    audit.active_phase.title if audit.active_phase is not None else ""
+                ),
+                adherence_pct=audit.adherence_pct,
+                planned_actions=audit.planned_actions,
+                completed_actions=audit.completed_actions,
+                minimum_rescued_actions=audit.minimum_rescued_actions,
+                missed_actions=audit.missed_actions,
+                verdict=diagnostic.verdict,
+                verdict_headline=diagnostic.headline,
+                verdict_label=diagnostic.label,
+                best_streak=best_streak,
+                current_streak=best_streak,
+                due_checkpoint=due_checkpoint,
+                next_checkpoint_date=goal.next_checkpoint_date,
+                measurements=shared_measurements,
+            )
+        )
+    return views
+
+
 def build_privacy_filtered_member_card(
     repo: StrideRepository,
     clock: Clock,
@@ -191,8 +433,9 @@ def build_privacy_filtered_member_card(
     member: User,
     membership: Membership,
     cheered_recipient_ids_today: set[str] | None = None,
+    config: AppConfig | None = None,
 ) -> dict[str, Any]:
-    """Builds a household member card strictly omitting every disabled `SharingSettings` field."""
+    """Builds a household member card strictly omitting disabled sharing fields and private objectives."""
     is_self = member.user_id == viewer.user_id
     card: dict[str, Any] = {
         "user_id": member.user_id,
@@ -201,7 +444,21 @@ def build_privacy_filtered_member_card(
         "is_self": is_self,
     }
     sharing = member.sharing
-    if not is_self and can_member_receive_cheer(sharing):
+    member_today_date = clock.today_local_date(member.timezone)
+    member_today = member_today_date.isoformat()
+
+    member_goals = repo.list_goals(member.user_id, include_archived=False)
+    has_active_shared_obj = any(
+        g.visibility == "household" and g.status == "active" for g in member_goals
+    )
+    has_any_shared_obj = any(
+        g.visibility == "household" and g.status != "archived" for g in member_goals
+    )
+
+    if not is_self and can_member_receive_cheer(
+        sharing,
+        has_shared_objectives=has_active_shared_obj,
+    ):
         if cheered_recipient_ids_today is None:
             viewer_today = clock.today_local(viewer.timezone)
             today_cheers = repo.list_household_cheers(
@@ -219,13 +476,20 @@ def build_privacy_filtered_member_card(
         card["can_cheer"] = True
         card["cheered_today"] = cheered_today
 
-    member_today_date = clock.today_local_date(member.timezone)
-    member_today = member_today_date.isoformat()
-
-    needs_activities = sharing.share_streaks or sharing.share_discipline_score
+    needs_activities = (
+        sharing.share_streaks
+        or sharing.share_discipline_score
+        or sharing.share_execution_summary
+        or has_any_shared_obj
+    )
     active_activities = (
         repo.list_activities(member.user_id, include_archived=False)
         if needs_activities
+        else []
+    )
+    member_rollups = (
+        repo.list_habit_month_rollups(member.user_id)
+        if (needs_activities or has_any_shared_obj)
         else []
     )
     active_entries = (
@@ -237,6 +501,14 @@ def build_privacy_filtered_member_card(
         if (needs_activities or sharing.share_time_entries)
         else []
     )
+    member_tasks = (
+        repo.list_tasks(member.user_id)
+        if (sharing.share_execution_summary or has_any_shared_obj or sharing.share_task_titles)
+        else []
+    )
+    goal_phases_by_goal: dict[str, Sequence[GoalPhase]] = {
+        g.goal_id: g.phases for g in member_goals if g.status == "active"
+    }
 
     # 1. Default ON: Points & Level
     if sharing.share_points:
@@ -248,12 +520,16 @@ def build_privacy_filtered_member_card(
 
     # 2. Default ON: Streaks
     if sharing.share_streaks:
+        streak_source: Sequence[HabitMonthRollup] | Sequence[TimeEntry] = (
+            member_rollups if member_rollups else active_entries
+        )
         member_streaks = [
             compute_activity_streak(
                 act,
-                active_entries,
+                streak_source,
                 member_today,
                 streak_freezes_available=int(member.streak_freezes_available),
+                goal_phases=goal_phases_by_goal.get(act.goal_id, ()) if act.goal_id else (),
             )
             for act in active_activities
         ]
@@ -271,26 +547,30 @@ def build_privacy_filtered_member_card(
             for s in member_streaks
         ]
 
-    # 3. Default ON: Plan-vs-Actual Summary
-    if sharing.share_plan_vs_actual:
-        budget = budget_service.ensure_user_budget(repo, member.user_id)
-        week_monday = budget_service.resolve_week_monday(member_today_date, None)
-        pva = budget_service.compute_plan_vs_actual(
-            repo,
-            member,
-            budget,
-            period="today",
-            today_date=member_today_date,
-            week_monday=week_monday,
+    # 3. Default ON: Weekly Execution Summary (replaces legacy plan_vs_actual_summary; A-14)
+    if sharing.share_execution_summary:
+        exec_source: Sequence[HabitMonthRollup] | Sequence[TimeEntry] = (
+            member_rollups if member_rollups else active_entries
         )
-        card["plan_vs_actual_summary"] = {
-            "period": "today",
-            "logged_minutes": pva.total_logged_minutes,
-            "planned_minutes": pva.total_budget_minutes,
-            "budget_minutes": pva.total_budget_minutes,
-            "unlogged_minutes": pva.unlogged_minutes,
-            "total_logged_minutes": pva.total_logged_minutes,
-            "total_budget_minutes": pva.total_budget_minutes,
+        reality = diagnostics_service.compute_today_execution_reality(
+            member,
+            member_goals,
+            active_activities,
+            exec_source,
+            member_tasks,
+            member_today_date,
+        )
+        card["execution_summary"] = {
+            "period": "this_week",
+            "week_start_date": reality.week_start_date,
+            "planned_actions": reality.planned_actions,
+            "done_actions": reality.done_actions,
+            "completed_actions": reality.done_actions,
+            "minimum_rescued_actions": reality.minimum_rescued_actions,
+            "missed_actions": reality.missed_actions,
+            "left_actions": reality.remaining_actions,
+            "remaining_actions": reality.remaining_actions,
+            "adherence_pct": reality.adherence_pct,
         }
 
     # 4. Default ON: Sent-Task Status Aggregate (counts only, zero private titles)
@@ -313,11 +593,26 @@ def build_privacy_filtered_member_card(
             counts[status_key] += 1
         card["sent_task_status"] = counts
 
-    # 5. Opt-In ONLY (default False): Measurements — strictly omitted unless True
+    # 5. Per-Objective Selective Household Accountability Feed (Q5 — strictly visibility == "household")
+    shared_objectives = build_shared_objectives_for_member(
+        repo,
+        clock,
+        member,
+        config=config,
+        member_goals=member_goals,
+        member_activities=active_activities,
+        member_tasks=member_tasks,
+        member_rollups=member_rollups,
+        member_entries=active_entries,
+    )
+    card["shared_objectives"] = [obj.model_dump() for obj in shared_objectives]
+
+    # 6. Opt-In ONLY (default False): Measurements — strictly filtered to visibility == "household" goals
     if sharing.share_measurements:
         visible_goal_ids = {
             g.goal_id
-            for g in repo.list_goals(member.user_id, include_archived=False)
+            for g in member_goals
+            if g.visibility == "household" and g.status != "archived"
         }
         card["measurements"] = [
             ms.model_dump()
@@ -325,27 +620,29 @@ def build_privacy_filtered_member_card(
             if ms.goal_id in visible_goal_ids
         ]
 
-    # 6. Opt-In ONLY (default False): Task Titles — strictly omitted unless True
+    # 7. Opt-In ONLY (default False): Task Titles — strictly omitted unless True
     if sharing.share_task_titles:
         card["task_titles"] = [
-            t.title for t in repo.list_tasks(member.user_id) if t.status != "archived"
+            t.title for t in member_tasks if t.status != "archived"
         ]
 
-    # 7. Opt-In ONLY (default False): Raw Time Entries — strictly omitted unless True
+    # 8. Opt-In ONLY (default False): Raw Time Entries — strictly omitted unless True
     if sharing.share_time_entries:
         all_active_entries = repo.list_time_entries(member.user_id, include_undone=False)
         card["time_entries"] = [e.model_dump() for e in all_active_entries]
 
-    # 8. Opt-In ONLY (default False): Discipline Score — strictly omitted unless True
+    # 9. Opt-In ONLY (default False): Discipline Score — strictly omitted unless True
     if sharing.share_discipline_score:
         disc_score, _formula = compute_discipline_score(
             active_activities,
             active_entries,
             member_today,
+            month_rollups=(member_rollups if member_rollups else None),
+            goal_phases_by_goal=goal_phases_by_goal,
         )
         card["discipline_score"] = disc_score
 
-    # 9. Opt-In ONLY (default False): Postpone Reasons — strictly omitted unless True
+    # 10. Opt-In ONLY (default False): Postpone Reasons — strictly omitted unless True
     if sharing.share_postpone_reasons:
         full_bd = scoring_service.compute_postpone_reason_breakdown(repo, member.user_id)
         nonzero = sorted(
@@ -361,6 +658,8 @@ def get_family_view(
     repo: StrideRepository,
     clock: Clock,
     user: User,
+    *,
+    config: AppConfig | None = None,
 ) -> FamilyResponse:
     """Builds the privacy-scoped `GET /api/family` dashboard payload for `user`."""
     household, membership = get_active_household_and_membership(repo, user.user_id)
@@ -405,7 +704,11 @@ def get_family_view(
         member_user = repo.get_user(m.user_id)
         if member_user is None:
             continue
-        if can_member_receive_cheer(member_user.sharing):
+        has_shared = _member_has_active_shared_objectives(repo, member_user.user_id)
+        if can_member_receive_cheer(
+            member_user.sharing,
+            has_shared_objectives=has_shared,
+        ):
             cheer_eligible_member_ids.add(member_user.user_id)
         members.append(
             build_privacy_filtered_member_card(
@@ -415,6 +718,7 @@ def get_family_view(
                 member=member_user,
                 membership=m,
                 cheered_recipient_ids_today=cheered_recipient_ids_today,
+                config=config,
             )
         )
 
@@ -627,12 +931,21 @@ def decide_task_request(
     now_iso = clock.now_utc_iso()
 
     if payload.decision == "accept":
-        cat_id = payload.category_id
-        cat = repo.get_category(user.user_id, cat_id) if cat_id else None
-        if cat is None or cat.archived:
-            raise FamilyValidationError(
-                "Valid active recipient category_id is required to accept."
-            )
+        resolved_cat_id: str | None = None
+        if payload.category_id is not None:
+            cat = repo.get_category(user.user_id, payload.category_id)
+            if cat is None or cat.archived:
+                raise FamilyValidationError(
+                    "Valid active recipient category_id is required when provided."
+                )
+            resolved_cat_id = cat.category_id
+
+        resolved_goal_id: str | None = None
+        if payload.goal_id is not None:
+            goal = repo.get_goal(user.user_id, payload.goal_id)
+            if goal is None:
+                raise FamilyNotFoundError(f"Goal '{payload.goal_id}' not found.")
+            resolved_goal_id = goal.goal_id
 
         target_date = (
             payload.planned_date
@@ -644,7 +957,8 @@ def decide_task_request(
             spawned = Task(
                 task_id=next_monotonic_id("tsk"),
                 user_id=user.user_id,
-                category_id=cat.category_id,
+                category_id=resolved_cat_id,
+                goal_id=resolved_goal_id,
                 title=task_req.title,
                 notes=task_req.notes,
                 due_date=target_date,
@@ -726,8 +1040,12 @@ def send_household_cheer(
     if recipient is None or rec_membership is None:
         raise FamilyPermissionError("Recipient is not in your household.")
 
-    if not can_member_receive_cheer(recipient.sharing):
-        raise FamilyPermissionError("Recipient has disabled summary sharing.")
+    recipient_has_shared = _member_has_active_shared_objectives(repo, recipient.user_id)
+    if not can_member_receive_cheer(
+        recipient.sharing,
+        has_shared_objectives=recipient_has_shared,
+    ):
+        raise FamilyPermissionError("Recipient has disabled summary and objective sharing.")
 
     local_date = clock.today_local(user.timezone)
     det_id = deterministic_household_cheer_id(
@@ -764,7 +1082,8 @@ def list_recent_cheers_for_today(
     local_date: str,
 ) -> list[HouseholdCheerView]:
     """Returns `<= 3` household cheers received by `user` in `[today_dt - 6d .. today_dt]` when sharing permits."""
-    if not can_member_receive_cheer(user.sharing):
+    has_shared = _member_has_active_shared_objectives(repo, user.user_id)
+    if not can_member_receive_cheer(user.sharing, has_shared_objectives=has_shared):
         return []
     household, _membership = get_active_household_and_membership(repo, user.user_id)
     if household is None:

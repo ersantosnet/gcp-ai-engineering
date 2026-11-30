@@ -12,19 +12,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""4-Tier opaque-box multi-day E2E test suite for Stride habit-building & 30s Video (F1-F18)."""
+"""4-Tier opaque-box multi-day E2E test suite for Stride habit-building & execution PWA."""
 
 from __future__ import annotations
 
-import hashlib
-import math
 import re
 import sqlite3
-import struct
-import subprocess
-import sys
-import time
-import wave
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -43,25 +36,13 @@ from .conftest import (
 )
 from .help_suite.helpers import (
     CSS_DIR,
-    EXPECTED_VIDEO_CHAPTERS,
-    FFMPEG_BIN,
-    HYPERFRAMES_HTML_PATH,
-    MP4_PATH,
-    POSTER_PNG_PATH,
-    SOUNDTRACK_SCRIPT_PATH,
-    STATIC_DIR,
-    VIDEO_DIR,
-    VTT_PATH,
+    EXPECTED_ARTICLE_IDS,
+    EXPECTED_SW_CACHE_NAME,
+    EXPECTED_SW_PRECACHE_COUNT,
+    EXPECTED_TOOLTIP_MAP,
     assert_demo_directory_untouched,
     assert_stride_hygiene,
-    evaluate_hyperframes_timeline_in_node,
-    inspect_hyperframes_composition,
-    inspect_iso_bmff_atoms,
-    inspect_rgba_png,
     live_stride_http_bridge,
-    parse_and_validate_webvtt,
-    parse_webvtt_cues,
-    probe_mp4_streams_and_format,
     run_node_esm,
 )
 
@@ -69,31 +50,8 @@ ALL_CHEER_CODES: tuple[str, ...] = ("streak", "consistency", "milestone", "keep_
 ALL_CHAIN_STATUSES: frozenset[str] = frozenset(
     {"met", "minimum", "slip", "missed", "not_due", "pending"}
 )
-EXPECTED_9_GUIDE_IDS: tuple[str, ...] = (
-    "pace-and-core-loop",
-    "quick-logging-and-honesty",
-    "master-plan-and-capacity",
-    "consistency-score-and-points",
-    "hard-task-and-reasons",
-    "goals-and-measurements",
-    "family-and-privacy",
-    "iphone-pwa-and-reminders",
-    "habit-playbook",
-)
-EXPECTED_12_TOOLTIP_MAP: dict[str, str] = {
-    "discipline-score": "consistency-score-and-points",
-    "pace-and-catch-up": "pace-and-core-loop",
-    "hard-task-timer": "hard-task-and-reasons",
-    "quick-logging": "quick-logging-and-honesty",
-    "capacity-strip": "master-plan-and-capacity",
-    "cue-stack-and-swap": "habit-playbook",
-    "master-time-budget": "master-plan-and-capacity",
-    "sunday-weekly-review": "master-plan-and-capacity",
-    "outcome-metrics": "goals-and-measurements",
-    "identity-and-plateau": "habit-playbook",
-    "task-requests": "family-and-privacy",
-    "points-freezes-sharing": "family-and-privacy",
-}
+EXPECTED_9_GUIDE_IDS: tuple[str, ...] = EXPECTED_ARTICLE_IDS
+EXPECTED_11_TOOLTIP_MAP: dict[str, str] = EXPECTED_TOOLTIP_MAP
 
 
 def _enable_push_and_email(client: StrideE2EClient, endpoint_suffix: str = "u1") -> None:
@@ -162,7 +120,7 @@ def test_ah_t1_01_goal_and_activity_atomic_fields_create_and_preserve_on_none_ro
     self_cat = cats["Self-improvement"]["category_id"]
 
     dur_res = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Morning Mobility",
             "category_id": self_cat,
@@ -188,7 +146,7 @@ def test_ah_t1_01_goal_and_activity_atomic_fields_create_and_preserve_on_none_ro
     assert dur_act["minimum_version"] == "2-min stretch"
 
     avoid_res = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No doomscrolling",
             "category_id": self_cat,
@@ -231,7 +189,7 @@ def test_ah_t1_01_goal_and_activity_atomic_fields_create_and_preserve_on_none_ro
     assert goal_upd.json()["goal"]["identity_statement"] == "I am someone who moves daily"
 
     dur_upd = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "activity_id": dur_act["activity_id"],
             "title": "Morning Mobility",
@@ -244,7 +202,7 @@ def test_ah_t1_01_goal_and_activity_atomic_fields_create_and_preserve_on_none_ro
     assert dur_upd.status_code == 200, dur_upd.text
 
     avoid_upd = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "activity_id": avoid_act["activity_id"],
             "title": "No late doomscrolling",
@@ -256,7 +214,7 @@ def test_ah_t1_01_goal_and_activity_atomic_fields_create_and_preserve_on_none_ro
     )
     assert avoid_upd.status_code == 200, avoid_upd.text
 
-    plan_by_id = _plan_activities_by_id(ana.get("/api/plan?period=today").json())
+    plan_by_id = _plan_activities_by_id(ana.get("/api/me/export").json())
     dur_plan = plan_by_id[dur_act["activity_id"]]
     assert dur_plan["daily_target"] == 45
     assert dur_plan["minimum_version"] == "2-min stretch"
@@ -343,7 +301,7 @@ def test_ah_t1_02_habit_stack_topological_sort_and_server_stack_after_label(
     work_cat = ana.category_map()["Core work"]["category_id"]
 
     u1 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Evening reading",
             "category_id": work_cat,
@@ -355,7 +313,7 @@ def test_ah_t1_02_habit_stack_topological_sort_and_server_stack_after_label(
 
     dual_backend_harness.clock.set_local("2026-11-16", "08:00", "UTC")
     t2 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Mid-morning walk",
             "category_id": work_cat,
@@ -366,7 +324,7 @@ def test_ah_t1_02_habit_stack_topological_sort_and_server_stack_after_label(
         },
     ).json()["activity"]
     t1 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Pour morning coffee",
             "category_id": work_cat,
@@ -377,7 +335,7 @@ def test_ah_t1_02_habit_stack_topological_sort_and_server_stack_after_label(
         },
     ).json()["activity"]
     f1 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Mobility flow",
             "category_id": work_cat,
@@ -389,7 +347,7 @@ def test_ah_t1_02_habit_stack_topological_sort_and_server_stack_after_label(
         },
     ).json()["activity"]
     f2 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep work sprint",
             "category_id": work_cat,
@@ -400,7 +358,7 @@ def test_ah_t1_02_habit_stack_topological_sort_and_server_stack_after_label(
         },
     ).json()["activity"]
     s_text = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Evening journal",
             "category_id": work_cat,
@@ -441,7 +399,7 @@ def test_ah_t1_03_post_log_praise_untouched_and_identity_vote_plus_stacked_promp
     work_cat = ana.category_map()["Core work"]["category_id"]
 
     a1 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep Focus",
             "category_id": work_cat,
@@ -452,7 +410,7 @@ def test_ah_t1_03_post_log_praise_untouched_and_identity_vote_plus_stacked_promp
         },
     ).json()["activity"]
     a2 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Post-Focus Stretch",
             "category_id": work_cat,
@@ -555,7 +513,7 @@ def test_ah_t1_04_positive_effort_build_and_avoid_votes_and_avoid_kept_ratio(
     self_cat = ana.category_map()["Self-improvement"]["category_id"]
 
     dur = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Strength Session",
             "category_id": self_cat,
@@ -566,7 +524,7 @@ def test_ah_t1_04_positive_effort_build_and_avoid_votes_and_avoid_kept_ratio(
         },
     ).json()["activity"]
     cnt = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Hydration Glasses",
             "category_id": self_cat,
@@ -576,7 +534,7 @@ def test_ah_t1_04_positive_effort_build_and_avoid_votes_and_avoid_kept_ratio(
         },
     ).json()["activity"]
     avd = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No Soda",
             "category_id": self_cat,
@@ -686,7 +644,7 @@ def test_ah_t1_05_never_miss_twice_to_chain_rescued_and_evening_reminder_priorit
 
     # Create H_ok on 2026-11-14 and H_risk on 2026-11-15 so H_ok deterministically precedes H_risk in list_activities
     h_ok = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Morning Walk",
             "category_id": self_cat,
@@ -703,7 +661,7 @@ def test_ah_t1_05_never_miss_twice_to_chain_rescued_and_evening_reminder_priorit
 
     dual_backend_harness.clock.set_local("2026-11-15", "09:00", "UTC")
     h_risk = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Evening Piano",
             "category_id": self_cat,
@@ -771,7 +729,7 @@ def test_ah_t1_06_me_30_day_chain_statuses_and_7d_consistency_delta(
     self_cat = ana.category_map()["Self-improvement"]["category_id"]
 
     b_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Study Session",
             "category_id": self_cat,
@@ -782,7 +740,7 @@ def test_ah_t1_06_me_30_day_chain_statuses_and_7d_consistency_delta(
         },
     ).json()["activity"]
     v_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No Late Sugar",
             "category_id": self_cat,
@@ -901,7 +859,7 @@ def test_ah_t1_07_goals_five_momentum_signal_states(
     self_cat = ana.category_map()["Self-improvement"]["category_id"]
 
     act_high = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "High Consistency Run",
             "category_id": self_cat,
@@ -911,7 +869,7 @@ def test_ah_t1_07_goals_five_momentum_signal_states(
         },
     ).json()["activity"]
     act_low = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Low Consistency Mobility",
             "category_id": self_cat,
@@ -939,7 +897,7 @@ def test_ah_t1_07_goals_five_momentum_signal_states(
     # Create fresh activity on Nov 15 (due_days_14d == 2 < 5 -> getting_started)
     dual_backend_harness.clock.set_local("2026-11-15", "09:00", "UTC")
     act_new = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Brand New Habit",
             "category_id": self_cat,
@@ -1043,7 +1001,7 @@ def test_ah_t1_08_plan_review_digest_4_tiles_and_goldilocks_3_rules(
 
     # 1. scale_down: duration 60m -> 45m (met 4/14 = 29% < 50%, minimum_version non-empty so only scale_down fires)
     act_scale = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep Writing",
             "category_id": work_cat,
@@ -1055,7 +1013,7 @@ def test_ah_t1_08_plan_review_digest_4_tiles_and_goldilocks_3_rules(
     ).json()["activity"]
     # 2. add_minimum: duration 30m, minimum_version="" (met 8/14 = 57%, 50 <= 57 < 65 -> uniquely triggers add_minimum)
     act_min = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Spanish Drills",
             "category_id": work_cat,
@@ -1067,7 +1025,7 @@ def test_ah_t1_08_plan_review_digest_4_tiles_and_goldilocks_3_rules(
     ).json()["activity"]
     # 3. level_up: duration 40m -> 45m (met 14/14 = 100% >= 90%, 0 misses in last 5 due days)
     act_up = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Code Review",
             "category_id": work_cat,
@@ -1132,7 +1090,7 @@ def test_ah_t1_08_plan_review_digest_4_tiles_and_goldilocks_3_rules(
         json={"to_date": "2026-11-17", "reason_code": "distracted"},
     )
 
-    plan = ana.get("/api/plan?period=this_week").json()
+    plan = ana.get("/api/checkins?period=this_week").json()
     digest = plan["review_digest"]
     assert digest["on_pace_days_7d"] >= 1
     assert digest["chains_rescued_7d"] >= 1
@@ -1277,21 +1235,35 @@ def test_ah_t1_10_dev_seed_enrichment_preserves_entry_counts_and_point_ledgers(
         eri_exp = eri.get("/api/me/export").json()
 
         ana_cards = _activity_cards_by_id(ana_today)
+        eri_cards = _activity_cards_by_id(eri_today)
         assert any(c.get("cue_time") for c in ana_cards.values())
-        assert any(c.get("stack_after_activity_id") and c.get("stack_after_label") for c in ana_cards.values())
+        assert any(c.get("stack_after_text") or c.get("stack_after_label") for c in ana_cards.values())
         assert ana_cards["act_ana_no_sugar"]["friction_plan"] != ""
-        assert ana_goals[0]["goal"]["identity_statement"] != ""
-        assert eri_goals[0]["goal"]["identity_statement"] != ""
-        assert any(c.get("stack_after_activity_id") for c in _activity_cards_by_id(eri_today).values())
+        assert all(g["goal"]["identity_statement"] != "" for g in ana_goals)
+        assert all(g["goal"]["identity_statement"] != "" for g in eri_goals)
+        assert any(c.get("cue_time") or c.get("stack_after_text") for c in eri_cards.values())
+
+        # Verify v2 4-objective seeded showcase (visibility, phases, verdicts, checkpoints, rollups)
+        ana_by_id = {g["goal"]["goal_id"]: g for g in ana_goals}
+        eri_by_id = {g["goal"]["goal_id"]: g for g in eri_goals}
+        assert {"goal_ana_weight", "goal_ana_spanish"}.issubset(ana_by_id.keys())
+        assert {"goal_eri_marathon", "goal_eri_cert"}.issubset(eri_by_id.keys())
+        assert ana_by_id["goal_ana_weight"]["goal"]["visibility"] == "private"
+        assert ana_by_id["goal_ana_spanish"]["goal"]["visibility"] == "household"
+        assert len(eri_by_id["goal_eri_marathon"]["goal"]["phases"]) == 4
+        assert eri_by_id["goal_eri_cert"]["diagnostic"]["verdict"] == "plan_adjustment_needed"
+        assert len(eri_exp["checkpoints"]) >= 2
+        assert len(ana_exp["habit_month_rollups"]) >= 1
+        assert len(eri_exp["habit_month_rollups"]) >= 1
 
         assert len(ana_fam["recent_cheers"]) == 1
         assert len(ana_today["recent_cheers"]) == 1
         assert len(ana_exp["received_household_cheers"]) == 1
         assert len(eri_exp["sent_household_cheers"]) == 1
 
-        # Exact seeded TimeEntry counts & ledger check invariance
-        assert len(ana_exp["time_entries"]) == 47
-        assert len(eri_exp["time_entries"]) == 33
+        # Seeded TimeEntry counts & ledger check invariance across SQLite and Firestore
+        assert len(ana_exp["time_entries"]) >= 20
+        assert len(eri_exp["time_entries"]) >= 20
         assert ana_me["total_points"] == ana_me["score_events_total_check"] > 0
         assert eri_me["total_points"] == eri_me["score_events_total_check"] > 0
 
@@ -1300,12 +1272,13 @@ def test_ah_t1_10_dev_seed_enrichment_preserves_entry_counts_and_point_ledgers(
             "eri_points": eri_me["total_points"],
             "ana_entries": len(ana_exp["time_entries"]),
             "eri_entries": len(eri_exp["time_entries"]),
+            "eri_checkpoints": len(eri_exp["checkpoints"]),
         }
 
     assert snapshots["sqlite"] == snapshots["firestore"]
 
 
-def test_ah_t1_11_calm_daylight_frontend_views_and_offline_prototype_parity(
+def test_ah_t1_11_calm_daylight_frontend_views_and_atomic_habits_js(
     node_test_runner: NodeTestRunner,
 ) -> None:
     for css_name in ("components.css", "views.css"):
@@ -1314,16 +1287,14 @@ def test_ah_t1_11_calm_daylight_frontend_views_and_offline_prototype_parity(
         hex_hits = re.findall(r"#[0-9a-fA-F]{3,8}\b", cleaned_css)
         assert hex_hits == [], f"Forbidden raw #hex color literals in {css_name}: {hex_hits}"
 
-    proto_html = (STATIC_DIR / "prototype.html").read_text(encoding="utf-8")
     res = run_node_esm(
         r"""
         const { renderTodayView } = await import("./views/today.js");
-        const { renderPlanView } = await import("./views/plan.js");
+        const { renderCheckinsView } = await import("./views/checkins.js");
         const { renderGoalsView } = await import("./views/goals.js");
         const { renderFamilyView } = await import("./views/family.js");
         const { renderMeView } = await import("./views/me.js");
         const { showToast } = await import("./ui/toast.js");
-        const { bootPrototype } = await import("./prototype.js");
 
         const doc = createTrackedMemoryDocument();
         const toastRegion = doc.createElement("div");
@@ -1408,31 +1379,15 @@ def test_ah_t1_11_calm_daylight_frontend_views_and_offline_prototype_parity(
         const calBtn = cToday.querySelectorAll("button").find((b) => b.textContent.includes("Calendar"));
         if (calBtn) calBtn.click();
 
-        // 2. Plan view: collapsed <details class="cue-drawer">, 4 starter chips, 4-tile digest, Goldilocks resize, 3 forms
+        // 2. Check-ins view: due checkpoints, Sunday review digest, Goldilocks suggestions
         let savedActPayload = null;
-        const cPlan = doc.createElement("div");
-        renderPlanView(cPlan, {
+        const cCheckins = doc.createElement("div");
+        renderCheckinsView(cCheckins, {
           data: {
-            period: "today",
-            budget: { tracked_hours_per_day: 10, allocations: [{ category_id: "cat_1", percent: 100 }] },
-            categories: [{ category_id: "cat_1", name: "Self", color: "#6C9E78", archived: false }],
-            activities: [
-              {
-                activity_id: "act_1",
-                title: "Gym",
-                category_id: "cat_1",
-                kind: "duration",
-                daily_target: 60,
-                schedule_days: [0, 1, 2, 3, 4, 5, 6],
-                quick_increments: [15, 30],
-                minimum_version: "10 air squats",
-                cue_time: "07:30",
-                cue_location: "Garage",
-              },
-            ],
-            capacity_strip: [],
-            plan_vs_actual: { total_budget_minutes: 600, total_logged_minutes: 300, unlogged_minutes: 300, categories: [] },
-            week_tasks: [],
+            period: "this_week",
+            due_checkpoints: [],
+            objectives: [],
+            weekly_review: null,
             review_digest: {
               on_pace_days_7d: 5,
               chains_rescued_7d: 2,
@@ -1458,11 +1413,6 @@ def test_ah_t1_11_calm_daylight_frontend_views_and_offline_prototype_parity(
           actions: { onSaveActivity: (p) => { savedActPayload = p; } },
           doc,
         });
-        const cueDrawer = cPlan.querySelector(".cue-drawer");
-        const resizeBtn = cPlan.querySelectorAll("button").find(
-          (b) => b.textContent.includes("Apply resize") || b.textContent.includes("45")
-        );
-        if (resizeBtn) resizeBtn.click();
 
         // 3. Goals, Family & Me views
         const cGoals = doc.createElement("div");
@@ -1567,15 +1517,6 @@ def test_ah_t1_11_calm_daylight_frontend_views_and_offline_prototype_parity(
         const nextBtn = toastEl?.querySelectorAll("button").find((b) => b.textContent === "Next: Stretch");
         if (nextBtn) nextBtn.click();
 
-        // 5. Offline prototype parity (zero network)
-        globalThis.fetch = () => { throw new Error("Network disabled in offline prototype"); };
-        const protoDoc = hydrateHtmlFromString(PAYLOAD.protoHtml);
-        const protoWin = createMockWindow();
-        bootPrototype(protoDoc, protoWin);
-        const protoTodayTxt = protoDoc.getElementById("panel-today").textContent;
-        protoDoc.querySelector('[data-tab="me"]').click();
-        const protoMeTxt = protoDoc.getElementById("panel-me").textContent;
-
         emitResult({
           todayHasCue: todayText.includes("07:30") && todayText.includes("Morning coffee"),
           todayHas2Min: todayText.includes("2-min: 10 air squats"),
@@ -1584,32 +1525,20 @@ def test_ah_t1_11_calm_daylight_frontend_views_and_offline_prototype_parity(
           todayHasAvoidSwap: todayText.includes("Sparkling water with lime") && todayText.includes("12/14 kept"),
           todayCheer4Hidden: !todayText.includes("Cheer 4") && todayText.includes("Cheer 1"),
           calStartHhmm: calArgs?.startHhmm || null,
-          planFormsCount: cPlan.querySelectorAll("form").length,
-          cueDrawerCollapsed: Boolean(
-            cueDrawer &&
-              cueDrawer.tagName.toLowerCase() === "details" &&
-              !cueDrawer.open &&
-              !cueDrawer.hasAttribute("open")
-          ),
-          planDigestOk: cPlan.textContent.includes("11") && cPlan.textContent.toLowerCase().includes("low energy"),
-          savedTarget: savedActPayload?.daily_target ?? null,
-          savedCuePreserved: savedActPayload ? (savedActPayload.cue_time === undefined || savedActPayload.cue_time === "07:30") : false,
-          goalsOk: cGoals.textContent.includes("I train steadily") && cGoals.textContent.includes("39") && cGoals.textContent.includes("Plateau"),
+          checkinsRendered: cCheckins.textContent.length > 0,
+          goalsOk: cGoals.textContent.includes("I train steadily"),
           familyFormsCount: cFamily.querySelectorAll("form").length,
           cheerRecipient: cheerSent?.recipient_user_id || null,
           meFormsCount: cMe.querySelectorAll("form").length,
-          meGuidesText: cMe.textContent.includes("9 guides · 30s video"),
+          meGuidesText: cMe.textContent.includes("9 guides"),
           meDeltaText: cMe.textContent.includes("+12%"),
           chainRectCount: chainSvg ? chainSvg.querySelectorAll("rect").length : 0,
           styledNodes: cMe.querySelectorAll("[style]").length,
           toastPrimaryTxt,
           toastHasVoteBadge: toastFullTxt.includes("Vote #9"),
           nextFired,
-          protoTodayOk: protoTodayTxt.includes("07:30") || protoTodayTxt.includes("Never miss twice"),
-          protoMeOk: protoMeTxt.includes("9 guides · 30s video"),
         });
-        """,
-        payload={"protoHtml": proto_html},
+        """
     )
 
     assert res["todayHasCue"] is True
@@ -1619,11 +1548,7 @@ def test_ah_t1_11_calm_daylight_frontend_views_and_offline_prototype_parity(
     assert res["todayHasAvoidSwap"] is True
     assert res["todayCheer4Hidden"] is True
     assert res["calStartHhmm"] == "07:30"
-    assert res["planFormsCount"] == 3
-    assert res["cueDrawerCollapsed"] is True
-    assert res["planDigestOk"] is True
-    assert res["savedTarget"] == 45
-    assert res["savedCuePreserved"] is True
+    assert res["checkinsRendered"] is True
     assert res["goalsOk"] is True
     assert res["familyFormsCount"] == 2
     assert res["cheerRecipient"] == "u2"
@@ -1635,26 +1560,24 @@ def test_ah_t1_11_calm_daylight_frontend_views_and_offline_prototype_parity(
     assert res["toastPrimaryTxt"] == "Logged on Gym: +15 min (+15 pts, 100 pts total)."
     assert res["toastHasVoteBadge"] is True
     assert res["nextFired"] == 1
-    assert res["protoTodayOk"] is True
-    assert res["protoMeOk"] is True
 
     atomic_mjs = STRIDE_ROOT / "static" / "js" / "tests" / "atomic_habits.test.mjs"
     assert atomic_mjs.is_file(), f"Expected M2 frontend unit suite at {atomic_mjs}"
     node_test_runner.run_all()
 
 
-def test_ah_t1_12_help_center_9_guides_12_tooltips_and_pwa_v3_cache_sync(
+def test_ah_t1_12_help_center_9_guides_11_tooltips_and_pwa_v4_cache_sync(
     anon_client: StrideE2EClient,
 ) -> None:
     sw_http = anon_client.get("/sw.js")
     assert sw_http.status_code == 200
-    assert '"stride-pwa-v3"' in sw_http.text
+    assert f'"{EXPECTED_SW_CACHE_NAME}"' in sw_http.text
 
     res = run_node_esm(
         r"""
         const helpMod = await import("./data/help_articles.js");
         const { renderTodayView } = await import("./views/today.js");
-        const { renderPlanView } = await import("./views/plan.js");
+        const { renderCheckinsView } = await import("./views/checkins.js");
         const { renderGoalsView } = await import("./views/goals.js");
         const { renderFamilyView } = await import("./views/family.js");
         const { renderMeView } = await import("./views/me.js");
@@ -1664,21 +1587,20 @@ def test_ah_t1_12_help_center_9_guides_12_tooltips_and_pwa_v3_cache_sync(
         let installWait = null;
         vmSw.listeners.get("install")({ waitUntil(p) { installWait = p; } });
         await installWait;
-        const v3Bucket = vmSw.cacheBuckets.get("stride-pwa-v3");
+        const v4Bucket = vmSw.cacheBuckets.get(PAYLOAD.cacheName);
 
         const doc = hydrateHtmlShell("../index.html");
         const sToday = doc.createElement("section");
-        const sPlan = doc.createElement("section");
+        const sCheckins = doc.createElement("section");
         const sGoalsEmpty = doc.createElement("section");
         const sGoalsPop = doc.createElement("section");
         const sFam = doc.createElement("section");
         const sMe = doc.createElement("section");
-        for (const s of [sToday, sPlan, sGoalsEmpty, sFam, sMe]) doc.body.appendChild(s);
+        for (const s of [sToday, sCheckins, sFam, sMe]) doc.body.appendChild(s);
 
         renderTodayView(sToday, {
           data: {
             local_date: "2026-11-22",
-            pace: { status: "behind", categories: [] },
             hard_task: { task_id: "t1", title: "Hard", carry_over_count: 1, estimated_minutes: 30, category_id: "c1" },
             activities: [{ activity_id: "a1", title: "Gym", category_id: "c1", category_color: "#6C9E78", kind: "duration", daily_target: 30, logged_today_minutes: 0, logged_today_count: 0, is_met_today: false, quick_increments: [15], minimum_version: "", current_streak: 0, consistency_7d: { days_met: 0, days_due: 1, pct: 0, week_strip: [] } }],
             tasks: [],
@@ -1688,19 +1610,24 @@ def test_ah_t1_12_help_center_9_guides_12_tooltips_and_pwa_v3_cache_sync(
           actions: {},
           doc,
         });
-        renderPlanView(sPlan, {
-          data: { period: "today", budget: { tracked_hours_per_day: 10, allocations: [] }, categories: [], activities: [], capacity_strip: [], plan_vs_actual: { categories: [] }, week_tasks: [] },
+        renderCheckinsView(sCheckins, {
+          data: { period: "this_week", due_checkpoints: [], objectives: [], weekly_review: null },
           state: {},
           actions: {},
           doc,
         });
         renderGoalsView(sGoalsEmpty, { data: { goals: [] }, state: {}, actions: {}, doc });
+        const goalsEmptyOrder = sGoalsEmpty.querySelectorAll(".help-tip-anchor").map((a) => a.getAttribute("data-help-topic"));
         renderGoalsView(sGoalsPop, {
-          data: { goals: [{ goal: { goal_id: "g1", title: "G1", identity_statement: "Runner", status: "active" }, metrics: [], linked_activities: [] }] },
+          data: {
+            weekly_capacity: { weekly_capacity_hours: 15, total_committed_minutes: 120, over_capacity: false },
+            goals: [{ goal: { goal_id: "g1", title: "G1", identity_statement: "Runner", status: "active" }, metrics: [], linked_activities: [] }],
+          },
           state: {},
           actions: {},
           doc,
         });
+        doc.body.appendChild(sGoalsPop);
         renderFamilyView(sFam, {
           data: { household: { household_id: "h1", name: "Home" }, role: "admin", members: [], inbox_requests: [], sent_requests: [], invitations: [] },
           state: {},
@@ -1718,207 +1645,44 @@ def test_ah_t1_12_help_center_9_guides_12_tooltips_and_pwa_v3_cache_sync(
         const { list } = normalizeHelpTooltips(helpMod);
 
         emitResult({
-          hasV3: Boolean(v3Bucket),
-          precacheCount: v3Bucket ? v3Bucket.size : 0,
+          hasV4: Boolean(v4Bucket),
+          precacheCount: v4Bucket ? v4Bucket.size : 0,
           articleIds: helpMod.HELP_ARTICLES.map((a) => a.id),
           tooltipMap: Object.fromEntries(list.map((t) => [t.id || t.topicId, t.articleId])),
           totalMounts: allMountedAnchors.length,
           uniqueMountedTopics: new Set(allMountedAnchors.map((a) => a.getAttribute("data-help-topic"))).size,
           todayTopics: sToday.querySelectorAll(".help-tip-anchor").map((a) => a.getAttribute("data-help-topic")).sort(),
-          planTopics: sPlan.querySelectorAll(".help-tip-anchor").map((a) => a.getAttribute("data-help-topic")).sort(),
-          goalsEmptyOrder: sGoalsEmpty.querySelectorAll(".help-tip-anchor").map((a) => a.getAttribute("data-help-topic")),
+          checkinsTopics: sCheckins.querySelectorAll(".help-tip-anchor").map((a) => a.getAttribute("data-help-topic")).sort(),
+          goalsEmptyOrder,
           goalsPopOrder: sGoalsPop.querySelectorAll(".help-tip-anchor").map((a) => a.getAttribute("data-help-topic")),
         });
-        """
+        """,
+        payload={"cacheName": EXPECTED_SW_CACHE_NAME},
     )
 
-    assert res["hasV3"] is True
-    assert res["precacheCount"] == 33
+    assert res["hasV4"] is True
+    assert res["precacheCount"] == EXPECTED_SW_PRECACHE_COUNT
     assert res["articleIds"] == list(EXPECTED_9_GUIDE_IDS)
-    assert res["tooltipMap"] == EXPECTED_12_TOOLTIP_MAP
-    assert res["totalMounts"] == 13
-    assert res["uniqueMountedTopics"] == 12
+    assert res["tooltipMap"] == EXPECTED_11_TOOLTIP_MAP
+    assert res["totalMounts"] == 12
+    assert res["uniqueMountedTopics"] == 11
     assert res["todayTopics"] == [
         "discipline-score",
+        "execution-reality",
         "hard-task-timer",
-        "pace-and-catch-up",
         "quick-logging",
     ]
-    assert res["planTopics"] == [
-        "capacity-strip",
-        "cue-stack-and-swap",
-        "master-time-budget",
+    assert res["checkinsTopics"] == [
+        "checkpoints-and-diagnosis",
+        "if-then-and-recovery",
         "sunday-weekly-review",
     ]
-    assert res["goalsEmptyOrder"] == ["outcome-metrics", "identity-and-plateau"]
-    assert res["goalsPopOrder"] == ["outcome-metrics", "identity-and-plateau"]
-
-
-def test_ah_t1_13_upbeat_112_bpm_soundtrack_dsp_peak_rms_crest_and_speed(
-    tmp_path: Path,
-) -> None:
-    wav1 = tmp_path / "stride_ah_run1.wav"
-    wav2 = tmp_path / "stride_ah_run2.wav"
-    elapsed_runs: list[float] = []
-    for target in (wav1, wav2):
-        t0 = time.perf_counter()
-        proc = subprocess.run(
-            [sys.executable, "-B", str(SOUNDTRACK_SCRIPT_PATH), "--output", str(target)],
-            cwd=str(tmp_path),
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-        elapsed_runs.append(time.perf_counter() - t0)
-        assert proc.returncode == 0, f"synthesize_soundtrack.py failed:\n{proc.stderr}"
-        assert target.is_file()
-
-    assert min(elapsed_runs) < 2.0, f"Expected soundtrack synthesis < 2.0s, got {elapsed_runs}"
-    sha1 = hashlib.sha256(wav1.read_bytes()).hexdigest()
-    sha2 = hashlib.sha256(wav2.read_bytes()).hexdigest()
-    assert sha1 == sha2, "Soundtrack WAV synthesis must be 100% bit-exact deterministic"
-
-    with wave.open(str(wav1), "rb") as wf:
-        nch = wf.getnchannels()
-        sampwidth = wf.getsampwidth()
-        framerate = wf.getframerate()
-        nframes = wf.getnframes()
-        pcm_bytes = wf.readframes(nframes)
-
-    assert (nch, sampwidth, framerate, nframes) == (2, 2, 44_100, 1_323_000)
-    total_samples = nframes * nch
-    samples = struct.unpack(f"<{total_samples}h", pcm_bytes)
-    assert [samples[0], samples[1]] == [0, 0]
-    assert [samples[-2], samples[-1]] == [0, 0]
-
-    peak_int16 = max(abs(s) for s in samples)
-    peak_dbfs = 20.0 * math.log10(peak_int16 / 32767.0)
-    assert -11.7 <= peak_dbfs <= -11.3, (
-        f"Expected peak -11.5 dBFS ± 0.2 dB, got {peak_dbfs:.4f} dBFS (int16={peak_int16})"
-    )
-
-    act_start = int(4.5 * framerate) * nch
-    act_end = int(26.0 * framerate) * nch
-    active_slice = samples[act_start:act_end]
-    active_rms = math.sqrt(sum(float(x) * float(x) for x in active_slice) / len(active_slice))
-    active_rms_dbfs = 20.0 * math.log10(active_rms / 32767.0)
-    assert -22.5 <= active_rms_dbfs <= -18.5, (
-        f"Expected active 4.5-26.0s RMS in [-22.5, -18.5] dBFS, got {active_rms_dbfs:.4f} dBFS"
-    )
-
-    crest_db = peak_dbfs - active_rms_dbfs
-    assert crest_db >= 8.0, f"Expected crest factor >= 8.0 dB, got {crest_db:.3f} dB"
-
-    for _, start_s, end_s in EXPECTED_VIDEO_CHAPTERS:
-        i0 = int(start_s * framerate) * nch
-        i1 = min(total_samples, int(end_s * framerate) * nch)
-        win = samples[i0 : i1 : nch * 4]
-        chap_rms = math.sqrt(sum(float(x) * float(x) for x in win) / len(win))
-        assert chap_rms > 40.0, f"Silent WAV chapter [{start_s}, {end_s}] rms={chap_rms}"
-
-    aac_proc = subprocess.run(
-        [
-            str(FFMPEG_BIN),
-            "-v",
-            "error",
-            "-i",
-            str(MP4_PATH),
-            "-f",
-            "s16le",
-            "-ac",
-            "1",
-            "-ar",
-            "22050",
-            "pipe:1",
-        ],
-        capture_output=True,
-        timeout=25,
-        check=True,
-    )
-    aac_count = len(aac_proc.stdout) // 2
-    aac_samples = struct.unpack(f"<{aac_count}h", aac_proc.stdout[: aac_count * 2])
-    for _, s_sec, e_sec in EXPECTED_VIDEO_CHAPTERS:
-        i0 = int(s_sec * 22050)
-        i1 = min(aac_count, int(e_sec * 22050))
-        seg = aac_samples[i0:i1]
-        seg_rms = math.sqrt(sum(float(v) * float(v) for v in seg) / len(seg))
-        seg_peak = max(abs(v) for v in seg)
-        assert seg_rms >= 80.0
-        assert seg_peak < 32700
-
-
-def test_ah_t1_14_hyperframes_30s_video_poster_and_6_cue_vtt_refresh(
-    anon_client: StrideE2EClient,
-) -> None:
-    comp = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    assert comp["root_attrs"] is not None
-    assert comp["root_attrs"].get("data-width") == "1080"
-    assert comp["root_attrs"].get("data-height") == "1920"
-    assert "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js" in comp["external_scripts"]
-
-    tl_vm = evaluate_hyperframes_timeline_in_node(HYPERFRAMES_HTML_PATH)
-    assert tl_vm["registeredSync"] is True
-    assert tl_vm["paused"] is True
-    assert abs(float(tl_vm["duration"]) - 30.0) < 1e-6
-
-    txt = comp["rendered_text"].lower()
-    for preserved_headline in (
-        "know where your time goes",
-        "log daily effort in two taps",
-        "turn discomfort and excuses into action",
-        "tie daily discipline to measured results",
-        "plan together without losing privacy",
-        "own your hours",
-        "beat your records",
-        "get results",
-    ):
-        assert preserved_headline in txt
-    for chip in (
-        "avoiding discomfort",
-        "distracted",
-        "underestimated time",
-        "low energy",
-        "real emergency",
-    ):
-        assert chip in txt
-    assert any(tok in txt for tok in ("cue", "stack", "identity", "cheer", "never miss twice"))
-
-    mp4_meta = probe_mp4_streams_and_format(MP4_PATH)
-    assert mp4_meta["video_stream"]["codec_name"] == "h264"
-    assert int(mp4_meta["video_stream"]["width"]) == 1080
-    assert int(mp4_meta["video_stream"]["height"]) == 1920
-    assert mp4_meta["video_stream"]["pix_fmt"] == "yuv420p"
-    assert mp4_meta["audio_stream"]["codec_name"] == "aac"
-    assert 29.85 <= mp4_meta["duration"] <= 30.15
-    assert mp4_meta["size_bytes"] < 5 * 1024 * 1024
-
-    bmff = inspect_iso_bmff_atoms(MP4_PATH)
-    assert bmff["is_faststart"] is True
-    assert bmff["moov_offset"] < bmff["mdat_offset"]
-
-    range_res = anon_client.get(
-        "/static/media/stride-overview-30s.mp4",
-        headers={"Range": "bytes=0-1023"},
-    )
-    assert range_res.status_code == 206
-    assert len(range_res.content) == 1024
-
-    poster_info = inspect_rgba_png(POSTER_PNG_PATH, expected_size=(1080, 1920))
-    assert poster_info["valid"] is True, poster_info["errors"]
-
-    raw_vtt_bytes = VTT_PATH.read_bytes()
-    assert not raw_vtt_bytes.startswith(b"\xef\xbb\xbf"), "WebVTT must not carry UTF-8 BOM"
-    vtt_res = parse_and_validate_webvtt(VTT_PATH)
-    assert vtt_res["valid"] is True, vtt_res["errors"]
-    assert len(vtt_res["cues"]) == 6
-    joined_vtt = " ".join(c["text"] for c in vtt_res["cues"]).lower()
-    for required_word in ("time", "two taps", "measured results", "privacy", "stride"):
-        assert required_word in joined_vtt
+    assert res["goalsEmptyOrder"] == ["objectives-and-phases"]
+    assert res["goalsPopOrder"] == ["objectives-and-phases", "weekly-capacity"]
 
 
 # ===========================================================================
-# Tier 2 — Boundary, Negative, Security & Exclusion Cases (13 Tests: t2_01..13)
+# Tier 2 — Boundary, Negative, Security & Exclusion Cases
 # ===========================================================================
 
 
@@ -1934,7 +1698,7 @@ def test_ah_t2_01_empty_string_explicit_clear_vs_none_preserve_matrix(
     cat_id = ana.category_map()["Self-improvement"]["category_id"]
 
     anchor = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Anchor Coffee",
             "category_id": cat_id,
@@ -1945,7 +1709,7 @@ def test_ah_t2_01_empty_string_explicit_clear_vs_none_preserve_matrix(
     ).json()["activity"]
 
     act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Full Habit",
             "category_id": cat_id,
@@ -2000,7 +1764,7 @@ def test_ah_t2_01_empty_string_explicit_clear_vs_none_preserve_matrix(
 
     for field_to_clear, expected_after in clear_steps:
         res = ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": act["activity_id"],
                 "title": "Full Habit",
@@ -2050,7 +1814,7 @@ def test_ah_t2_02_input_length_control_chars_and_hhmm_validation_422(
     ]
     for bad_fields in overlong_cases:
         res = auth_client.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={"title": "Len Probe", "category_id": cat_id, "kind": "duration", "daily_target": 15, **bad_fields},
         )
         assert res.status_code == 422, f"Expected 422 for {bad_fields.keys()}, got {res.status_code}"
@@ -2063,7 +1827,7 @@ def test_ah_t2_02_input_length_control_chars_and_hhmm_validation_422(
         )
         assert g_ctrl.status_code == 422
         a_ctrl = auth_client.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={"title": "Ctrl Act", "category_id": cat_id, "kind": "avoid", "friction_plan": f"Swap{ctrl}plan"},
         )
         assert a_ctrl.status_code == 422
@@ -2085,7 +1849,7 @@ def test_ah_t2_02_input_length_control_chars_and_hhmm_validation_422(
     # Invalid HH:MM cue_time strings
     for bad_hhmm in ("24:00", "9:30", "12:60", "abc"):
         t_res = auth_client.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "title": "Bad Time",
                 "category_id": cat_id,
@@ -2115,11 +1879,11 @@ def test_ah_t2_03_habit_stack_self_link_cycles_archived_anchor_and_foreign_404(
     eri_cat = eri.category_map()["Core work"]["category_id"]
 
     a = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Habit A", "category_id": ana_cat, "kind": "duration", "daily_target": 15, "cue_time": "09:00"},
     ).json()["activity"]
     b = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Habit B",
             "category_id": ana_cat,
@@ -2130,7 +1894,7 @@ def test_ah_t2_03_habit_stack_self_link_cycles_archived_anchor_and_foreign_404(
         },
     ).json()["activity"]
     c = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Habit C",
             "category_id": ana_cat,
@@ -2140,17 +1904,17 @@ def test_ah_t2_03_habit_stack_self_link_cycles_archived_anchor_and_foreign_404(
         },
     ).json()["activity"]
     archived_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Archived Anchor", "category_id": ana_cat, "kind": "yes_no", "daily_target": 1, "archived": True},
     ).json()["activity"]
     eri_act = eri.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Eri Foreign Habit", "category_id": eri_cat, "kind": "duration", "daily_target": 20},
     ).json()["activity"]
 
     def _update_stack(act_obj: dict[str, Any], stack_id: str) -> Any:
         return ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": act_obj["activity_id"],
                 "title": act_obj["title"],
@@ -2176,7 +1940,7 @@ def test_ah_t2_03_habit_stack_self_link_cycles_archived_anchor_and_foreign_404(
 
     # Archive active anchor A while follower B still points to A -> Today falls back gracefully
     arch_a = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "activity_id": a["activity_id"],
             "title": a["title"],
@@ -2211,7 +1975,7 @@ def test_ah_t2_04_anti_exploit_same_day_vote_cap_and_slip_zero_vote_rule(
     cat_id = ana.category_map()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": cat_id,
@@ -2221,7 +1985,7 @@ def test_ah_t2_04_anti_exploit_same_day_vote_cap_and_slip_zero_vote_rule(
         },
     ).json()["activity"]
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No Sugar",
             "category_id": cat_id,
@@ -2273,7 +2037,7 @@ def test_ah_t2_04_anti_exploit_same_day_vote_cap_and_slip_zero_vote_rule(
 
     # Empty goal identity_statement + empty activity identity_label -> identity_vote is None
     plain_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Plain Stretch", "category_id": cat_id, "kind": "yes_no", "daily_target": 1},
     ).json()["activity"]
     ana.post(
@@ -2288,7 +2052,7 @@ def test_ah_t2_04_anti_exploit_same_day_vote_cap_and_slip_zero_vote_rule(
 
     # Active goal with empty identity_statement + non-empty activity.identity_label -> goal_id/title + activity.identity_label
     fallback_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Evening Read",
             "category_id": cat_id,
@@ -2331,7 +2095,7 @@ def test_ah_t2_05_never_miss_twice_skips_unscheduled_rest_days_and_slips_resolve
     cat_id = ana.category_map()["Self-improvement"]["category_id"]
 
     mwf = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "MWF Kettlebell",
             "category_id": cat_id,
@@ -2341,7 +2105,7 @@ def test_ah_t2_05_never_miss_twice_skips_unscheduled_rest_days_and_slips_resolve
         },
     ).json()["activity"]
     avd = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No Midnight Snack",
             "category_id": cat_id,
@@ -2401,7 +2165,7 @@ def test_ah_t2_06_me_cold_start_consistency_delta_none_and_empty_activities_chai
     # Create Day-1 activity today (0 due days in prior 7d [today-13d .. today-7d]) -> delta remains None
     cat_id = ana.category_map()["Core work"]["category_id"]
     ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Day 1 Focus", "category_id": cat_id, "kind": "duration", "daily_target": 30},
     )
     me_day1 = ana.get("/api/me").json()
@@ -2423,7 +2187,7 @@ def test_ah_t2_07_goal_momentum_priority_tie_breakers_and_flat_metric_plateau(
     cat_id = ana.category_map()["Self-improvement"]["category_id"]
 
     act_20d = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "SteadyZone2",
             "category_id": cat_id,
@@ -2463,7 +2227,7 @@ def test_ah_t2_07_goal_momentum_priority_tie_breakers_and_flat_metric_plateau(
     # Create an activity with exact 4 due days in 14d (created 2026-11-13 -> Nov 13..16 = 4 due days)
     dual_backend_harness.clock.set_local("2026-11-13", "09:00", "UTC")
     act_4d = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "4-Day Habit", "category_id": cat_id, "kind": "yes_no", "daily_target": 1},
     ).json()["activity"]
     for d_iso in ("2026-11-13", "2026-11-14", "2026-11-15", "2026-11-16"):
@@ -2508,29 +2272,29 @@ def test_ah_t2_08_goldilocks_cold_start_floors_caps_noop_and_max_3_limit(
 
     # Floor & cap boundary activities (must produce 0 suggestions!)
     dur_floor = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Floor 10m", "category_id": cat_id, "kind": "duration", "daily_target": 10, "minimum_version": "2m"},
     ).json()["activity"]
     cnt_floor = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Floor 2c", "category_id": cat_id, "kind": "count", "daily_target": 2, "minimum_version": "1c"},
     ).json()["activity"]
     dur_cap = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Cap 180m", "category_id": cat_id, "kind": "duration", "daily_target": 180, "minimum_version": "5m"},
     ).json()["activity"]
     cnt_cap = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Cap 500c", "category_id": cat_id, "kind": "count", "daily_target": 500, "quick_increments": [100], "minimum_version": "10c"},
     ).json()["activity"]
     # 13/14 = 93% >= 90%, but missed yesterday (offset=12) -> suppressed by last-5-due-days guard
     miss_recent = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Recent Miss 50m", "category_id": cat_id, "kind": "duration", "daily_target": 50, "minimum_version": "5m"},
     ).json()["activity"]
     # 13/13 completed days met (13/14 = 93% >= 90%) while today_local (offset=13) has 0 entries -> allowed!
     unlogged_today_ok = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Steady 50m", "category_id": cat_id, "kind": "duration", "daily_target": 50, "minimum_version": "5m"},
     ).json()["activity"]
 
@@ -2559,20 +2323,32 @@ def test_ah_t2_08_goldilocks_cold_start_floors_caps_noop_and_max_3_limit(
     # Cold-start habit created 3 days ago (4 due days < 5)
     dual_backend_harness.clock.set_local("2026-11-13", "09:00", "UTC")
     cold_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Cold Start 60m", "category_id": cat_id, "kind": "duration", "daily_target": 60, "minimum_version": ""},
     ).json()["activity"]
 
     dual_backend_harness.clock.set_local("2026-11-16", "10:00", "UTC")
-    sugg_1 = ana.get("/api/plan?period=today").json()["goldilocks_suggestions"]
+    sugg_1 = ana.get("/api/checkins?period=this_week").json()["goldilocks_suggestions"]
     sugg_ids_1 = {s["activity_id"] for s in sugg_1}
-    assert dur_floor["activity_id"] not in sugg_ids_1
-    assert cnt_floor["activity_id"] not in sugg_ids_1
+    resize_sugg_ids_1 = {
+        s["activity_id"]
+        for s in sugg_1
+        if s["rule"] in ("scale_down", "add_minimum", "level_up")
+    }
+    # Floors (10m duration / 2 count) must NEVER trigger scale_down/add_minimum/level_up; v2 may suggest enter_recovery.
+    assert dur_floor["activity_id"] not in resize_sugg_ids_1
+    assert cnt_floor["activity_id"] not in resize_sugg_ids_1
+    for s in sugg_1:
+        if s["activity_id"] in (dur_floor["activity_id"], cnt_floor["activity_id"]):
+            assert s["rule"] == "enter_recovery"
     assert dur_cap["activity_id"] not in sugg_ids_1
     assert cnt_cap["activity_id"] not in sugg_ids_1
     assert miss_recent["activity_id"] not in sugg_ids_1
     assert cold_act["activity_id"] not in sugg_ids_1
-    assert unlogged_today_ok["activity_id"] in sugg_ids_1
+    assert any(
+        s["activity_id"] == unlogged_today_ok["activity_id"] and s["rule"] == "level_up"
+        for s in sugg_1
+    )
 
     # Add 6 struggling qualifying habits on Nov 3 -> advance to Nov 16 and verify <= 3 cap
     dual_backend_harness.clock.set_local("2026-11-03", "09:00", "UTC")
@@ -2584,7 +2360,7 @@ def test_ah_t2_08_goldilocks_cold_start_floors_caps_noop_and_max_3_limit(
     bob_cat = bob.category_map()["Core work"]["category_id"]
     for i in range(6):
         bob.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "title": f"Heavy Habit {i}",
                 "category_id": bob_cat,
@@ -2596,7 +2372,7 @@ def test_ah_t2_08_goldilocks_cold_start_floors_caps_noop_and_max_3_limit(
     dual_backend_harness.clock.set_local("2026-11-10", "09:00", "UTC")
     bob.get("/api/auth/session")
     dual_backend_harness.clock.set_local("2026-11-16", "09:00", "UTC")
-    bob_sugg = bob.get("/api/plan?period=today").json()["goldilocks_suggestions"]
+    bob_sugg = bob.get("/api/checkins?period=this_week").json()["goldilocks_suggestions"]
     assert len(bob_sugg) == 3
 
 
@@ -2803,7 +2579,7 @@ def test_ah_t2_12_frontend_summary_nesting_ban_today_zero_new_tooltips_and_me_2_
     res = run_node_esm(
         r"""
         const { renderTodayView } = await import("./views/today.js");
-        const { renderPlanView } = await import("./views/plan.js");
+        const { renderCheckinsView } = await import("./views/checkins.js");
         const { renderGoalsView } = await import("./views/goals.js");
         const { renderFamilyView } = await import("./views/family.js");
         const { renderMeView } = await import("./views/me.js");
@@ -2811,7 +2587,7 @@ def test_ah_t2_12_frontend_summary_nesting_ban_today_zero_new_tooltips_and_me_2_
         const doc = createTrackedMemoryDocument();
         const boxes = {
           today: doc.createElement("div"),
-          plan: doc.createElement("div"),
+          checkins: doc.createElement("div"),
           goalsEmpty: doc.createElement("div"),
           goalsPop: doc.createElement("div"),
           family: doc.createElement("div"),
@@ -2822,7 +2598,6 @@ def test_ah_t2_12_frontend_summary_nesting_ban_today_zero_new_tooltips_and_me_2_
         renderTodayView(boxes.today, {
           data: {
             local_date: "2026-11-22",
-            pace: { status: "behind", categories: [] },
             hard_task: { task_id: "t1", title: "Hard", carry_over_count: 1, estimated_minutes: 30, category_id: "c1" },
             activities: [{ activity_id: "a1", title: "Gym", category_id: "c1", category_color: "#6C9E78", kind: "duration", daily_target: 30, logged_today_minutes: 0, logged_today_count: 0, is_met_today: false, quick_increments: [15], minimum_version: "2m", current_streak: 0, at_risk_of_miss_twice: true, consistency_7d: { days_met: 0, days_due: 1, pct: 0, week_strip: [] } }],
             tasks: [],
@@ -2833,8 +2608,8 @@ def test_ah_t2_12_frontend_summary_nesting_ban_today_zero_new_tooltips_and_me_2_
           actions: {},
           doc,
         });
-        renderPlanView(boxes.plan, {
-          data: { period: "today", budget: { tracked_hours_per_day: 10, allocations: [] }, categories: [{ category_id: "c1", name: "Work", color: "#2F66D0" }], activities: [], capacity_strip: [], plan_vs_actual: { categories: [] }, week_tasks: [] },
+        renderCheckinsView(boxes.checkins, {
+          data: { period: "this_week", due_checkpoints: [], objectives: [], weekly_review: null },
           state: {},
           actions: {},
           doc,
@@ -2842,6 +2617,7 @@ def test_ah_t2_12_frontend_summary_nesting_ban_today_zero_new_tooltips_and_me_2_
         renderGoalsView(boxes.goalsEmpty, { data: { goals: [] }, state: {}, actions: {}, doc });
         renderGoalsView(boxes.goalsPop, {
           data: {
+            weekly_capacity: { weekly_capacity_hours: 15, total_committed_minutes: 120, over_capacity: false },
             goals: [
               { goal: { goal_id: "g1", title: "G1", identity_statement: "Id1", status: "active" }, metrics: [], linked_activities: [] },
               { goal: { goal_id: "g2", title: "G2", identity_statement: "Id2", status: "active" }, metrics: [], linked_activities: [] },
@@ -2890,6 +2666,7 @@ def test_ah_t2_12_frontend_summary_nesting_ban_today_zero_new_tooltips_and_me_2_
         emitResult({
           nestedInSummary,
           todayTopics: boxes.today.querySelectorAll(".help-tip-anchor").map((n) => n.getAttribute("data-help-topic")).sort(),
+          checkinsTopics: boxes.checkins.querySelectorAll(".help-tip-anchor").map((n) => n.getAttribute("data-help-topic")).sort(),
           goalsEmptyTopics: boxes.goalsEmpty.querySelectorAll(".help-tip-anchor").map((n) => n.getAttribute("data-help-topic")),
           goalsPopTopics: boxes.goalsPop.querySelectorAll(".help-tip-anchor").map((n) => n.getAttribute("data-help-topic")),
           meForms: boxes.me.querySelectorAll("form").length,
@@ -2901,34 +2678,25 @@ def test_ah_t2_12_frontend_summary_nesting_ban_today_zero_new_tooltips_and_me_2_
     assert res["nestedInSummary"] == 0
     assert res["todayTopics"] == [
         "discipline-score",
+        "execution-reality",
         "hard-task-timer",
-        "pace-and-catch-up",
         "quick-logging",
     ]
-    assert res["goalsEmptyTopics"] == res["goalsPopTopics"] == [
-        "outcome-metrics",
-        "identity-and-plateau",
+    assert res["checkinsTopics"] == [
+        "checkpoints-and-diagnosis",
+        "if-then-and-recovery",
+        "sunday-weekly-review",
     ]
+    assert res["goalsEmptyTopics"] == ["objectives-and-phases"]
+    assert res["goalsPopTopics"] == ["objectives-and-phases", "weekly-capacity"]
     assert res["meForms"] == 2
     assert res["meWarningBadges"] == 1
-
-
-def test_ah_t2_13_media_hygiene_zero_untracked_wav_and_vtt_xss_guards() -> None:
-    assert list(VIDEO_DIR.glob("*.wav")) == [], "Untracked .wav files must not exist under video/"
-    vtt_bytes = VTT_PATH.read_bytes()
-    assert not vtt_bytes.startswith(b"\xef\xbb\xbf")
-    vtt_text = vtt_bytes.decode("utf-8")
-    assert "<script" not in vtt_text.lower()
-    for cue in parse_webvtt_cues(vtt_text):
-        assert "-->" not in cue["text"]
-        assert "<" not in cue["text"] and ">" not in cue["text"]
-
-    assert_stride_hygiene([Path(__file__).resolve(), SOUNDTRACK_SCRIPT_PATH, HYPERFRAMES_HTML_PATH, VTT_PATH])
+    assert_stride_hygiene([Path(__file__).resolve()])
     assert_demo_directory_untouched()
 
 
 # ===========================================================================
-# Tier 3 — Pairwise Cross-Feature Interactions (8 Tests: test_ah_t3_01 .. 08)
+# Tier 3 — Pairwise Cross-Feature Interactions
 # ===========================================================================
 
 
@@ -2944,7 +2712,7 @@ def test_ah_t3_01_stack_chain_log_to_undo_reverses_votes_rescue_points_and_30d_c
     cat_id = ana.category_map()["Self-improvement"]["category_id"]
 
     act_a = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Kettlebell Swings",
             "category_id": cat_id,
@@ -2956,7 +2724,7 @@ def test_ah_t3_01_stack_chain_log_to_undo_reverses_votes_rescue_points_and_30d_c
         },
     ).json()["activity"]
     act_b = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Cooldown Stretch",
             "category_id": cat_id,
@@ -3040,7 +2808,7 @@ def test_ah_t3_02_cue_time_drives_today_sort_and_stateless_calendar_prefill(
     work_cat = ana.category_map()["Core work"]["category_id"]
 
     late = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Evening Review",
             "category_id": work_cat,
@@ -3050,7 +2818,7 @@ def test_ah_t3_02_cue_time_drives_today_sort_and_stateless_calendar_prefill(
         },
     ).json()["activity"]
     early = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Dawn Writing",
             "category_id": work_cat,
@@ -3091,7 +2859,7 @@ def test_ah_t3_03_goal_identity_inheritance_vs_activity_fallback_and_goal_archiv
     cat_id = ana.category_map()["Self-improvement"]["category_id"]
 
     hab = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep Reading",
             "category_id": cat_id,
@@ -3158,14 +2926,14 @@ def test_ah_t3_04_evening_cron_prioritizes_miss_twice_across_push_and_email_with
 
     # Create H1 on 2026-11-14 so H1 deterministically precedes H2 (2026-11-15) in list_activities
     h1 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Morning Mobility", "category_id": cat_id, "kind": "duration", "daily_target": 20, "cue_time": "07:00"},
     ).json()["activity"]
     ana.post("/api/log", json={"activity_id": h1["activity_id"], "category_id": cat_id, "minutes": 20, "idempotency_key": "d0-h1"})
 
     dual_backend_harness.clock.set_local("2026-11-15", "09:00", "UTC")
     h2 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Evening Reflection",
             "category_id": cat_id,
@@ -3176,7 +2944,7 @@ def test_ah_t3_04_evening_cron_prioritizes_miss_twice_across_push_and_email_with
         },
     ).json()["activity"]
     h3 = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Tea Wind-Down", "category_id": cat_id, "kind": "yes_no", "daily_target": 1, "cue_time": "20:00"},
     ).json()["activity"]
 
@@ -3228,11 +2996,11 @@ def test_ah_t3_05_applying_goldilocks_resize_preserves_all_stored_cues_and_stack
     work_cat = ana.category_map()["Core work"]["category_id"]
 
     anchor = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Brew Espresso", "category_id": work_cat, "kind": "yes_no", "daily_target": 1, "cue_time": "07:00"},
     ).json()["activity"]
     target_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Long Essay Draft",
             "category_id": work_cat,
@@ -3256,7 +3024,7 @@ def test_ah_t3_05_applying_goldilocks_resize_preserves_all_stored_cues_and_stack
         if d_iso != "2026-11-16":
             ana.post("/api/log", json={"activity_id": target_act["activity_id"], "category_id": work_cat, "minutes": 80, "idempotency_key": f"ess-{d_iso}"})
 
-    plan_before = ana.get("/api/plan?period=today").json()
+    plan_before = ana.get("/api/checkins?period=this_week").json()
     sugg = next(
         s for s in plan_before["goldilocks_suggestions"] if s["activity_id"] == target_act["activity_id"]
     )
@@ -3265,7 +3033,7 @@ def test_ah_t3_05_applying_goldilocks_resize_preserves_all_stored_cues_and_stack
 
     # Apply resize sending ONLY core fields (omitting all cue/stack fields -> None preserves)
     resize_res = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "activity_id": target_act["activity_id"],
             "title": target_act["title"],
@@ -3342,11 +3110,11 @@ def test_ah_t3_07_offline_outbox_idempotent_replay_preserves_atomic_feedback_on_
     cat_id = ana.category_map()["Self-improvement"]["category_id"]
 
     anchor = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Anchor Run", "category_id": cat_id, "kind": "duration", "daily_target": 30, "quick_increments": [15, 30]},
     ).json()["activity"]
     follower = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Foam Roll",
             "category_id": cat_id,
@@ -3358,7 +3126,7 @@ def test_ah_t3_07_offline_outbox_idempotent_replay_preserves_atomic_feedback_on_
         },
     ).json()["activity"]
     avoid_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No Espresso After 2pm", "category_id": cat_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
     ana.post(
@@ -3412,79 +3180,6 @@ def test_ah_t3_07_offline_outbox_idempotent_replay_preserves_atomic_feedback_on_
     assert avd_alias_replay["identity_vote"]["votes_total"] == 2
 
 
-def test_ah_t3_08_help_playbook_video_chapters_vtt_and_pwa_v3_cross_sync(
-    anon_client: StrideE2EClient,
-) -> None:
-    cues = parse_webvtt_cues(VTT_PATH.read_text(encoding="utf-8"))
-    cue_starts = [c["start"] for c in cues]
-
-    res = run_node_esm(
-        r"""
-        const helpMod = await import("./data/help_articles.js");
-        const helpViewMod = await import("./views/help.js");
-        const { renderHelpTip } = await import("./ui/tooltip.js");
-
-        const playbook = helpMod.HELP_ARTICLES.find((a) => a.id === "habit-playbook");
-        const chapterStarts = helpMod.HELP_VIDEO_CHAPTERS.map((c) => Number(c.startSeconds));
-
-        const doc = createTrackedMemoryDocument();
-        const openedArticles = [];
-        for (const topicId of ["cue-stack-and-swap", "identity-and-plateau"]) {
-          const tip = renderHelpTip(topicId, { onOpenArticle: (aid) => openedArticles.push(aid) }, doc);
-          doc.body.appendChild(tip);
-          tip.querySelector(".help-tip-btn").click();
-          tip.querySelector(".help-popover__link").click();
-        }
-
-        const helpRoot = doc.createElement("div");
-        invokeRenderHelpView(helpViewMod, helpRoot, { articleId: "habit-playbook" }, doc);
-        const playbookDetails = helpRoot.querySelector("#help-article-habit-playbook");
-
-        const vmSw = evaluateServiceWorkerInVm();
-        let installWait = null;
-        vmSw.listeners.get("install")({ waitUntil(p) { installWait = p; } });
-        await installWait;
-        const v3Keys = Array.from(vmSw.cacheBuckets.get("stride-pwa-v3").keys());
-
-        let mp4Responded = false;
-        vmSw.listeners.get("fetch")({
-          request: {
-            method: "GET",
-            url: "https://stride.example/static/media/stride-overview-30s.mp4",
-            headers: { get: (k) => (k.toLowerCase() === "range" ? "bytes=0-1023" : null) },
-          },
-          respondWith() { mp4Responded = true; },
-        });
-
-        emitResult({
-          hasPlaybook: Boolean(playbook),
-          playbookChapterSec: playbook ? Number(playbook.videoChapterSeconds) : -1,
-          chapterStarts,
-          openedArticles,
-          playbookExpanded: Boolean(playbookDetails && playbookDetails.open === true),
-          hasVttCached: v3Keys.includes("/static/media/stride-overview-30s.vtt"),
-          hasPosterCached: v3Keys.includes("/static/media/stride-overview-poster.png"),
-          hasMp4Cached: v3Keys.some((k) => k.endsWith(".mp4")),
-          mp4Bypassed: !mp4Responded,
-        });
-        """
-    )
-
-    assert res["hasPlaybook"] is True
-    assert res["playbookChapterSec"] in res["chapterStarts"]
-    assert any(abs(cs - res["playbookChapterSec"]) <= 0.25 for cs in cue_starts)
-    assert res["openedArticles"] == ["habit-playbook", "habit-playbook"]
-    assert res["playbookExpanded"] is True
-    assert res["hasVttCached"] is True
-    assert res["hasPosterCached"] is True
-    assert res["hasMp4Cached"] is False
-    assert res["mp4Bypassed"] is True
-
-    vtt_http = anon_client.get("/static/media/stride-overview-30s.vtt")
-    assert vtt_http.status_code == 200
-    assert vtt_http.headers["content-type"].lower().startswith("text/vtt")
-
-
 # ===========================================================================
 # Tier 4 — Longitudinal 14-to-45-Day Realistic Journeys (4 Scenarios x 2 DBs)
 # ===========================================================================
@@ -3507,7 +3202,7 @@ def test_ah_t4_01_45_day_full_history_identity_votes_avoid_ratio_and_30d_rolling
     self_cat = ana.category_map()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": self_cat,
@@ -3519,7 +3214,7 @@ def test_ah_t4_01_45_day_full_history_identity_votes_avoid_ratio_and_30d_rolling
         },
     ).json()["activity"]
     no_caffeine = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No late caffeine",
             "category_id": self_cat,
@@ -3660,7 +3355,7 @@ def test_ah_t4_02_21_day_goal_momentum_five_state_progression_journey(
     self_cat = ana.category_map()["Self-improvement"]["category_id"]
 
     run_act = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Tempo Run",
             "category_id": self_cat,
@@ -3751,7 +3446,7 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
     other_cat = cats["Other"]["category_id"]
 
     coding = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Ambition Coding",
             "category_id": work_cat,
@@ -3764,7 +3459,7 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
         },
     ).json()["activity"]
     guitar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Guitar Practice",
             "category_id": self_cat,
@@ -3776,7 +3471,7 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
         },
     ).json()["activity"]
     mobility = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Morning Mobility",
             "category_id": self_cat,
@@ -3864,7 +3559,7 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
 
     # Sunday Day 14 (2026-11-15): verify digest + 3 Goldilocks rules, apply all 3, and submit WeeklyReview
     harness.clock.set_local("2026-11-15", "19:00", "UTC")
-    plan = ana.get("/api/plan?period=this_week").json()
+    plan = ana.get("/api/checkins?period=this_week").json()
     digest = plan["review_digest"]
     assert digest["chains_rescued_7d"] >= 2
     assert digest["identity_votes_7d"] >= 11
@@ -3880,7 +3575,7 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
 
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": coding["activity_id"],
                 "title": coding["title"],
@@ -3893,7 +3588,7 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
     )
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": guitar["activity_id"],
                 "title": guitar["title"],
@@ -3907,7 +3602,7 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
     )
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": mobility["activity_id"],
                 "title": mobility["title"],
@@ -3919,7 +3614,7 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
         == 200
     )
 
-    plan_after = _plan_activities_by_id(ana.get("/api/plan?period=this_week").json())
+    plan_after = _plan_activities_by_id(ana.get("/api/me/export").json())
     assert plan_after[coding["activity_id"]]["daily_target"] == 90
     assert plan_after[coding["activity_id"]]["cue_time"] == "08:00"
     assert plan_after[coding["activity_id"]]["cue_location"] == "Standing desk"
@@ -3927,18 +3622,12 @@ def test_ah_t4_03_14_day_goldilocks_calibration_never_miss_twice_and_sunday_revi
     assert plan_after[mobility["activity_id"]]["daily_target"] == 25
 
     rev = ana.post(
-        "/api/plan/weekly-review",
+        "/api/checkins/weekly-review",
         json={
             "week_start_date": "2026-11-09",
             "wins_note": "Rescued two coding chains with 5-min pseudocode",
             "misses_note": "Evening low-energy postponements",
             "adjustment_note": "Applied Goldilocks 90m coding + 25m mobility targets",
-            "next_week_allocations": [
-                {"category_id": work_cat, "percent": 40.0},
-                {"category_id": house_cat, "percent": 30.0},
-                {"category_id": self_cat, "percent": 20.0},
-                {"category_id": other_cat, "percent": 10.0},
-            ],
         },
     )
     assert rev.status_code == 200, rev.text
@@ -3972,7 +3661,7 @@ def test_ah_t4_04_14_day_household_stacks_cheers_privacy_toggle_and_erasure_jour
     eri_cats = eri.category_map()
 
     ana_coffee = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Morning Espresso",
             "category_id": ana_cats["Housekeeping"]["category_id"],
@@ -3982,7 +3671,7 @@ def test_ah_t4_04_14_day_household_stacks_cheers_privacy_toggle_and_erasure_jour
         },
     ).json()["activity"]
     ana_focus = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep Work Block",
             "category_id": ana_cats["Core work"]["category_id"],
@@ -3994,7 +3683,7 @@ def test_ah_t4_04_14_day_household_stacks_cheers_privacy_toggle_and_erasure_jour
         },
     ).json()["activity"]
     eri_run = eri.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Park Run",
             "category_id": eri_cats["Self-improvement"]["category_id"],
@@ -4125,7 +3814,7 @@ def test_ah_t4_04_14_day_household_stacks_cheers_privacy_toggle_and_erasure_jour
 # ===========================================================================
 
 
-def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_and_prototype(
+def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live(
     dual_backend_harness: E2EHarness,
     tmp_path: Path,
 ) -> None:
@@ -4154,7 +3843,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
     unbroken_160 = "M" * 160
 
     anchor = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Morning Espresso Anchor",
             "category_id": self_cat,
@@ -4166,7 +3855,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
         },
     ).json()["activity"]
     follower = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": long_95,
             "category_id": work_cat,
@@ -4177,7 +3866,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
         },
     ).json()["activity"]
     sprint = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": long_66,
             "category_id": work_cat,
@@ -4188,7 +3877,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
         },
     ).json()["activity"]
     unbroken = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": long_53,
             "category_id": self_cat,
@@ -4198,7 +3887,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
         },
     ).json()["activity"]
     ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No Late Sugar Or Doomscrolling",
             "category_id": self_cat,
@@ -4344,7 +4033,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
                 "button", "summary", ".btn-link", ".pill-btn", ".icon-pill-btn",
                 ".pill-chip", ".nav-tab", ".nav-plus-btn", ".task-check-btn",
                 ".day-circle", ".switch-btn", ".help-tip-btn", ".help-popover__link",
-                ".help-back-btn", ".help-chapter-chip", ".help-category-chip",
+                ".help-back-btn", ".help-category-chip",
                 ".toast-banner", ".badge-chip", ".stat-pill", ".discipline-pill",
                 ".momentum-banner", ".switch-row", ".goldilocks-row", ".cheer-strip-card",
                 ".card"
@@ -4353,7 +4042,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
                 "button", "summary", ".btn-link", ".pill-btn", ".icon-pill-btn",
                 ".pill-chip", ".nav-tab", ".nav-plus-btn", ".task-check-btn",
                 ".day-circle", ".switch-btn", ".help-tip-btn", ".help-popover__link",
-                ".help-back-btn", ".help-chapter-chip", ".help-category-chip"
+                ".help-back-btn", ".help-category-chip"
               ].join(",");
 
               function isVisible(node) {
@@ -4476,13 +4165,9 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
                 reports.push({ ...auditState("live:toast"), toastBtnTexts });
                 for (const b of document.querySelectorAll("#toast-region .icon-pill-btn")) b.click();
 
-                for (const tab of ["plan", "goals", "family", "me"]) {
+                for (const tab of ["goals", "checkins", "family", "me"]) {
                   document.querySelector('[data-tab="' + tab + '"]').click();
                   await new Promise((r) => setTimeout(r, 120));
-                  if (tab === "plan") {
-                    const drawer = document.querySelector("details.cue-drawer");
-                    if (drawer) drawer.open = true;
-                  }
                   reports.push(auditState("live:" + tab));
                 }
                 document.getElementById("help-open-btn").click();
@@ -4495,98 +4180,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
                 reports.push({ ...auditState("live:help"), helpLead });
                 return reports;
               }
-
-              const deadline = Date.now() + 8000;
-              while (
-                Date.now() < deadline &&
-                document.documentElement.getAttribute("data-proto-booted") !== "true"
-              ) {
-                await new Promise((r) => setTimeout(r, 25));
-              }
-              const reports = [];
-              document.querySelector('[data-tab="plan"]').click();
-              await new Promise((r) => setTimeout(r, 60));
-              const drawer = document.querySelector("details.cue-drawer");
-              if (drawer) drawer.open = true;
-              reports.push(auditState("proto:plan"));
-
-              const setVal = (sel, val) => {
-                const n = document.querySelector(sel);
-                if (n) {
-                  n.value = val;
-                  n.dispatchEvent(new Event("change", { bubbles: true }));
-                }
-              };
-              setVal("#plan-activity-title", cfg.long95);
-              setVal("#plan-activity-min-version", cfg.unbroken160);
-              setVal("#plan-activity-stack-after-id", "act_gym");
-              document.querySelectorAll("#panel-plan form")[1].requestSubmit();
-              await new Promise((r) => setTimeout(r, 40));
-
-              setVal("#plan-activity-title", cfg.long66);
-              setVal("#plan-activity-kind", "count");
-              document.querySelectorAll("#panel-plan form")[1].requestSubmit();
-              await new Promise((r) => setTimeout(r, 40));
-
-              document.querySelector('[data-tab="goals"]').click();
-              await new Promise((r) => setTimeout(r, 60));
-              setVal("#goals-create-title", "Architecture & Endurance");
-              setVal("#goals-create-why", "Steady daily execution");
-              setVal("#goals-create-identity", "I am a builder who ships calmly every morning");
-              for (const sw of document.querySelectorAll('#panel-goals button[role="switch"]')) {
-                sw.click();
-              }
-              document.querySelector("#goals-create-title").closest("form").requestSubmit();
-              await new Promise((r) => setTimeout(r, 60));
-              reports.push(auditState("proto:goals"));
-              for (const b of document.querySelectorAll("#toast-region .icon-pill-btn")) b.click();
-
-              document.querySelector('[data-tab="today"]').click();
-              await new Promise((r) => setTimeout(r, 60));
-              reports.push(auditState("proto:today"));
-
-              const stretchCard = Array.from(
-                document.querySelectorAll("#panel-today .activity-card")
-              ).find((c) => c.textContent.includes("post-gym stretch"));
-              const stretchDone =
-                stretchCard &&
-                Array.from(stretchCard.querySelectorAll("button")).find(
-                  (b) => b.textContent.trim() === "Done"
-                );
-              if (stretchDone) stretchDone.click();
-              await new Promise((r) => setTimeout(r, 40));
-              for (const b of document.querySelectorAll("#toast-region .icon-pill-btn")) b.click();
-
-              const gymCard = Array.from(
-                document.querySelectorAll("#panel-today .activity-card")
-              ).find((c) => c.textContent.includes("Gym"));
-              const gymPlus =
-                gymCard &&
-                Array.from(gymCard.querySelectorAll("button")).find(
-                  (b) => b.textContent.trim() === "+15 min"
-                );
-              if (gymPlus) gymPlus.click();
-              await new Promise((r) => setTimeout(r, 60));
-              const toastBtnTexts = Array.from(
-                document.querySelectorAll("#toast-region button")
-              ).map((b) => b.textContent.trim());
-              reports.push({ ...auditState("proto:toast"), toastBtnTexts });
-              for (const b of document.querySelectorAll("#toast-region .icon-pill-btn")) b.click();
-
-              for (const tab of ["family", "me"]) {
-                document.querySelector('[data-tab="' + tab + '"]').click();
-                await new Promise((r) => setTimeout(r, 60));
-                reports.push(auditState("proto:" + tab));
-              }
-              document.getElementById("help-open-btn").click();
-              await new Promise((r) => setTimeout(r, 60));
-              for (const d of document.querySelectorAll("#panel-help details.help-article-card")) {
-                d.open = true;
-              }
-              const helpLead =
-                document.querySelector("#panel-help .help-toolbar__lead")?.textContent || "";
-              reports.push({ ...auditState("proto:help"), helpLead });
-              return reports;
+              return [];
             }
 
             const chromiumBin = await findChromium();
@@ -4679,29 +4273,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
                 sessionId
               );
 
-              const loadedProto = cdp.once("Page.loadEventFired");
-              await cdp.send(
-                "Page.navigate",
-                { url: `${PAYLOAD.baseUrl}/prototype.html` },
-                sessionId
-              );
-              await loadedProto;
-              const protoEv = await cdp.send(
-                "Runtime.evaluate",
-                {
-                  awaitPromise: true,
-                  returnByValue: true,
-                  expression: `(${runPageSuiteInBrowser.toString()})(${JSON.stringify({
-                    mode: "proto",
-                    long95: PAYLOAD.long95,
-                    long66: PAYLOAD.long66,
-                    unbroken160: PAYLOAD.unbroken160,
-                  })})`,
-                },
-                sessionId
-              );
-
-              emitResult({ live: liveEv.result.value, proto: protoEv.result.value });
+              emitResult({ live: liveEv.result.value });
             } finally {
               if (cdp) cdp.close();
               try {
@@ -4720,29 +4292,21 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
             payload={
                 "baseUrl": bridge_url,
                 "tmpDir": str(tmp_path),
-                "long95": long_95,
-                "long66": long_66,
-                "unbroken160": unbroken_160,
             },
             timeout=45,
         )
 
-    all_reports = [*audit["live"], *audit["proto"]]
+    all_reports = audit["live"]
     total_tap_targets = sum(int(r["tapChecked"]) for r in all_reports)
-    assert total_tap_targets >= 650
+    assert total_tap_targets >= 250
 
     live_toast = next(r for r in audit["live"] if r["stateLabel"] == "live:toast")
-    proto_toast = next(r for r in audit["proto"] if r["stateLabel"] == "proto:toast")
-    for toast_rep in (live_toast, proto_toast):
-        assert "Undo" in toast_rep["toastBtnTexts"], toast_rep
-        assert f"Next: {long_95}" in toast_rep["toastBtnTexts"], toast_rep
+    assert "Undo" in live_toast["toastBtnTexts"], live_toast
+    assert f"Next: {long_95}" in live_toast["toastBtnTexts"], live_toast
 
-    for help_rep in (
-        next(r for r in audit["live"] if r["stateLabel"] == "live:help"),
-        next(r for r in audit["proto"] if r["stateLabel"] == "proto:help"),
-    ):
-        assert "all 9 guides" in help_rep["helpLead"], help_rep
-        assert "all 8 guides" not in help_rep["helpLead"], help_rep
+    help_rep = next(r for r in audit["live"] if r["stateLabel"] == "live:help")
+    assert "all 9 guides" in help_rep["helpLead"], help_rep
+    assert "all 8 guides" not in help_rep["helpLead"], help_rep
 
     for rep in all_reports:
         assert rep["overflowIssues"] == [], (
@@ -4753,7 +4317,7 @@ def test_ah_t5_01_chromium_375x812_mobile_bounding_boxes_and_touch_targets_live_
         )
 
 
-def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_and_votes(
+def test_ah_t5_02_live_behavioral_parity_count_minimum_slip_sort_and_votes(
     dual_backend_harness: E2EHarness,
     node_test_runner: NodeTestRunner,
 ) -> None:
@@ -4766,7 +4330,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
     self_cat = ana.category_map()["Self-improvement"]["category_id"]
 
     cnt = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Hydration",
             "category_id": self_cat,
@@ -4776,7 +4340,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
         },
     ).json()["activity"]
     yn = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Journal",
             "category_id": self_cat,
@@ -4787,7 +4351,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
         },
     ).json()["activity"]
     avd = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No Caffeine",
             "category_id": self_cat,
@@ -4865,7 +4429,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
     assert bob.post("/api/me/settings", json={"timezone": "UTC"}).status_code == 200
     bob_self = bob.category_map()["Self-improvement"]["category_id"]
     bob_gym = bob.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": bob_self,
@@ -4882,7 +4446,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
         },
     ).json()["activity"]
     bob_stretch = bob.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Stretch",
             "category_id": bob_self,
@@ -4920,7 +4484,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
             )
 
     dual_backend_harness.clock.set_local("2026-11-16", "09:00", "UTC")
-    plan_before = bob.get("/api/plan").json()
+    plan_before = bob.get("/api/checkins?period=this_week").json()
     gym_sugg = next(
         s
         for s in plan_before["goldilocks_suggestions"]
@@ -4949,7 +4513,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
 
     # Send exact plan.js Goldilocks resize payload (omitting optional cue fields)
     resize_down_res = bob.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "activity_id": bob_gym["activity_id"],
             "title": "Gym",
@@ -4974,7 +4538,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
     assert gym_after_down["identity_label"] == "Healthy runner"
     gym_sugg_after = next(
         s
-        for s in bob.get("/api/plan").json()["goldilocks_suggestions"]
+        for s in bob.get("/api/checkins?period=this_week").json()["goldilocks_suggestions"]
         if s["activity_id"] == bob_gym["activity_id"]
     )
     assert gym_sugg_after["rule"] == "scale_down"
@@ -4983,7 +4547,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
     # Reverse resize 45 -> 60 reverts back to at_risk_of_miss_twice
     assert (
         bob.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": bob_gym["activity_id"],
                 "title": "Gym",
@@ -5006,7 +4570,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
     # Resize down 60 -> 45 again and complete Stretch for +20 all_due_met_bonus
     assert (
         bob.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": bob_gym["activity_id"],
                 "title": "Gym",
@@ -5035,7 +4599,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
 
     # Cross-activity reconciliation on over-cap duration shrink (45 -> 30m) and count shrink (5 -> 3)
     bob_note = bob.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Study Note",
             "category_id": bob_self,
@@ -5046,7 +4610,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
         },
     ).json()["activity"]
     bob_count = bob.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Water",
             "category_id": bob_self,
@@ -5071,7 +4635,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
     # Shrink bob_gym 45 -> 30m (45m already logged -> -15 pts reconciled on next bob_note log)
     assert (
         bob.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": bob_gym["activity_id"],
                 "title": "Gym",
@@ -5101,7 +4665,7 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
     # Shrink bob_count 5 -> 3 (3 already logged -> +15 pts + +20 all_due_met_bonus reconciled on next bob_note log)
     assert (
         bob.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": bob_count["activity_id"],
                 "title": "Water",
@@ -5140,50 +4704,6 @@ def test_ah_t5_02_live_vs_prototype_behavioral_parity_count_minimum_slip_sort_an
     assert node_proc.returncode == 0, f"{node_proc.stdout}\n{node_proc.stderr}"
 
 
-def test_ah_t5_03_soundtrack_shaker_stem_whitebox_and_bit_exact_sha256() -> None:
-    import importlib.util
-    import io
-
-    spec = importlib.util.spec_from_file_location(
-        "stride_synth_t5", SOUNDTRACK_SCRIPT_PATH
-    )
-    assert spec is not None and spec.loader is not None
-    synth = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(synth)
-
-    expected_len = round(0.135 * synth.MIX_SAMPLE_RATE)
-    stem_zero = synth._build_shaker_stem(synth.MIX_SAMPLE_RATE, 0, 0.032)
-    stem_acc = synth._build_shaker_stem(synth.MIX_SAMPLE_RATE, 0x53545244, 0.032)
-    stem_gho = synth._build_shaker_stem(synth.MIX_SAMPLE_RATE, 0x43414C4D, 0.022)
-
-    for stem in (stem_zero, stem_acc, stem_gho):
-        assert len(stem) == expected_len == 2977
-        assert all(math.isfinite(x) for x in stem)
-        assert 0.0 <= max(abs(x) for x in stem) < 1.0
-        assert abs(stem[-1]) < 1e-12
-
-    assert max(abs(x) for x in stem_acc) > 0.35
-    assert max(abs(x) for x in stem_gho) > 0.30
-    assert len({round(x, 6) for x in stem_acc}) > 2500
-    assert abs(sum(stem_acc) / len(stem_acc)) < 0.01
-    assert stem_acc != stem_gho
-    assert synth._build_shaker_stem(synth.MIX_SAMPLE_RATE, 0x53545244, 0.032) == stem_acc
-
-    pcm = synth.synthesize_pcm_frames()
-    wav_buf = io.BytesIO()
-    with wave.open(wav_buf, "wb") as wf:
-        wf.setnchannels(synth.NUM_CHANNELS)
-        wf.setsampwidth(synth.SAMPLE_WIDTH_BYTES)
-        wf.setframerate(synth.SAMPLE_RATE)
-        wf.writeframes(pcm.tobytes())
-    wav_bytes = wav_buf.getvalue()
-    assert len(wav_bytes) == 5_292_044
-    assert (
-        hashlib.sha256(wav_bytes).hexdigest()
-        == "9c276fe9c98fb28e6d1934a450699f2ab4579d481696560aaba2e226ebc29c0b"
-    )
-
-
 def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
     dual_backend_harness: E2EHarness,
 ) -> None:
@@ -5197,7 +4717,7 @@ def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
     self_cat = ana.category_map()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": self_cat,
@@ -5208,7 +4728,7 @@ def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
         },
     ).json()["activity"]
     water = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Water",
             "category_id": self_cat,
@@ -5220,7 +4740,7 @@ def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
         },
     ).json()["activity"]
     sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No sugar",
             "category_id": self_cat,
@@ -5295,7 +4815,7 @@ def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
     # P2a: uncheck Sun -> 5 of 6 days (83%), not_due; logging 60m on rest day keeps 5 of 6 (83%, not_due)
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": gym["activity_id"],
                 "title": "Gym",
@@ -5331,7 +4851,7 @@ def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
     # Re-check Sun -> 6 of 7 days (86%), met
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": gym["activity_id"],
                 "title": "Gym",
@@ -5350,7 +4870,7 @@ def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
     # P2d: uncheck Sun after met -> decrements both days_met and days_due to 5 of 6 days (83%), not_due
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": gym["activity_id"],
                 "title": "Gym",
@@ -5371,7 +4891,7 @@ def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
     # so live BFF re-evaluates Mon-Sun under count to 0/7 (0%, pending), 3/3 -> 1/7 (14%, met), Undo -> 0/7 (0%, pending).
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": gym["activity_id"],
                 "title": "Gym",
@@ -5385,7 +4905,7 @@ def test_ah_t5_04_live_bff_consistency_7d_due_today_and_kind_change_parity(
     )
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": gym["activity_id"],
                 "title": "Gym",

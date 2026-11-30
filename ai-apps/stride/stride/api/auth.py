@@ -198,7 +198,7 @@ def oauth_google_callback(
     state: str | None = None,
     error: str | None = None,
 ) -> RedirectResponse:
-    """Validates `state` (`400`), ID token (`401`), invite gate (`403`), and seeds 4 categories + 40/30/20/10 budget."""
+    """Validates `state` (`400`), ID token (`401`), invite gate (`403`), and seeds 4 default Life Area categories."""
     if error or not code or not state:
         raise HTTPException(
             status_code=400,
@@ -283,7 +283,7 @@ def oauth_google_callback(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    # Atomically initialize the 4 default categories + 40/30/20/10 TimeBudget (idempotent if already present)
+    # Atomically initialize the 4 default Life Area categories (idempotent if already present)
     repo.initialize_user_defaults(user.user_id)
 
     # Accept any pending household invitations for this normalized Google email

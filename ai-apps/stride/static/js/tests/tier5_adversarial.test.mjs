@@ -69,6 +69,7 @@ import {
   formatPraiseCopy,
   formatTimerMmSs,
   isHardTimerComplete,
+  parseQuickIncrements,
   remainingTimerSeconds,
   shiftIsoDate,
 } from "../ui/format.js";
@@ -81,10 +82,10 @@ import {
   openReasonSheet,
 } from "../ui/sheet.js";
 import { dismissAllToasts, showToast } from "../ui/toast.js";
+import { renderCheckinsView } from "../views/checkins.js";
 import { renderFamilyView } from "../views/family.js";
 import { renderGoalsView } from "../views/goals.js";
 import { renderMeView } from "../views/me.js";
-import { parseQuickIncrements, renderPlanView } from "../views/plan.js";
 import { renderSignInView } from "../views/signin.js";
 import { renderTodayView } from "../views/today.js";
 
@@ -331,24 +332,22 @@ test("adv_boot_stride_app_hydrates_live_5_tab_shell_handles_missing_navigator_an
         streak_days: 14,
         total_points: 1520,
         inbox_pending_count: 1,
-        pace: {
-          status: "behind",
-          deficit_minutes: 20,
-          logged_minutes: 100,
-          expected_minutes: 120,
-          unlogged_minutes: 200,
-          categories: [
-            { category_id: "cat_self", name: "Self-improvement", color: "#6C9E78", percent: 50, planned_daily_minutes: 120, logged_minutes: 100 },
-          ],
-          catch_up_step: {
-            category_id: "cat_self",
-            category_name: "Self-improvement",
-            target_type: "activity",
+        execution_reality: {
+          week_start_date: "2026-11-16",
+          done_actions: 4,
+          minimum_rescued_actions: 1,
+          missed_actions: 0,
+          remaining_actions: 2,
+          planned_actions: 7,
+          adherence_pct: 90,
+          next_best_action: {
+            kind: "habit",
             target_id: "act_gym",
             title: "Gym",
-            suggested_minutes: 15,
+            reason: "Scheduled for today",
           },
         },
+        due_checkpoints: [],
         activities: [
           {
             activity_id: "act_gym",
@@ -364,19 +363,24 @@ test("adv_boot_stride_app_hydrates_live_5_tab_shell_handles_missing_navigator_an
         due_measurements: [],
       });
     }
-    if (urlPath.startsWith("/api/plan")) {
+    if (urlPath.startsWith("/api/checkins")) {
       return jsonRes(200, {
-        period: "today",
-        budget: { tracked_hours_per_day: 10, allocations: [{ category_id: "cat_work", percent: 50 }, { category_id: "cat_self", percent: 50 }] },
-        categories: sampleCategories,
-        activities: [],
-        capacity_strip: [],
-        plan_vs_actual: { total_budget_minutes: 600, total_logged_minutes: 100, unlogged_minutes: 500, categories: [] },
-        week_tasks: [],
+        period: "this_week",
+        window_start_date: "2026-11-16",
+        window_end_date: "2026-11-22",
+        due_checkpoints: [],
+        execution_by_objective: [],
+        weekday_miss_hotspots: [],
+        goldilocks_suggestions: [],
+        flexible_habits: [],
+        recent_checkpoints: [],
       });
     }
     if (urlPath === "/api/goals") {
-      return jsonRes(200, { goals: [] });
+      return jsonRes(200, { goals: [], general_habits: [], weekly_capacity: { planned_hours: 3, capacity_hours: 10, overloaded: false } });
+    }
+    if (urlPath === "/api/blueprints") {
+      return jsonRes(200, { blueprints: [] });
     }
     if (urlPath === "/api/family") {
       return jsonRes(200, {
@@ -453,12 +457,12 @@ test("adv_boot_stride_app_hydrates_live_5_tab_shell_handles_missing_navigator_an
     assert.equal(doc.getElementById("topbar-points-pill").textContent, "1,520 pts");
     assert.equal(doc.getElementById("app-page-title").textContent, "Sunday, Nov 22");
 
-    /* Navigate across Plan -> Goals -> Family -> Me -> Today */
+    /* Navigate across Objectives -> Check-ins -> Family -> Me -> Today */
     for (const [tabId, expectedHeading] of [
-      ["plan", "Master Plan"],
-      ["goals", "Goals & Results"],
-      ["family", "Family & Inbox"],
-      ["me", "Me & Discipline"],
+      ["goals", "Objectives"],
+      ["checkins", "Check-ins"],
+      ["family", "Family"],
+      ["me", "Me"],
       ["today", "Sunday, Nov 22"],
     ]) {
       doc.getElementById(`nav-tab-${tabId}`).click();
@@ -604,7 +608,7 @@ test("adv_api_client_401_resets_auth_except_session_probe_and_formats_fastapi_va
       ],
     },
   };
-  await assert.rejects(() => probeApi.saveBudget({}), (err) => {
+  await assert.rejects(() => probeApi.upsertGoal({}), (err) => {
     assert.equal(err.message, "allocations: Allocations must sum to 100; Invalid window");
     return true;
   });
@@ -953,7 +957,7 @@ test("adv_sw_push_malformed_json_text_fallback_client_focus_origin_guard_and_503
     },
   });
   await waitP;
-  assert.equal(notifications[0].title, "Stride Pace Check");
+  assert.equal(notifications[0].title, "Stride Check-in");
   assert.equal(notifications[0].opts.body, "Plain-text evening pace reminder");
 
   /* 2. Null push event.data uses complete safe defaults */
@@ -971,9 +975,9 @@ test("adv_sw_push_malformed_json_text_fallback_client_focus_origin_guard_and_503
     { url: ":::not-a-valid-url:::", focus: async () => assert.fail("Must skip malformed client") },
     { url: "https://evil.example/tab", focus: async () => assert.fail("Must skip cross-origin client") },
     {
-      url: "https://stride.example/?tab=plan",
+      url: "https://stride.example/?tab=checkins",
       focus: async () => {
-        focusedClientUrl = "https://stride.example/?tab=plan";
+        focusedClientUrl = "https://stride.example/?tab=checkins";
       },
     },
   ];
@@ -984,7 +988,7 @@ test("adv_sw_push_malformed_json_text_fallback_client_focus_origin_guard_and_503
     },
   });
   await waitP;
-  assert.equal(focusedClientUrl, "https://stride.example/?tab=plan");
+  assert.equal(focusedClientUrl, "https://stride.example/?tab=checkins");
   assert.equal(openedUrls.length, 0);
 
   /* 4. notificationclick sanitizes dangerous scheme to https://stride.example/ when no client is open */
@@ -1397,7 +1401,7 @@ test("adv_router_unknown_tab_fallback_heading_focus_and_unauthenticated_chrome_l
   const doc = buildLiveIndexShellDocument();
   const store = createStore({
     authenticated: true,
-    activeTab: "plan",
+    activeTab: "checkins",
     offlineQueueCount: 4,
     user: { name: "Ana" },
     todayData: {
@@ -1449,7 +1453,7 @@ test("adv_router_unknown_tab_fallback_heading_focus_and_unauthenticated_chrome_l
   reqChip.click();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(store.getState().activeTab, "family");
-  assert.equal(doc.getElementById("app-page-title").textContent, "Family & Inbox");
+  assert.equal(doc.getElementById("app-page-title").textContent, "Family");
 
   /* Unauthenticated state hides primary nav and all pills */
   store.resetAuthState();
@@ -1544,15 +1548,15 @@ test("adv_charts_adversarial_nan_infinity_leap_year_dates_and_collinear_ols_regr
   assert.equal(sameDaySvg.querySelectorAll("circle").length, 2);
 });
 
-/* 16. MEDIUM — views/today.js & views/plan.js: active timer stop, hard-task sprint states & last-weekday guard */
-test("adv_today_and_plan_views_timer_stop_hard_task_states_and_single_day_schedule_guard", () => {
+/* 16. MEDIUM — views/today.js & views/checkins.js: active timer stop, hard-task sprint states, NBA & Sunday review */
+test("adv_today_and_checkins_views_timer_stop_hard_task_states_nba_and_sunday_review", () => {
   const doc = createMemoryDocument();
   const todayRoot = el("div", {}, [], doc);
   const nowMs = Date.parse("2026-11-22T10:07:00.000Z");
 
   let stoppedTimerArgs = null;
   let hardTimerAction = null;
-  let completedCatchUpTask = null;
+  let completedNbaTask = null;
   let loggedMeasurement = null;
 
   renderTodayView(todayRoot, {
@@ -1564,18 +1568,22 @@ test("adv_today_and_plan_views_timer_stop_hard_task_states_and_single_day_schedu
         total_weight: 60,
         terms: [{ title: "Gym", weight: 60, days_met: 6, days_due: 7 }],
       },
-      pace: {
-        status: "behind",
-        deficit_minutes: 25,
-        categories: [],
-        catch_up_step: {
-          category_id: "cat_work",
-          target_type: "task",
+      execution_reality: {
+        week_start_date: "2026-11-16",
+        done_actions: 4,
+        minimum_rescued_actions: 1,
+        missed_actions: 1,
+        remaining_actions: 2,
+        planned_actions: 8,
+        adherence_pct: 75,
+        next_best_action: {
+          kind: "task",
           target_id: "tsk_urgent",
           title: "Ship PR",
-          suggested_minutes: 25,
+          reason: "Overdue task",
         },
       },
+      due_checkpoints: [],
       hard_task: {
         task_id: "tsk_hard",
         title: "Tax filing",
@@ -1615,6 +1623,14 @@ test("adv_today_and_plan_views_timer_stop_hard_task_states_and_single_day_schedu
           carry_over_count: 2,
           sender_name: "Eri",
         },
+        {
+          task_id: "tsk_urgent",
+          title: "Ship PR",
+          category_id: "cat_work",
+          estimated_minutes: 25,
+          status: "todo",
+          carry_over_count: 0,
+        },
       ],
     },
     state: {
@@ -1630,7 +1646,7 @@ test("adv_today_and_plan_views_timer_stop_hard_task_states_and_single_day_schedu
         hardTimerAction = { id, act };
       },
       onCompleteTask: (id, opts) => {
-        completedCatchUpTask = { id, opts };
+        completedNbaTask = { id, opts };
       },
       onLogMeasurement: (id, payload) => {
         loggedMeasurement = { id, payload };
@@ -1655,12 +1671,12 @@ test("adv_today_and_plan_views_timer_stop_hard_task_states_and_single_day_schedu
   finishSprintBtn.click();
   assert.deepEqual(hardTimerAction, { id: "tsk_hard", act: "finish" });
 
-  /* Task-targeted catch-up step invokes onCompleteTask directly */
+  /* Task-targeted Next Best Action invokes onCompleteTask directly */
   todayRoot
-    .querySelectorAll("button")
-    .find((b) => b.textContent === "+25 min Ship PR")
+    .querySelector(".nba-strip")
+    .querySelector("button")
     .click();
-  assert.equal(completedCatchUpTask.id, "tsk_urgent");
+  assert.equal(completedNbaTask.id, "tsk_urgent");
 
   /* Due measurement form ignores non-numeric input and submits finite floats */
   const dueForm = todayRoot.querySelector("form");
@@ -1672,59 +1688,54 @@ test("adv_today_and_plan_views_timer_stop_hard_task_states_and_single_day_schedu
   dueForm.dispatchEvent({ type: "submit" });
   assert.equal(loggedMeasurement.payload.value, 24.5);
 
-  /* Plan view: attempting to deselect all 7 weekday switches preserves at least 1 scheduled day */
-  const planRoot = el("div", {}, [], doc);
-  let savedAct = null;
-  let savedBudget = null;
-  renderPlanView(planRoot, {
+  /* Check-ins view: period switcher + Sunday review placement submission */
+  const checkinsRoot = el("div", {}, [], doc);
+  let selectedPeriod = null;
+  let savedReview = null;
+  renderCheckinsView(checkinsRoot, {
     data: {
       period: "this_week",
-      budget: {
-        tracked_hours_per_day: 10,
-        allocations: [
-          { category_id: "c1", percent: 60 },
-          { category_id: "c2", percent: 35 },
-        ],
-      },
-      categories: [
-        { category_id: "c1", name: "Work", color: "#2F66D0", archived: false },
-        { category_id: "c2", name: "Self", color: "#6C9E78", archived: false },
+      window_start_date: "2026-11-16",
+      window_end_date: "2026-11-22",
+      due_checkpoints: [],
+      execution_by_objective: [],
+      weekday_miss_hotspots: [],
+      goldilocks_suggestions: [],
+      flexible_habits: [
+        {
+          activity_id: "act_gym",
+          title: "Gym",
+          schedule_mode: "times_per_week",
+          frequency_target: 3,
+          preferred_days: [0, 2, 4],
+        },
       ],
-      activities: [],
-      capacity_strip: [],
+      recent_checkpoints: [],
     },
     state: {},
     actions: {
-      onSaveActivity: (p) => {
-        savedAct = p;
+      onSelectCheckinsPeriod: (p) => {
+        selectedPeriod = p;
       },
-      onSaveBudget: (p) => {
-        savedBudget = p;
+      onSubmitWeeklyReview: (p) => {
+        savedReview = p;
       },
     },
     doc,
   });
 
-  assert.ok(planRoot.textContent.includes("Total: 95%"));
-  const daySwitches = planRoot
+  const periodBtn = checkinsRoot
     .querySelectorAll("button")
-    .filter((b) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].includes(b.textContent));
-  assert.equal(daySwitches.length, 7);
-  for (const sw of daySwitches) {
-    sw.click();
-  }
-  const activeDaySwitches = daySwitches.filter((b) => b.getAttribute("aria-checked") === "true");
-  assert.equal(activeDaySwitches.length, 1, "Activity schedule must never allow 0 selected days");
+    .find((b) => b.textContent === "14d");
+  assert.ok(periodBtn);
+  periodBtn.click();
+  assert.equal(selectedPeriod, "last_14_days");
 
-  planRoot.querySelector("#plan-activity-title").value = "Sunday Review Prep";
-  planRoot.querySelectorAll("form")[1].dispatchEvent({ type: "submit" });
-  assert.deepEqual(savedAct.schedule_days, [6]);
-
-  planRoot.querySelectorAll("form")[0].dispatchEvent({ type: "submit" });
-  assert.equal(savedBudget.tracked_hours_per_day, 10);
+  checkinsRoot.querySelector("form").dispatchEvent({ type: "submit" });
+  assert.ok(savedReview);
 });
 
-/* 17. MEDIUM — views/family.js, goals.js, me.js: opt-in member privacy cards, goal switches & ledger warning */
+/* 17. MEDIUM — views/family.js, goals.js, me.js: opt-in member privacy cards, goal diagnostics & ledger warning */
 test("adv_family_goals_and_me_views_opt_in_privacy_fields_push_vapid_and_export_flow", () => {
   const doc = createMemoryDocument();
 
@@ -1745,7 +1756,7 @@ test("adv_family_goals_and_me_views_opt_in_privacy_fields_push_vapid_and_export_
           total_points: 800,
           streaks: [{ current_streak: 5 }],
           discipline_score: 90,
-          plan_vs_actual_summary: { logged_minutes: 240, planned_minutes: 300 },
+          execution_summary: { done_actions: 6, minimum_rescued_actions: 1, missed_actions: 0, left_actions: 1, adherence_pct: 93 },
           task_titles: ["Prep lunch"],
           measurements: [{ value: 70 }],
           postpone_reasons: [{ reason_code: "low_energy", percent: 50 }],
@@ -1793,6 +1804,7 @@ test("adv_family_goals_and_me_views_opt_in_privacy_fields_push_vapid_and_export_
   });
 
   assert.ok(famRoot.textContent.includes("Discipline 90/100"));
+  assert.ok(famRoot.textContent.includes("Weekly execution: 6 done"));
   assert.ok(famRoot.textContent.includes("Shared tasks: Prep lunch"));
   assert.ok(famRoot.textContent.includes("Top postpone reason: Low energy (50%)"));
   assert.ok(famRoot.textContent.includes("Counter-proposed: 2026-11-21"));
@@ -1811,14 +1823,21 @@ test("adv_family_goals_and_me_views_opt_in_privacy_fields_push_vapid_and_export_
   famRoot.querySelectorAll("form")[1].dispatchEvent({ type: "submit" });
   assert.equal(famActions.length, 4);
 
-  /* 2. Goals view: link/unlink activity switch, create goal, create metric, and log measurement with note */
+  /* 2. Objectives view: record measurement with note, open check-in & open wizard */
   const goalsRoot = el("div", {}, [], doc);
   const goalCalls = [];
   renderGoalsView(goalsRoot, {
     data: {
       goals: [
         {
-          goal: { goal_id: "g1", title: "Spring 10K", why: "Stamina", target_date: "2027-04-01" },
+          goal: {
+            goal_id: "g1",
+            title: "Spring 10K",
+            why: "Stamina",
+            status: "active",
+            target_date: "2027-04-01",
+            visibility: "private",
+          },
           linked_activities: [{ activity_id: "a1", title: "Run", kind: "duration", consistency_7d_pct: 85 }],
           metrics: [
             {
@@ -1831,39 +1850,43 @@ test("adv_family_goals_and_me_views_opt_in_privacy_fields_push_vapid_and_export_
           ],
         },
       ],
+      general_habits: [],
     },
     state: {
       todayData: { local_date: "2026-11-22", activities: [{ activity_id: "a1", title: "Run", kind: "duration" }] },
     },
     actions: {
-      onLogMeasurement: (id, p) => goalCalls.push(["meas", id, p]),
-      onSaveGoal: (p) => goalCalls.push(["goal", p]),
-      onCreateMetric: (gid, p) => goalCalls.push(["metric", gid, p]),
+      onRecordMeasurement: (id, p) => goalCalls.push(["meas", id, p]),
+      onOpenCheckpoint: (gid) => goalCalls.push(["checkpoint", gid]),
+      onOpenWizard: () => goalCalls.push(["wizard"]),
     },
     doc,
   });
 
-  const forms = goalsRoot.querySelectorAll("form");
-  const measInputs = forms[0].querySelectorAll("input");
+  const metricBlock = goalsRoot.querySelector(".metric-block");
+  assert.ok(metricBlock);
+  const measForms = metricBlock.querySelectorAll("form");
+  const measForm = measForms[measForms.length - 1];
+  assert.ok(measForm);
+  const measInputs = measForm.querySelectorAll("input");
   measInputs[0].value = "71.2";
-  measInputs[1].value = "Post-run morning";
-  forms[0].dispatchEvent({ type: "submit" });
+  if (measInputs[1]) {
+    measInputs[1].value = "Post-run morning";
+  }
+  measForm.dispatchEvent({ type: "submit" });
 
-  const linkActSwitch = goalsRoot
+  const checkinBtn = goalsRoot
     .querySelectorAll("button")
-    .find((b) => b.getAttribute("role") === "switch" && b.textContent === "Run");
-  linkActSwitch.click();
-  goalsRoot.querySelector("#goals-create-title").value = "Sleep 8h";
-  goalsRoot.querySelector("#goals-create-why").value = "Recovery";
-  forms[1].dispatchEvent({ type: "submit" });
+    .find((b) => /check-in/i.test(b.textContent));
+  assert.ok(checkinBtn);
+  checkinBtn.click();
 
-  goalsRoot.querySelector("#goals-metric-name").value = "Resting HR";
-  goalsRoot.querySelector("#goals-metric-unit").value = "bpm";
-  goalsRoot.querySelector("#goals-metric-baseline").value = "64";
-  goalsRoot.querySelector("#goals-metric-target").value = "54";
-  forms[2].dispatchEvent({ type: "submit" });
+  const newObjBtn = goalsRoot
+    .querySelectorAll("button")
+    .find((b) => b.textContent.includes("New Objective"));
+  assert.ok(newObjBtn);
+  newObjBtn.click();
   assert.equal(goalCalls.length, 3);
-  assert.deepEqual(goalCalls[1][1].linked_activity_ids, ["a1"]);
 
   /* 3. Me view: ledger mismatch warning badge, category form, and export/push/logout buttons */
   const meRoot = el("div", {}, [], doc);

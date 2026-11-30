@@ -2,6 +2,14 @@
 /* Pure SVG Chart Geometry Calculators & createElementNS Renderers (Zero inline CSS styles) */
 
 import { sanitizeHexColor, svgEl } from "./dom.js";
+import { formatDurationSecMmSs, formatOrdinalValue } from "./format.js";
+
+export const VALID_CHECKINS_PERIODS = [
+  "this_week",
+  "last_7_days",
+  "last_14_days",
+  "last_30_days",
+];
 
 export const VALID_PLAN_PERIODS = [
   "today",
@@ -37,7 +45,28 @@ function resolveDoc(opts, docArg) {
   return globalThis.document;
 }
 
-/* 1. Today Stacked Pace Bar */
+function isDocumentNode(candidate) {
+  return Boolean(candidate && typeof candidate.createElementNS === "function");
+}
+
+function formatAxisMetricLabel(value, metric = {}) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) {
+    return "";
+  }
+  const kind = metric?.measure_kind || "number";
+  if (kind === "duration_sec") {
+    return formatDurationSecMmSs(num);
+  }
+  if (kind === "ordinal") {
+    return formatOrdinalValue(num, metric?.ordinal_labels || []);
+  }
+  const unit = metric?.unit ? ` ${metric.unit}` : "";
+  const rounded = Math.abs(num - Math.round(num)) < 1e-6 ? Math.round(num) : Math.round(num * 10) / 10;
+  return `${rounded}${unit}`;
+}
+
+/* 1. Legacy Stacked Pace Bar (preserved until Phase 6B rebuilds today.js) */
 export function computeStackedPaceBarGeometry(pace = {}, opts = {}) {
   const width = nonNeg(opts.width) || 320;
   const height = nonNeg(opts.height) || 36;
@@ -176,7 +205,7 @@ export function renderStackedPaceBar(pace = {}, opts = {}, docArg = null) {
   );
 }
 
-/* 2. 5-Period Plan-vs-Actual + Explicit Unlogged Bar Chart */
+/* 2. Legacy Plan-vs-Actual & Capacity Strip helpers (kept for backward compatibility) */
 export function computePlanVsActualGeometry(planVsActual = {}, opts = {}) {
   const width = nonNeg(opts.width) || 340;
   const barStartX = 112;
@@ -401,7 +430,6 @@ export function renderPlanVsActualChart(planVsActual = {}, opts = {}, docArg = n
   );
 }
 
-/* 3. Monday–Sunday Capacity Strip */
 export function computeCapacityStripGeometry(days = [], opts = {}) {
   const width = nonNeg(opts.width) || 336;
   const height = nonNeg(opts.height) || 126;
@@ -586,7 +614,275 @@ export function renderCapacityStripChart(days = [], opts = {}, docArg = null) {
 
 export const renderCapacityStrip = renderCapacityStripChart;
 
-/* 4. Goal Measurement SVG Line Chart (Values + Target Line + OLS Linear Trend) */
+/* 3. Cross-Objective Execution Reality Chart (Done / 2-Min / Missed / Left) */
+export function computeObjectiveExecutionChartGeometry(rows = [], opts = {}) {
+  const width = nonNeg(opts.width) || 340;
+  const barStartX = nonNeg(opts.barStartX) || 116;
+  const plotWidth = nonNeg(opts.plotWidth) || Math.max(40, width - barStartX - 58);
+  const rowHeight = nonNeg(opts.rowHeight) || 40;
+  const topPad = 8;
+
+  const list = Array.isArray(rows) ? rows : [];
+  let maxActions = 1;
+  for (const r of list) {
+    const done = nonNeg(r?.completed_actions ?? r?.done_actions);
+    const minRescued = nonNeg(r?.minimum_rescued_actions);
+    const missed = nonNeg(r?.missed_actions);
+    const left = nonNeg(r?.left_actions ?? r?.remaining_actions);
+    const planned = nonNeg(r?.planned_actions);
+    maxActions = Math.max(maxActions, planned, done + minRescued + missed + left);
+  }
+
+  const computedRows = list.map((r, idx) => {
+    const done = nonNeg(r?.completed_actions ?? r?.done_actions);
+    const minRescued = nonNeg(r?.minimum_rescued_actions);
+    const missed = nonNeg(r?.missed_actions);
+    const left = nonNeg(r?.left_actions ?? r?.remaining_actions);
+    const planned = Math.max(nonNeg(r?.planned_actions), done + minRescued + missed + left);
+    const adh = Number.isFinite(Number(r?.adherence_pct))
+      ? clamp(Number(r.adherence_pct), 0, 100)
+      : 0;
+    const rowY = topPad + idx * rowHeight;
+
+    const doneWidth = round2(clamp((done / maxActions) * plotWidth, 0, plotWidth));
+    const minWidth = round2(
+      clamp((minRescued / maxActions) * plotWidth, 0, Math.max(0, plotWidth - doneWidth))
+    );
+    const missedWidth = round2(
+      clamp(
+        (missed / maxActions) * plotWidth,
+        0,
+        Math.max(0, plotWidth - doneWidth - minWidth)
+      )
+    );
+    const leftWidth = round2(
+      clamp(
+        (left / maxActions) * plotWidth,
+        0,
+        Math.max(0, plotWidth - doneWidth - minWidth - missedWidth)
+      )
+    );
+
+    const doneX = barStartX;
+    const minX = round2(doneX + doneWidth);
+    const missedX = round2(minX + minWidth);
+    const leftX = round2(missedX + missedWidth);
+
+    return {
+      goalId: r?.goal_id || `goal_${idx}`,
+      title: String(r?.goal_title || r?.title || "Objective"),
+      plannedActions: planned,
+      doneActions: done,
+      minimumActions: minRescued,
+      missedActions: missed,
+      leftActions: left,
+      adherencePct: round2(adh),
+      verdict: r?.verdict || "getting_started",
+      rowY,
+      doneX,
+      doneWidth,
+      minX,
+      minWidth,
+      missedX,
+      missedWidth,
+      leftX,
+      leftWidth,
+    };
+  });
+
+  const height = Math.max(48, topPad * 2 + Math.max(1, computedRows.length) * rowHeight);
+  return {
+    width,
+    height,
+    barStartX,
+    plotWidth,
+    rowHeight,
+    maxActions,
+    rows: computedRows,
+  };
+}
+
+export function renderObjectiveExecutionChart(docOrRows, rowsOrOpts = [], maybeOpts = {}) {
+  let doc;
+  let rows;
+  let opts;
+  if (isDocumentNode(docOrRows)) {
+    doc = docOrRows;
+    rows = Array.isArray(rowsOrOpts) ? rowsOrOpts : [];
+    opts = maybeOpts && typeof maybeOpts === "object" ? maybeOpts : {};
+  } else {
+    rows = Array.isArray(docOrRows) ? docOrRows : [];
+    opts = rowsOrOpts && typeof rowsOrOpts === "object" && !Array.isArray(rowsOrOpts) ? rowsOrOpts : {};
+    doc = resolveDoc(opts, isDocumentNode(maybeOpts) ? maybeOpts : null);
+  }
+
+  const geom = computeObjectiveExecutionChartGeometry(rows, opts);
+  const children = [
+    svgEl("title", { text: "Objective execution breakdown: done, 2-min rescued, and missed actions" }, [], doc),
+  ];
+
+  if (geom.rows.length === 0) {
+    children.push(
+      svgEl(
+        "text",
+        {
+          x: round2(geom.width / 2),
+          y: round2(geom.height / 2 + 4),
+          "text-anchor": "middle",
+          class: "chart-axis-label",
+          text: "No planned actions in this period",
+        },
+        [],
+        doc
+      )
+    );
+  }
+
+  for (const row of geom.rows) {
+    const labelText = row.title.length > 16 ? `${row.title.slice(0, 15)}…` : row.title;
+    const barY = row.rowY + 12;
+    const barH = 14;
+    const rowGroup = [
+      svgEl(
+        "text",
+        {
+          x: 4,
+          y: row.rowY + 23,
+          class: "chart-axis-label",
+          text: labelText,
+        },
+        [],
+        doc
+      ),
+      svgEl(
+        "rect",
+        {
+          x: geom.barStartX,
+          y: barY,
+          width: geom.plotWidth,
+          height: barH,
+          rx: 4,
+          class: "chart-bar-track",
+        },
+        [],
+        doc
+      ),
+    ];
+
+    if (row.doneWidth > 0) {
+      rowGroup.push(
+        svgEl(
+          "rect",
+          {
+            x: row.doneX,
+            y: barY,
+            width: row.doneWidth,
+            height: barH,
+            rx: 3,
+            class: "exec-bar-done",
+            "data-series": "done",
+          },
+          [],
+          doc
+        )
+      );
+    }
+    if (row.minWidth > 0) {
+      rowGroup.push(
+        svgEl(
+          "rect",
+          {
+            x: row.minX,
+            y: barY,
+            width: row.minWidth,
+            height: barH,
+            rx: 2,
+            class: "exec-bar-minimum",
+            "data-series": "minimum",
+          },
+          [],
+          doc
+        )
+      );
+    }
+    if (row.missedWidth > 0) {
+      rowGroup.push(
+        svgEl(
+          "rect",
+          {
+            x: row.missedX,
+            y: barY,
+            width: row.missedWidth,
+            height: barH,
+            rx: 2,
+            class: "exec-bar-missed",
+            "data-series": "missed",
+          },
+          [],
+          doc
+        )
+      );
+    }
+    if (row.leftWidth > 0) {
+      rowGroup.push(
+        svgEl(
+          "rect",
+          {
+            x: row.leftX,
+            y: barY,
+            width: row.leftWidth,
+            height: barH,
+            rx: 2,
+            class: "exec-bar-left",
+            "data-series": "left",
+          },
+          [],
+          doc
+        )
+      );
+    }
+
+    rowGroup.push(
+      svgEl(
+        "text",
+        {
+          x: round2(geom.barStartX + geom.plotWidth + 6),
+          y: row.rowY + 23,
+          class: "chart-value-label",
+          text: `${Math.round(row.adherencePct)}%`,
+        },
+        [],
+        doc
+      )
+    );
+
+    children.push(
+      svgEl(
+        "g",
+        {
+          "data-goal-id": row.goalId,
+          "data-adherence": String(Math.round(row.adherencePct)),
+        },
+        rowGroup,
+        doc
+      )
+    );
+  }
+
+  return svgEl(
+    "svg",
+    {
+      class: "exec-chart-svg",
+      viewBox: `0 0 ${geom.width} ${geom.height}`,
+      role: "img",
+      "aria-label": "Cross-objective done, 2-minute rescued, and missed execution chart",
+    },
+    children,
+    doc
+  );
+}
+
+/* 4. Goal Measurement SVG Line Chart (Actual + OLS Trend + Piecewise Expected Pace + Checkpoint Markers) */
 function parseValidEpochDay(localDate) {
   if (typeof localDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(localDate)) {
     return null;
@@ -604,7 +900,187 @@ function parseValidEpochDay(localDate) {
   return Math.floor(dt.getTime() / 86400000);
 }
 
-export function computeMeasurementChartGeometry(metric = {}, measurements = [], opts = {}) {
+function normalizeExpectedCurveInput(rawCurve) {
+  if (!Array.isArray(rawCurve) || rawCurve.length === 0) {
+    return [];
+  }
+  const items = [];
+  for (const wp of rawCurve) {
+    let localDate = "";
+    let val = Number.NaN;
+    if (Array.isArray(wp) && wp.length >= 2) {
+      localDate = String(wp[0] || "");
+      val = Number(wp[1]);
+    } else if (wp && typeof wp === "object") {
+      localDate = String(wp.local_date || wp.date || "");
+      val = Number(wp.value ?? wp.expected_value);
+    }
+    const epochDay = parseValidEpochDay(localDate);
+    if (epochDay !== null && Number.isFinite(val)) {
+      items.push({ localDate, epochDay, value: val });
+    }
+  }
+  items.sort((a, b) => a.epochDay - b.epochDay);
+  const deduped = [];
+  for (const item of items) {
+    if (deduped.length > 0 && deduped[deduped.length - 1].localDate === item.localDate) {
+      deduped[deduped.length - 1] = item;
+    } else {
+      deduped.push(item);
+    }
+  }
+  return deduped;
+}
+
+function lookupPhaseMetricTarget(phase, metric) {
+  const rawTargets = phase?.metric_targets;
+  if (!rawTargets) {
+    return null;
+  }
+  const metricId = metric?.metric_id || "";
+  const metricName = metric?.name || "";
+
+  if (Array.isArray(rawTargets)) {
+    for (const item of rawTargets) {
+      if (
+        item &&
+        ((metricId && item.metric_id === metricId) ||
+          (metricName && item.metric_name === metricName))
+      ) {
+        const v = Number(item.target_value ?? item.value);
+        if (Number.isFinite(v)) {
+          return v;
+        }
+      }
+    }
+    return null;
+  }
+
+  if (typeof rawTargets === "object") {
+    if (metricId && Object.hasOwn(rawTargets, metricId)) {
+      const v = Number(rawTargets[metricId]);
+      if (Number.isFinite(v)) return v;
+    }
+    if (metricName && Object.hasOwn(rawTargets, metricName)) {
+      const v = Number(rawTargets[metricName]);
+      if (Number.isFinite(v)) return v;
+    }
+  }
+  return null;
+}
+
+function buildExpectedCurveFromGoal(goal, metric, baseline, target, validMeasurements) {
+  if (!goal || typeof goal !== "object") {
+    return [];
+  }
+  const phases = Array.isArray(goal.phases)
+    ? [...goal.phases]
+        .filter((p) => p && parseValidEpochDay(p.start_date) !== null && parseValidEpochDay(p.end_date) !== null)
+        .sort((a, b) => {
+          if (a.start_date !== b.start_date) return a.start_date < b.start_date ? -1 : 1;
+          return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0);
+        })
+    : [];
+
+  const targetIso =
+    parseValidEpochDay(goal.target_date) !== null
+      ? goal.target_date
+      : phases.length > 0
+        ? phases[phases.length - 1].end_date
+        : "";
+  if (!targetIso) {
+    return [];
+  }
+
+  let startIso = "";
+  if (parseValidEpochDay(goal.start_date) !== null) {
+    startIso = goal.start_date;
+  } else if (phases.length > 0) {
+    startIso = phases[0].start_date;
+  } else if (validMeasurements.length > 0 && validMeasurements[0].epochDay !== null) {
+    startIso = validMeasurements[0].localDate;
+  } else if (typeof goal.created_at === "string" && parseValidEpochDay(goal.created_at.slice(0, 10)) !== null) {
+    startIso = goal.created_at.slice(0, 10);
+  } else {
+    startIso = targetIso;
+  }
+  if (startIso > targetIso) {
+    startIso = targetIso;
+  }
+
+  const rawWaypoints = [[startIso, baseline]];
+  let hasTargetDatePhaseOverride = false;
+
+  for (const phase of phases) {
+    const phaseVal = lookupPhaseMetricTarget(phase, metric);
+    if (phaseVal === null) {
+      continue;
+    }
+    const pEnd = phase.end_date;
+    if (pEnd > startIso && pEnd < targetIso) {
+      rawWaypoints.push([pEnd, phaseVal]);
+    } else if (pEnd === targetIso) {
+      rawWaypoints.push([pEnd, phaseVal]);
+      hasTargetDatePhaseOverride = true;
+    }
+  }
+
+  if (!hasTargetDatePhaseOverride) {
+    rawWaypoints.push([targetIso, target]);
+  }
+
+  return normalizeExpectedCurveInput(rawWaypoints);
+}
+
+function normalizeCheckpointsInput(rawCheckpoints) {
+  if (!Array.isArray(rawCheckpoints) || rawCheckpoints.length === 0) {
+    return [];
+  }
+  const items = [];
+  for (const cp of rawCheckpoints) {
+    const localDate = typeof cp === "string" ? cp : String(cp?.local_date || "");
+    const epochDay = parseValidEpochDay(localDate);
+    if (epochDay !== null) {
+      items.push({
+        localDate,
+        epochDay,
+        checkpointId: typeof cp === "object" && cp ? cp.checkpoint_id || "" : "",
+        verdict: typeof cp === "object" && cp ? cp.verdict || "" : "",
+      });
+    }
+  }
+  items.sort((a, b) => a.epochDay - b.epochDay);
+  return items;
+}
+
+function splitMeasurementArgs(goalOrOpts, maybeOpts) {
+  if (maybeOpts && typeof maybeOpts === "object") {
+    return {
+      goal: goalOrOpts && typeof goalOrOpts === "object" ? goalOrOpts : null,
+      opts: maybeOpts,
+    };
+  }
+  if (goalOrOpts && typeof goalOrOpts === "object") {
+    const looksLikeGoal =
+      "goal_id" in goalOrOpts ||
+      "phases" in goalOrOpts ||
+      "start_date" in goalOrOpts ||
+      "target_date" in goalOrOpts;
+    if (looksLikeGoal) {
+      return { goal: goalOrOpts, opts: {} };
+    }
+    return { goal: goalOrOpts.goal || null, opts: goalOrOpts };
+  }
+  return { goal: null, opts: {} };
+}
+
+export function computeMeasurementChartGeometry(
+  metric = {},
+  measurements = [],
+  goalOrOpts = null,
+  maybeOpts = null
+) {
+  const { goal, opts } = splitMeasurementArgs(goalOrOpts, maybeOpts);
   const width = nonNeg(opts.width) || 340;
   const height = nonNeg(opts.height) || 180;
   const plotLeft = width < 60 ? Math.min(44, Math.floor(width * 0.25)) : 44;
@@ -647,7 +1123,22 @@ export function computeMeasurementChartGeometry(metric = {}, measurements = [], 
     return a.origIdx - b.origIdx;
   });
 
-  const domainVals = [baseline, target, ...valid.map((v) => v.value)];
+  const explicitCurve = normalizeExpectedCurveInput(
+    opts.expectedCurve ?? opts.expected_curve ?? metric?.expected_curve
+  );
+  const expectedWaypoints =
+    explicitCurve.length > 0
+      ? explicitCurve
+      : buildExpectedCurveFromGoal(goal, metric, baseline, target, valid);
+
+  const rawCheckpoints = normalizeCheckpointsInput(opts.checkpoints);
+
+  const domainVals = [
+    baseline,
+    target,
+    ...valid.map((v) => v.value),
+    ...expectedWaypoints.map((w) => w.value),
+  ];
   const vLow = Math.min(...domainVals);
   const vHigh = Math.max(...domainVals);
   const span = vHigh - vLow;
@@ -663,6 +1154,65 @@ export function computeMeasurementChartGeometry(metric = {}, measurements = [], 
   const targetY = clamp(mapY(target), plotTop, plotBottom);
   const baselineY = clamp(mapY(baseline), plotTop, plotBottom);
 
+  const hasDatedAxis =
+    (expectedWaypoints.length > 0 && (valid.length === 0 || allDated)) ||
+    (allDated && rawCheckpoints.length > 0);
+
+  let axisTMin = null;
+  let axisTMax = null;
+  if (hasDatedAxis) {
+    const allDays = [
+      ...valid.filter((v) => v.epochDay !== null).map((v) => v.epochDay),
+      ...expectedWaypoints.map((w) => w.epochDay),
+      ...rawCheckpoints.map((c) => c.epochDay),
+    ];
+    if (allDays.length > 0) {
+      axisTMin = Math.min(...allDays);
+      axisTMax = Math.max(...allDays);
+    }
+  }
+
+  const mapEpochX = (epochDay) => {
+    if (axisTMin === null || axisTMax === null) {
+      return mapX(plotLeft + plotWidth / 2);
+    }
+    if (axisTMax <= axisTMin) {
+      return mapX(plotLeft + plotWidth / 2);
+    }
+    return mapX(plotLeft + ((epochDay - axisTMin) / (axisTMax - axisTMin)) * plotWidth);
+  };
+
+  const expectedPoints =
+    expectedWaypoints.length > 0 && axisTMin !== null
+      ? expectedWaypoints.map((w) => ({
+          x: mapEpochX(w.epochDay),
+          y: mapY(w.value),
+          value: w.value,
+          localDate: w.localDate,
+        }))
+      : [];
+
+  const expectedPathD =
+    expectedPoints.length >= 2
+      ? expectedPoints
+          .map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x} ${pt.y}`)
+          .join(" ")
+      : "";
+
+  const checkpointMarkers =
+    rawCheckpoints.length > 0 && axisTMin !== null
+      ? rawCheckpoints.map((cp) => ({
+          x: mapEpochX(cp.epochDay),
+          localDate: cp.localDate,
+          checkpointId: cp.checkpointId,
+          verdict: cp.verdict,
+        }))
+      : [];
+
+  const targetLabel = formatAxisMetricLabel(target, metric);
+  const yMaxLabel = formatAxisMetricLabel(vHigh, metric);
+  const yMinLabel = formatAxisMetricLabel(vLow, metric);
+
   const n = valid.length;
   if (n === 0) {
     return {
@@ -676,15 +1226,24 @@ export function computeMeasurementChartGeometry(metric = {}, measurements = [], 
       yMax: round2(yMax),
       targetY,
       baselineY,
+      targetLabel,
+      yMaxLabel,
+      yMinLabel,
       points: [],
       pathD: "",
       valuePathD: "",
       trendLine: null,
+      expectedPoints,
+      expectedPathD,
+      checkpointMarkers,
     };
   }
 
   if (n === 1) {
-    const cx = mapX(plotLeft + plotWidth / 2);
+    const cx =
+      hasDatedAxis && valid[0].epochDay !== null && axisTMin !== null
+        ? mapEpochX(valid[0].epochDay)
+        : mapX(plotLeft + plotWidth / 2);
     const cy = mapY(valid[0].value);
     const singleD = `M ${cx} ${cy}`;
     return {
@@ -698,32 +1257,51 @@ export function computeMeasurementChartGeometry(metric = {}, measurements = [], 
       yMax: round2(yMax),
       targetY,
       baselineY,
+      targetLabel,
+      yMaxLabel,
+      yMinLabel,
       points: [{ x: cx, y: cy, value: valid[0].value, localDate: valid[0].localDate }],
       pathD: singleD,
       valuePathD: singleD,
       trendLine: null,
+      expectedPoints,
+      expectedPathD,
+      checkpointMarkers,
     };
   }
 
-  const epochDays = allDated ? valid.map((item) => item.epochDay) : [];
-  const tMin = allDated ? Math.min(...epochDays) : 0;
-  const tMax = allDated ? Math.max(...epochDays) : 0;
-  const useDays = allDated && tMax > tMin;
-
-  const uVals = valid.map((_, idx) => (useDays ? epochDays[idx] - tMin : idx));
-  const uMax = useDays ? tMax - tMin : n - 1;
-
-  const points = valid.map((item, idx) => {
-    const x = mapX(plotLeft + (uVals[idx] / uMax) * plotWidth);
-    const y = mapY(item.value);
-    return {
-      x,
-      y,
+  let points;
+  let uVals;
+  if (hasDatedAxis && allDated && axisTMin !== null) {
+    uVals = valid.map((item) => item.epochDay - axisTMin);
+    points = valid.map((item, idx) => ({
+      x: mapEpochX(item.epochDay),
+      y: mapY(item.value),
       u: uVals[idx],
       value: item.value,
       localDate: item.localDate,
-    };
-  });
+    }));
+  } else {
+    const epochDays = allDated ? valid.map((item) => item.epochDay) : [];
+    const tMin = allDated ? Math.min(...epochDays) : 0;
+    const tMax = allDated ? Math.max(...epochDays) : 0;
+    const useDays = allDated && tMax > tMin;
+
+    uVals = valid.map((_, idx) => (useDays ? epochDays[idx] - tMin : idx));
+    const uMax = useDays ? tMax - tMin : n - 1;
+
+    points = valid.map((item, idx) => {
+      const x = mapX(plotLeft + (uVals[idx] / uMax) * plotWidth);
+      const y = mapY(item.value);
+      return {
+        x,
+        y,
+        u: uVals[idx],
+        value: item.value,
+        localDate: item.localDate,
+      };
+    });
+  }
 
   const pathD = points
     .map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x} ${pt.y}`)
@@ -760,6 +1338,9 @@ export function computeMeasurementChartGeometry(metric = {}, measurements = [], 
     yMax: round2(yMax),
     targetY,
     baselineY,
+    targetLabel,
+    yMaxLabel,
+    yMinLabel,
     points,
     pathD,
     valuePathD: pathD,
@@ -771,24 +1352,51 @@ export function computeMeasurementChartGeometry(metric = {}, measurements = [], 
       slope: round2(slope),
       pathD: trendPathD,
     },
+    expectedPoints,
+    expectedPathD,
+    checkpointMarkers,
   };
 }
 
 export const computeMeasurementTrendGeometry = computeMeasurementChartGeometry;
 
-export function renderMeasurementChart(
-  metric = {},
-  measurements = [],
-  opts = {},
-  docArg = null
-) {
-  const doc = resolveDoc(opts, docArg);
-  const geom = computeMeasurementChartGeometry(metric, measurements, opts);
-  const unit = metric?.unit ? ` ${metric.unit}` : "";
+export function renderMeasurementChart(...args) {
+  let doc;
+  let metric;
+  let measurements;
+  let goal;
+  let opts;
+
+  if (isDocumentNode(args[0])) {
+    doc = args[0];
+    metric = args[1] || {};
+    measurements = Array.isArray(args[2]) ? args[2] : [];
+    const split = splitMeasurementArgs(args[3], args[4]);
+    goal = split.goal;
+    opts = split.opts;
+  } else {
+    metric = args[0] || {};
+    measurements = Array.isArray(args[1]) ? args[1] : [];
+    const arg2 = args[2];
+    const arg3 = args[3];
+    if (isDocumentNode(arg3)) {
+      const split = splitMeasurementArgs(arg2, null);
+      goal = split.goal;
+      opts = split.opts;
+      doc = arg3;
+    } else {
+      const split = splitMeasurementArgs(arg2, arg3);
+      goal = split.goal;
+      opts = split.opts;
+      doc = resolveDoc(opts, isDocumentNode(args[4]) ? args[4] : null);
+    }
+  }
+
+  const geom = computeMeasurementChartGeometry(metric, measurements, goal, opts);
   const metricName = metric?.name || "Metric";
 
   const children = [
-    svgEl("title", { text: `${metricName} measurement trend chart` }, [], doc),
+    svgEl("title", { text: `${metricName} measurement trend and expected pace chart` }, [], doc),
     svgEl(
       "line",
       {
@@ -820,12 +1428,81 @@ export function renderMeasurementChart(
         x: 4,
         y: clamp(geom.targetY + 4, Math.min(12, geom.height), Math.max(0, geom.height - 6)),
         class: "chart-axis-label",
-        text: `${metric?.target ?? ""}${unit}`,
+        "data-axis": "target",
+        text: geom.targetLabel,
       },
       [],
       doc
     ),
   ];
+
+  if (geom.yMaxLabel && geom.yMaxLabel !== geom.targetLabel && geom.height >= 80) {
+    children.push(
+      svgEl(
+        "text",
+        {
+          x: 4,
+          y: clamp(geom.plotTop + 4, 10, geom.height - 4),
+          class: "chart-axis-label",
+          "data-axis": "ymax",
+          text: geom.yMaxLabel,
+        },
+        [],
+        doc
+      )
+    );
+  }
+
+  if (geom.yMinLabel && geom.yMinLabel !== geom.targetLabel && geom.yMinLabel !== geom.yMaxLabel && geom.height >= 80) {
+    children.push(
+      svgEl(
+        "text",
+        {
+          x: 4,
+          y: clamp(geom.plotBottom, 12, geom.height - 4),
+          class: "chart-axis-label",
+          "data-axis": "ymin",
+          text: geom.yMinLabel,
+        },
+        [],
+        doc
+      )
+    );
+  }
+
+  for (const cp of geom.checkpointMarkers) {
+    children.push(
+      svgEl(
+        "line",
+        {
+          x1: cp.x,
+          y1: geom.plotTop,
+          x2: cp.x,
+          y2: geom.plotBottom,
+          class: "trend-checkpoint-tick",
+          "data-marker": "checkpoint",
+          "data-date": cp.localDate,
+        },
+        [],
+        doc
+      )
+    );
+  }
+
+  if (geom.expectedPathD) {
+    children.push(
+      svgEl(
+        "path",
+        {
+          d: geom.expectedPathD,
+          class: "trend-expected-line",
+          "data-line": "expected",
+        },
+        [],
+        doc
+      )
+    );
+  }
 
   if (geom.trendLine) {
     children.push(
@@ -880,7 +1557,7 @@ export function renderMeasurementChart(
       class: "measurement-chart-svg",
       viewBox: `0 0 ${geom.width} ${geom.height}`,
       role: "img",
-      "aria-label": `${metricName} measurements and target trend`,
+      "aria-label": `${metricName} measurements, expected pace, and target trend`,
     },
     children,
     doc
@@ -889,7 +1566,7 @@ export function renderMeasurementChart(
 
 export const renderMeasurementTrendChart = renderMeasurementChart;
 
-/* 6. 30-Day Habit Chain Grid (Me View) */
+/* 5. 30-Day Habit Chain Grid (Me View) */
 export const VALID_CHAIN_STATUSES = [
   "met",
   "minimum",
@@ -994,4 +1671,3 @@ export function renderChainGrid30d(chain30d = [], opts = {}, docArg = null) {
     doc
   );
 }
-

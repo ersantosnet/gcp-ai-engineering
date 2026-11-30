@@ -1,28 +1,19 @@
 /* Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/) | SPDX-License-Identifier: Apache-2.0 */
-/* Stride Help Center View: 9:16 Portrait 30s Video Hero, Chapter Seeks, Instant Search & 9 Collapsible Guides */
+/* Stride Help Center View: Instant Search, Category Filter & 9 Collapsible Guides */
 
 import {
   HELP_ARTICLES,
   HELP_CATEGORIES,
-  HELP_VIDEO_CHAPTERS,
   filterHelpArticles,
   getHelpArticleById,
 } from "../data/help_articles.js";
 import { clearChildren, el, setSafeAttr } from "../ui/dom.js";
 
-const VIDEO_MP4_SRC = "/static/media/stride-overview-30s.mp4";
-const VIDEO_POSTER_SRC = "/static/media/stride-overview-poster.png";
-const VIDEO_CAPTIONS_SRC = "/static/media/stride-overview-30s.vtt";
-
 const CATEGORY_LABEL_BY_ID = new Map(
   HELP_CATEGORIES.map((cat) => [cat.id, cat.label])
 );
 
-const VALID_RETURN_TABS = new Set(["today", "plan", "goals", "family", "me"]);
-
-const CHAPTER_LABEL_BY_SECONDS = new Map(
-  HELP_VIDEO_CHAPTERS.map((ch) => [Number(ch.startSeconds), ch.timeLabel])
-);
+const VALID_RETURN_TABS = new Set(["today", "goals", "checkins", "family", "me"]);
 
 function isDocumentLike(candidate) {
   return Boolean(
@@ -227,8 +218,6 @@ export function renderHelpView(arg1, arg2, arg3, arg4) {
     currentQuery = "";
     currentCategory = "all";
   }
-  let activeChapterSeconds = Number(HELP_VIDEO_CHAPTERS[0]?.startSeconds || 0);
-  let pendingSeekSec = null;
 
   const backBtn = el(
     "button",
@@ -258,223 +247,9 @@ export function renderHelpView(arg1, arg2, arg3, arg4) {
         "p",
         {
           className: "muted-copy help-toolbar__lead",
-          text: `Watch the 30-second feature reel (sound on or muted) or search all ${HELP_ARTICLES.length} guides and live formulas.`,
+          text: `Search all ${HELP_ARTICLES.length} guides covering phased objectives, flexible schedules, check-ins, 2×2 diagnosis, recovery, and family privacy.`,
         },
         [],
-        doc
-      ),
-    ],
-    doc
-  );
-
-  const captionTrackEl = el(
-    "track",
-    {
-      src: VIDEO_CAPTIONS_SRC,
-      attrs: {
-        kind: "captions",
-        srclang: "en",
-        label: "English",
-        default: true,
-      },
-    },
-    [],
-    doc
-  );
-
-  const videoEl = el(
-    "video",
-    {
-      id: "stride-help-video",
-      className: "help-video-player",
-      src: VIDEO_MP4_SRC,
-      attrs: {
-        controls: true,
-        playsinline: true,
-        preload: "metadata",
-        poster: VIDEO_POSTER_SRC,
-      },
-    },
-    [captionTrackEl],
-    doc
-  );
-  if (videoEl.readyState === undefined || Number(videoEl.readyState) > 0) {
-    try {
-      videoEl.currentTime = 0;
-    } catch (_err) {
-      /* Ignore media reset errors before metadata finishes loading */
-    }
-  }
-  videoEl.addEventListener("loadedmetadata", () => {
-    if (pendingSeekSec !== null) {
-      const deferredSec = pendingSeekSec;
-      pendingSeekSec = null;
-      try {
-        videoEl.currentTime = deferredSec;
-      } catch (_err) {
-        /* Ignore media seek errors on restricted media implementations */
-      }
-    }
-  });
-
-  function seekVideoToSeconds(targetVideoEl, seconds) {
-    const targetSec = Number(seconds);
-    if (Number.isFinite(targetSec) && targetSec >= 0) {
-      if (targetVideoEl.readyState === 0) {
-        pendingSeekSec = targetSec;
-      } else {
-        try {
-          targetVideoEl.currentTime = targetSec;
-          pendingSeekSec = null;
-        } catch (_err) {
-          pendingSeekSec = targetSec;
-        }
-      }
-    }
-    if (typeof targetVideoEl.play === "function") {
-      try {
-        Promise.resolve(targetVideoEl.play()).catch(() => {});
-      } catch (_err) {
-        /* Ignore synchronous autoplay rejection in headless or restricted contexts */
-      }
-    }
-  }
-
-  const activeChapterCaptionEl = el(
-    "p",
-    {
-      id: "help-active-chapter-caption",
-      className: "muted-copy help-chapter-caption",
-      text: HELP_VIDEO_CHAPTERS[0]?.caption || "",
-    },
-    [],
-    doc
-  );
-
-  const chapterChipRecords = [];
-  const syncActiveChapterUi = (selectedSeconds) => {
-    activeChapterSeconds = Number(selectedSeconds);
-    for (const rec of chapterChipRecords) {
-      const isCur = rec.startSeconds === activeChapterSeconds;
-      rec.btn.classList.toggle("is-active", isCur);
-      setSafeAttr(rec.btn, "aria-pressed", isCur ? "true" : "false");
-      if (isCur) {
-        activeChapterCaptionEl.textContent = rec.caption;
-      }
-    }
-  };
-
-  const chapterButtons = HELP_VIDEO_CHAPTERS.map((ch, idx) => {
-    const isInitial = idx === 0;
-    const chipBtn = el(
-      "button",
-      {
-        type: "button",
-        className: isInitial
-          ? "help-chapter-chip is-active tabular-nums"
-          : "help-chapter-chip tabular-nums",
-        dataset: { chapterSeconds: String(ch.startSeconds) },
-        attrs: { "aria-pressed": isInitial ? "true" : "false" },
-        on: {
-          click: () => {
-            syncActiveChapterUi(ch.startSeconds);
-            seekVideoToSeconds(videoEl, ch.startSeconds);
-          },
-        },
-      },
-      [
-        el(
-          "span",
-          {
-            className: "help-chapter-chip__time tabular-nums",
-            text: ch.timeLabel,
-          },
-          [],
-          doc
-        ),
-        el(
-          "span",
-          { className: "help-chapter-chip__title", text: ch.title },
-          [],
-          doc
-        ),
-      ],
-      doc
-    );
-    chapterChipRecords.push({
-      startSeconds: Number(ch.startSeconds),
-      caption: ch.caption,
-      btn: chipBtn,
-    });
-    return chipBtn;
-  });
-
-  const videoHeroCard = el(
-    "article",
-    {
-      className: "card card--hero help-hero-card",
-      attrs: { "aria-labelledby": "help-video-heading" },
-    },
-    [
-      el(
-        "div",
-        { className: "card-header" },
-        [
-          el(
-            "h2",
-            {
-              id: "help-video-heading",
-              className: "card-title",
-              text: "30-second Stride walkthrough",
-            },
-            [],
-            doc
-          ),
-          el(
-            "span",
-            {
-              className: "badge-chip tabular-nums",
-              text: "0:30 \u2022 Captions on",
-            },
-            [],
-            doc
-          ),
-        ],
-        doc
-      ),
-      el(
-        "div",
-        { className: "help-hero-body" },
-        [
-          el("div", { className: "help-video-frame" }, [videoEl], doc),
-          el(
-            "div",
-            { className: "help-chapters-pane" },
-            [
-              el(
-                "p",
-                {
-                  className: "field-label",
-                  text: "Jump to video chapter",
-                },
-                [],
-                doc
-              ),
-              el(
-                "div",
-                {
-                  className: "help-chapter-grid",
-                  role: "group",
-                  ariaLabel: "Video chapters",
-                },
-                chapterButtons,
-                doc
-              ),
-              activeChapterCaptionEl,
-            ],
-            doc
-          ),
-        ],
         doc
       ),
     ],
@@ -498,7 +273,7 @@ export function renderHelpView(arg1, arg2, arg3, arg4) {
       type: "search",
       id: "help-search-input",
       className: "text-input help-search-input",
-      placeholder: "Search pace, 2-min minimum, 10-minute timer, 47%, privacy...",
+      placeholder: "Search phases, 2-min rescue, 70% diagnosis, If-Then, privacy...",
       ariaLabel: "Search help guides",
       value: currentQuery,
       attrs: { autocomplete: "off" },
@@ -597,8 +372,6 @@ export function renderHelpView(arg1, arg2, arg3, arg4) {
     const isTarget = Boolean(targetArticleId && article.id === targetArticleId);
     const categoryLabel =
       CATEGORY_LABEL_BY_ID.get(article.category) || article.category;
-    const chapterTimeLabel =
-      CHAPTER_LABEL_BY_SECONDS.get(Number(article.videoChapterSeconds)) || "0:00";
 
     const summaryEl = el(
       "summary",
@@ -646,30 +419,6 @@ export function renderHelpView(arg1, arg2, arg3, arg4) {
         [],
         doc
       )
-    );
-
-    const watchBeatBtn = el(
-      "button",
-      {
-        type: "button",
-        className: "pill-btn pill-btn--compact help-article-video-btn tabular-nums",
-        text: `Watch in 30s video (${chapterTimeLabel})`,
-        on: {
-          click: () => {
-            syncActiveChapterUi(article.videoChapterSeconds);
-            seekVideoToSeconds(videoEl, article.videoChapterSeconds);
-            if (typeof videoEl.scrollIntoView === "function") {
-              try {
-                videoEl.scrollIntoView({ block: "nearest" });
-              } catch (_err) {
-                /* Ignore scrollIntoView errors in synthetic test DOMs */
-              }
-            }
-          },
-        },
-      },
-      [],
-      doc
     );
 
     const bodyEl = el(
@@ -740,7 +489,6 @@ export function renderHelpView(arg1, arg2, arg3, arg4) {
           ],
           doc
         ),
-        el("div", { className: "help-article-actions" }, [watchBeatBtn], doc),
       ],
       doc
     );
@@ -881,7 +629,7 @@ export function renderHelpView(arg1, arg2, arg3, arg4) {
   const helpRootEl = el(
     "div",
     { className: "help-view" },
-    [toolbarRow, videoHeroCard, filterCard, articlesListEl],
+    [toolbarRow, filterCard, articlesListEl],
     doc
   );
 

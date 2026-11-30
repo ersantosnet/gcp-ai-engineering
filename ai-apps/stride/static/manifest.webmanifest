@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Stride — Time Budget & Consistency",
+  "name": "Stride — Goal-Driven Planning & Consistency",
   "short_name": "Stride",
-  "description": "Phone-first personal and family time-budgeting, consistency, quick-logging, and goal-measurement app.",
+  "description": "Phone-first goal-driven planning, phased habits, two-tap quick logging, weekly check-ins, and selective household accountability.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

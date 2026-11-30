@@ -16,18 +16,16 @@
 
 from __future__ import annotations
 
-import importlib
-import importlib.util
-import inspect
+from collections.abc import Sequence
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 
 from stride.api.goals import FiniteSafeAPIRoute
-from stride.clock import Clock, parse_iso_date
+from stride.clock import Clock
 from stride.deps import get_clock, get_repo, require_current_user
 from stride.models import (
-    DueMeasurementPrompt,
+    GoalPhase,
     HardTaskSummary,
     HardTimerRequest,
     HardTimerResponse,
@@ -46,9 +44,10 @@ from stride.models import (
     User,
 )
 from stride.services import (
-    budget_service,
     consistency_service,
+    diagnostics_service,
     family_service,
+    goals_service,
     logging_service,
     scoring_service,
 )
@@ -56,89 +55,7 @@ from stride.storage.base import StrideRepository
 
 router = APIRouter(prefix="/api", tags=["today"], route_class=FiniteSafeAPIRoute)
 
-_CADENCE_MIN_DAYS: dict[str, int] = {
-    "daily": 1,
-    "weekly": 7,
-    "every_two_weeks": 14,
-    "monthly": 30,
-}
 _DEFAULT_TASK_COLOR: str = "#2F66D0"
-
-
-def _resolve_due_measurements(
-    repo: StrideRepository,
-    clock: Clock,
-    user: User,
-    local_date: str,
-) -> list[DueMeasurementPrompt]:
-    """Dynamically delegates to M3 `stride.services.goals_service` when present, with exact repository fallback."""
-    if importlib.util.find_spec("stride.services.goals_service") is not None:
-        goals_mod = importlib.import_module("stride.services.goals_service")
-        for fn_name in (
-            "list_due_measurements",
-            "get_due_measurements",
-            "compute_due_measurements",
-        ):
-            fn = getattr(goals_mod, fn_name, None)
-            if callable(fn):
-                sig = inspect.signature(fn)
-                kwargs: dict[str, Any] = {}
-                for param_name in sig.parameters:
-                    if param_name == "repo":
-                        kwargs["repo"] = repo
-                    elif param_name == "clock":
-                        kwargs["clock"] = clock
-                    elif param_name == "user":
-                        kwargs["user"] = user
-                    elif param_name == "user_id":
-                        kwargs["user_id"] = user.user_id
-                    elif param_name == "local_date":
-                        kwargs["local_date"] = local_date
-                    elif param_name == "today_local_date":
-                        kwargs["today_local_date"] = local_date
-                    elif param_name == "today_local":
-                        kwargs["today_local"] = local_date
-                raw_items = fn(**kwargs)
-                return [
-                    item
-                    if isinstance(item, DueMeasurementPrompt)
-                    else DueMeasurementPrompt.model_validate(item)
-                    for item in raw_items
-                ]
-
-    today_d = parse_iso_date(local_date)
-    active_goals = {
-        g.goal_id: g for g in repo.list_goals(user.user_id, status="active")
-    }
-    if not active_goals:
-        return []
-
-    prompts: list[DueMeasurementPrompt] = []
-    for metric in repo.list_metrics(user.user_id):
-        goal = active_goals.get(metric.goal_id)
-        if goal is None:
-            continue
-        measurements = repo.list_measurements(user.user_id, metric_id=metric.metric_id)
-        last_date_str = measurements[-1].local_date if measurements else None
-        min_days = _CADENCE_MIN_DAYS.get(metric.cadence, 7)
-        is_due = (
-            True
-            if last_date_str is None
-            else (today_d - parse_iso_date(last_date_str)).days >= min_days
-        )
-        if is_due:
-            prompts.append(
-                DueMeasurementPrompt(
-                    metric_id=metric.metric_id,
-                    goal_id=goal.goal_id,
-                    goal_title=goal.title,
-                    metric_name=metric.name,
-                    unit=metric.unit,
-                    cadence=metric.cadence,
-                    last_measured_date=last_date_str,
-                )
-            )
-    return prompts
 
 
 def _select_primary_hard_task(
@@ -165,15 +82,22 @@ def build_today_payload(
     clock: Clock,
     user: User,
 ) -> dict[str, Any]:
-    """Computes the complete server-authoritative `GET /api/today` dashboard payload."""
+    """Computes the complete server-authoritative `GET /api/today` dashboard payload (Q4: zero evening close-out)."""
     now_local = clock.now_local(user.timezone)
     local_date = now_local.strftime("%Y-%m-%d")
     local_time = now_local.strftime("%H:%M")
 
     all_cats = repo.list_categories(user.user_id, include_archived=True)
     if not all_cats:
-        all_cats, _budget = repo.initialize_user_defaults(user.user_id)
+        all_cats = repo.initialize_user_defaults(user.user_id)
     cat_color_map = {c.category_id: c.color for c in all_cats}
+
+    all_goals = repo.list_goals(user.user_id, include_archived=False)
+    active_goals = [g for g in all_goals if g.status == "active"]
+    goal_phases_by_goal: dict[str, Sequence[GoalPhase]] = {
+        g.goal_id: g.phases for g in active_goals
+    }
+    month_rollups = repo.list_habit_month_rollups(user.user_id)
 
     (
         activity_cards,
@@ -185,8 +109,11 @@ def build_today_payload(
         repo,
         user,
         local_date,
+        month_rollups=month_rollups,
+        goal_phases_by_goal=goal_phases_by_goal,
     )
-    pace = budget_service.compute_today_pace(
+
+    due_checkpoints = goals_service.list_due_checkpoints(
         repo,
         clock,
         user,
@@ -194,6 +121,22 @@ def build_today_payload(
     )
 
     all_tasks = repo.list_tasks(user.user_id)
+    active_activities = repo.list_activities(user.user_id, include_archived=False)
+    exec_source = (
+        month_rollups
+        if month_rollups
+        else repo.list_time_entries(user.user_id, end_date=local_date, include_undone=False)
+    )
+    execution_reality = diagnostics_service.compute_today_execution_reality(
+        user,
+        all_goals,
+        active_activities,
+        exec_source,
+        all_tasks,
+        local_date,
+        due_checkpoints=due_checkpoints,
+    )
+
     visible_tasks: list[Task] = []
     for task in all_tasks:
         eff_date = task.planned_date or task.due_date
@@ -208,7 +151,14 @@ def build_today_payload(
             task_id=t.task_id,
             title=t.title,
             category_id=t.category_id,
-            category_color=cat_color_map.get(t.category_id, _DEFAULT_TASK_COLOR),
+            category_color=(
+                cat_color_map.get(t.category_id, _DEFAULT_TASK_COLOR)
+                if t.category_id is not None
+                else _DEFAULT_TASK_COLOR
+            ),
+            goal_id=t.goal_id,
+            phase_id=t.phase_id,
+            phase_label=t.phase_label,
             due_date=t.due_date,
             planned_date=t.planned_date,
             estimated_minutes=int(t.estimated_minutes),
@@ -229,12 +179,18 @@ def build_today_payload(
             hard_timer_completed_at=primary_hard.hard_timer_completed_at,
             estimated_minutes=int(primary_hard.estimated_minutes),
             category_id=primary_hard.category_id,
+            goal_id=primary_hard.goal_id,
         )
         if primary_hard is not None
         else None
     )
 
-    due_measurements = _resolve_due_measurements(repo, clock, user, local_date)
+    due_measurements = goals_service.list_due_measurements(
+        repo,
+        clock,
+        user,
+        local_date=local_date,
+    )
     inbox_pending_count = len(
         repo.list_task_requests_for_recipient(user.user_id, status="pending")
     )
@@ -256,7 +212,8 @@ def build_today_payload(
         ),
         discipline_score=discipline_score,
         formula_display=formula_display,
-        pace=pace,
+        execution_reality=execution_reality,
+        due_checkpoints=due_checkpoints,
         hard_task=hard_task_summary,
         activities=activity_cards,
         tasks=task_cards,
@@ -282,7 +239,7 @@ def get_today(
     repo: Annotated[StrideRepository, Depends(get_repo)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> dict[str, Any]:
-    """Returns Today's discipline score, active-window pace, quick-log cards, tasks, and due metrics."""
+    """Returns Today's weekly execution reality, due checkpoints, discipline score, quick-log cards, and tasks."""
     return build_today_payload(repo, clock, user)
 
 

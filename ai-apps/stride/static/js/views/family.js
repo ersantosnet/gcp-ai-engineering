@@ -1,8 +1,13 @@
 /* Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/) | SPDX-License-Identifier: Apache-2.0 */
-/* Family Screen: Privacy-Scoped Member Cards, TaskRequest Inbox, Counter-Proposals, Sent Status & Admin Invites */
+/* Family Screen: Privacy-Scoped Member Cards, Shared Objectives Feed, 6 Cheer Codes, TaskRequest Inbox & Admin Invites */
 
 import { clearChildren, el } from "../ui/dom.js";
-import { formatPoints, formatPostponeReasonLabel } from "../ui/format.js";
+import {
+  formatMetricValue,
+  formatPoints,
+  formatPostponeReasonLabel,
+  formatVerdictBadge,
+} from "../ui/format.js";
 import { renderHelpTip } from "../ui/tooltip.js";
 
 const CHEER_OPTIONS = [
@@ -10,9 +15,117 @@ const CHEER_OPTIONS = [
   { code: "consistency", label: "Steady pace" },
   { code: "milestone", label: "Nice milestone" },
   { code: "keep_going", label: "Keep going" },
+  { code: "checkin_nudge", label: "Check-in nudge" },
+  { code: "phase_milestone", label: "Phase milestone" },
 ];
 
-function renderMemberCard(member, actions, doc) {
+function renderSharedObjectivesFeed(member, tone, doc) {
+  if (!Object.hasOwn(member, "shared_objectives") || !Array.isArray(member.shared_objectives)) {
+    return null;
+  }
+  const visible = member.shared_objectives.filter(
+    (obj) => obj && typeof obj === "object" && obj.visibility !== "private"
+  );
+  if (visible.length === 0) {
+    return null;
+  }
+
+  const cards = visible.map((obj) => {
+    const verdictInfo = formatVerdictBadge(obj.verdict || "getting_started", tone);
+    const verdictText = obj.verdict_label || verdictInfo.label;
+    const adherencePct = Math.round(Number(obj.adherence_pct ?? 0));
+    const done = Math.max(0, Math.round(Number(obj.completed_actions ?? 0)));
+    const minRescued = Math.max(0, Math.round(Number(obj.minimum_rescued_actions ?? 0)));
+    const missed = Math.max(0, Math.round(Number(obj.missed_actions ?? 0)));
+
+    const badges = [
+      obj.active_phase_title
+        ? el("span", { className: "badge-chip", text: obj.active_phase_title }, [], doc)
+        : null,
+      el("span", { className: verdictInfo.badgeClass, text: verdictText }, [], doc),
+      obj.due_checkpoint === true
+        ? el("span", { className: "badge-chip badge-chip--warning", text: "Check-in due" }, [], doc)
+        : null,
+    ];
+
+    const streakVal = Number(obj.current_streak ?? obj.best_streak ?? 0);
+    if (streakVal > 0) {
+      badges.push(
+        el("span", { className: "stat-pill tabular-nums", text: `${streakVal}d streak` }, [], doc)
+      );
+    }
+
+    let measurementNodes = null;
+    if (
+      Object.hasOwn(obj, "measurements") &&
+      Array.isArray(obj.measurements) &&
+      obj.measurements.length > 0
+    ) {
+      const mParts = obj.measurements
+        .map((m) => {
+          const val = m.latest_value ?? m.value;
+          const formatted = formatMetricValue(val, m);
+          const name = m.metric_name || m.name || "Measure";
+          return `${name}: ${formatted}`;
+        })
+        .filter(Boolean);
+      if (mParts.length > 0) {
+        measurementNodes = el(
+          "p",
+          {
+            className: "caption-copy tabular-nums",
+            text: `Shared measures: ${mParts.join(" \u00B7 ")}`,
+          },
+          [],
+          doc
+        );
+      }
+    }
+
+    return el(
+      "li",
+      {
+        className: "shared-objective-card",
+        dataset: { sharedGoalId: obj.goal_id || "" },
+      },
+      [
+        el(
+          "div",
+          { className: "card-header" },
+          [
+            el("strong", { className: "activity-title", text: obj.title || "Shared objective" }, [], doc),
+            el("span", { className: "badge-chip badge-chip--info tabular-nums", text: `${adherencePct}%` }, [], doc),
+          ],
+          doc
+        ),
+        el("div", { className: "pill-row" }, badges, doc),
+        el(
+          "p",
+          {
+            className: "caption-copy tabular-nums",
+            text: `${done} done \u00B7 ${minRescued} 2-min \u00B7 ${missed} missed`,
+          },
+          [],
+          doc
+        ),
+        measurementNodes,
+      ],
+      doc
+    );
+  });
+
+  return el(
+    "div",
+    { className: "shared-objectives-feed" },
+    [
+      el("h4", { className: "field-label", text: "Shared objectives" }, [], doc),
+      el("ul", { className: "shared-objectives-list" }, cards, doc),
+    ],
+    doc
+  );
+}
+
+function renderMemberCard(member, tone, actions, doc) {
   const chips = [];
 
   if (Object.hasOwn(member, "points") || Object.hasOwn(member, "total_points")) {
@@ -84,13 +197,28 @@ function renderMemberCard(member, actions, doc) {
   }
 
   const details = [];
-  if (Object.hasOwn(member, "plan_vs_actual_summary") && member.plan_vs_actual_summary) {
-    const pva = member.plan_vs_actual_summary;
-    const summaryText =
-      typeof pva === "string"
-        ? pva
-        : `${pva.logged_minutes ?? 0} / ${pva.planned_minutes ?? pva.budget_minutes ?? 0} min logged`;
-    details.push(el("p", { className: "muted-copy tabular-nums", text: `Plan summary: ${summaryText}` }, [], doc));
+  if (Object.hasOwn(member, "execution_summary") && member.execution_summary) {
+    const ex = member.execution_summary;
+    const done = Math.max(0, Math.round(Number(ex.done_actions ?? ex.completed_actions ?? 0)));
+    const min = Math.max(0, Math.round(Number(ex.minimum_rescued_actions ?? 0)));
+    const missed = Math.max(0, Math.round(Number(ex.missed_actions ?? 0)));
+    const left = Math.max(0, Math.round(Number(ex.left_actions ?? ex.remaining_actions ?? 0)));
+    const pct = Math.round(Number(ex.adherence_pct ?? 0));
+    details.push(
+      el(
+        "p",
+        {
+          className: "muted-copy tabular-nums",
+          text: `Weekly execution: ${done} done \u00B7 ${min} 2-min \u00B7 ${missed} missed \u00B7 ${left} left (${pct}%)`,
+        },
+        [],
+        doc
+      )
+    );
+  }
+  const sharedFeed = renderSharedObjectivesFeed(member, tone, doc);
+  if (sharedFeed) {
+    details.push(sharedFeed);
   }
   if (Object.hasOwn(member, "task_titles") && Array.isArray(member.task_titles) && member.task_titles.length > 0) {
     details.push(
@@ -172,7 +300,7 @@ function renderRecentCheersCard(recentCheers, doc) {
   );
 }
 
-function renderInboxCard(inboxRequests, categories, localDate, actions, openHelp, doc) {
+function renderInboxCard(inboxRequests, categories, activeGoals, localDate, actions, openHelp, doc) {
   const pending = (Array.isArray(inboxRequests) ? inboxRequests : []).filter(
     (r) => r.status === "pending" || r.status === "counter_proposed"
   );
@@ -180,51 +308,67 @@ function renderInboxCard(inboxRequests, categories, localDate, actions, openHelp
   const catList = (Array.isArray(categories) ? categories : []).filter(
     (c) => c && c.category_id && !c.archived
   );
-  const hasCategories = catList.length > 0;
+  const goalList = (Array.isArray(activeGoals) ? activeGoals : []).filter(
+    (g) => g && g.goal_id && g.status !== "archived"
+  );
 
-  const items = pending.map((req) => {
+  const items = pending.map((req, idx) => {
     const defaultCatId =
-      hasCategories && catList.some((c) => c.category_id === req.suggested_category_id)
+      catList.some((c) => c.category_id === req.suggested_category_id)
         ? req.suggested_category_id
-        : hasCategories
-          ? catList[0].category_id
-          : "";
+        : "";
+    const safeId = String(req.request_id || idx).replace(/[^a-zA-Z0-9_-]/g, "");
 
     const catSelect = el(
       "select",
       {
+        id: `family-inbox-cat-${safeId}-${idx}`,
         className: "select-input",
-        required: true,
-        disabled: !hasCategories,
         value: defaultCatId,
-        ariaLabel: `Choose category for ${req.title}`,
+        ariaLabel: `Choose life area for ${req.title} (optional)`,
       },
-      hasCategories
-        ? catList.map((c) =>
-            el(
-              "option",
-              {
-                value: c.category_id,
-                text: c.name,
-                selected: c.category_id === defaultCatId,
-              },
-              [],
-              doc
-            )
+      [
+        el("option", { value: "", text: "No life area (optional)", selected: defaultCatId === "" }, [], doc),
+        ...catList.map((c) =>
+          el(
+            "option",
+            {
+              value: c.category_id,
+              text: c.name,
+              selected: c.category_id === defaultCatId,
+            },
+            [],
+            doc
           )
-        : [
-            el(
-              "option",
-              { value: "", text: "No active categories available", selected: true },
-              [],
-              doc
-            ),
-          ],
+        ),
+      ],
+      doc
+    );
+    const goalSelect = el(
+      "select",
+      {
+        id: `family-inbox-goal-${safeId}-${idx}`,
+        className: "select-input",
+        value: "",
+        ariaLabel: `Link objective for ${req.title} (optional)`,
+      },
+      [
+        el("option", { value: "", text: "No objective (optional)", selected: true }, [], doc),
+        ...goalList.map((g) =>
+          el(
+            "option",
+            { value: g.goal_id, text: g.title || g.goal_id },
+            [],
+            doc
+          )
+        ),
+      ],
       doc
     );
     const dateInput = el(
       "input",
       {
+        id: `family-inbox-date-${safeId}-${idx}`,
         type: "date",
         className: "text-input",
         value: req.suggested_date || localDate,
@@ -256,7 +400,7 @@ function renderInboxCard(inboxRequests, categories, localDate, actions, openHelp
           doc
         ),
         req.notes ? el("p", { className: "muted-copy", text: req.notes }, [], doc) : null,
-        el("div", { className: "form-row" }, [catSelect, dateInput], doc),
+        el("div", { className: "form-row" }, [catSelect, goalSelect, dateInput], doc),
         el(
           "div",
           { className: "pill-row" },
@@ -267,14 +411,12 @@ function renderInboxCard(inboxRequests, categories, localDate, actions, openHelp
                 type: "button",
                 className: "pill-btn pill-btn--primary",
                 text: "Accept into plan",
-                disabled: !hasCategories,
                 on: {
                   click: () => {
-                    const chosenCatId = catSelect.value || defaultCatId;
-                    if (!hasCategories || !chosenCatId) return;
                     actions?.onDecideRequest?.(req.request_id, {
                       decision: "accept",
-                      category_id: chosenCatId,
+                      category_id: catSelect.value || null,
+                      goal_id: goalSelect.value || null,
                       planned_date: dateInput.value || localDate,
                     });
                   },
@@ -595,18 +737,13 @@ export function renderFamilyView(
             : null;
   const localDate = state?.todayData?.local_date || "2026-11-22";
   const viewerId = state?.user?.user_id || state?.todayData?.user?.user_id || "";
-  const rawCategories =
-    (state?.meData?.categories?.length ? state.meData.categories : null) ||
-    (state?.planData?.categories?.length ? state.planData.categories : null) ||
-    (state?.todayData?.pace?.categories?.length
-      ? state.todayData.pace.categories.map((c) => ({
-          category_id: c.category_id,
-          name: c.name,
-          color: c.color,
-          archived: Boolean(c.archived),
-        }))
-      : []);
+  const tone =
+    state?.user?.tone || state?.meData?.user?.tone || state?.todayData?.user?.tone || "balanced";
+  const rawCategories = state?.meData?.categories?.length ? state.meData.categories : [];
   const categories = rawCategories.filter((c) => c && c.category_id && !c.archived);
+  const activeGoals = (Array.isArray(state?.goalsData?.goals) ? state.goalsData.goals : [])
+    .map((item) => item?.goal || item)
+    .filter((g) => g && g.goal_id && g.status !== "archived");
 
   if (!family.household) {
     const nameInput = el(
@@ -640,7 +777,7 @@ export function renderFamilyView(
             "p",
             {
               className: "muted-copy",
-              text: "Each person keeps their private plan and chooses what stats to share, while collaborating via respectful task requests.",
+              text: "Each person keeps their private objectives and chooses which goals or stats to share, while collaborating via respectful task requests.",
             },
             [],
             doc
@@ -712,14 +849,14 @@ export function renderFamilyView(
             el(
               "div",
               { className: "member-grid" },
-              members.map((m) => renderMemberCard(m, actions, doc)),
+              members.map((m) => renderMemberCard(m, tone, actions, doc)),
               doc
             ),
           ],
           doc
         ),
         renderRecentCheersCard(family.recent_cheers, doc),
-        renderInboxCard(family.inbox_requests, categories, localDate, actions, openHelp, doc),
+        renderInboxCard(family.inbox_requests, categories, activeGoals, localDate, actions, openHelp, doc),
         renderSendRequestCard(members, viewerId, localDate, actions, doc),
         renderSentRequestsCard(family.sent_requests, doc),
         family.role === "admin"

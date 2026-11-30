@@ -12,18 +12,14 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Tier 1 opaque-box happy-path feature coverage suite (44 tests across F1-F8)."""
+"""Tier 1 opaque-box happy-path feature coverage suite (31 tests across F1-F3 & F6-F8)."""
 
 from __future__ import annotations
 
-import math
 import re
-import struct
 import subprocess
 import sys
-import wave
 from html.parser import HTMLParser
-from pathlib import Path
 
 from e2e_tests.conftest import (
     STRIDE_ROOT,
@@ -37,31 +33,18 @@ from e2e_tests.conftest import (
 from e2e_tests.help_suite.helpers import (
     CSS_DIR,
     EXPECTED_ARTICLE_IDS,
+    EXPECTED_HELP_CATEGORIES,
+    EXPECTED_SW_CACHE_NAME,
+    EXPECTED_SW_PRECACHE_COUNT,
     EXPECTED_TOOLTIP_MAP,
-    EXPECTED_VIDEO_CHAPTERS,
     FORBIDDEN_BOUNDARY_NEEDLES,
-    HYPERFRAMES_HTML_PATH,
     JS_DIR,
-    MP4_PATH,
-    PNG_SIGNATURE,
-    POSTER_PNG_PATH,
-    RENDER_SCRIPT_PATH,
-    SOUNDTRACK_SCRIPT_PATH,
     STATIC_DIR,
-    VIDEO_DIR,
-    VTT_PATH,
     assert_demo_directory_untouched,
     assert_stride_hygiene,
     capture_live_api_snapshot,
-    evaluate_hyperframes_timeline_in_node,
-    inspect_hyperframes_composition,
-    inspect_iso_bmff_atoms,
-    inspect_rgba_png,
-    parse_and_validate_webvtt,
     parse_csp_directives,
-    probe_mp4_streams_and_format,
     run_node_esm,
-    run_soundtrack_synthesizer,
 )
 
 
@@ -132,7 +115,7 @@ class _ShellHtmlInspector(HTMLParser):
 # ===========================================================================
 
 
-def test_t1_f1_01_help_articles_exports_eight_ordered_frozen_guides_with_required_schema() -> None:
+def test_t1_f1_01_help_articles_exports_nine_ordered_frozen_guides_with_required_schema() -> None:
     res = run_node_esm(
         r"""
         const mod = await import("./data/help_articles.js");
@@ -150,18 +133,18 @@ def test_t1_f1_01_help_articles_exports_eight_ordered_frozen_guides_with_require
     assert res["allItemsFrozen"] is True
     articles = res["articles"]
     assert [a["id"] for a in articles] == list(EXPECTED_ARTICLE_IDS)
-    allowed_chapter_secs = {ch[1] for ch in EXPECTED_VIDEO_CHAPTERS}
+    valid_cats = {cid for cid, _ in EXPECTED_HELP_CATEGORIES if cid != "all"}
     for art in articles:
         assert isinstance(art["title"], str) and art["title"].strip()
-        assert isinstance(art["category"], str) and art["category"].strip()
+        assert art["category"] in valid_cats
         assert isinstance(art["summary"], str) and art["summary"].strip()
         assert isinstance(art["whyItMatters"], str) and art["whyItMatters"].strip()
         assert "\n" not in art["whyItMatters"], f"Expected 1-line whyItMatters in {art['id']}"
-        assert isinstance(art["howToSteps"], list) and len(art["howToSteps"]) >= 2
+        assert isinstance(art["howToSteps"], list) and len(art["howToSteps"]) >= 3
         assert all(isinstance(step, str) and step.strip() for step in art["howToSteps"])
         assert isinstance(art["formulaOrExample"], str) and art["formulaOrExample"].strip()
-        assert isinstance(art["keywords"], list) and len(art["keywords"]) >= 2
-        assert float(art["videoChapterSeconds"]) in allowed_chapter_secs
+        assert isinstance(art["keywords"], list) and len(art["keywords"]) >= 4
+        assert "videoChapterSeconds" not in art
 
 
 def test_t1_f1_02_help_articles_formulas_match_live_backend_domain_rules() -> None:
@@ -184,30 +167,57 @@ def test_t1_f1_02_help_articles_formulas_match_live_backend_domain_rules() -> No
     )
     by_id: dict[str, str] = res["byId"]
 
-    pace = by_id["pace-and-core-loop"].lower()
-    assert "07:00" in pace and "22:00" in pace
-    assert "deficit" in pace or "catch-up" in pace
+    obj = by_id["objectives-and-phases"].lower()
+    assert "6 starter blueprints" in obj and "5-step objective architect" in obj
+    assert "not medical advice" in obj
+    assert "extend current phase" in obj
+    for measure_kind in ("duration_sec", "ordinal", "milestone", "cumulative"):
+        assert measure_kind in obj, f"Missing measure kind {measure_kind!r}"
+
+    freq = by_id["flexible-frequencies-and-urgency"].lower()
+    for mode in ("fixed_days", "times_per_week", "every_n_days", "times_per_month"):
+        assert mode in freq, f"Missing recurrence mode {mode!r}"
+    assert "1 credit per calendar day" in freq
+    assert "urgent_must_do_today" in freq
+
+    checkins = by_id["checkins-and-diagnosis"].lower()
+    assert "70%" in checkins and "2×2" in checkins
+    for verdict in (
+        "on_track",
+        "ahead_despite_gaps",
+        "execution_gap",
+        "early_lag_keep_going",
+        "plan_adjustment_needed",
+        "getting_started",
+        "achieved",
+        "paused",
+    ):
+        assert verdict in checkins, f"Missing 2x2 verdict {verdict!r}"
+    assert "sunday" in checkins and "planned_week_days" in checkins
+
+    recovery = by_id["if-then-and-recovery"].lower()
+    assert "if-then" in recovery and "7-day recovery" in recovery
+    assert "60%" in recovery and "0.5" in recovery and "1.0" in recovery
+    assert "66-rep" in recovery or "66 reps" in recovery
+    assert "zero evening close-out" in recovery or "no evening close-out" in recovery
+
+    cap = by_id["weekly-capacity-and-life-areas"].lower()
+    assert "1 to 112" in cap and "15 minutes" in cap
+    assert "weekly_commitment_minutes" in cap
+    assert "life areas" in cap
+
+    family = by_id["family-and-privacy"].lower()
+    assert "visibility = private" in family
+    assert "share_measurements_with_household" in family
+    assert "counter-propose" in family and "decline" in family
 
     quick = by_id["quick-logging-and-honesty"].lower()
-    assert "2" in quick and "min" in quick and "streak" in quick
-    assert "kept" in quick and "slip" in quick
-    assert "0" in quick and ("late" in quick or "2 day" in quick or "two day" in quick)
+    assert "2-min" in quick and "kept" in quick and "log slip" in quick
+    assert "-1d" in quick and "-2d" in quick and "422" in quick and "undo" in quick
 
-    plan = by_id["master-plan-and-capacity"].lower()
-    assert "100%" in plan or "100" in plan
-    assert "unlogged" in plan
-    assert "capacity" in plan or "overload" in plan
-    assert "sunday" in plan or "review" in plan
-
-    score = by_id["consistency-score-and-points"].lower()
-    assert "100" in score and "7" in score
-    assert "15" in score
-    assert "20" in score
-    assert "250" in score
-
-    hard = by_id["hard-task-and-reasons"].lower()
-    assert "10" in hard and ("600" in hard or "10:00" in hard or "10-min" in hard or "10 min" in hard)
-    assert "2x" in hard or "20" in hard
+    score = by_id["discipline-score-and-hard-task"].lower()
+    assert "0–100" in score and "15m" in score and "250" in score
+    assert "10-min" in score and "600-second" in score and "2x" in score and "20" in score
     for reason_phrase in (
         "avoiding discomfort",
         "distracted",
@@ -215,59 +225,37 @@ def test_t1_f1_02_help_articles_formulas_match_live_backend_domain_rules() -> No
         "low energy",
         "real emergency",
     ):
-        assert reason_phrase in hard, f"Missing postpone reason {reason_phrase!r} in article 5"
+        assert reason_phrase in score, f"Missing postpone reason {reason_phrase!r}"
 
-    goals = by_id["goals-and-measurements"].lower()
-    assert "47%" in goals or "47" in goals or "round" in goals
-    assert "decrease" in goals or "decreasing" in goals
-    assert "weekly" in goals and "monthly" in goals
-
-    family = by_id["family-and-privacy"].lower()
-    assert "category" in family and ("counter" in family or "propose" in family)
-    assert "opt-in" in family or "private" in family or "privacy" in family
-
-    pwa = by_id["iphone-pwa-and-reminders"].lower()
+    pwa = by_id["pwa-offline-and-security"].lower()
     assert "home screen" in pwa
-    assert "22:00" in pwa or "quiet" in pwa
-    assert "offline" in pwa or "outbox" in pwa
-    assert ".ics" in pwa or "calendar" in pwa
+    assert "22:00" in pwa and "07:00" in pwa
+    assert "offline" in pwa and "outbox" in pwa and "idempotency_key" in pwa
+    assert ".ics" in pwa and EXPECTED_SW_CACHE_NAME in pwa
 
 
-def test_t1_f1_03_help_categories_and_six_video_chapters_contract() -> None:
+def test_t1_f1_03_help_categories_contract_and_no_video_chapters_export() -> None:
     res = run_node_esm(
         r"""
-        const { HELP_ARTICLES, HELP_CATEGORIES, HELP_VIDEO_CHAPTERS } = await import(
-          "./data/help_articles.js"
-        );
+        const mod = await import("./data/help_articles.js");
         emitResult({
-          categories: HELP_CATEGORIES,
-          chapters: HELP_VIDEO_CHAPTERS,
-          chaptersFrozen: Object.isFrozen(HELP_VIDEO_CHAPTERS),
-          articleCategories: HELP_ARTICLES.map((a) => a.category),
+          categories: mod.HELP_CATEGORIES,
+          categoriesFrozen: Object.isFrozen(mod.HELP_CATEGORIES),
+          hasVideoChapters: "HELP_VIDEO_CHAPTERS" in mod,
+          articleCategories: mod.HELP_ARTICLES.map((a) => a.category),
         });
         """
     )
-    cats = res["categories"]
-    assert isinstance(cats, list) and len(cats) >= 2
-    assert cats[0]["id"] == "all" and cats[0]["label"] == "All guides"
-    valid_cat_ids = {c["id"] for c in cats if c["id"] != "all"}
+    assert res["categoriesFrozen"] is True
+    assert res["hasVideoChapters"] is False
+    actual_cats = [(c["id"], c["label"]) for c in res["categories"]]
+    assert actual_cats == list(EXPECTED_HELP_CATEGORIES)
+    valid_cat_ids = {cid for cid, _ in EXPECTED_HELP_CATEGORIES if cid != "all"}
     for art_cat in res["articleCategories"]:
         assert art_cat in valid_cat_ids, f"Unknown article category {art_cat!r}"
 
-    assert res["chaptersFrozen"] is True
-    chapters = res["chapters"]
-    assert len(chapters) == 6
-    actual_tuples = [
-        (ch["timeLabel"], float(ch["startSeconds"]), float(ch["endSeconds"])) for ch in chapters
-    ]
-    assert actual_tuples == list(EXPECTED_VIDEO_CHAPTERS)
-    for ch in chapters:
-        assert isinstance(ch["id"], str) and ch["id"].strip()
-        assert isinstance(ch["title"], str) and ch["title"].strip()
-        assert isinstance(ch["caption"], str) and ch["caption"].strip()
 
-
-def test_t1_f1_04_help_tooltips_ten_topic_specs_and_article_referential_integrity() -> None:
+def test_t1_f1_04_help_tooltips_eleven_topic_specs_and_article_referential_integrity() -> None:
     res = run_node_esm(
         r"""
         const mod = await import("./data/help_articles.js");
@@ -281,6 +269,7 @@ def test_t1_f1_04_help_tooltips_ten_topic_specs_and_article_referential_integrit
         }
         emitResult({
           isFrozen: Object.isFrozen(mod.HELP_TOOLTIPS),
+          listFrozen: Object.isFrozen(mod.HELP_TOOLTIP_LIST),
           count: norm.list.length,
           topicIds: Object.keys(norm.byTopicId),
           integrity,
@@ -288,7 +277,8 @@ def test_t1_f1_04_help_tooltips_ten_topic_specs_and_article_referential_integrit
         """
     )
     assert res["isFrozen"] is True
-    assert res["count"] == 12
+    assert res["listFrozen"] is True
+    assert res["count"] == len(EXPECTED_TOOLTIP_MAP)
     assert set(res["topicIds"]) == set(EXPECTED_TOOLTIP_MAP.keys())
     for topic_id, expected_art_id in EXPECTED_TOOLTIP_MAP.items():
         entry = res["integrity"][topic_id]
@@ -339,7 +329,8 @@ def test_t1_f1_06_filter_help_articles_by_keyword_and_category() -> None:
         const allIds = filterHelpArticles().map((a) => a.id);
         const slipIds = filterHelpArticles({ query: "SLIP" }).map((a) => a.id);
         const homeIds = filterHelpArticles({ query: "Home Screen" }).map((a) => a.id);
-        const cadenceIds = filterHelpArticles({ query: "cadence" }).map((a) => a.id);
+        const diagIds = filterHelpArticles({ query: "70%" }).map((a) => a.id);
+        const phaseIds = filterHelpArticles({ query: "Extend Current Phase" }).map((a) => a.id);
         const catArticles = filterHelpArticles({ category: firstCat });
         const sampleWord = catArticles[0].title.split(/\s+/)[0];
         const comboIds = filterHelpArticles({ query: sampleWord, category: firstCat }).map((a) => a.id);
@@ -348,7 +339,8 @@ def test_t1_f1_06_filter_help_articles_by_keyword_and_category() -> None:
           allIds,
           slipIds,
           homeIds,
-          cadenceIds,
+          diagIds,
+          phaseIds,
           catIds: catArticles.map((a) => a.id),
           catAllMatch: catArticles.every((a) => a.category === firstCat),
           comboIds,
@@ -357,8 +349,9 @@ def test_t1_f1_06_filter_help_articles_by_keyword_and_category() -> None:
     )
     assert res["allIds"] == list(EXPECTED_ARTICLE_IDS)
     assert "quick-logging-and-honesty" in res["slipIds"]
-    assert "iphone-pwa-and-reminders" in res["homeIds"]
-    assert "goals-and-measurements" in res["cadenceIds"]
+    assert "pwa-offline-and-security" in res["homeIds"]
+    assert "checkins-and-diagnosis" in res["diagIds"]
+    assert "objectives-and-phases" in res["phaseIds"]
     assert len(res["catIds"]) >= 1 and res["catAllMatch"] is True
     assert len(res["comboIds"]) >= 1
     assert set(res["comboIds"]).issubset(set(res["catIds"]))
@@ -438,7 +431,7 @@ def test_t1_f2_02_desktop_hover_and_keyboard_focus_open_with_single_active_popov
         const { renderHelpTip } = await import("./ui/tooltip.js");
         const doc = createTrackedMemoryDocument();
         const tip1 = renderHelpTip("discipline-score", {}, doc);
-        const tip2 = renderHelpTip("pace-and-catch-up", {}, doc);
+        const tip2 = renderHelpTip("execution-reality", {}, doc);
         doc.body.appendChild(tip1);
         doc.body.appendChild(tip2);
 
@@ -571,7 +564,7 @@ def test_t1_f2_05_viewport_alignment_modifier_classes_with_zero_inline_style_mut
         globalThis.window = win;
         try {
           const tipStart = renderHelpTip("discipline-score", { align: "start" }, doc);
-          const tipEnd = renderHelpTip("pace-and-catch-up", { align: "end" }, doc);
+          const tipEnd = renderHelpTip("execution-reality", { align: "end" }, doc);
           const tipAbove = renderHelpTip("hard-task-timer", { align: "above" }, doc);
           const tipAuto = renderHelpTip("quick-logging", { align: "auto" }, doc);
           for (const t of [tipStart, tipEnd, tipAbove, tipAuto]) doc.body.appendChild(t);
@@ -644,18 +637,19 @@ def test_t1_f2_06_tap_target_44px_and_wcag_aa_contrast_in_light_and_dark_themes(
 
 
 # ===========================================================================
-# F3: `media-src 'self'` CSP, `stride-pwa-v3` SW & Scanner Rules — 5 Tests (M1)
+# F3: Strict CSP, `stride-pwa-v4` SW & Scanner Rules — 5 Tests (M1)
 # ===========================================================================
 
 
-def test_t1_f3_01_csp_header_includes_media_src_self_across_html_api_and_static_routes(
+def test_t1_f3_01_csp_header_enforced_across_html_api_and_static_routes(
     anon_client: StrideE2EClient,
     auth_client: StrideE2EClient,
 ) -> None:
     checks = [
         (anon_client, "/"),
-        (anon_client, "/prototype.html"),
+        (anon_client, "/manifest.webmanifest"),
         (anon_client, "/sw.js"),
+        (anon_client, "/static/js/views/help.js"),
         (anon_client, "/api/health"),
         (auth_client, "/api/today"),
     ]
@@ -672,12 +666,21 @@ def test_t1_f3_01_csp_header_includes_media_src_self_across_html_api_and_static_
         assert "unsafe-eval" not in csp
         assert "jsdelivr" not in csp
 
+    missing_html = anon_client.get("/unknown-shell.html")
+    assert missing_html.status_code == 404
+    assert "script-src 'self'" in missing_html.headers.get("content-security-policy", "")
 
-def test_t1_f3_02_service_worker_stride_pwa_v2_install_precache_and_v1_cache_pruning() -> None:
+
+def test_t1_f3_02_service_worker_stride_pwa_v4_install_precache_and_legacy_cache_pruning() -> None:
+    assert not (STATIC_DIR / "media").exists(), "Retired static/media directory must not exist"
+    assert not (STRIDE_ROOT / "video").exists(), "Retired video directory must not exist"
+
     res = run_node_esm(
         r"""
         const vmSw = evaluateServiceWorkerInVm();
         vmSw.cacheBuckets.set("stride-pwa-v1", new Map([["/", { status: 200 }]]));
+        vmSw.cacheBuckets.set("stride-pwa-v2", new Map([["/", { status: 200 }]]));
+        vmSw.cacheBuckets.set("stride-pwa-v3", new Map([["/", { status: 200 }]]));
 
         let installWait = null;
         vmSw.listeners.get("install")({
@@ -695,44 +698,49 @@ def test_t1_f3_02_service_worker_stride_pwa_v2_install_precache_and_v1_cache_pru
         });
         await activateWait;
 
-        const v3Bucket = vmSw.cacheBuckets.get("stride-pwa-v3");
+        const v4Bucket = vmSw.cacheBuckets.get(PAYLOAD.cacheName);
         emitResult({
           skipWaiting: vmSw.getSkipWaiting(),
           claim: vmSw.getClaim(),
-          hasV2: Boolean(v3Bucket),
-          hasV1: vmSw.cacheBuckets.has("stride-pwa-v1"),
-          precachedUrls: v3Bucket ? Array.from(v3Bucket.keys()) : [],
+          hasV4: Boolean(v4Bucket),
+          remainingBuckets: Array.from(vmSw.cacheBuckets.keys()),
+          precachedUrls: v4Bucket ? Array.from(v4Bucket.keys()) : [],
         });
-        """
+        """,
+        payload={"cacheName": EXPECTED_SW_CACHE_NAME},
     )
     assert res["skipWaiting"] is True
     assert res["claim"] is True
-    assert res["hasV2"] is True
-    assert res["hasV1"] is False
+    assert res["hasV4"] is True
+    assert res["remainingBuckets"] == [EXPECTED_SW_CACHE_NAME]
 
     precached = set(res["precachedUrls"])
-    assert len(precached) >= 30
+    assert len(precached) == EXPECTED_SW_PRECACHE_COUNT
     assert "/static/js/data/help_articles.js" in precached
     assert "/static/js/ui/tooltip.js" in precached
-    assert not any(u.endswith(".mp4") for u in precached)
+    assert "/static/js/views/help.js" in precached
+    assert "/static/js/views/checkins.js" in precached
+    assert "/static/js/views/wizard.js" in precached
+    assert "/static/js/views/checkpoint.js" in precached
+    assert not any("/static/media/" in u or u.endswith(".mp4") for u in precached)
 
     expected_disk_urls: set[str] = set()
     for p in STATIC_DIR.rglob("*"):
         if not p.is_file():
             continue
         rel = p.relative_to(STATIC_DIR).as_posix()
-        if rel == "sw.js" or rel.startswith("js/tests/") or rel.endswith(".mp4"):
+        if rel == "sw.js" or rel.startswith("js/tests/"):
             continue
         if rel == "index.html":
             expected_disk_urls.add("/")
-        elif rel in ("prototype.html", "manifest.webmanifest"):
-            expected_disk_urls.add(f"/{rel}")
+        elif rel == "manifest.webmanifest":
+            expected_disk_urls.add("/manifest.webmanifest")
         else:
             expected_disk_urls.add(f"/static/{rel}")
     assert precached == expected_disk_urls
 
 
-def test_t1_f3_03_service_worker_bypasses_mp4_and_http_range_requests_safely() -> None:
+def test_t1_f3_03_service_worker_caches_static_assets_and_bypasses_api_routes() -> None:
     res = run_node_esm(
         r"""
         const vmSw = evaluateServiceWorkerInVm();
@@ -753,54 +761,53 @@ def test_t1_f3_03_service_worker_bypasses_mp4_and_http_range_requests_safely() -
           return { responded, promise };
         }
 
-        const c1 = probeFetch({
-          method: "GET",
-          url: "https://stride.example/static/media/stride-overview-30s.mp4",
-        });
-        const c2 = probeFetch({
-          method: "GET",
-          url: "https://stride.example/static/media/stride-overview-30s.mp4",
-          headers: { get: (k) => (k.toLowerCase() === "range" ? "bytes=0-1023" : null) },
-        });
-        const c3 = probeFetch({
-          method: "GET",
-          url: "https://stride.example/static/media/stride-overview-poster.png",
-          headers: { get: (k) => (k.toLowerCase() === "range" ? "bytes=0-63" : null) },
-        });
+        const apiGet = probeFetch({ method: "GET", url: "https://stride.example/api/today" });
+        const apiPost = probeFetch({ method: "POST", url: "https://stride.example/api/logs" });
+        const crossOrigin = probeFetch({ method: "GET", url: "https://other.example/static/app.js" });
 
         const helpUrl = "https://stride.example/static/js/data/help_articles.js";
         vmSw.setSimulatedFetch(async () => new vmSw.FakeResponse("export const ok = 1;", { status: 200 }));
-        const c4Online = probeFetch({ method: "GET", url: helpUrl });
-        const onlineRes = await c4Online.promise;
+        const cOnline = probeFetch({ method: "GET", url: helpUrl });
+        const onlineRes = await cOnline.promise;
 
         vmSw.setSimulatedFetch(async () => { throw new TypeError("Offline"); });
-        const c4Offline = probeFetch({ method: "GET", url: helpUrl });
-        const offlineRes = await c4Offline.promise;
+        const cOffline = probeFetch({ method: "GET", url: helpUrl });
+        const offlineRes = await cOffline.promise;
 
-        const v3Keys = Array.from(vmSw.cacheBuckets.get("stride-pwa-v3").keys());
+        const navOffline = probeFetch({
+          method: "GET",
+          mode: "navigate",
+          url: "https://stride.example/checkins",
+        });
+        const navRes = await navOffline.promise;
+
+        const v4Keys = Array.from(vmSw.cacheBuckets.get(PAYLOAD.cacheName).keys());
         emitResult({
-          mp4NoHeadersBypassed: !c1.responded,
-          mp4RangeBypassed: !c2.responded,
-          otherRangeBypassed: !c3.responded,
+          apiGetBypassed: !apiGet.responded,
+          apiPostBypassed: !apiPost.responded,
+          crossOriginBypassed: !crossOrigin.responded,
           jsOnlineStatus: onlineRes.status,
           jsOfflineStatus: offlineRes.status,
           jsOfflineBody: offlineRes.body,
-          anyMp4Cached: v3Keys.some((k) => k.endsWith(".mp4")),
+          navFallbackStatus: navRes.status,
+          anyApiCached: v4Keys.some((k) => k.includes("/api/")),
         });
-        """
+        """,
+        payload={"cacheName": EXPECTED_SW_CACHE_NAME},
     )
     assert res == {
-        "mp4NoHeadersBypassed": True,
-        "mp4RangeBypassed": True,
-        "otherRangeBypassed": True,
+        "apiGetBypassed": True,
+        "apiPostBypassed": True,
+        "crossOriginBypassed": True,
         "jsOnlineStatus": 200,
         "jsOfflineStatus": 200,
         "jsOfflineBody": "export const ok = 1;",
-        "anyMp4Cached": False,
+        "navFallbackStatus": 200,
+        "anyApiCached": False,
     }
 
 
-def test_t1_f3_04_static_scan_and_design_safety_suites_pass_with_media_rules(
+def test_t1_f3_04_static_scan_and_design_safety_suites_pass_with_strict_csp(
     anon_client: StrideE2EClient,
     node_test_runner: NodeTestRunner,
 ) -> None:
@@ -854,6 +861,9 @@ def test_t1_f3_04_static_scan_and_design_safety_suites_pass_with_media_rules(
 
 def test_t1_f3_05_frontend_static_assets_maintain_zero_banned_sinks_and_zero_boundary_leaks() -> None:
     assert_stride_hygiene()
+    assert sorted(p.name for p in STATIC_DIR.glob("*.html")) == ["index.html"]
+    assert not (STATIC_DIR / "media").exists()
+    assert not (STRIDE_ROOT / "video").exists()
     for p in sorted(STATIC_DIR.rglob("*")):
         if not p.is_file() or "tests" in p.parts:
             continue
@@ -878,239 +888,11 @@ def test_t1_f3_05_frontend_static_assets_maintain_zero_banned_sinks_and_zero_bou
 
 
 # ===========================================================================
-# F4: Canonical `1080x1920` (`9:16`) 30s HyperFrames Composition — 5 Tests (M2)
+# F6: Text-Only Help Center View (`views/help.js`) — 4 Tests (M3)
 # ===========================================================================
 
 
-def test_t1_f4_01_hyperframes_root_canvas_attributes_and_clip_visibility_css() -> None:
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    assert HYPERFRAMES_HTML_PATH.parent == VIDEO_DIR
-    assert not list(STATIC_DIR.rglob("*explainer*"))
-
-    root = info["root_attrs"]
-    assert root is not None
-    assert root.get("data-composition-id") == "stride-overview-30s"
-    assert root.get("data-start") == "0"
-    assert root.get("data-width") == "1080"
-    assert root.get("data-height") == "1920"
-    sizing_css = root.get("style", "") + "\n" + info["joined_styles"]
-    assert "1080px" in sizing_css and "1920px" in sizing_css
-    assert "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js" in info["external_scripts"]
-
-    styles = info["joined_styles"]
-    assert re.search(r"\.clip\s*\{[^}]*visibility\s*:\s*hidden", styles)
-    for token in ("#F7F6F2", "#2F66D0", "#E09B2D", "#6C9E78", "#D15F3B", "tabular-nums"):
-        assert token.lower() in info["raw_html"].lower(), f"Expected Calm Daylight token {token}"
-
-
-def test_t1_f4_02_six_storyboard_scenes_numeric_timing_and_track_non_overlap() -> None:
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    assert info["video_clips"] == []
-    clips = info["clips"]
-    assert len(clips) >= 6
-
-    by_track: dict[int, list[tuple[float, float, str]]] = {}
-    scene_windows: set[tuple[float, float]] = set()
-    for clip in clips:
-        assert clip["data_start"] is not None and clip["data_duration"] is not None
-        start = float(clip["data_start"])
-        dur = float(clip["data_duration"])
-        track = int(clip["data_track_index"])
-        assert start >= 0.0 and dur > 0.0 and start + dur <= 30.001
-        by_track.setdefault(track, []).append((start, start + dur, clip["id"]))
-        scene_windows.add((round(start, 2), round(start + dur, 2)))
-
-    for track, spans in by_track.items():
-        ordered = sorted(spans, key=lambda x: x[0])
-        for idx in range(1, len(ordered)):
-            assert ordered[idx - 1][1] <= ordered[idx][0] + 1e-6, (
-                f"Overlapping clips on track {track}: {ordered[idx - 1]} vs {ordered[idx]}"
-            )
-
-    expected_spans = {(0.0, 4.5), (4.5, 9.5), (9.5, 16.0), (16.0, 21.5), (21.5, 26.0), (26.0, 30.0)}
-    assert expected_spans.issubset(scene_windows)
-
-    txt = info["rendered_text"].lower()
-    for phrase in (
-        "know where your time goes",
-        "two taps",
-        "10:00",
-        "measured results",
-        "privacy",
-        "stride",
-    ):
-        assert phrase in txt, f"Expected storyboard phrase {phrase!r} in composition"
-
-
-def test_t1_f4_03_synchronous_paused_gsap_timeline_registered_and_extended_to_30s() -> None:
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    timeline_js = strip_js_comments(info["inline_scripts"][0])
-    assert "repeat: -1" not in timeline_js and "repeat:-1" not in timeline_js
-    assert "Date.now" not in timeline_js
-    assert "Math.random" not in timeline_js
-
-    vm_res = evaluate_hyperframes_timeline_in_node(HYPERFRAMES_HTML_PATH)
-    assert vm_res["registeredSync"] is True
-    assert vm_res["paused"] is True
-    assert vm_res["playCalled"] is False
-    assert vm_res["infiniteRepeat"] is False
-    assert abs(float(vm_res["duration"]) - 30.0) < 1e-6
-
-
-def test_t1_f4_04_verbatim_hyperframes_playback_driver_seeks_and_toggles_clips() -> None:
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    driver_src = info["inline_scripts"][-1]
-    for marker in (
-        "[data-composition-id]",
-        ".clip[data-start][data-duration]",
-        "performance.now()",
-        "parseFloat(clip.dataset.start)",
-        "parseFloat(clip.dataset.duration)",
-        "clip.style.visibility",
-        "timeline.seek(t)",
-        "requestAnimationFrame(tick)",
-    ):
-        assert marker in driver_src, f"Missing playback driver marker {marker!r}"
-
-    samples = [0.0, 2.0, 6.0, 12.0, 18.5, 23.5, 28.0]
-    vm_res = evaluate_hyperframes_timeline_in_node(HYPERFRAMES_HTML_PATH, sample_times=samples)
-    assert len(vm_res["seekHistory"]) == len(samples)
-    for t_sec in samples:
-        vis = vm_res["visibleClipsByTime"][str(t_sec)]
-        assert len(vis) >= 1, f"Expected active visible clip at t={t_sec}s"
-
-
-def test_t1_f4_05_video_pipeline_source_files_hygiene_and_zero_literal_file_urls() -> None:
-    for p in (HYPERFRAMES_HTML_PATH, SOUNDTRACK_SCRIPT_PATH, RENDER_SCRIPT_PATH):
-        assert p.is_file(), f"Missing video build pipeline file: {p}"
-    assert_stride_hygiene([HYPERFRAMES_HTML_PATH, SOUNDTRACK_SCRIPT_PATH, RENDER_SCRIPT_PATH])
-
-
-# ===========================================================================
-# F5: Procedural 30s Soundtrack, CDP Renderer & Media Assets — 6 Tests (M2)
-# ===========================================================================
-
-
-def test_t1_f5_01_synthesize_soundtrack_generates_deterministic_30s_pcm_wav(
-    tmp_path: Path,
-) -> None:
-    wav1 = run_soundtrack_synthesizer(tmp_path, "run1.wav")
-    wav2 = run_soundtrack_synthesizer(tmp_path, "run2.wav")
-    assert wav1.read_bytes() == wav2.read_bytes(), "Expected byte-identical deterministic WAV"
-
-    with wave.open(str(wav1), "rb") as wf:
-        nch = wf.getnchannels()
-        sampwidth = wf.getsampwidth()
-        framerate = wf.getframerate()
-        nframes = wf.getnframes()
-        pcm_bytes = wf.readframes(nframes)
-
-    assert sampwidth == 2
-    assert framerate >= 22050
-    duration = nframes / float(framerate)
-    assert abs(duration - 30.0) <= 0.05
-
-    total_samples = nframes * nch
-    samples = struct.unpack(f"<{total_samples}h", pcm_bytes)
-    peak = max(abs(s) for s in samples) / 32768.0
-    assert 0.01 < peak < 0.99
-
-    for _, start_s, end_s in EXPECTED_VIDEO_CHAPTERS:
-        i0 = int(start_s * framerate) * nch
-        i1 = min(total_samples, int(end_s * framerate) * nch)
-        win_slice = samples[i0:i1:max(1, nch * 4)]
-        rms = math.sqrt(sum(float(x) * float(x) for x in win_slice) / len(win_slice))
-        assert rms > 40.0, f"Silent soundtrack window [{start_s}, {end_s}] rms={rms}"
-
-
-def test_t1_f5_02_ffprobe_verifies_mp4_1080x1920_h264_yuv420p_aac_and_30s_duration() -> None:
-    meta = probe_mp4_streams_and_format(MP4_PATH)
-    vs = meta["video_stream"]
-    aus = meta["audio_stream"]
-    assert vs["codec_name"] == "h264"
-    assert int(vs["width"]) == 1080
-    assert int(vs["height"]) == 1920
-    assert vs["pix_fmt"] == "yuv420p"
-    assert aus["codec_name"] == "aac"
-    assert 29.85 <= meta["duration"] <= 30.15
-    assert 50_000 < meta["size_bytes"] < 5 * 1024 * 1024
-
-
-def test_t1_f5_03_mp4_iso_bmff_ftyp_header_and_faststart_moov_before_mdat() -> None:
-    bmff = inspect_iso_bmff_atoms(MP4_PATH)
-    assert bmff["has_ftyp_header"] is True
-    assert "moov" in bmff["atoms"] and "mdat" in bmff["atoms"]
-    assert bmff["is_faststart"] is True
-    assert bmff["moov_offset"] < bmff["mdat_offset"]
-
-
-def test_t1_f5_04_poster_png_is_1080x1920_8bit_rgba_color_type_6_with_valid_crcs() -> None:
-    png_info = inspect_rgba_png(POSTER_PNG_PATH, expected_size=(1080, 1920))
-    assert png_info["valid"] is True, f"Poster PNG errors: {png_info['errors']}"
-    assert png_info["width"] == 1080 and png_info["height"] == 1920
-    assert png_info["bit_depth"] == 8 and png_info["color_type"] == 6
-    assert png_info["raw_scanline_bytes"] == 1920 * (1 + 1080 * 4)
-    assert png_info["distinct_sampled_colors"] >= 12
-
-
-def test_t1_f5_05_webvtt_captions_cover_0_to_30s_across_all_six_scenes() -> None:
-    vtt = parse_and_validate_webvtt(VTT_PATH)
-    assert vtt["valid"] is True, f"WebVTT errors: {vtt['errors']}"
-    assert len(vtt["cues"]) >= 6
-    assert abs(vtt["cues"][0]["start_sec"] - 0.0) <= 0.05
-    assert abs(vtt["cues"][-1]["end_sec"] - 30.0) <= 0.05
-
-    sw_res = run_node_esm(
-        r"""
-        const vmSw = evaluateServiceWorkerInVm();
-        let waitP = null;
-        vmSw.listeners.get("install")({ waitUntil(p) { waitP = p; } });
-        await waitP;
-        emitResult({ urls: Array.from(vmSw.cacheBuckets.get("stride-pwa-v3").keys()) });
-        """
-    )
-    urls = set(sw_res["urls"])
-    assert len(urls) >= 32
-    assert "/static/media/stride-overview-poster.png" in urls
-    assert "/static/media/stride-overview-30s.vtt" in urls
-    assert "/static/media/stride-overview-30s.mp4" not in urls
-
-
-def test_t1_f5_06_http_static_serving_mp4_range_206_vtt_and_poster_mime_headers(
-    anon_client: StrideE2EClient,
-) -> None:
-    full_mp4 = anon_client.get("/static/media/stride-overview-30s.mp4")
-    assert full_mp4.status_code == 200
-    assert full_mp4.headers["content-type"].lower().startswith("video/mp4")
-    assert full_mp4.headers.get("accept-ranges", "").lower() == "bytes"
-    assert "media-src 'self'" in full_mp4.headers.get("content-security-policy", "")
-
-    range_mp4 = anon_client.get(
-        "/static/media/stride-overview-30s.mp4",
-        headers={"Range": "bytes=0-1023"},
-    )
-    assert range_mp4.status_code == 206
-    assert range_mp4.headers.get("content-range", "").startswith("bytes 0-1023/")
-    assert len(range_mp4.content) == 1024
-    assert range_mp4.content[4:8] == b"ftyp"
-
-    vtt_res = anon_client.get("/static/media/stride-overview-30s.vtt")
-    assert vtt_res.status_code == 200
-    assert "text/vtt" in vtt_res.headers["content-type"].lower()
-    assert vtt_res.text.lstrip("\ufeff").startswith("WEBVTT")
-
-    poster_res = anon_client.get("/static/media/stride-overview-poster.png")
-    assert poster_res.status_code == 200
-    assert poster_res.headers["content-type"].lower() == "image/png"
-    assert poster_res.content[:8] == PNG_SIGNATURE
-
-
-# ===========================================================================
-# F6: Help Center View & `9:16` Video Hero Player (`views/help.js`) — 5 Tests (M3)
-# ===========================================================================
-
-
-def test_t1_f6_01_help_view_renders_back_button_9x16_video_hero_and_default_english_track() -> None:
+def test_t1_f6_01_help_view_renders_text_only_toolbar_back_button_and_v4_precache() -> None:
     res = run_node_esm(
         r"""
         const helpMod = await import("./views/help.js");
@@ -1123,98 +905,43 @@ def test_t1_f6_01_help_view_renders_back_button_9x16_video_hero_and_default_engl
         const backBtn = root.querySelector("#help-back-btn");
         backBtn?.click();
 
-        const video = root.querySelector("#stride-help-video");
-        const track = video?.querySelector("track");
-
+        const lead = root.querySelector(".help-toolbar__lead");
         const vmSw = evaluateServiceWorkerInVm();
         let waitP = null;
         vmSw.listeners.get("install")({ waitUntil(p) { waitP = p; } });
         await waitP;
-        const swUrls = Array.from(vmSw.cacheBuckets.get("stride-pwa-v3").keys());
+        const swUrls = Array.from(vmSw.cacheBuckets.get(PAYLOAD.cacheName).keys());
 
         emitResult({
           hasBackBtn: Boolean(backBtn),
           backText: backBtn?.textContent?.trim() || "",
           backClicks,
-          videoClass: video?.className || "",
-          hasControls: Boolean(video?.hasAttribute("controls")),
-          hasPlaysinline: Boolean(video?.hasAttribute("playsinline")),
-          preload: video?.getAttribute("preload"),
-          poster: video?.getAttribute("poster"),
-          videoSrc: getVideoSource(video),
-          trackKind: track?.getAttribute("kind"),
-          trackSrc: track?.getAttribute("src"),
-          trackSrclang: track?.getAttribute("srclang"),
-          trackLabel: track?.getAttribute("label"),
-          trackDefault: Boolean(track?.hasAttribute("default")),
+          leadText: lead?.textContent?.trim() || "",
+          videoCount: root.querySelectorAll("video").length,
+          trackCount: root.querySelectorAll("track").length,
+          chapterChipCount: root.querySelectorAll(".help-chapter-chip").length,
+          articleVideoBtnCount: root.querySelectorAll(".help-article-video-btn").length,
           h1Count: root.querySelectorAll("h1").length,
           swCount: swUrls.length,
           swHasHelpJs: swUrls.includes("/static/js/views/help.js"),
         });
-        """
+        """,
+        payload={"cacheName": EXPECTED_SW_CACHE_NAME},
     )
     assert res["hasBackBtn"] is True
     assert "Back" in res["backText"]
     assert res["backClicks"] == 1
-    assert "help-video-player" in res["videoClass"]
-    assert res["hasControls"] is True
-    assert res["hasPlaysinline"] is True
-    assert res["preload"] == "metadata"
-    assert res["poster"] == "/static/media/stride-overview-poster.png"
-    assert res["videoSrc"] == "/static/media/stride-overview-30s.mp4"
-    assert res["trackKind"] == "captions"
-    assert res["trackSrc"] == "/static/media/stride-overview-30s.vtt"
-    assert res["trackSrclang"] == "en"
-    assert res["trackLabel"] == "English"
-    assert res["trackDefault"] is True
+    assert "Search all 9 guides" in res["leadText"]
+    assert res["videoCount"] == 0
+    assert res["trackCount"] == 0
+    assert res["chapterChipCount"] == 0
+    assert res["articleVideoBtnCount"] == 0
     assert res["h1Count"] == 0
     assert res["swHasHelpJs"] is True
-    assert res["swCount"] == 33
+    assert res["swCount"] == EXPECTED_SW_PRECACHE_COUNT
 
 
-def test_t1_f6_02_six_video_chapter_chips_seek_current_time_and_guard_play() -> None:
-    res = run_node_esm(
-        r"""
-        const helpMod = await import("./views/help.js");
-        const doc = createTrackedMemoryDocument();
-        const root = doc.createElement("div");
-        doc.body.appendChild(root);
-        invokeRenderHelpView(helpMod, root, {}, doc);
-
-        const video = root.querySelector("#stride-help-video");
-        const chips = root.querySelectorAll(".help-chapter-chip");
-        const chipAttrs = chips.map((c) => c.getAttribute("data-chapter-seconds"));
-        const chipTexts = chips.map((c) => c.textContent);
-
-        const seeksWithoutPlay = [];
-        for (const chip of chips) {
-          chip.click();
-          seeksWithoutPlay.push(Number(video.currentTime));
-        }
-
-        let playCount = 0;
-        video.play = () => {
-          playCount += 1;
-          return Promise.resolve();
-        };
-        const seeksWithPlay = [];
-        for (const chip of chips) {
-          chip.click();
-          seeksWithPlay.push(Number(video.currentTime));
-        }
-
-        emitResult({ chipAttrs, chipTexts, seeksWithoutPlay, seeksWithPlay, playCount });
-        """
-    )
-    assert res["chipAttrs"] == ["0", "4.5", "9.5", "16", "21.5", "26"]
-    for idx, (label, _, _) in enumerate(EXPECTED_VIDEO_CHAPTERS):
-        assert label in res["chipTexts"][idx]
-    assert res["seeksWithoutPlay"] == [0.0, 4.5, 9.5, 16.0, 21.5, 26.0]
-    assert res["seeksWithPlay"] == [0.0, 4.5, 9.5, 16.0, 21.5, 26.0]
-    assert res["playCount"] == 6
-
-
-def test_t1_f6_03_eight_collapsible_details_articles_render_why_steps_and_formula_boxes() -> None:
+def test_t1_f6_03_nine_collapsible_details_articles_render_why_steps_and_formula_boxes() -> None:
     res = run_node_esm(
         r"""
         const { HELP_ARTICLES } = await import("./data/help_articles.js");
@@ -1230,10 +957,12 @@ def test_t1_f6_03_eight_collapsible_details_articles_render_why_steps_and_formul
         const detailsList = root.querySelectorAll("details");
         const detailMeta = detailsList.map((d) => {
           const art = articlesByDomId.get(d.id);
+          const summaryEl = d.querySelector("summary");
           const olEl = d.querySelector("ol");
           return {
             id: d.id,
-            hasSummary: Boolean(d.querySelector("summary")?.textContent?.trim()),
+            hasSummary: Boolean(summaryEl?.textContent?.trim()),
+            summaryButtons: summaryEl ? summaryEl.querySelectorAll("button").length : 0,
             hasOl: Boolean(olEl),
             stepCount: olEl ? olEl.querySelectorAll("li").length : 0,
             hasWhyItMatters: Boolean(art && d.textContent.includes(art.whyItMatters)),
@@ -1263,8 +992,9 @@ def test_t1_f6_03_eight_collapsible_details_articles_render_why_steps_and_formul
     assert [d["id"] for d in res["detailMeta"]] == expected_dom_ids
     for d in res["detailMeta"]:
         assert d["hasSummary"] is True, f"Missing <summary> in {d['id']}"
+        assert d["summaryButtons"] == 0, f"Forbidden <button> inside <summary> in {d['id']}"
         assert d["hasOl"] is True, f"Expected numbered <ol> step list in {d['id']}"
-        assert d["stepCount"] >= 2, f"Expected >= 2 <li> steps inside <ol> in {d['id']}"
+        assert d["stepCount"] >= 3, f"Expected >= 3 <li> steps inside <ol> in {d['id']}"
         assert d["hasWhyItMatters"] is True, f"Missing whyItMatters copy in {d['id']}"
         assert d["hasFormulaOrExample"] is True, f"Missing formulaOrExample copy in {d['id']}"
         assert len(d["text"]) >= 60
@@ -1322,7 +1052,7 @@ def test_t1_f6_04_instant_keyword_search_category_filter_chips_and_empty_state_r
         });
         """
     )
-    assert "help-article-hard-task-and-reasons" in res["afterTimerQuery"]
+    assert "help-article-discipline-score-and-hard-task" in res["afterTimerQuery"]
     assert len(res["afterTimerQuery"]) < 9
     assert res["afterNoMatch"] == 0
     assert res["hadResetBtn"] is True
@@ -1339,8 +1069,8 @@ def test_t1_f6_05_deep_link_article_id_auto_expands_target_details_and_375px_css
     assert re.search(r"overflow-x\s*:\s*clip", base_css)
 
     combined_help_css = views_css + "\n" + components_css
-    assert re.search(r"aspect-ratio\s*:\s*9\s*/\s*16", combined_help_css)
-    assert "max-height" in combined_help_css or "max-width" in combined_help_css
+    assert ".help-formula-box" in combined_help_css
+    assert "overflow-wrap" in combined_help_css
 
     def _find_base_mobile_help_width_violations(css_text: str) -> list[str]:
         cleaned = re.sub(r"/\*.*?\*/", "", css_text, flags=re.DOTALL)
@@ -1406,37 +1136,34 @@ def test_t1_f6_05_deep_link_article_id_auto_expands_target_details_and_375px_css
 
 
 # ===========================================================================
-# F7: Top-Bar `?` Entry, `Me` Launcher Card & Non-Tab `"help"` Routing — 5 Tests (M3)
+# F7: Top-Bar `?` Entry, `Me` Launcher Card & Non-Tab `"help"` Routing — 4 Tests (M3)
 # ===========================================================================
 
 
-def test_t1_f7_01_index_and_prototype_shells_mount_topbar_help_button_preserving_html_invariants(
+def test_t1_f7_01_index_shell_mounts_topbar_help_button_and_unknown_html_returns_404(
     anon_client: StrideE2EClient,
 ) -> None:
+    assert sorted(p.name for p in STATIC_DIR.glob("*.html")) == ["index.html"]
     index_res = anon_client.get("/")
-    proto_res = anon_client.get("/prototype.html")
-    assert index_res.status_code == 200 and proto_res.status_code == 200
+    assert index_res.status_code == 200
 
     idx_parser = _ShellHtmlInspector()
     idx_parser.feed(index_res.text)
-    proto_parser = _ShellHtmlInspector()
-    proto_parser.feed(proto_res.text)
 
-    for label, p in (("index.html", idx_parser), ("prototype.html", proto_parser)):
-        assert p.topbar_attrs is not None, f"Missing #app-topbar in {label}"
-        assert p.help_btn_attrs is not None, f"Missing #help-open-btn in {label}"
-        assert p.help_btn_in_topbar is True, f"#help-open-btn must sit inside #app-topbar in {label}"
-        assert p.help_btn_attrs.get("type") == "button"
-        assert "icon-pill-btn" in p.help_btn_attrs.get("class", "")
-        assert p.help_btn_attrs.get("aria-label") == "Open Help and 30-second video guide"
-        assert p.h1_count == 1
-        assert p.inline_style_attrs == 0
-        assert p.inline_event_attrs == 0
-        assert p.inline_script_blocks == 0
-        assert p.style_tags == 0
+    assert idx_parser.topbar_attrs is not None, "Missing #app-topbar in index.html"
+    assert idx_parser.help_btn_attrs is not None, "Missing #help-open-btn in index.html"
+    assert idx_parser.help_btn_in_topbar is True, "#help-open-btn must sit inside #app-topbar"
+    assert idx_parser.help_btn_attrs.get("type") == "button"
+    assert "icon-pill-btn" in idx_parser.help_btn_attrs.get("class", "")
+    assert idx_parser.help_btn_attrs.get("aria-label") == "Open Help Center"
+    assert idx_parser.h1_count == 1
+    assert idx_parser.inline_style_attrs == 0
+    assert idx_parser.inline_event_attrs == 0
+    assert idx_parser.inline_script_blocks == 0
+    assert idx_parser.style_tags == 0
 
-    assert len(proto_parser.non_fragment_links) == 7
-    assert len(set(proto_parser.non_fragment_links)) == 7
+    unknown_res = anon_client.get("/unknown-shell.html")
+    assert unknown_res.status_code == 404
 
 
 def test_t1_f7_02_store_and_router_keep_five_tabs_while_routing_help_and_previous_tab() -> None:
@@ -1456,10 +1183,10 @@ def test_t1_f7_02_store_and_router_keep_five_tabs_while_routing_help_and_previou
           },
         });
 
-        await router.navigate("plan");
-        const afterPlan = { ...store.getState() };
+        await router.navigate("checkins");
+        const afterCheckins = { ...store.getState() };
 
-        await router.navigate("help", { articleId: "master-plan-and-capacity" });
+        await router.navigate("help", { articleId: "checkins-and-diagnosis" });
         const afterHelp = { ...store.getState() };
         const headingOnHelp = doc.getElementById("app-page-title").textContent;
         const activeNavCountOnHelp = doc
@@ -1474,7 +1201,7 @@ def test_t1_f7_02_store_and_router_keep_five_tabs_while_routing_help_and_previou
           tabIds: TAB_IDS,
           initPrev: init.previousTab,
           initArt: init.activeHelpArticleId,
-          afterPlanTab: afterPlan.activeTab,
+          afterCheckinsTab: afterCheckins.activeTab,
           afterHelpTab: afterHelp.activeTab,
           afterHelpPrev: afterHelp.previousTab,
           afterHelpArt: afterHelp.activeHelpArticleId,
@@ -1484,14 +1211,14 @@ def test_t1_f7_02_store_and_router_keep_five_tabs_while_routing_help_and_previou
         });
         """
     )
-    assert res["tabIds"] == ["today", "plan", "goals", "family", "me"]
+    assert res["tabIds"] == ["today", "goals", "checkins", "family", "me"]
     assert res["initPrev"] == "today"
     assert res["initArt"] is None
-    assert res["afterPlanTab"] == "plan"
+    assert res["afterCheckinsTab"] == "checkins"
     assert res["afterHelpTab"] == "help"
-    assert res["afterHelpPrev"] == "plan"
-    assert res["afterHelpArt"] == "master-plan-and-capacity"
-    assert res["headingOnHelp"] == "Help & 30s Video Guide"
+    assert res["afterHelpPrev"] == "checkins"
+    assert res["afterHelpArt"] == "checkins-and-diagnosis"
+    assert res["headingOnHelp"] == "Help Center"
     assert res["activeNavCountOnHelp"] == 0
     assert res["afterInvalid"] == "today"
 
@@ -1527,10 +1254,14 @@ def test_t1_f7_03_me_view_renders_form_free_help_launcher_card_opening_help_cent
         const btn = root.querySelector("#me-open-help-btn");
         btn?.click();
         const forms = root.querySelectorAll("form");
+        const helpCard = btn?.parentNode?.parentNode || root;
         emitResult({
           hasBtn: Boolean(btn),
+          btnText: btn?.textContent?.trim() || "",
+          helpCardText: helpCard?.textContent || "",
           formCount: forms.length,
-          form0HasActiveStart: Boolean(forms[0]?.querySelector("#me-active-start")),
+          form0HasWeeklyCapacity: Boolean(forms[0]?.querySelector("#me-weekly-capacity")),
+          form0HasDriftThreshold: Boolean(forms[0]?.querySelector("#me-drift-threshold")),
           form1HasCatName: Boolean(forms[1]?.querySelector("#me-category-name")),
           helpCalls,
         });
@@ -1538,8 +1269,13 @@ def test_t1_f7_03_me_view_renders_form_free_help_launcher_card_opening_help_cent
         payload={"me": me_payload},
     )
     assert res["hasBtn"] is True
+    assert res["btnText"] == "Open Help Center"
+    assert "Help Center" in res["helpCardText"]
+    assert "9 guides" in res["helpCardText"]
+    assert "30s" not in res["helpCardText"].lower()
     assert res["formCount"] == 2
-    assert res["form0HasActiveStart"] is True
+    assert res["form0HasWeeklyCapacity"] is True
+    assert res["form0HasDriftThreshold"] is True
     assert res["form1HasCatName"] is True
     assert res["helpCalls"] == [None]
 
@@ -1562,7 +1298,8 @@ def test_t1_f7_04_live_pwa_main_js_topbar_and_me_card_navigate_to_help_and_back_
         doc.getElementById("help-open-btn").click();
         await flushAsync();
         const helpTitleA = doc.getElementById("app-page-title").textContent;
-        const hasVideoA = Boolean(doc.getElementById("stride-help-video"));
+        const videoCountA = doc.querySelectorAll("video").length;
+        const cardCountA = doc.querySelectorAll(".help-article-card").length;
         const navActiveA = doc
           .getElementById("primary-nav")
           .querySelectorAll("[data-tab]")
@@ -1582,99 +1319,35 @@ def test_t1_f7_04_live_pwa_main_js_topbar_and_me_card_navigate_to_help_and_back_
         const backToMe =
           doc.getElementById("nav-tab-me").getAttribute("aria-current") === "page";
 
-        emitResult({ helpTitleA, hasVideoA, navActiveA, backToGoals, helpTitleB, backToMe });
+        emitResult({
+          helpTitleA,
+          videoCountA,
+          cardCountA,
+          navActiveA,
+          backToGoals,
+          helpTitleB,
+          backToMe,
+        });
         """,
         payload=snapshot,
     )
     assert res == {
-        "helpTitleA": "Help & 30s Video Guide",
-        "hasVideoA": True,
+        "helpTitleA": "Help Center",
+        "videoCountA": 0,
+        "cardCountA": 9,
         "navActiveA": 0,
         "backToGoals": True,
-        "helpTitleB": "Help & 30s Video Guide",
+        "helpTitleB": "Help Center",
         "backToMe": True,
     }
 
 
-def test_t1_f7_05_prototype_shell_topbar_and_me_card_navigate_to_help_and_back_offline() -> None:
-    res = run_node_esm(
-        r"""
-        const { bootPrototype } = await import("./prototype.js");
-        globalThis.fetch = () => {
-          throw new Error("prototype.html must execute strictly offline with zero network calls");
-        };
-        const doc = hydrateHtmlShell("../prototype.html");
-        const win = createMockWindow();
-        bootPrototype(doc, win);
-
-        doc.querySelector('[data-tab="family"]').click();
-        doc.getElementById("help-open-btn").click();
-        const titleA = doc.getElementById("page-heading").textContent;
-        const helpPanelEl = doc.getElementById("panel-help");
-        const helpVideoEl = doc.getElementById("stride-help-video");
-        const helpBackEl = doc.getElementById("help-back-btn");
-        const panelHelpVis =
-          Boolean(helpVideoEl && !isElementHidden(helpVideoEl)) &&
-          Boolean(helpBackEl && !isElementHidden(helpBackEl)) &&
-          (!helpPanelEl || !isElementHidden(helpPanelEl));
-        const familyHiddenOnHelp = isElementHidden(doc.getElementById("panel-family"));
-        const detailsCount = getVisibleDetails(helpPanelEl || doc.body).filter((d) =>
-          String(d.id || "").startsWith("help-article-")
-        ).length;
-        helpBackEl.click();
-        const backFamilyVis =
-          !isElementHidden(doc.getElementById("panel-family")) &&
-          isElementHidden(doc.getElementById("stride-help-video"));
-
-        doc.querySelector('[data-tab="me"]').click();
-        doc.getElementById("me-open-help-btn").click();
-        const titleB = doc.getElementById("page-heading").textContent;
-        doc.getElementById("help-back-btn").click();
-        const backMeVis = !isElementHidden(doc.getElementById("panel-me"));
-
-        // Minimal synthetic DOM without #panel-help
-        const minDoc = createTrackedMemoryDocument();
-        const main = el("main", { id: "main-content" }, [
-          el("h1", { id: "page-heading" }, [], minDoc),
-          el("section", { id: "panel-today" }, [], minDoc),
-          el("section", { id: "panel-plan", hidden: true }, [], minDoc),
-          el("section", { id: "panel-goals", hidden: true }, [], minDoc),
-          el("section", { id: "panel-family", hidden: true }, [], minDoc),
-          el("section", { id: "panel-me", hidden: true }, [], minDoc),
-        ], minDoc);
-        minDoc.body.appendChild(main);
-        bootPrototype(minDoc, win);
-
-        emitResult({
-          titleA,
-          panelHelpVis,
-          familyHiddenOnHelp,
-          detailsCount,
-          backFamilyVis,
-          titleB,
-          backMeVis,
-          minBooted: minDoc.documentElement.getAttribute("data-proto-booted") === "true",
-        });
-        """
-    )
-    assert res == {
-        "titleA": "Help & 30s Video Guide",
-        "panelHelpVis": True,
-        "familyHiddenOnHelp": True,
-        "detailsCount": 9,
-        "backFamilyVis": True,
-        "titleB": "Help & 30s Video Guide",
-        "backMeVis": True,
-        "minBooted": True,
-    }
-
-
 # ===========================================================================
-# F8: Restrained 12 `?` Topics (`13` Mounts), `README.md`, Licensing & Demo Boundary — 6 Tests (M3)
+# F8: Restrained 11 `?` Topics (`12` Mounts), `README.md`, Licensing & Demo Boundary — 6 Tests (M3)
 # ===========================================================================
 
 
-def _seed_all_ten_tooltip_mechanics(
+def _seed_all_tooltip_mechanics(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
@@ -1684,7 +1357,7 @@ def _seed_all_ten_tooltip_mechanics(
     today_date = auth_client.get("/api/today").json()["local_date"]
 
     act_res = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": work_id, "kind": "duration", "daily_target": 60},
     )
     assert act_res.status_code == 200, act_res.text
@@ -1756,7 +1429,7 @@ def test_t1_f8_01_today_and_quick_log_sheet_mount_exact_four_mechanics_with_uniq
     cats = auth_client.category_map()
     work_id = cats["Core work"]["category_id"]
     auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Deep work", "category_id": work_id, "kind": "duration", "daily_target": 60},
     )
     today_no_hard = auth_client.get("/api/today").json()
@@ -1825,7 +1498,7 @@ def test_t1_f8_01_today_and_quick_log_sheet_mount_exact_four_mechanics_with_uniq
             "categories": list(cats.values()),
         },
     )
-    expected_today = ["discipline-score", "hard-task-timer", "pace-and-catch-up", "quick-logging"]
+    expected_today = ["discipline-score", "execution-reality", "hard-task-timer", "quick-logging"]
     assert res["topicsNoHard"] == expected_today
     assert res["topicsWithHard"] == expected_today
     assert res["sheetTopics"] == ["quick-logging"]
@@ -1833,7 +1506,7 @@ def test_t1_f8_01_today_and_quick_log_sheet_mount_exact_four_mechanics_with_uniq
     assert res["totalIds"] == res["uniqueIds"]
 
 
-def test_t1_f8_02_plan_goals_family_and_me_mount_exact_six_remaining_mechanics(
+def test_t1_f8_02_checkins_goals_family_and_me_mount_exact_seven_remaining_mechanics(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
@@ -1873,14 +1546,15 @@ def test_t1_f8_02_plan_goals_family_and_me_mount_exact_six_remaining_mechanics(
     )
     assert req_res.status_code == 200, req_res.text
 
-    plan_pop = auth_client.get("/api/plan?period=today").json()
-    goals_pop = auth_client.get("/api/goals").json()
-    fam_pop = auth_client.get("/api/family").json()
-    me_pop = auth_client.get("/api/me").json()
+    snap = capture_live_api_snapshot(auth_client)
+    checkins_pop = snap["checkins"]
+    goals_pop = snap["goals"]
+    fam_pop = snap["family"]
+    me_pop = snap["me"]
 
     res = run_node_esm(
         r"""
-        const { renderPlanView } = await import("./views/plan.js");
+        const { renderCheckinsView } = await import("./views/checkins.js");
         const { renderGoalsView } = await import("./views/goals.js");
         const { renderFamilyView } = await import("./views/family.js");
         const { renderMeView } = await import("./views/me.js");
@@ -1896,7 +1570,7 @@ def test_t1_f8_02_plan_goals_family_and_me_mount_exact_six_remaining_mechanics(
         }
 
         emitResult({
-          plan: topicsIn(renderPlanView, PAYLOAD.planPop),
+          checkins: topicsIn(renderCheckinsView, PAYLOAD.checkinsPop),
           goalsEmpty: topicsIn(renderGoalsView, PAYLOAD.goalsEmpty),
           goalsPop: topicsIn(renderGoalsView, PAYLOAD.goalsPop),
           famEmpty: topicsIn(renderFamilyView, PAYLOAD.famEmpty),
@@ -1905,7 +1579,7 @@ def test_t1_f8_02_plan_goals_family_and_me_mount_exact_six_remaining_mechanics(
         });
         """,
         payload={
-            "planPop": plan_pop,
+            "checkinsPop": checkins_pop,
             "goalsEmpty": goals_empty,
             "goalsPop": goals_pop,
             "famEmpty": fam_empty,
@@ -1913,14 +1587,13 @@ def test_t1_f8_02_plan_goals_family_and_me_mount_exact_six_remaining_mechanics(
             "mePop": me_pop,
         },
     )
-    assert res["plan"] == [
-        "capacity-strip",
-        "cue-stack-and-swap",
-        "master-time-budget",
+    assert res["checkins"] == [
+        "checkpoints-and-diagnosis",
+        "if-then-and-recovery",
         "sunday-weekly-review",
     ]
-    assert res["goalsEmpty"] == ["identity-and-plateau", "outcome-metrics"]
-    assert res["goalsPop"] == ["identity-and-plateau", "outcome-metrics"]
+    assert res["goalsEmpty"] == ["objectives-and-phases", "weekly-capacity"]
+    assert res["goalsPop"] == ["objectives-and-phases", "weekly-capacity"]
     assert res["famEmpty"] == ["task-requests"]
     assert res["famPop"] == ["task-requests"]
     assert res["me"] == ["points-freezes-sharing"]
@@ -1930,13 +1603,13 @@ def test_t1_f8_03_zero_help_tooltips_on_obvious_controls_navigation_or_theme_swi
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
-    _seed_all_ten_tooltip_mechanics(e2e_harness, auth_client)
+    _seed_all_tooltip_mechanics(e2e_harness, auth_client)
     snapshot = capture_live_api_snapshot(auth_client)
 
     res = run_node_esm(
         r"""
         const { renderTodayView } = await import("./views/today.js");
-        const { renderPlanView } = await import("./views/plan.js");
+        const { renderCheckinsView } = await import("./views/checkins.js");
         const { renderGoalsView } = await import("./views/goals.js");
         const { renderFamilyView } = await import("./views/family.js");
         const { renderMeView } = await import("./views/me.js");
@@ -1944,15 +1617,15 @@ def test_t1_f8_03_zero_help_tooltips_on_obvious_controls_navigation_or_theme_swi
 
         const doc = hydrateHtmlShell("../index.html");
         const cToday = doc.createElement("section");
-        const cPlan = doc.createElement("section");
+        const cCheckins = doc.createElement("section");
         const cGoals = doc.createElement("section");
         const cFamily = doc.createElement("section");
         const cMe = doc.createElement("section");
-        for (const c of [cToday, cPlan, cGoals, cFamily, cMe]) doc.body.appendChild(c);
+        for (const c of [cToday, cCheckins, cGoals, cFamily, cMe]) doc.body.appendChild(c);
 
         const sharedState = { meData: PAYLOAD.me, todayData: PAYLOAD.today };
         renderTodayView(cToday, { data: PAYLOAD.today, state: sharedState, actions: {}, doc });
-        renderPlanView(cPlan, { data: PAYLOAD.plan, state: sharedState, actions: {}, doc });
+        renderCheckinsView(cCheckins, { data: PAYLOAD.checkins, state: sharedState, actions: {}, doc });
         renderGoalsView(cGoals, { data: PAYLOAD.goals, state: sharedState, actions: {}, doc });
         renderFamilyView(cFamily, { data: PAYLOAD.family, state: sharedState, actions: {}, doc });
         renderMeView(cMe, { data: PAYLOAD.me, state: sharedState, actions: {}, doc });
@@ -1988,8 +1661,8 @@ def test_t1_f8_03_zero_help_tooltips_on_obvious_controls_navigation_or_theme_swi
         payload=snapshot,
     )
     assert res == {
-        "totalMounts": 13,
-        "uniqueTopicCount": 12,
+        "totalMounts": 12,
+        "uniqueTopicCount": 11,
         "navTips": 0,
         "topbarTips": 0,
         "pillRowTips": 0,
@@ -1997,11 +1670,11 @@ def test_t1_f8_03_zero_help_tooltips_on_obvious_controls_navigation_or_theme_swi
     }
 
 
-def test_t1_f8_04_end_to_end_deep_link_from_all_ten_contextual_tooltips_into_expanded_help_articles(
+def test_t1_f8_04_end_to_end_deep_link_from_all_twelve_contextual_tooltips_into_expanded_help_articles(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
-    _seed_all_ten_tooltip_mechanics(e2e_harness, auth_client)
+    _seed_all_tooltip_mechanics(e2e_harness, auth_client)
     snapshot = capture_live_api_snapshot(auth_client)
     res = run_node_esm(
         r"""
@@ -2014,16 +1687,15 @@ def test_t1_f8_04_end_to_end_deep_link_from_all_ten_contextual_tooltips_into_exp
 
         const planSteps = [
           { tab: "today", inSheet: false, topic: "discipline-score" },
-          { tab: "today", inSheet: false, topic: "pace-and-catch-up" },
+          { tab: "today", inSheet: false, topic: "execution-reality" },
           { tab: "today", inSheet: false, topic: "hard-task-timer" },
           { tab: "today", inSheet: false, topic: "quick-logging" },
           { tab: "today", inSheet: true, topic: "quick-logging" },
-          { tab: "plan", inSheet: false, topic: "capacity-strip" },
-          { tab: "plan", inSheet: false, topic: "cue-stack-and-swap" },
-          { tab: "plan", inSheet: false, topic: "master-time-budget" },
-          { tab: "plan", inSheet: false, topic: "sunday-weekly-review" },
-          { tab: "goals", inSheet: false, topic: "outcome-metrics" },
-          { tab: "goals", inSheet: false, topic: "identity-and-plateau" },
+          { tab: "goals", inSheet: false, topic: "objectives-and-phases" },
+          { tab: "goals", inSheet: false, topic: "weekly-capacity" },
+          { tab: "checkins", inSheet: false, topic: "checkpoints-and-diagnosis" },
+          { tab: "checkins", inSheet: false, topic: "if-then-and-recovery" },
+          { tab: "checkins", inSheet: false, topic: "sunday-weekly-review" },
           { tab: "family", inSheet: false, topic: "task-requests" },
           { tab: "me", inSheet: false, topic: "points-freezes-sharing" },
         ];
@@ -2050,8 +1722,7 @@ def test_t1_f8_04_end_to_end_deep_link_from_all_ten_contextual_tooltips_into_exp
           await flushAsync();
 
           const sheetClosed = !doc.getElementById("quick-log-sheet").open;
-          const onHelpTitle =
-            doc.getElementById("app-page-title").textContent === "Help & 30s Video Guide";
+          const onHelpTitle = doc.getElementById("app-page-title").textContent === "Help Center";
           const detailsEl = doc.getElementById(`help-article-${expectedArt}`);
           const articleExpanded = Boolean(
             detailsEl && detailsEl.open === true && detailsEl.hasAttribute("open")
@@ -2075,7 +1746,7 @@ def test_t1_f8_04_end_to_end_deep_link_from_all_ten_contextual_tooltips_into_exp
         """,
         payload={"snapshot": snapshot, "tooltipMap": EXPECTED_TOOLTIP_MAP},
     )
-    assert len(res["results"]) == 13
+    assert len(res["results"]) == 12
     for item in res["results"]:
         assert item["sheetClosed"] is True, f"Sheet remained open for {item}"
         assert item["onHelpTitle"] is True, f"Did not navigate to Help for {item}"
@@ -2083,21 +1754,23 @@ def test_t1_f8_04_end_to_end_deep_link_from_all_ten_contextual_tooltips_into_exp
         assert item["returnedToTab"] is True, f"Did not return to prior tab for {item}"
 
 
-def test_t1_f8_05_stride_readme_documents_help_center_tooltips_media_src_csp_and_hyperframes_build() -> None:
+def test_t1_f8_05_stride_readme_and_repo_hygiene_enforce_clean_boundaries() -> None:
     readme_path = STRIDE_ROOT / "README.md"
     assert readme_path.is_file()
     text = readme_path.read_text(encoding="utf-8")
     lower = text.lower()
-    assert "help" in lower and ("30s" in lower or "video" in lower)
+    assert "help" in lower
     assert "tooltip" in lower or "popover" in lower
-    assert "render_hyperframes.mjs" in text and "stride_explainer_30s.html" in text
-    assert "stride-overview-30s.mp4" in text
-    assert "media-src 'self'" in text
+    assert "media-src 'self'" in text or "script-src 'self'" in text
     for needle in FORBIDDEN_BOUNDARY_NEEDLES:
         hay = lower if "@" in needle else text
         assert needle not in hay, f"Forbidden boundary token in {readme_path}"
     for private_prefix in (".gemini/", ".agents/", "_agents/", "AGENTS.md", "GEMINI.md"):
         assert f"]({private_prefix}" not in text
+
+    assert sorted(p.name for p in STATIC_DIR.glob("*.html")) == ["index.html"]
+    assert not (STATIC_DIR / "media").exists()
+    assert not (STRIDE_ROOT / "video").exists()
 
 
 def test_t1_f8_06_full_node_suite_apache_headers_and_untouched_demo_regression(
@@ -2109,8 +1782,8 @@ def test_t1_f8_06_full_node_suite_apache_headers_and_untouched_demo_regression(
         int(m.group(1))
         for m in re.finditer(r"(?:ℹ|#)\s*pass\s+(\d+)", all_proc.stdout)
     ]
-    assert pass_counts and pass_counts[-1] >= 68, (
-        f"Expected >= 68 passed Node tests (> 60 baseline), got:\n{all_proc.stdout}"
+    assert pass_counts and pass_counts[-1] >= 90, (
+        f"Expected >= 90 passed Node tests, got:\n{all_proc.stdout}"
     )
     help_proc = node_test_runner.run_matching("help_and_tooltips")
     assert help_proc.returncode == 0

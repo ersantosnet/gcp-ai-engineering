@@ -4,16 +4,16 @@
 import { clearChildren, el, renderNavIcon } from "./ui/dom.js";
 import { formatDisplayDate, formatPoints } from "./ui/format.js";
 
-export const TAB_IDS = ["today", "plan", "goals", "family", "me"];
+export const TAB_IDS = ["today", "goals", "checkins", "family", "me"];
 
 const TAB_TITLES = {
   signin: "Sign in to Stride",
   today: "Today",
-  plan: "Master Plan",
-  goals: "Goals & Results",
-  family: "Family & Inbox",
-  me: "Me & Discipline",
-  help: "Help & 30s Video Guide",
+  goals: "Objectives",
+  checkins: "Check-ins",
+  family: "Family",
+  me: "Me",
+  help: "Help Center",
 };
 
 export function hydrateNavIcons(doc = globalThis.document) {

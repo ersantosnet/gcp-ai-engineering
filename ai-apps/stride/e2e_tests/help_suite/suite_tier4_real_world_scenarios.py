@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Tier 4 real-world longitudinal onboarding + domain E2E scenarios (6 functions / 8 items)."""
+"""Tier 4 real-world longitudinal onboarding + domain E2E scenarios."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def _set_channels(client: StrideE2EClient, channels: list[str]) -> None:
 
 
 @pytest.mark.parametrize("backend_name", ["sqlite", "firestore"])
-def test_help_t4_scenario_01_first_day_onboarding_video_tour_and_100pct_master_plan_setup(
+def test_help_t4_scenario_01_first_day_onboarding_help_tour_and_execution_setup(
     backend_name: str,
     make_harness: Callable[..., E2EHarness],
 ) -> None:
@@ -61,12 +61,14 @@ def test_help_t4_scenario_01_first_day_onboarding_video_tour_and_100pct_master_p
 
     cats = ana.category_map()
     assert set(cats.keys()) == {"Core work", "Housekeeping", "Self-improvement", "Other"}
-    plan_init = ana.get("/api/plan?period=today").json()
-    assert plan_init["budget"]["tracked_hours_per_day"] == 10.0
-    assert sorted(a["percent"] for a in plan_init["budget"]["allocations"]) == [10.0, 20.0, 30.0, 40.0]
+    assert ana.get("/api/plan?period=today").status_code == 404
+    assert ana.post("/api/plan/budget", json={"tracked_hours_per_day": 10.0}).status_code == 404
+    me_init = ana.get("/api/me").json()
+    assert me_init["weekly_capacity_hours"] == 15.0
     today_07 = ana.get("/api/today").json()
-    assert today_07["pace"]["elapsed_fraction"] == 0.0
-    assert today_07["pace"]["expected_minutes"] == 0
+    assert "pace" not in today_07
+    assert today_07["execution_reality"]["planned_actions"] == 0
+    assert today_07["execution_reality"]["done_actions"] == 0
 
     index_html = ana.get("/").text
     with live_stride_http_bridge(ana) as base_url:
@@ -81,118 +83,72 @@ def test_help_t4_scenario_01_first_day_onboarding_video_tour_and_100pct_master_p
 
             doc.getElementById("help-open-btn").click();
             await flushAsync();
-            const onHelp = doc.getElementById("app-page-title").textContent === "Help & 30s Video Guide";
-            const video = doc.getElementById("stride-help-video");
-            const track = video.querySelector("track");
-            const videoOk =
-              video.hasAttribute("controls") &&
-              video.hasAttribute("playsinline") &&
-              video.getAttribute("preload") === "metadata" &&
-              video.getAttribute("poster") === "/static/media/stride-overview-poster.png" &&
-              track.getAttribute("src") === "/static/media/stride-overview-30s.vtt" &&
-              track.hasAttribute("default");
-
-            doc.querySelector('[data-chapter-seconds="0"]').click();
-            const t0 = Number(video.currentTime);
-            doc.querySelector('[data-chapter-seconds="26"]').click();
-            const t26 = Number(video.currentTime);
+            const onHelp = doc.getElementById("app-page-title").textContent === "Help Center";
+            const helpCardsOk =
+              doc.querySelectorAll(".help-article-card").length === 9 &&
+              doc.querySelectorAll("video").length === 0;
 
             const viewRoot = doc.getElementById("view-root");
             const search =
               viewRoot.querySelector("#help-search-input") || viewRoot.querySelectorAll("input")[0];
-            search.value = "unlogged";
+            search.value = "blueprint";
             search.dispatchEvent({ type: "input" });
             const matchedPlanArt = getVisibleDetails(viewRoot).find(
-              (d) => d.id === "help-article-master-plan-and-capacity"
+              (d) => d.id === "help-article-objectives-and-phases"
             );
-            const cites100AndUnlogged = Boolean(
+            const citesObjectives = Boolean(
               matchedPlanArt &&
-                matchedPlanArt.textContent.includes("100") &&
-                matchedPlanArt.textContent.toLowerCase().includes("unlogged")
+                matchedPlanArt.textContent.toLowerCase().includes("phases") &&
+                matchedPlanArt.textContent.toLowerCase().includes("blueprint")
             );
 
             doc.getElementById("help-back-btn").click();
             await flushAsync();
             const backToday = doc.getElementById("nav-tab-today").getAttribute("aria-current") === "page";
 
-            doc.getElementById("nav-tab-plan").click();
+            doc.getElementById("nav-tab-checkins").click();
             await flushAsync();
-            const capTip = viewRoot.querySelector('[data-help-trigger="capacity-strip"]');
-            capTip.click();
-            const budgetTip = viewRoot.querySelector('[data-help-trigger="master-time-budget"]');
-            budgetTip.click();
+            const chkTip = viewRoot.querySelector('[data-help-trigger="checkpoints-and-diagnosis"]');
+            chkTip.click();
             doc
-              .getElementById(budgetTip.getAttribute("aria-controls"))
-              .querySelector('[data-help-article-link="master-plan-and-capacity"]')
+              .getElementById(chkTip.getAttribute("aria-controls"))
+              .querySelector('[data-help-article-link="checkins-and-diagnosis"]')
               .click();
             await flushAsync();
-            const planDeepExpanded = doc.getElementById("help-article-master-plan-and-capacity").open === true;
+            const checkinsDeepExpanded = doc.getElementById("help-article-checkins-and-diagnosis").open === true;
             doc.getElementById("help-back-btn").click();
             await flushAsync();
-            const backPlan = doc.getElementById("nav-tab-plan").getAttribute("aria-current") === "page";
+            const backCheckins = doc.getElementById("nav-tab-checkins").getAttribute("aria-current") === "page";
 
             emitResult({
               onHelp,
-              videoOk,
-              t0,
-              t26,
-              cites100AndUnlogged,
+              helpCardsOk,
+              citesObjectives,
               backToday,
-              planDeepExpanded,
-              backPlan,
+              checkinsDeepExpanded,
+              backCheckins,
             });
             """,
             payload={"baseUrl": base_url, "html": index_html},
         )
     assert tour == {
         "onHelp": True,
-        "videoOk": True,
-        "t0": 0.0,
-        "t26": 26.0,
-        "cites100AndUnlogged": True,
+        "helpCardsOk": True,
+        "citesObjectives": True,
         "backToday": True,
-        "planDeepExpanded": True,
-        "backPlan": True,
+        "checkinsDeepExpanded": True,
+        "backCheckins": True,
     }
 
     work_id = cats["Core work"]["category_id"]
-    house_id = cats["Housekeeping"]["category_id"]
     self_id = cats["Self-improvement"]["category_id"]
-    other_id = cats["Other"]["category_id"]
 
-    assert (
-        ana.post(
-            "/api/plan/budget",
-            json={
-                "tracked_hours_per_day": 10.0,
-                "allocations": [
-                    {"category_id": work_id, "percent": 40.0},
-                    {"category_id": house_id, "percent": 20.0},
-                    {"category_id": self_id, "percent": 20.0},
-                    {"category_id": other_id, "percent": 10.0},
-                ],
-            },
-        ).status_code
-        == 422
-    )
-    assert (
-        ana.post(
-            "/api/plan/budget",
-            json={
-                "tracked_hours_per_day": 10.0,
-                "allocations": [
-                    {"category_id": work_id, "percent": 45.0},
-                    {"category_id": house_id, "percent": 25.0},
-                    {"category_id": self_id, "percent": 20.0},
-                    {"category_id": other_id, "percent": 10.0},
-                ],
-            },
-        ).status_code
-        == 200
-    )
+    assert ana.post("/api/me/capacity", json={"weekly_capacity_hours": 0.5}).status_code == 422
+    cap_res = ana.post("/api/me/capacity", json={"weekly_capacity_hours": 15.0})
+    assert cap_res.status_code == 200, cap_res.text
 
     r_deep = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep work",
             "category_id": work_id,
@@ -204,7 +160,7 @@ def test_help_t4_scenario_01_first_day_onboarding_video_tour_and_100pct_master_p
     assert r_deep.status_code == 200
     deep = r_deep.json()["activity"]
     r_gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": self_id,
@@ -217,12 +173,11 @@ def test_help_t4_scenario_01_first_day_onboarding_video_tour_and_100pct_master_p
     assert r_gym.status_code == 200
     gym = r_gym.json()["activity"]
 
-    plan_after = ana.get("/api/plan?period=today").json()
-    mon_cap = next(d for d in plan_after["capacity_strip"] if d["date"] == "2026-11-16")
-    assert mon_cap["committed_minutes"] == 240
-    assert mon_cap["budget_minutes"] == 600
-    assert mon_cap["overloaded"] is False
-    assert plan_after["plan_vs_actual"]["unlogged_minutes"] == 600
+    chk_after = ana.get("/api/checkins?period=this_week").json()
+    assert chk_after["weekly_capacity"]["total_committed_minutes"] == 1260
+    assert chk_after["weekly_capacity"]["over_capacity"] is True
+    assert ana.post("/api/me/capacity", json={"weekly_capacity_hours": 24.0}).status_code == 200
+    assert ana.get("/api/checkins?period=this_week").json()["weekly_capacity"]["over_capacity"] is False
 
     harness.clock.set_local("2026-11-16", "14:30", "America/Sao_Paulo")
     with live_stride_http_bridge(ana) as base_url2:
@@ -236,14 +191,14 @@ def test_help_t4_scenario_01_first_day_onboarding_video_tour_and_100pct_master_p
             await flushAsync();
 
             const viewRoot = doc.getElementById("view-root");
-            const paceTip = viewRoot.querySelector('[data-help-trigger="pace-and-catch-up"]');
+            const paceTip = viewRoot.querySelector('[data-help-trigger="execution-reality"]');
             paceTip.click();
             doc
               .getElementById(paceTip.getAttribute("aria-controls"))
-              .querySelector('[data-help-article-link="pace-and-core-loop"]')
+              .querySelector('[data-help-article-link="flexible-frequencies-and-urgency"]')
               .click();
             await flushAsync();
-            const paceArtOpen = doc.getElementById("help-article-pace-and-core-loop").open === true;
+            const paceArtOpen = doc.getElementById("help-article-flexible-frequencies-and-urgency").open === true;
             doc.getElementById("help-back-btn").click();
             await flushAsync();
             emitResult({ paceArtOpen });
@@ -253,10 +208,10 @@ def test_help_t4_scenario_01_first_day_onboarding_video_tour_and_100pct_master_p
     assert pace_ui["paceArtOpen"] is True
 
     mid_today = ana.get("/api/today").json()
-    assert mid_today["pace"]["elapsed_fraction"] == 0.5
-    assert mid_today["pace"]["expected_minutes"] == 300
-    assert mid_today["pace"]["status"] == "behind"
-    assert mid_today["pace"]["catch_up_step"]["category_name"] == "Core work"
+    assert mid_today["execution_reality"]["planned_actions"] == 11
+    assert mid_today["execution_reality"]["done_actions"] == 0
+    assert mid_today["execution_reality"]["remaining_actions"] == 11
+    assert mid_today["execution_reality"]["next_best_action"] is not None
 
     r_dw_log = ana.post(
         "/api/log",
@@ -280,8 +235,9 @@ def test_help_t4_scenario_01_first_day_onboarding_video_tour_and_100pct_master_p
     assert r_gym_log.status_code == 200
     after_today = ana.get("/api/today").json()
     me_after = ana.get("/api/me").json()
-    assert after_today["pace"]["logged_minutes"] == 75
-    assert after_today["pace"]["unlogged_minutes"] == 525
+    cards = {a["activity_id"]: a for a in after_today["activities"]}
+    assert cards[deep["activity_id"]]["logged_today_minutes"] == 60
+    assert cards[gym["activity_id"]]["logged_today_minutes"] == 15
     assert me_after["total_points"] == 75 == me_after["score_events_total_check"]
 
 
@@ -294,7 +250,7 @@ def test_help_t4_scenario_02_bad_day_2min_minimum_streak_save_avoid_honesty_and_
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
 
     r_gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": self_id,
@@ -306,7 +262,7 @@ def test_help_t4_scenario_02_bad_day_2min_minimum_streak_save_avoid_honesty_and_
     assert r_gym.status_code == 200
     gym = r_gym.json()["activity"]
     r_ns = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No refined sugar",
             "category_id": self_id,
@@ -317,7 +273,7 @@ def test_help_t4_scenario_02_bad_day_2min_minimum_streak_save_avoid_honesty_and_
     assert r_ns.status_code == 200
     no_sugar = r_ns.json()["activity"]
     r_read = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Reading",
             "category_id": self_id,
@@ -403,14 +359,13 @@ def test_help_t4_scenario_02_bad_day_2min_minimum_streak_save_avoid_honesty_and_
               textLower.includes("slip") &&
               textLower.includes("late");
 
-            doc.querySelector('[data-chapter-seconds="4.5"]').click();
-            const seek45 = Number(doc.getElementById("stride-help-video").currentTime);
+            const zeroVideo = doc.querySelectorAll("video").length === 0;
 
             doc.getElementById("help-back-btn").click();
             await flushAsync();
             const backToday = doc.getElementById("nav-tab-today").getAttribute("aria-current") === "page";
 
-            emitResult({ sheetClosed, detailsOpen, explainsRules, seek45, backToday });
+            emitResult({ sheetClosed, detailsOpen, explainsRules, zeroVideo, backToday });
             """,
             payload={"baseUrl": base_url, "html": index_html},
         )
@@ -418,7 +373,7 @@ def test_help_t4_scenario_02_bad_day_2min_minimum_streak_save_avoid_honesty_and_
         "sheetClosed": True,
         "detailsOpen": True,
         "explainsRules": True,
-        "seek45": 4.5,
+        "zeroVideo": True,
         "backToday": True,
     }
 
@@ -670,11 +625,11 @@ def test_help_t4_scenario_03_procrastination_breaker_10min_hard_timer_2x_cap_and
             hTip.click();
             doc
               .getElementById(hTip.getAttribute("aria-controls"))
-              .querySelector('[data-help-article-link="hard-task-and-reasons"]')
+              .querySelector('[data-help-article-link="discipline-score-and-hard-task"]')
               .click();
             await flushAsync();
 
-            const details = doc.getElementById("help-article-hard-task-and-reasons");
+            const details = doc.getElementById("help-article-discipline-score-and-hard-task");
             const artOpen = details.open === true;
             const txt = details.textContent.toLowerCase();
             const hasTimerAndCap = txt.includes("10") && (txt.includes("20") || txt.includes("2x"));
@@ -686,13 +641,12 @@ def test_help_t4_scenario_03_procrastination_breaker_10min_hard_timer_2x_cap_and
               "real emergency",
             ].every((r) => txt.includes(r));
 
-            doc.querySelector('[data-chapter-seconds="9.5"]').click();
-            const seek95 = Number(doc.getElementById("stride-help-video").currentTime);
+            const zeroVideo = doc.querySelectorAll("video").length === 0;
 
             doc.getElementById("help-back-btn").click();
             await flushAsync();
             const backToday = doc.getElementById("nav-tab-today").getAttribute("aria-current") === "page";
-            emitResult({ artOpen, hasTimerAndCap, hasAll5Reasons, seek95, backToday });
+            emitResult({ artOpen, hasTimerAndCap, hasAll5Reasons, zeroVideo, backToday });
             """,
             payload={"baseUrl": base_url, "html": index_html},
         )
@@ -700,7 +654,7 @@ def test_help_t4_scenario_03_procrastination_breaker_10min_hard_timer_2x_cap_and
         "artOpen": True,
         "hasTimerAndCap": True,
         "hasAll5Reasons": True,
-        "seek95": 9.5,
+        "zeroVideo": True,
         "backToday": True,
     }
 
@@ -754,13 +708,13 @@ def test_help_t4_scenario_04_effort_linked_decreasing_weight_goal_47pct_and_cade
 
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
     r_gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 45},
     )
     assert r_gym.status_code == 200
     gym = r_gym.json()["activity"]
     r_ns = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No refined sugar",
             "category_id": self_id,
@@ -811,28 +765,27 @@ def test_help_t4_scenario_04_effort_linked_decreasing_weight_goal_47pct_and_cade
             doc.getElementById("nav-tab-goals").click();
             await flushAsync();
             const viewRoot = doc.getElementById("view-root");
-            const mTip = viewRoot.querySelector('[data-help-trigger="outcome-metrics"]');
+            const mTip = viewRoot.querySelector('[data-help-trigger="objectives-and-phases"]');
             mTip.click();
             doc
               .getElementById(mTip.getAttribute("aria-controls"))
-              .querySelector('[data-help-article-link="goals-and-measurements"]')
+              .querySelector('[data-help-article-link="objectives-and-phases"]')
               .click();
             await flushAsync();
 
-            const details = doc.getElementById("help-article-goals-and-measurements");
+            const details = doc.getElementById("help-article-objectives-and-phases");
             const artOpen = details.open === true;
             const txt = details.textContent.toLowerCase();
-            const citesAvoidAnd47 = txt.includes("avoid") && txt.includes("47");
-            doc.querySelector('[data-chapter-seconds="16"]').click();
-            const seek16 = Number(doc.getElementById("stride-help-video").currentTime);
+            const citesPhasesAndMeasures = txt.includes("phases") && txt.includes("5 measure");
+            const zeroVideo = doc.querySelectorAll("video").length === 0;
             doc.getElementById("help-back-btn").click();
             await flushAsync();
             const backGoals = doc.getElementById("nav-tab-goals").getAttribute("aria-current") === "page";
-            emitResult({ artOpen, citesAvoidAnd47, seek16, backGoals });
+            emitResult({ artOpen, citesPhasesAndMeasures, zeroVideo, backGoals });
             """,
             payload={"baseUrl": base_url, "html": index_html},
         )
-    assert pre_ui == {"artOpen": True, "citesAvoidAnd47": True, "seek16": 16.0, "backGoals": True}
+    assert pre_ui == {"artOpen": True, "citesPhasesAndMeasures": True, "zeroVideo": True, "backGoals": True}
 
     due_init = [d["metric_id"] for d in auth_client.get("/api/today").json()["due_measurements"]]
     assert metric["metric_id"] in due_init
@@ -980,16 +933,15 @@ def test_help_t4_scenario_05_privacy_first_household_counter_proposal_and_opt_in
             await flushAsync();
 
             const artOpen = doc.getElementById("help-article-family-and-privacy").open === true;
-            doc.querySelector('[data-chapter-seconds="21.5"]').click();
-            const seek215 = Number(doc.getElementById("stride-help-video").currentTime);
+            const zeroVideo = doc.querySelectorAll("video").length === 0;
             doc.getElementById("help-back-btn").click();
             await flushAsync();
             const backFamily = doc.getElementById("nav-tab-family").getAttribute("aria-current") === "page";
-            emitResult({ artOpen, seek215, backFamily });
+            emitResult({ artOpen, zeroVideo, backFamily });
             """,
             payload={"baseUrl": eri_url, "html": eri_html},
         )
-    assert fam_help == {"artOpen": True, "seek215": 21.5, "backFamily": True}
+    assert fam_help == {"artOpen": True, "zeroVideo": True, "backFamily": True}
 
     eri_cats = eri.category_map()
     eri_work = eri_cats["Core work"]["category_id"]
@@ -1043,7 +995,7 @@ def test_help_t4_scenario_05_privacy_first_household_counter_proposal_and_opt_in
     assert (
         eri.post(
             f"/api/family/requests/{r_pharm['request_id']}/decide",
-            json={"decision": "accept"},
+            json={"decision": "accept", "category_id": "cat_nonexistent_bad"},
         ).status_code
         == 422
     )
@@ -1059,13 +1011,9 @@ def test_help_t4_scenario_05_privacy_first_household_counter_proposal_and_opt_in
     spawned = resp_acc.json()["spawned_task"]
     assert spawned["sender_name"] == "Ana"
 
-    wed_cap = next(
-        d
-        for d in eri.get("/api/plan?period=today").json()["capacity_strip"]
-        if d["date"] == "2026-11-18"
-    )
-    assert wed_cap["committed_minutes"] == 590
-    assert wed_cap["overloaded"] is False
+    wk_cap = eri.get("/api/checkins?period=this_week").json()["weekly_capacity"]
+    assert wk_cap["total_committed_minutes"] == 590
+    assert wk_cap["over_capacity"] is False
 
     resp_done = eri.post(
         f"/api/tasks/{spawned['task_id']}/complete",
@@ -1158,7 +1106,7 @@ def test_help_t4_scenario_05_privacy_first_household_counter_proposal_and_opt_in
         assert still_private not in eri_card_optin
 
 
-def test_help_t4_scenario_06_iphone_pwa_offline_precache_outbox_reminders_and_online_mp4_range_streaming(
+def test_help_t4_scenario_06_iphone_pwa_offline_precache_outbox_reminders_and_strict_csp(
     e2e_harness: E2EHarness,
     anon_client: StrideE2EClient,
     auth_client: StrideE2EClient,
@@ -1205,7 +1153,7 @@ def test_help_t4_scenario_06_iphone_pwa_offline_precache_outbox_reminders_and_on
             search.value = "iPhone";
             search.dispatchEvent({ type: "input" });
             const pwaDetails = getVisibleDetails(viewRoot).find(
-              (d) => d.id === "help-article-iphone-pwa-and-reminders"
+              (d) => d.id === "help-article-pwa-offline-and-security"
             );
             const txt = pwaDetails ? pwaDetails.textContent.toLowerCase() : "";
             emitResult({
@@ -1234,17 +1182,10 @@ def test_help_t4_scenario_06_iphone_pwa_offline_precache_outbox_reminders_and_on
         _, _, bit_d, col_t, _, _, _ = struct.unpack(">IIBBBBB", icon_bytes[16:29])
         assert (bit_d, col_t) == (8, 6)
 
-    r_start = anon_client.get(
-        "/static/media/stride-overview-30s.mp4",
-        headers={"Range": "bytes=0-1023"},
-    )
-    assert r_start.status_code == 206 and r_start.content[4:8] == b"ftyp"
-    r_scrub = anon_client.get(
-        "/static/media/stride-overview-30s.mp4",
-        headers={"Range": "bytes=4096-8191"},
-    )
-    assert r_scrub.status_code == 206 and len(r_scrub.content) == 4096
-    assert "media-src 'self'" in r_scrub.headers.get("content-security-policy", "")
+    assert anon_client.get("/prototype.html").status_code == 404
+    assert anon_client.get("/static/media/stride-overview-30s.mp4").status_code == 404
+    manifest_csp = anon_client.get("/manifest.webmanifest").headers.get("content-security-policy", "")
+    assert "media-src 'self'" in manifest_csp
 
     sw_text = anon_client.get("/sw.js").text
     sw_check = run_node_esm(
@@ -1258,10 +1199,10 @@ def test_help_t4_scenario_06_iphone_pwa_offline_precache_outbox_reminders_and_on
         const checks = [];
         for (const pth of [
           "/",
-          "/prototype.html",
+          "/manifest.webmanifest",
           "/static/js/views/help.js",
-          "/static/media/stride-overview-poster.png",
-          "/static/media/stride-overview-30s.vtt",
+          "/static/js/views/checkins.js",
+          "/static/js/views/wizard.js",
         ]) {
           let pr = null;
           vmSw.listeners.get("fetch")({
@@ -1272,19 +1213,19 @@ def test_help_t4_scenario_06_iphone_pwa_offline_precache_outbox_reminders_and_on
           checks.push(resp.status === 200);
         }
 
-        let mp4Handled = false;
+        let apiHandled = false;
         vmSw.listeners.get("fetch")({
           request: {
             method: "GET",
-            url: "https://stride.example/static/media/stride-overview-30s.mp4",
+            url: "https://stride.example/api/today",
           },
-          respondWith() { mp4Handled = true; },
+          respondWith() { apiHandled = true; },
         });
-        emitResult({ allOfflineOk: checks.every(Boolean), mp4Bypassed: !mp4Handled });
+        emitResult({ allOfflineOk: checks.every(Boolean), apiBypassed: !apiHandled });
         """,
         payload={"swText": sw_text},
     )
-    assert sw_check == {"allOfflineOk": True, "mp4Bypassed": True}
+    assert sw_check == {"allOfflineOk": True, "apiBypassed": True}
     assert node_test_runner.run_all().returncode == 0
 
     e2e_harness.clock.set_local("2026-11-16", "20:00", "America/Los_Angeles")

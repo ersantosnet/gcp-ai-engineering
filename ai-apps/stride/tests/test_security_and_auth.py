@@ -526,11 +526,11 @@ def test_oauth_first_login_bootstrap_admin_seeds_four_categories_and_40_30_20_10
         "Self-improvement",
         "Other",
     ]
-    budget = repo.get_time_budget(uid)
-    assert budget is not None
-    assert budget.tracked_hours_per_day == 10.0
-    assert [a.percent for a in budget.allocations] == [40.0, 30.0, 20.0, 10.0]
-    assert sum(a.percent for a in budget.allocations) == pytest.approx(100.0)
+    user = repo.get_user(uid)
+    assert user is not None
+    assert user.weekly_capacity_hours == 15.0
+    assert user.drift_alert_threshold_pct == 60
+    assert user.weekly_accountability_digest is True
 
     # Second OAuth login is idempotent (still 4 categories)
     start2 = client.get("/api/auth/google/start", follow_redirects=False)
@@ -737,7 +737,6 @@ def test_dynamic_app_factory_static_serving_and_dev_seed_guard(
     static_dir = tmp_path / "static_mock"
     (static_dir / "css").mkdir(parents=True)
     (static_dir / "index.html").write_text("<!DOCTYPE html><title>Stride App</title>", encoding="utf-8")
-    (static_dir / "prototype.html").write_text("<!DOCTYPE html><title>Prototype</title>", encoding="utf-8")
     (static_dir / "manifest.webmanifest").write_text('{"name":"Stride"}', encoding="utf-8")
     (static_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
     (static_dir / "css" / "tokens.css").write_text(":root { --bg: #F7F6F2; }", encoding="utf-8")
@@ -751,10 +750,14 @@ def test_dynamic_app_factory_static_serving_and_dev_seed_guard(
     )
     client = TestClient(app)
 
-    for route in ("/", "/prototype.html", "/manifest.webmanifest", "/sw.js", "/static/css/tokens.css"):
+    for route in ("/", "/manifest.webmanifest", "/sw.js", "/static/css/tokens.css"):
         r = client.get(route)
         assert r.status_code == 200
         assert "content-security-policy" in r.headers
+
+    unknown_html = client.get("/unknown-shell.html")
+    assert unknown_html.status_code == 404
+    assert "content-security-policy" in unknown_html.headers
 
     health = client.get("/api/health")
     assert health.status_code == 200
@@ -980,16 +983,16 @@ class _SubresourceHTMLParser(HTMLParser):
                 self.refs.append(attr_val)
 
 
-def test_static_subresource_mounts_for_prototype_and_options_204(
+def test_static_subresource_mounts_for_index_and_options_204(
     tmp_path: Path,
     sqlite_repo: StrideRepository,
 ) -> None:
     mock_static = tmp_path / "static_sub"
     for sub in ("css", "js", "icons"):
         (mock_static / sub).mkdir(parents=True)
-    (mock_static / "prototype.html").write_text("<!DOCTYPE html><title>Proto</title>", encoding="utf-8")
+    (mock_static / "index.html").write_text("<!DOCTYPE html><title>Stride</title>", encoding="utf-8")
     (mock_static / "css" / "tokens.css").write_text(":root {}", encoding="utf-8")
-    (mock_static / "js" / "prototype.js").write_text("export const ok = true;", encoding="utf-8")
+    (mock_static / "js" / "main.js").write_text("export const ok = true;", encoding="utf-8")
     (mock_static / "icons" / "icon-192.png").write_bytes(b"\x89PNG\r\n\x1a\n")
 
     clock = FixedClock("2026-11-22T12:00:00Z")
@@ -997,15 +1000,22 @@ def test_static_subresource_mounts_for_prototype_and_options_204(
         create_app(config=_test_config(), repo=sqlite_repo, clock=clock, static_dir=mock_static)
     )
     for path in (
-        "/prototype.html",
+        "/",
+        "/static/css/tokens.css",
+        "/static/js/main.js",
+        "/static/icons/icon-192.png",
         "/css/tokens.css",
-        "/js/prototype.js",
+        "/js/main.js",
         "/icons/icon-192.png",
         "/api/health",
     ):
         resp = mock_client.get(path)
         assert resp.status_code == 200
         assert "content-security-policy" in resp.headers
+
+    unknown_html = mock_client.get("/nonexistent-page.html")
+    assert unknown_html.status_code == 404
+    assert "content-security-policy" in unknown_html.headers
 
     opt = mock_client.options("/api/health")
     assert opt.status_code == 204
@@ -1014,23 +1024,23 @@ def test_static_subresource_mounts_for_prototype_and_options_204(
     assert opt.headers["cache-control"] == "no-store"
     assert "access-control-allow-origin" not in opt.headers
 
-    # Also verify live `static/prototype.html` subresources resolve 100% HTTP 200 when present
-    live_proto = DEFAULT_STATIC_DIR / "prototype.html"
-    if live_proto.is_file():
-        live_client = TestClient(create_app(config=_test_config(), repo=sqlite_repo, clock=clock))
-        proto_res = live_client.get("/prototype.html")
-        assert proto_res.status_code == 200
-        parser = _SubresourceHTMLParser()
-        parser.feed(proto_res.text)
-        checked_urls: list[str] = []
-        for raw_ref in parser.refs:
-            if raw_ref.startswith(("#", "data:", "mailto:", "http://", "https://")):
-                continue
-            resolved_path = urljoin("/prototype.html", raw_ref)
-            sub_res = live_client.get(resolved_path)
-            assert sub_res.status_code == 200, f"Subresource {raw_ref} ({resolved_path}) -> {sub_res.status_code}"
-            checked_urls.append(resolved_path)
-        assert len(checked_urls) >= 6
+    # Also verify live `static/index.html` subresources resolve 100% HTTP 200
+    live_index = DEFAULT_STATIC_DIR / "index.html"
+    assert live_index.is_file()
+    live_client = TestClient(create_app(config=_test_config(), repo=sqlite_repo, clock=clock))
+    index_res = live_client.get("/")
+    assert index_res.status_code == 200
+    parser = _SubresourceHTMLParser()
+    parser.feed(index_res.text)
+    checked_urls: list[str] = []
+    for raw_ref in parser.refs:
+        if raw_ref.startswith(("#", "data:", "mailto:", "http://", "https://")):
+            continue
+        resolved_path = urljoin("/", raw_ref)
+        sub_res = live_client.get(resolved_path)
+        assert sub_res.status_code == 200, f"Subresource {raw_ref} ({resolved_path}) -> {sub_res.status_code}"
+        checked_urls.append(resolved_path)
+    assert len(checked_urls) >= 8
 
 
 def test_oauth_google_sub_immutable_binding_blocks_recycled_email_takeover(

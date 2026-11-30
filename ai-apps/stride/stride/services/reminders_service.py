@@ -43,17 +43,20 @@ from stride.api.me import validate_push_subscription_endpoint
 from stride.clock import Clock, parse_hhmm_minutes
 from stride.config import AppConfig
 from stride.models import (
+    Activity,
     CronDispatchResponse,
     CronWindowType,
+    GoalPhase,
+    HabitMonthRollup,
     PushSubscription,
     TimeEntry,
     User,
 )
-from stride.services.budget_service import compute_pace_summary
+from stride.services import diagnostics_service, family_service, goals_service
 from stride.services.consistency_service import (
+    compute_activity_today_urgency,
     evaluate_activity_day,
     evaluate_miss_twice_state,
-    is_activity_due_on_date,
 )
 from stride.storage.base import StrideRepository
 
@@ -91,81 +94,178 @@ def is_within_quiet_hours(
     return cur >= start or cur < end
 
 
+def _format_if_then_cue(activity: Activity) -> str:
+    """Formats the first If-Then backup cue for an at-risk or urgent habit, if configured."""
+    if not activity.if_then_plans:
+        return ""
+    plan = activity.if_then_plans[0]
+    return f" Backup plan: If {plan.trigger}, then {plan.action}."
+
+
 def build_reminder_content(
     repo: StrideRepository,
     clock: Clock,
     user: User,
     window: CronWindowType,
 ) -> tuple[str, str, dict[str, Any]]:
-    """Constructs PII-free reminder `(title, body, sw_push_payload)` honoring `user.tone`."""
+    """Constructs PII-free v2 reminder `(title, body, sw_push_payload)` honoring `user.tone` (Q4: zero evening close-out)."""
     today_date = clock.today_local_date(user.timezone)
     today_iso = today_date.isoformat()
-    active_acts = repo.list_activities(user.user_id, include_archived=False)
-    due_acts = [a for a in active_acts if is_activity_due_on_date(a, today_date)]
+
+    active_goals = repo.list_goals(user.user_id, status="active")
+    goals_by_id = {g.goal_id: g for g in active_goals}
+    active_acts = [
+        a
+        for a in repo.list_activities(user.user_id, include_archived=False)
+        if a.habit_state != "paused"
+    ]
+    all_tasks = repo.list_tasks(user.user_id)
+    month_rollups: list[HabitMonthRollup] = repo.list_habit_month_rollups(user.user_id)
+    history_entries = repo.list_time_entries(
+        user.user_id,
+        end_date=today_iso,
+        include_undone=False,
+    )
+    source_data: list[HabitMonthRollup] | list[TimeEntry] = (
+        month_rollups if month_rollups else history_entries
+    )
+
+    by_act_date: dict[str, dict[str, list[TimeEntry]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    today_entries: list[TimeEntry] = []
+    for entry in history_entries:
+        if entry.activity_id is not None:
+            by_act_date[entry.activity_id][entry.local_date].append(entry)
+        if entry.local_date == today_iso:
+            today_entries.append(entry)
+
+    def _phases_for(act: Activity) -> tuple[GoalPhase, ...]:
+        if act.goal_id is not None and act.goal_id in goals_by_id:
+            return tuple(goals_by_id[act.goal_id].phases)
+        for g in active_goals:
+            if act.activity_id in g.linked_activity_ids:
+                return tuple(g.phases)
+        return ()
+
+    urgencies = {
+        act.activity_id: compute_activity_today_urgency(
+            act,
+            source_data,
+            today_date,
+            goal_phases=_phases_for(act),
+        )
+        for act in active_acts
+    }
+    due_acts = [a for a in active_acts if urgencies[a.activity_id].is_due_today]
+    urgent_acts = [
+        a
+        for a in due_acts
+        if urgencies[a.activity_id].urgency_state in ("urgent_must_do_today", "behind_window")
+    ]
+    due_checkpoints = goals_service.list_due_checkpoints(
+        repo,
+        clock,
+        user,
+        local_date=today_iso,
+    )
+    reality = diagnostics_service.compute_today_execution_reality(
+        user,
+        active_goals,
+        active_acts,
+        source_data,
+        all_tasks,
+        today_date,
+        due_checkpoints=due_checkpoints,
+    )
 
     if window == "morning":
         title = "Stride Morning Plan"
         today_tasks = [
             t
-            for t in repo.list_tasks(user.user_id, status="todo")
-            if (t.planned_date or t.due_date) == today_iso
+            for t in all_tasks
+            if t.status == "todo" and (t.planned_date or t.due_date) == today_iso
         ]
         has_hard = any(t.is_hard_task for t in today_tasks)
-        hard_suffix = " Start your 10-min hard-task timer first." if has_hard else ""
+        extras: list[str] = []
+        if due_checkpoints:
+            extras.append(f"Check-in due: {due_checkpoints[0].goal_title}.")
+        if urgent_acts:
+            u_act = urgent_acts[0]
+            extras.append(f"Must do today: {u_act.title}.{_format_if_then_cue(u_act)}")
+        if reality.drift_alert_active:
+            extras.append(
+                f"Weekly adherence is {round(reality.adherence_pct)}% — start with a 2-min win."
+            )
+        if has_hard:
+            extras.append("Start your 10-min hard-task timer first.")
+        extra_suffix = (" " + " ".join(extras)) if extras else ""
         n_acts = len(due_acts)
         n_tasks = len(today_tasks)
         if user.tone == "supportive":
             body = (
-                f"Warm start, {user.name}: {n_acts} scheduled activities and "
-                f"{n_tasks} tasks are ready for today.{hard_suffix}"
+                f"Warm start, {user.name}: {n_acts} habits and "
+                f"{n_tasks} tasks are queued today.{extra_suffix}"
             )
         elif user.tone == "direct":
-            body = f"Today: {n_acts} activities, {n_tasks} tasks.{hard_suffix}"
+            body = f"Today: {n_acts} habits, {n_tasks} tasks.{extra_suffix}"
         else:
             body = (
-                f"Good morning, {user.name}. {n_acts} scheduled activities and "
-                f"{n_tasks} tasks on today's plan.{hard_suffix}"
+                f"Good morning, {user.name}. {n_acts} habits and "
+                f"{n_tasks} tasks on today's plan.{extra_suffix}"
             )
+
     elif window == "midday":
-        title = "Stride Midday Pace Check"
-        pace = compute_pace_summary(repo, clock, user, local_date=today_iso)
-        if pace.status == "behind" and pace.catch_up_step is not None:
+        title = "Stride Midday Execution Check"
+        week_summary = (
+            f"{reality.done_actions} done, {reality.minimum_rescued_actions} 2-min, "
+            f"{reality.missed_actions} missed, {reality.remaining_actions} left this week"
+        )
+        if due_checkpoints:
+            cp = due_checkpoints[0]
+            body = f"Check-in due for {cp.goal_title}. Week so far: {week_summary}."
+        elif urgent_acts:
+            u_act = urgent_acts[0]
             body = (
-                f"{pace.logged_minutes}/{pace.expected_minutes} min logged so far. "
-                f"{pace.catch_up_step.message}"
+                f"Must do today: {u_act.title} to hit your flexible quota. "
+                f"Week so far: {week_summary}.{_format_if_then_cue(u_act)}"
             )
+        elif reality.drift_alert_active:
+            if user.tone == "direct":
+                body = (
+                    f"Drift alert ({round(reality.adherence_pct)}% < "
+                    f"{reality.drift_threshold_pct}%): {week_summary}."
+                )
+            elif user.tone == "supportive":
+                body = (
+                    f"Gentle check-in, {user.name}: weekly adherence is "
+                    f"{round(reality.adherence_pct)}% ({week_summary}). "
+                    f"One small 2-min rep restarts momentum."
+                )
+            else:
+                body = (
+                    f"Weekly adherence is {round(reality.adherence_pct)}% "
+                    f"(below {reality.drift_threshold_pct}%): {week_summary}."
+                )
         elif user.tone == "direct":
-            body = f"On pace: {pace.logged_minutes}/{pace.expected_minutes} min logged."
+            body = f"Execution check: {week_summary}."
         elif user.tone == "supportive":
-            body = (
-                f"Steady pace, {user.name}: "
-                f"{pace.logged_minutes}/{pace.expected_minutes} min logged today."
-            )
+            body = f"Steady rhythm, {user.name}: {week_summary}."
         else:
-            body = (
-                f"On pace: {pace.logged_minutes}/{pace.expected_minutes} min "
-                f"logged so far today."
-            )
+            body = f"Midday check: {week_summary}."
+
     else:
-        title = "Stride Evening Wrap-Up"
-        history_entries = repo.list_time_entries(
-            user.user_id,
-            end_date=today_iso,
-            include_undone=False,
-        )
-        by_act_date: dict[str, dict[str, list[TimeEntry]]] = defaultdict(
-            lambda: defaultdict(list)
-        )
-        today_entries: list[TimeEntry] = []
-        for entry in history_entries:
-            if entry.activity_id is not None:
-                by_act_date[entry.activity_id][entry.local_date].append(entry)
-            if entry.local_date == today_iso:
-                today_entries.append(entry)
+        # Evening nudge: strictly positive action cue (ZERO close-out or miss-tagging prompt per Q4/D-08)
+        title = "Stride Evening Nudge"
         remaining_acts = [
             act
             for act in due_acts
-            if not evaluate_activity_day(act, today_entries, local_date=today_iso).is_met
+            if not evaluate_activity_day(
+                act,
+                today_entries,
+                local_date=today_iso,
+                goal_phases=_phases_for(act),
+            ).is_met
         ]
         if len(remaining_acts) > 1:
             remaining_acts.sort(
@@ -175,8 +275,14 @@ def build_reminder_content(
                         act,
                         by_act_date[act.activity_id],
                         today_date,
+                        goal_phases=_phases_for(act),
                     )[1]
-                    else 1
+                    else (
+                        1
+                        if urgencies[act.activity_id].urgency_state
+                        in ("urgent_must_do_today", "behind_window")
+                        else 2
+                    )
                 )
             )
         if remaining_acts:
@@ -186,24 +292,31 @@ def build_reminder_content(
                 if first_act.minimum_version
                 else "+15 min quick log"
             )
+            if_then_hint = _format_if_then_cue(first_act)
             n_rem = len(remaining_acts)
             if user.tone == "direct":
-                body = f"{n_rem} due items left. Next: {first_act.title} ({step_hint})."
+                body = (
+                    f"{n_rem} due items left. Next: {first_act.title} "
+                    f"({step_hint}).{if_then_hint}"
+                )
             elif user.tone == "supportive":
                 body = (
                     f"{n_rem} scheduled items remain tonight. "
-                    f"Keep your streak alive on {first_act.title} with {step_hint}."
+                    f"Keep your streak alive on {first_act.title} with "
+                    f"{step_hint}.{if_then_hint}"
                 )
             else:
                 body = (
                     f"{n_rem} scheduled items left today. "
-                    f"Try {first_act.title} ({step_hint}) before quiet hours."
+                    f"Try {first_act.title} ({step_hint}) before quiet hours.{if_then_hint}"
                 )
-        else:
+        elif due_checkpoints:
             body = (
-                "All scheduled activities met for today. "
-                "Review tomorrow's plan before quiet hours."
+                f"All habits met today. Check-in is ready for "
+                f"{due_checkpoints[0].goal_title} whenever you have 2 minutes."
             )
+        else:
+            body = "All scheduled habits met for today. Rest well before quiet hours."
 
     push_payload: dict[str, Any] = {
         "title": title,
@@ -216,6 +329,82 @@ def build_reminder_content(
         "data": {
             "url": "/",
             "window": window,
+            "local_date": today_iso,
+        },
+    }
+    return title, body, push_payload
+
+
+def build_weekly_accountability_digest(
+    repo: StrideRepository,
+    clock: Clock,
+    user: User,
+    *,
+    config: AppConfig | None = None,
+) -> tuple[str, str, dict[str, Any]] | None:
+    """Builds the Sunday Weekly Household Accountability Digest strictly over partners' `visibility='household'` objectives.
+
+    Returns `None` when `user.weekly_accountability_digest` is False, user is not in a household,
+    or no household partner has any non-archived `visibility == 'household'` objectives.
+    Private objectives (`visibility == 'private'`) are NEVER included; measurements are included
+    ONLY when `goal.share_measurements_with_household == True`.
+    """
+    if not user.weekly_accountability_digest:
+        return None
+    household, _membership = family_service.get_active_household_and_membership(
+        repo,
+        user.user_id,
+    )
+    if household is None:
+        return None
+
+    today_iso = clock.today_local(user.timezone)
+    partner_lines: list[str] = []
+    for member_rec in repo.list_household_memberships(household.household_id):
+        if member_rec.user_id == user.user_id:
+            continue
+        partner = repo.get_user(member_rec.user_id)
+        if partner is None:
+            continue
+        shared_objs = family_service.build_shared_objectives_for_member(
+            repo,
+            clock,
+            partner,
+            config=config,
+        )
+        for obj in shared_objs:
+            phase_part = f" [{obj.active_phase_title}]" if obj.active_phase_title else ""
+            verdict_part = f" ({obj.verdict_headline})" if obj.verdict_headline else ""
+            ms_parts: list[str] = []
+            for ms in obj.measurements:
+                if ms.get("latest_value") is not None:
+                    ms_parts.append(
+                        f"{ms['metric_name']}: {ms['latest_value']} {ms['unit']}".strip()
+                    )
+            ms_suffix = f" | {', '.join(ms_parts)}" if ms_parts else ""
+            partner_lines.append(
+                f"{partner.name} — {obj.title}{phase_part}: "
+                f"{round(obj.adherence_pct)}% adherence{verdict_part}{ms_suffix}"
+            )
+
+    if not partner_lines:
+        return None
+
+    title = f"Stride Weekly Household Digest — {household.name}"
+    body = "Shared household objectives this week: " + "; ".join(partner_lines) + "."
+    push_payload: dict[str, Any] = {
+        "title": title,
+        "body": body,
+        "window": "morning",
+        "kind": "weekly_accountability_digest",
+        "local_date": today_iso,
+        "icon": "/static/icons/icon-192.png",
+        "badge": "/static/icons/icon-192.png",
+        "tag": f"stride-weekly-digest-{today_iso}",
+        "data": {
+            "url": "/#family",
+            "window": "morning",
+            "kind": "weekly_accountability_digest",
             "local_date": today_iso,
         },
     }
@@ -648,6 +837,101 @@ def _invoke_flexible_email_sender(
     return _resolve_maybe_awaitable(res)
 
 
+def _deliver_user_notification(
+    *,
+    repo: StrideRepository,
+    config: AppConfig,
+    user: User,
+    channels: set[str],
+    typed_window: CronWindowType,
+    title: str,
+    body: str,
+    push_payload: dict[str, Any],
+    now_ts: int,
+    push_sender: Callable[..., Any] | None = None,
+    email_sender: Callable[..., Any] | None = None,
+    http_client: httpx.Client | None = None,
+    smtp_cls: Callable[..., Any] = smtplib.SMTP,
+    dns_resolver: Callable[..., list[Any]] | None = None,
+) -> int:
+    """Delivers one notification across configured `web_push` (SSRF-guarded) and `email` channels."""
+    delivered = 0
+    if "web_push" in channels or "push" in channels:
+        for sub in repo.list_push_subscriptions(user.user_id):
+            if push_sender is not None:
+                try:
+                    if _invoke_flexible_push_sender(
+                        push_sender,
+                        subscription=sub,
+                        payload=push_payload,
+                        window=typed_window,
+                        user_id=user.user_id,
+                    ):
+                        delivered += 1
+                except (RuntimeError, ValueError, TypeError, OSError, httpx.HTTPError):
+                    logger.warning(
+                        "Injected push sender failed for user_id=%s subscription_id=%s",
+                        user.user_id,
+                        sub.subscription_id,
+                    )
+            elif config.enable_web_push and config.vapid_private_key.strip():
+                try:
+                    status = send_web_push_vapid(
+                        subscription=sub,
+                        payload=push_payload,
+                        config=config,
+                        now_ts=now_ts,
+                        http_client=http_client,
+                        dns_resolver=dns_resolver,
+                    )
+                    if status in (404, 410):
+                        repo.delete_push_subscription(user.user_id, sub.subscription_id)
+                    elif 200 <= status < 300:
+                        delivered += 1
+                except (RuntimeError, ValueError, TypeError, OSError, httpx.HTTPError):
+                    logger.warning(
+                        "VAPID Web Push delivery failed for user_id=%s subscription_id=%s",
+                        user.user_id,
+                        sub.subscription_id,
+                    )
+
+    if "email" in channels:
+        subject = f"[Stride] {title}"
+        if email_sender is not None:
+            try:
+                if _invoke_flexible_email_sender(
+                    email_sender,
+                    to_email=user.email,
+                    subject=subject,
+                    body=body,
+                    from_email=config.smtp_from_email,
+                    window=typed_window,
+                    user_id=user.user_id,
+                ):
+                    delivered += 1
+            except (RuntimeError, ValueError, TypeError, OSError, smtplib.SMTPException):
+                logger.warning(
+                    "Injected email sender failed for user_id=%s",
+                    user.user_id,
+                )
+        elif config.enable_smtp_email and config.smtp_host.strip():
+            try:
+                send_smtp_email(
+                    to_email=user.email,
+                    subject=subject,
+                    body=body,
+                    config=config,
+                    smtp_cls=smtp_cls,
+                )
+                delivered += 1
+            except (RuntimeError, ValueError, TypeError, OSError, smtplib.SMTPException):
+                logger.warning(
+                    "SMTP email delivery failed for user_id=%s",
+                    user.user_id,
+                )
+    return delivered
+
+
 def dispatch_cron_window(
     *,
     repo: StrideRepository,
@@ -660,7 +944,7 @@ def dispatch_cron_window(
     smtp_cls: Callable[..., Any] = smtplib.SMTP,
     dns_resolver: Callable[..., list[Any]] | None = None,
 ) -> CronDispatchResponse:
-    """Evaluates quiet hours per user's timezone and dispatches `morning`, `midday`, or `evening` reminders."""
+    """Evaluates quiet hours per user's timezone and dispatches `morning`, `midday`, `evening`, and Sunday digests."""
     if window not in VALID_CRON_WINDOWS:
         raise ReminderValidationError(
             f"Invalid cron window {window!r}; expected morning, midday, or evening."
@@ -684,80 +968,53 @@ def dispatch_cron_window(
             continue
 
         title, body, push_payload = build_reminder_content(repo, clock, user, typed_window)
+        dispatched_count += _deliver_user_notification(
+            repo=repo,
+            config=config,
+            user=user,
+            channels=channels,
+            typed_window=typed_window,
+            title=title,
+            body=body,
+            push_payload=push_payload,
+            now_ts=now_ts,
+            push_sender=push_sender,
+            email_sender=email_sender,
+            http_client=http_client,
+            smtp_cls=smtp_cls,
+            dns_resolver=dns_resolver,
+        )
 
-        if "web_push" in channels or "push" in channels:
-            for sub in repo.list_push_subscriptions(user.user_id):
-                if push_sender is not None:
-                    try:
-                        if _invoke_flexible_push_sender(
-                            push_sender,
-                            subscription=sub,
-                            payload=push_payload,
-                            window=typed_window,
-                            user_id=user.user_id,
-                        ):
-                            dispatched_count += 1
-                    except (RuntimeError, ValueError, TypeError, OSError, httpx.HTTPError):
-                        logger.warning(
-                            "Injected push sender failed for user_id=%s subscription_id=%s",
-                            user.user_id,
-                            sub.subscription_id,
-                        )
-                elif config.enable_web_push and config.vapid_private_key.strip():
-                    try:
-                        status = send_web_push_vapid(
-                            subscription=sub,
-                            payload=push_payload,
-                            config=config,
-                            now_ts=now_ts,
-                            http_client=http_client,
-                            dns_resolver=dns_resolver,
-                        )
-                        if status in (404, 410):
-                            repo.delete_push_subscription(user.user_id, sub.subscription_id)
-                        elif 200 <= status < 300:
-                            dispatched_count += 1
-                    except (RuntimeError, ValueError, TypeError, OSError, httpx.HTTPError):
-                        logger.warning(
-                            "VAPID Web Push delivery failed for user_id=%s subscription_id=%s",
-                            user.user_id,
-                            sub.subscription_id,
-                        )
-
-        if "email" in channels:
-            subject = f"[Stride] {title}"
-            if email_sender is not None:
-                try:
-                    if _invoke_flexible_email_sender(
-                        email_sender,
-                        to_email=user.email,
-                        subject=subject,
-                        body=body,
-                        from_email=config.smtp_from_email,
-                        window=typed_window,
-                        user_id=user.user_id,
-                    ):
-                        dispatched_count += 1
-                except (RuntimeError, ValueError, TypeError, OSError, smtplib.SMTPException):
-                    logger.warning(
-                        "Injected email sender failed for user_id=%s",
-                        user.user_id,
-                    )
-            elif config.enable_smtp_email and config.smtp_host.strip():
-                try:
-                    send_smtp_email(
-                        to_email=user.email,
-                        subject=subject,
-                        body=body,
-                        config=config,
-                        smtp_cls=smtp_cls,
-                    )
-                    dispatched_count += 1
-                except (RuntimeError, ValueError, TypeError, OSError, smtplib.SMTPException):
-                    logger.warning(
-                        "SMTP email delivery failed for user_id=%s",
-                        user.user_id,
-                    )
+        # Sunday morning Weekly Household Accountability Digest (shared objectives only, Q5)
+        if (
+            typed_window == "morning"
+            and user.weekly_accountability_digest
+            and clock.today_local_date(user.timezone).weekday() == 6
+        ):
+            digest = build_weekly_accountability_digest(
+                repo,
+                clock,
+                user,
+                config=config,
+            )
+            if digest is not None:
+                d_title, d_body, d_push_payload = digest
+                dispatched_count += _deliver_user_notification(
+                    repo=repo,
+                    config=config,
+                    user=user,
+                    channels=channels,
+                    typed_window=typed_window,
+                    title=d_title,
+                    body=d_body,
+                    push_payload=d_push_payload,
+                    now_ts=now_ts,
+                    push_sender=push_sender,
+                    email_sender=email_sender,
+                    http_client=http_client,
+                    smtp_cls=smtp_cls,
+                    dns_resolver=dns_resolver,
+                )
 
     return CronDispatchResponse(
         window=typed_window,

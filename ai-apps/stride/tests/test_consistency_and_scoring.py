@@ -21,6 +21,7 @@ import time
 from datetime import date, timedelta
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from stride.clock import FixedClock
@@ -33,7 +34,12 @@ from stride.services.consistency_service import (
     compute_activity_streak,
     compute_discipline_score,
 )
-from stride.services.scoring_service import compute_level, compute_personal_records
+from stride.services.scoring_service import (
+    CHECKPOINT_COMPLETE_POINTS,
+    award_checkpoint_completion_points,
+    compute_level,
+    compute_personal_records,
+)
 from stride.storage.base import StrideRepository
 
 
@@ -186,7 +192,7 @@ def test_timezone_day_boundary_consistency_america_sao_paulo(repo: StrideReposit
     self_id = ana.cats()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     assert gym["created_local_date"] == "2026-11-21"
@@ -317,11 +323,11 @@ def test_daily_activity_point_cap_300_min_on_60_min_target_and_overcap_undo(repo
     self_id = ana.cats()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Unlogged Anchor", "category_id": self_id, "kind": "duration", "daily_target": 30},
     )
 
@@ -353,7 +359,7 @@ def test_daily_activity_point_cap_300_min_on_60_min_target_and_overcap_undo(repo
 
     # Avoid Kept (+15) followed by same-day Log slip (0) immediately reconciles Kept (-15) and leaves sibling Gym (+60) intact
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
     assert ana.post(
@@ -381,11 +387,11 @@ def test_all_due_met_bonus_award_undo_reversal_and_reaward_ledger_parity(repo: S
     self_id = ana.cats()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     reading = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Reading", "category_id": self_id, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
 
@@ -454,7 +460,7 @@ def test_backdating_point_gate_yesterday_earns_points_vs_2d_zero_points_vs_3d_re
     ana = _MeActor(app)
     self_id = ana.cats()["Self-improvement"]["category_id"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -495,7 +501,7 @@ def test_levels_monotonic_and_all_seven_personal_records_plus_frontend_aliases(
     self_id = ana.cats()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Deep Build", "category_id": self_id, "kind": "duration", "daily_target": 150},
     ).json()["activity"]
 
@@ -589,13 +595,10 @@ def test_me_router_settings_categories_push_export_and_delete_account_http(
     ana_https = _MeActor(app, user_id="user_ana", email="ana@example.com", base_url="https://testserver")
     eri = _MeActor(app, user_id="user_eri", email="eri@example.com")
 
-    # Settings validation: nested + flat sharing, single-field and pair active_window 422, bad timezone 422
-    assert ana_http.post("/api/me/settings", json={"active_window_start": "23:00"}).status_code == 422
-    assert ana_http.post("/api/me/settings", json={"active_window_end": "06:00"}).status_code == 422
-    assert ana_http.post(
-        "/api/me/settings",
-        json={"active_window_start": "10:00", "active_window_end": "10:00"},
-    ).status_code == 422
+    # Settings validation: weekly_capacity_hours bounds, drift_alert_threshold_pct bounds, bad timezone 422
+    assert ana_http.post("/api/me/settings", json={"weekly_capacity_hours": 0.5}).status_code == 422
+    assert ana_http.post("/api/me/settings", json={"weekly_capacity_hours": 200.0}).status_code == 422
+    assert ana_http.post("/api/me/settings", json={"drift_alert_threshold_pct": 101}).status_code == 422
     assert ana_http.post("/api/me/settings", json={"timezone": "Not/A_Zone"}).status_code == 422
 
     set_ok = ana_http.post(
@@ -603,6 +606,9 @@ def test_me_router_settings_categories_push_export_and_delete_account_http(
         json={
             "tone": "direct",
             "theme": "dark",
+            "weekly_capacity_hours": 18.0,
+            "drift_alert_threshold_pct": 65,
+            "weekly_accountability_digest": False,
             "sharing": {"share_discipline_score": True},
             "share_postpone_reasons": True,
             "reminder_channels": ["web_push", "email", "web_push"],
@@ -612,25 +618,24 @@ def test_me_router_settings_categories_push_export_and_delete_account_http(
     assert set_ok.json()["sharing"]["share_discipline_score"] is True
     assert set_ok.json()["sharing"]["share_postpone_reasons"] is True
     assert set_ok.json()["user"]["reminder_channels"] == ["web_push", "email"]
+    assert set_ok.json()["user"]["weekly_capacity_hours"] == 18.0
+    assert set_ok.json()["user"]["drift_alert_threshold_pct"] == 65
+    assert set_ok.json()["user"]["weekly_accountability_digest"] is False
 
-    # Categories: cross-tenant 404, non-zero budget archive 422, 0% archive 200
+    # Omitting weekly_capacity_hours preserves 18.0; explicit null clears it to None
+    keep_cap = ana_http.post("/api/me/settings", json={"tone": "balanced"})
+    assert keep_cap.status_code == 200
+    assert keep_cap.json()["user"]["weekly_capacity_hours"] == 18.0
+    clear_cap = ana_http.post("/api/me/settings", json={"weekly_capacity_hours": None})
+    assert clear_cap.status_code == 200
+    assert clear_cap.json()["user"]["weekly_capacity_hours"] is None
+
+    # Categories: cross-tenant 404; owned categories archive cleanly (TimeBudget removed in v2)
     eri_cat = eri.cats()["Core work"]["category_id"]
     assert ana_http.post(
         "/api/me/categories",
         json={"category_id": eri_cat, "name": "Tamper", "color": "#112233", "icon": "lock"},
     ).status_code == 404
-
-    ana_work = ana_http.cats()["Core work"]
-    assert ana_http.post(
-        "/api/me/categories",
-        json={
-            "category_id": ana_work["category_id"],
-            "name": ana_work["name"],
-            "color": ana_work["color"],
-            "icon": ana_work["icon"],
-            "archived": True,
-        },
-    ).status_code == 422
 
     custom_cat = ana_http.post(
         "/api/me/categories",
@@ -658,11 +663,12 @@ def test_me_router_settings_categories_push_export_and_delete_account_http(
     )
     assert push_ok.status_code == 200 and push_ok.json()["subscription_id"].startswith("sub_")
 
-    # Export: masked email + complete tenant collections
+    # Export: masked email + complete tenant collections (no legacy budget key)
     exported = ana_http.get("/api/me/export").json()
     assert exported["user"]["email_masked"] == "a***@example.com"
     assert "email" not in exported["user"]
-    for key in ("categories", "budget", "activities", "tasks", "time_entries", "daily_rollups", "score_events"):
+    assert "budget" not in exported
+    for key in ("categories", "activities", "tasks", "time_entries", "daily_rollups", "habit_month_rollups", "score_events", "checkpoints"):
         assert key in exported
 
     # Delete account: confirm != "DELETE" -> 422; "DELETE" -> 200, revoking both HTTP and HTTPS sessions
@@ -810,11 +816,11 @@ def test_same_day_kept_then_log_slip_reconciles_immediately_and_zero_point_undo_
     self_id = ana.cats()["Self-improvement"]["category_id"]
 
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -883,7 +889,7 @@ def test_creation_time_backdate_eligibility_invariant_across_westward_and_eastwa
     ana = _MeActor(app, user_id="user_ana", email="ana@example.com", timezone_name="Asia/Tokyo")
     self_id = ana.cats()["Self-improvement"]["category_id"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -907,11 +913,11 @@ def test_creation_time_backdate_eligibility_invariant_across_westward_and_eastwa
     eri = _MeActor(app, user_id="user_eri", email="eri@example.com", timezone_name="America/Los_Angeles")
     eri_self = eri.cats()["Self-improvement"]["category_id"]
     eri_gym = eri.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Eri Gym", "category_id": eri_self, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     eri.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Eri Anchor", "category_id": eri_self, "kind": "duration", "daily_target": 30},
     )
 
@@ -942,7 +948,7 @@ def test_personal_records_365_day_fast_preindexed_latency_and_archived_streak_pr
     self_id = ana.cats()["Self-improvement"]["category_id"]
 
     seasonal = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Seasonal Swim", "category_id": self_id, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
     for day_idx in range(5):
@@ -961,7 +967,7 @@ def test_personal_records_365_day_fast_preindexed_latency_and_archived_streak_pr
     # Archiving Seasonal Swim preserves historical longest_activity_streak == 5
     assert (
         ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={
                 "activity_id": seasonal["activity_id"],
                 "title": "Seasonal Swim",
@@ -981,7 +987,7 @@ def test_personal_records_365_day_fast_preindexed_latency_and_archived_streak_pr
     acts: list[dict[str, Any]] = []
     for idx in range(10):
         act = ana.post(
-            "/api/plan/activities",
+            "/api/activities",
             json={"title": f"Bench Act {idx}", "category_id": self_id, "kind": "duration", "daily_target": 60},
         ).json()["activity"]
         acts.append(act)
@@ -1041,3 +1047,159 @@ def test_personal_records_365_day_fast_preindexed_latency_and_archived_streak_pr
     http_ms = (time.perf_counter() - t_http0) * 1000.0
     assert quick_res.status_code == 200
     assert http_ms < 150.0, f"Expected fast <150ms POST /api/log on 3,650 rows, took {http_ms:.2f}ms"
+
+
+def test_award_checkpoint_completion_points_and_daily_reconciliation_isolation(
+    repo: StrideRepository,
+) -> None:
+    clock = FixedClock("2026-11-22T12:00:00Z")
+    app = create_app(config=_make_config(), repo=repo, clock=clock)
+    ana = _MeActor(app)
+    self_id = ana.cats()["Self-improvement"]["category_id"]
+
+    assert CHECKPOINT_COMPLETE_POINTS == 15
+    ev = award_checkpoint_completion_points(
+        user_id=ana.user_id,
+        checkpoint_id="chk_phase1_done",
+        local_date="2026-11-22",
+        now_iso="2026-11-22T12:00:00Z",
+    )
+    assert ev.points == 15
+    assert ev.reason == "checkpoint_complete"
+    assert ev.source_entry_id == "chk_phase1_done"
+    assert ev.source_task_id is None
+    assert ID_RE.fullmatch(ev.event_id) is not None
+    repo.append_score_event(ana.user_id, ev)
+    assert repo.sum_score_points(ana.user_id) == 15
+
+    # Same-day activity log + undo reconciliation must never reverse checkpoint_complete points
+    gym = ana.post(
+        "/api/activities",
+        json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 30},
+    ).json()["activity"]
+    logged = ana.post(
+        "/api/log",
+        json={"activity_id": gym["activity_id"], "category_id": self_id, "minutes": 30, "idempotency_key": "chk-iso-1"},
+    ).json()
+    assert logged["points_awarded"] == 50  # 30m + 20 all_due_met_bonus
+    assert logged["total_points"] == 65
+
+    undone = ana.post(f"/api/log/{logged['entry']['entry_id']}/undo").json()
+    assert undone["points_reversed"] == 50
+    assert undone["total_points"] == 15
+    assert repo.sum_score_points(ana.user_id) == 15
+
+
+def test_compute_personal_records_from_habit_month_rollups_parity(
+    repo: StrideRepository,
+) -> None:
+    clock = FixedClock("2026-11-18T12:00:00Z")
+    app = create_app(config=_make_config(), repo=repo, clock=clock)
+    ana = _MeActor(app)
+    self_id = ana.cats()["Self-improvement"]["category_id"]
+
+    run_act = ana.post(
+        "/api/activities",
+        json={"title": "Run", "category_id": self_id, "kind": "duration", "daily_target": 30},
+    ).json()["activity"]
+    no_sugar = ana.post(
+        "/api/activities",
+        json={"title": "No Sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
+    ).json()["activity"]
+    meditate = ana.post(
+        "/api/activities",
+        json={"title": "Meditate", "category_id": self_id, "kind": "yes_no", "daily_target": 1},
+    ).json()["activity"]
+
+    for day_idx in range(4):
+        d_iso = (date(2026, 11, 18) + timedelta(days=day_idx)).isoformat()
+        clock.set_utc(f"{d_iso}T12:00:00Z")
+        assert ana.post(
+            "/api/log",
+            json={"activity_id": run_act["activity_id"], "category_id": self_id, "minutes": 35, "idempotency_key": f"rpr-run-{day_idx}"},
+        ).status_code == 200
+        assert ana.post(
+            "/api/log",
+            json={"activity_id": no_sugar["activity_id"], "category_id": self_id, "outcome": "kept", "idempotency_key": f"rpr-ns-{day_idx}"},
+        ).status_code == 200
+        outcome = "minimum" if day_idx == 2 else "done"
+        assert ana.post(
+            "/api/log",
+            json={"activity_id": meditate["activity_id"], "category_id": self_id, "outcome": outcome, "idempotency_key": f"rpr-med-{day_idx}"},
+        ).status_code == 200
+
+    # Archive meditate to verify archived-activity streak preservation via rollups too
+    assert ana.post(
+        "/api/activities",
+        json={
+            "activity_id": meditate["activity_id"],
+            "title": "Meditate",
+            "category_id": self_id,
+            "kind": "yes_no",
+            "daily_target": 1,
+            "archived": True,
+        },
+    ).status_code == 200
+
+    user_obj = repo.get_user(ana.user_id)
+    assert user_obj is not None
+    events = repo.list_score_events(ana.user_id)
+    entries = repo.list_time_entries(ana.user_id, include_undone=False)
+    rollups = repo.list_habit_month_rollups(ana.user_id)
+    all_acts = repo.list_activities(ana.user_id, include_archived=True)
+    tasks = repo.list_tasks(ana.user_id)
+
+    assert len(rollups) >= 3
+    prs_entries = compute_personal_records(
+        repo,
+        clock,
+        user_obj,
+        today_local="2026-11-21",
+        score_events=events,
+        active_entries=entries,
+        all_activities=all_acts,
+        tasks=tasks,
+    )
+    prs_rollups = compute_personal_records(
+        repo,
+        clock,
+        user_obj,
+        today_local="2026-11-21",
+        score_events=events,
+        active_entries=None,
+        month_rollups=rollups,
+        all_activities=all_acts,
+        tasks=tasks,
+    )
+    assert prs_rollups == prs_entries
+    assert prs_rollups.longest_activity_streak == 4
+    assert prs_rollups.most_weekly_activity_minutes == 140
+    assert prs_rollups.best_discipline_score > 0
+
+
+def test_app_config_diagnostic_thresholds_env_and_validation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    default_cfg = _make_config()
+    assert default_cfg.diag_adherence_cutoff_pct == 70
+    assert default_cfg.diag_on_pace_tolerance_pct == -10
+
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("LOCAL_DEV_AUTH", "true")
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test-client")
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret")
+    monkeypatch.setenv("DIAG_ADHERENCE_CUTOFF_PCT", "75")
+    monkeypatch.setenv("DIAG_ON_PACE_TOLERANCE_PCT", "-5")
+    env_cfg = AppConfig()
+    assert env_cfg.diag_adherence_cutoff_pct == 75
+    assert env_cfg.diag_on_pace_tolerance_pct == -5
+
+    with pytest.raises(ValueError, match="diag_adherence_cutoff_pct"):
+        _make_config(diag_adherence_cutoff_pct=101)
+    with pytest.raises(ValueError, match="diag_adherence_cutoff_pct"):
+        _make_config(diag_adherence_cutoff_pct=-1)
+    with pytest.raises(ValueError, match="diag_on_pace_tolerance_pct"):
+        _make_config(diag_on_pace_tolerance_pct=101)
+    with pytest.raises(ValueError, match="diag_on_pace_tolerance_pct"):
+        _make_config(diag_on_pace_tolerance_pct=-101)
+

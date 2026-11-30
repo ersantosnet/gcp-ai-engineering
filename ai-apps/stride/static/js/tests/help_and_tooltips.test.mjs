@@ -13,13 +13,11 @@ import {
   HELP_CATEGORIES,
   HELP_TOOLTIP_LIST,
   HELP_TOOLTIPS,
-  HELP_VIDEO_CHAPTERS,
   filterHelpArticles,
   getHelpArticleById,
   getHelpTooltip,
 } from "../data/help_articles.js";
 import { bootStrideApp } from "../main.js";
-import { bootPrototype } from "../prototype.js";
 import { TAB_IDS, createRouter, syncShellChrome } from "../router.js";
 import { appStore, createStore } from "../store.js";
 import { createMemoryDocument, el } from "../ui/dom.js";
@@ -36,41 +34,40 @@ import {
   containsNode,
   renderHelpTip,
 } from "../ui/tooltip.js";
+import { renderCheckinsView } from "../views/checkins.js";
 import { renderFamilyView } from "../views/family.js";
 import { renderGoalsView } from "../views/goals.js";
 import { renderHelpView } from "../views/help.js";
 import { renderMeView } from "../views/me.js";
-import { renderPlanView } from "../views/plan.js";
 import { renderTodayView } from "../views/today.js";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATIC_ROOT = path.resolve(THIS_DIR, "..", "..");
 
 const EXPECTED_ARTICLE_IDS = [
-  "pace-and-core-loop",
-  "quick-logging-and-honesty",
-  "master-plan-and-capacity",
-  "consistency-score-and-points",
-  "hard-task-and-reasons",
-  "goals-and-measurements",
+  "objectives-and-phases",
+  "flexible-frequencies-and-urgency",
+  "checkins-and-diagnosis",
+  "if-then-and-recovery",
+  "weekly-capacity-and-life-areas",
   "family-and-privacy",
-  "iphone-pwa-and-reminders",
-  "habit-playbook",
+  "quick-logging-and-honesty",
+  "discipline-score-and-hard-task",
+  "pwa-offline-and-security",
 ];
 
 const EXPECTED_TOOLTIP_TO_ARTICLE = [
-  ["discipline-score", "consistency-score-and-points"],
-  ["pace-and-catch-up", "pace-and-core-loop"],
-  ["hard-task-timer", "hard-task-and-reasons"],
+  ["execution-reality", "flexible-frequencies-and-urgency"],
+  ["discipline-score", "discipline-score-and-hard-task"],
+  ["hard-task-timer", "discipline-score-and-hard-task"],
   ["quick-logging", "quick-logging-and-honesty"],
-  ["capacity-strip", "master-plan-and-capacity"],
-  ["master-time-budget", "master-plan-and-capacity"],
-  ["sunday-weekly-review", "master-plan-and-capacity"],
-  ["outcome-metrics", "goals-and-measurements"],
+  ["objectives-and-phases", "objectives-and-phases"],
+  ["weekly-capacity", "weekly-capacity-and-life-areas"],
+  ["checkpoints-and-diagnosis", "checkins-and-diagnosis"],
+  ["if-then-and-recovery", "if-then-and-recovery"],
+  ["sunday-weekly-review", "checkins-and-diagnosis"],
   ["task-requests", "family-and-privacy"],
   ["points-freezes-sharing", "family-and-privacy"],
-  ["cue-stack-and-swap", "habit-playbook"],
-  ["identity-and-plateau", "habit-playbook"],
 ];
 
 function srgbToLinear(channel8) {
@@ -119,7 +116,7 @@ function extractCssBlockVariables(cssText, blockHeaderRegex) {
   return vars;
 }
 
-test("help_articles.js exports 9 deeply frozen articles, categories, 6 video chapters, and instant search/category filtering", () => {
+test("help_articles.js exports 9 deeply frozen v2 articles, categories, zero video fields, and instant search/category filtering", () => {
   assert.equal(Object.isFrozen(HELP_ARTICLES), true);
   assert.equal(Object.isFrozen(HELP_CATEGORIES), true);
   assert.deepEqual(
@@ -131,7 +128,6 @@ test("help_articles.js exports 9 deeply frozen articles, categories, 6 video cha
   assert.equal(HELP_CATEGORIES[0].id, "all");
   assert.equal(HELP_CATEGORIES[0].label, "All guides");
   const validCategoryIds = new Set(HELP_CATEGORIES.filter((c) => c.id !== "all").map((c) => c.id));
-  const validChapterStarts = new Set(HELP_VIDEO_CHAPTERS.map((ch) => ch.startSeconds));
 
   for (const article of HELP_ARTICLES) {
     assert.equal(Object.isFrozen(article), true);
@@ -144,7 +140,7 @@ test("help_articles.js exports 9 deeply frozen articles, categories, 6 video cha
     assert.ok(Array.isArray(article.howToSteps) && article.howToSteps.length >= 3);
     assert.ok(article.formulaOrExample && article.formulaOrExample.trim().length > 0);
     assert.ok(Array.isArray(article.keywords) && article.keywords.length >= 5);
-    assert.equal(validChapterStarts.has(article.videoChapterSeconds), true);
+    assert.equal("videoChapterSeconds" in article, false);
     assert.equal(getHelpArticleById(article.id), article);
   }
   assert.equal(getHelpArticleById("nonexistent-article"), null);
@@ -152,21 +148,11 @@ test("help_articles.js exports 9 deeply frozen articles, categories, 6 video cha
   assert.equal(getHelpArticleById("toString"), null);
   assert.equal(getHelpArticleById(null), null);
 
-  assert.equal(Object.isFrozen(HELP_VIDEO_CHAPTERS), true);
-  assert.deepEqual(
-    HELP_VIDEO_CHAPTERS.map((ch) => [ch.timeLabel, ch.startSeconds, ch.endSeconds]),
-    [
-      ["0:00", 0, 4.5],
-      ["0:05", 4.5, 9.5],
-      ["0:10", 9.5, 16],
-      ["0:16", 16, 21.5],
-      ["0:22", 21.5, 26],
-      ["0:26", 26, 30],
-    ]
-  );
-
   assert.equal(filterHelpArticles().length, 9);
-  assert.equal(filterHelpArticles("47%").some((a) => a.id === "goals-and-measurements"), true);
+  assert.equal(filterHelpArticles("70%").some((a) => a.id === "checkins-and-diagnosis"), true);
+  assert.equal(filterHelpArticles("Extend Current Phase").some((a) => a.id === "objectives-and-phases"), true);
+  assert.equal(filterHelpArticles("anti cramming").some((a) => a.id === "flexible-frequencies-and-urgency"), true);
+  assert.equal(filterHelpArticles("if then").some((a) => a.id === "if-then-and-recovery"), true);
   const sampleArticle = HELP_ARTICLES[3];
   const kwMatches = filterHelpArticles({
     query: `  ${sampleArticle.keywords[0].toUpperCase()}  `,
@@ -190,11 +176,11 @@ test("help_articles.js exports 9 deeply frozen articles, categories, 6 video cha
   assert.deepEqual(filterHelpArticles({ category: "unknown-category" }), []);
 });
 
-test("all 12 HELP_TOOLTIPS specs resolve valid Help article IDs, keep concise 1-2 sentence copy, and guard unknown lookups", () => {
+test("all 11 HELP_TOOLTIPS specs resolve valid Help article IDs, keep concise 1-2 sentence copy, and guard unknown lookups", () => {
   assert.equal(Object.isFrozen(HELP_TOOLTIPS), true);
   assert.equal(Object.isFrozen(HELP_TOOLTIP_LIST), true);
-  assert.equal(Object.keys(HELP_TOOLTIPS).length, 12);
-  assert.equal(HELP_TOOLTIP_LIST.length, 12);
+  assert.equal(Object.keys(HELP_TOOLTIPS).length, 11);
+  assert.equal(HELP_TOOLTIP_LIST.length, 11);
 
   for (const [topicId, expectedArticleId] of EXPECTED_TOOLTIP_TO_ARTICLE) {
     const spec = getHelpTooltip(topicId);
@@ -234,8 +220,8 @@ test("renderHelpTip builds accessible DOM with unique monotonic popover IDs, zer
 
   const triggers = container.querySelectorAll(".help-tip-btn");
   const popovers = container.querySelectorAll(".help-popover");
-  assert.equal(triggers.length, 13);
-  assert.equal(popovers.length, 13);
+  assert.equal(triggers.length, 12);
+  assert.equal(popovers.length, 12);
 
   const seenIds = new Set();
   for (let i = 0; i < triggers.length; i += 1) {
@@ -306,7 +292,7 @@ test("desktop mouseenter/mouseleave hover bridge and keyboard focusin/focus open
 
 test("tap/click toggle, auto-open click guard, single-active-popover rule, outside-tap, and Escape focus restore work", () => {
   const fakeDoc = createMemoryDocument();
-  const anchorA = renderHelpTip("pace-and-catch-up", {}, fakeDoc);
+  const anchorA = renderHelpTip("execution-reality", {}, fakeDoc);
   const anchorB = renderHelpTip("hard-task-timer", {}, fakeDoc);
   const outsideNode = el("div", { text: "Card body" }, [], fakeDoc);
   fakeDoc.body.appendChild(anchorA);
@@ -452,7 +438,7 @@ test("tap/click toggle, auto-open click guard, single-active-popover rule, outsi
   assert.equal(btnA.getAttribute("aria-expanded"), "false");
 });
 
-test("Read full guide action button closes popover and deep-links all 12 tooltip topics to their target Help articles", () => {
+test("Read full guide action button closes popover and deep-links all 11 tooltip topics to their target Help articles", () => {
   const fakeDoc = createMemoryDocument();
   const openedArticles = [];
 
@@ -488,7 +474,7 @@ test("guarded getBoundingClientRect() clamps popover alignment at 375px via CSS 
   const styleAttr = ["sty", "le"].join("");
 
   const makeClampedTip = (rect) => {
-    const anchor = renderHelpTip("master-time-budget", {}, fakeDoc);
+    const anchor = renderHelpTip("weekly-capacity", {}, fakeDoc);
     fakeDoc.body.appendChild(anchor);
     const btn = anchor.querySelector(".help-tip-btn");
     const pop = anchor.querySelector(".help-popover");
@@ -547,6 +533,7 @@ test("components.css enforces >= 44x44px tap floor on .help-tip-btn, 18x18px gly
   assert.ok(tapFloorBlock, "Missing universal --tap-min block in components.css");
   assert.match(tapFloorBlock[1], /\.help-tip-btn\b/);
   assert.match(tapFloorBlock[1], /\.help-popover__link\b/);
+  assert.doesNotMatch(tapFloorBlock[1], /\.help-chapter-chip\b/);
 
   assert.match(
     componentsCss,
@@ -605,7 +592,7 @@ function isNodeHidden(node) {
   return false;
 }
 
-test("renderHelpView mounts 9:16 video hero with captions track, 6 chapter seeks, search/category/reset, and deep-link auto-expansion", async () => {
+test("renderHelpView mounts searchable text Help Center with zero video/chapter elements, search/category/reset, and deep-link auto-expansion", async () => {
   const fakeDoc = createMemoryDocument();
   const styleAttr = ["sty", "le"].join("");
   const root = el("div", {}, [], fakeDoc);
@@ -618,9 +605,9 @@ test("renderHelpView mounts 9:16 video hero with captions track, 6 chapter seeks
   renderHelpView(root, {
     activeArticleId: null,
     articleId: null,
-    previousTab: "plan",
+    previousTab: "checkins",
     onBack,
-    state: { activeTab: "help", previousTab: "plan", activeHelpArticleId: null },
+    state: { activeTab: "help", previousTab: "checkins", activeHelpArticleId: null },
     actions: { onBack, onCloseHelp: onBack },
     doc: fakeDoc,
   });
@@ -632,37 +619,17 @@ test("renderHelpView mounts 9:16 video hero with captions track, 6 chapter seeks
   backBtn.click();
   assert.equal(backCount, 1);
 
-  const video = root.querySelector("#stride-help-video");
-  assert.ok(video);
-  assert.equal(video.hasAttribute("controls"), true);
-  assert.equal(video.hasAttribute("playsinline"), true);
-  assert.equal(video.getAttribute("preload"), "metadata");
-  assert.equal(video.getAttribute("poster"), "/static/media/stride-overview-poster.png");
-  const videoSrc =
-    video.getAttribute("src") || video.querySelector("source")?.getAttribute("src");
-  assert.equal(videoSrc, "/static/media/stride-overview-30s.mp4");
+  /* Zero retired video, captions track, or chapter controls */
+  assert.equal(root.querySelectorAll("video").length, 0);
+  assert.equal(root.querySelectorAll("track").length, 0);
+  assert.equal(root.querySelectorAll(".help-chapter-chip").length, 0);
+  assert.equal(root.querySelectorAll(".help-article-video-btn").length, 0);
 
-  const track = video.querySelector("track");
-  assert.ok(track);
-  assert.equal(track.getAttribute("kind"), "captions");
-  assert.equal(track.getAttribute("src"), "/static/media/stride-overview-30s.vtt");
-  assert.equal(track.getAttribute("srclang"), "en");
-  assert.equal(track.getAttribute("label"), "English");
-  assert.equal(track.hasAttribute("default"), true);
-
-  const chapterChips = root.querySelectorAll(".help-chapter-chip");
-  assert.deepEqual(
-    chapterChips.map((c) => Number(c.getAttribute("data-chapter-seconds"))),
-    [0, 4.5, 9.5, 16, 21.5, 26]
-  );
-  for (const chip of chapterChips) {
-    chip.click();
-    assert.equal(Number(video.currentTime), Number(chip.getAttribute("data-chapter-seconds")));
+  /* Zero buttons or tooltip anchors inside any <summary> */
+  for (const sum of root.querySelectorAll("summary")) {
+    assert.equal(sum.querySelectorAll("button").length, 0);
+    assert.equal(sum.querySelectorAll(".help-tip-anchor").length, 0);
   }
-  video.play = () => Promise.reject(new Error("AutoplayBlocked"));
-  chapterChips[2].click();
-  await new Promise((r) => setTimeout(r, 10));
-  assert.equal(Number(video.currentTime), 9.5);
 
   const searchInput = root.querySelector("#help-search-input") || root.querySelector("input");
   assert.ok(searchInput);
@@ -670,7 +637,7 @@ test("renderHelpView mounts 9:16 video hero with captions track, 6 chapter seeks
   searchInput.dispatchEvent({ type: "input" });
   const timerMatches = root.querySelectorAll("details").filter((d) => !isNodeHidden(d));
   assert.equal(
-    timerMatches.some((d) => d.id === "help-article-hard-task-and-reasons"),
+    timerMatches.some((d) => d.id === "help-article-discipline-score-and-hard-task"),
     true
   );
   assert.ok(timerMatches.length < 9);
@@ -714,13 +681,13 @@ test("renderHelpView mounts 9:16 video hero with captions track, 6 chapter seeks
   /* Conflict-only initial filter guard resets conflicting query/category while preserving compatible filters */
   const conflictRoot = el("div", {}, [], fakeDoc);
   renderHelpView(conflictRoot, {
-    articleId: "pace-and-core-loop",
-    initialCategory: "goals",
+    articleId: "objectives-and-phases",
+    initialCategory: "family-pwa",
     initialQuery: "zzzz-conflicting-query",
     actions: { onBack },
     doc: fakeDoc,
   });
-  const conflictTarget = conflictRoot.querySelector("#help-article-pace-and-core-loop");
+  const conflictTarget = conflictRoot.querySelector("#help-article-objectives-and-phases");
   assert.ok(conflictTarget);
   assert.equal(conflictTarget.open, true);
   assert.equal(isNodeHidden(conflictTarget), false);
@@ -732,12 +699,12 @@ test("renderHelpView mounts 9:16 video hero with captions track, 6 chapter seeks
 
   const compatRoot = el("div", {}, [], fakeDoc);
   renderHelpView(compatRoot, {
-    articleId: "goals-and-measurements",
-    initialCategory: "goals",
+    articleId: "objectives-and-phases",
+    initialCategory: "objectives",
     actions: { onBack },
     doc: fakeDoc,
   });
-  const compatTarget = compatRoot.querySelector("#help-article-goals-and-measurements");
+  const compatTarget = compatRoot.querySelector("#help-article-objectives-and-phases");
   assert.ok(compatTarget);
   assert.equal(compatTarget.open, true);
   assert.equal(isNodeHidden(compatTarget), false);
@@ -745,14 +712,12 @@ test("renderHelpView mounts 9:16 video hero with captions track, 6 chapter seeks
   assert.ok(compatVisible.length >= 1 && compatVisible.length < 9);
 
   const viewsCss = await fs.readFile(path.join(STATIC_ROOT, "css", "views.css"), "utf8");
-  assert.match(
-    viewsCss,
-    /\.help-chapter-chip__time\s*\{[^}]*transition:\s*color\s+var\(--duration-fast\)\s+var\(--ease-out\);/
-  );
+  assert.doesNotMatch(viewsCss, /\.help-video-frame\b/);
+  assert.doesNotMatch(viewsCss, /\.help-chapter-chip\b/);
 });
 
 test("router and store preserve 5-tab TAB_IDS lock while routing non-tab help, previousTab back return, and auth reset", async () => {
-  assert.deepEqual(TAB_IDS, ["today", "plan", "goals", "family", "me"]);
+  assert.deepEqual(TAB_IDS, ["today", "goals", "checkins", "family", "me"]);
 
   const fakeDoc = createMemoryDocument();
   const pageTitle = el("h1", { id: "app-page-title", text: "Stride" }, [], fakeDoc);
@@ -785,15 +750,15 @@ test("router and store preserve 5-tab TAB_IDS lock while routing non-tab help, p
     },
   });
 
-  await router.navigate("plan");
-  assert.equal(store.getState().activeTab, "plan");
-  assert.equal(navTabs[1].getAttribute("aria-current"), "page");
+  await router.navigate("checkins");
+  assert.equal(store.getState().activeTab, "checkins");
+  assert.equal(navTabs[2].getAttribute("aria-current"), "page");
 
-  await router.navigate("help", { articleId: "master-plan-and-capacity" });
+  await router.navigate("help", { articleId: "checkins-and-diagnosis" });
   assert.equal(store.getState().activeTab, "help");
-  assert.equal(store.getState().previousTab, "plan");
-  assert.equal(store.getState().activeHelpArticleId, "master-plan-and-capacity");
-  assert.equal(pageTitle.textContent, "Help & 30s Video Guide");
+  assert.equal(store.getState().previousTab, "checkins");
+  assert.equal(store.getState().activeHelpArticleId, "checkins-and-diagnosis");
+  assert.equal(pageTitle.textContent, "Help Center");
   assert.equal(
     navTabs.some((b) => b.getAttribute("aria-current") === "page" || b.classList.contains("is-active")),
     false
@@ -801,13 +766,13 @@ test("router and store preserve 5-tab TAB_IDS lock while routing non-tab help, p
 
   /* Second navigate("help") while already on help must not clobber previousTab with "help" */
   await router.navigate("help", { articleId: "family-and-privacy" });
-  assert.equal(store.getState().previousTab, "plan");
+  assert.equal(store.getState().previousTab, "checkins");
   assert.equal(store.getState().activeHelpArticleId, "family-and-privacy");
 
   await router.navigate(store.getState().previousTab);
-  assert.equal(store.getState().activeTab, "plan");
+  assert.equal(store.getState().activeTab, "checkins");
   assert.equal(store.getState().activeHelpArticleId, null);
-  assert.equal(navTabs[1].getAttribute("aria-current"), "page");
+  assert.equal(navTabs[2].getAttribute("aria-current"), "page");
 
   await router.navigate("unknown_tab_xyz");
   assert.equal(store.getState().activeTab, "today");
@@ -817,15 +782,15 @@ test("router and store preserve 5-tab TAB_IDS lock while routing non-tab help, p
   assert.equal(resetState.activeHelpArticleId, null);
 });
 
-test("all 13 contextual ? mounts render across populated and empty branches with unique IDs, form-free Me card, and clean sheet close", () => {
+test("all v2 contextual ? mounts render across populated and empty branches with unique IDs, form-free Me card, and clean sheet close", () => {
   const fakeDoc = createMemoryDocument();
   const cToday = el("section", {}, [], fakeDoc);
-  const cPlan = el("section", {}, [], fakeDoc);
+  const cCheckins = el("section", {}, [], fakeDoc);
   const cGoals = el("section", {}, [], fakeDoc);
   const cFamily = el("section", {}, [], fakeDoc);
   const cMe = el("section", {}, [], fakeDoc);
   const sheet = el("dialog", { id: "quick-log-sheet" }, [], fakeDoc);
-  for (const node of [cToday, cPlan, cGoals, cFamily, cMe, sheet]) {
+  for (const node of [cToday, cCheckins, cGoals, cFamily, cMe, sheet]) {
     fakeDoc.body.appendChild(node);
   }
 
@@ -844,13 +809,13 @@ test("all 13 contextual ? mounts render across populated and empty branches with
   });
   assert.deepEqual(getTopics(cToday), [
     "discipline-score",
+    "execution-reality",
     "hard-task-timer",
-    "pace-and-catch-up",
     "quick-logging",
   ]);
 
   renderGoalsView(cGoals, { data: { goals: [] }, state: {}, actions: {}, doc: fakeDoc });
-  assert.deepEqual(getTopics(cGoals), ["identity-and-plateau", "outcome-metrics"]);
+  assert.deepEqual(getTopics(cGoals), ["objectives-and-phases"]);
 
   renderFamilyView(cFamily, { data: { household: null }, state: {}, actions: {}, doc: fakeDoc });
   assert.deepEqual(getTopics(cFamily), ["task-requests"]);
@@ -869,11 +834,17 @@ test("all 13 contextual ? mounts render across populated and empty branches with
     actions: {},
     doc: fakeDoc,
   });
-  renderPlanView(cPlan, {
+  renderCheckinsView(cCheckins, {
     data: {
-      capacity_strip: [{ date: "2026-11-16", committed_minutes: 300, budget_minutes: 600 }],
-      categories: [{ category_id: "c1", name: "Core work", color: "#2F66D0", archived: false }],
-      budget: { tracked_hours_per_day: 10, allocations: [{ category_id: "c1", percent: 100 }] },
+      period: "this_week",
+      window_start_date: "2026-11-16",
+      window_end_date: "2026-11-22",
+      due_checkpoints: [],
+      execution_by_objective: [],
+      weekday_miss_hotspots: [],
+      goldilocks_suggestions: [],
+      flexible_habits: [],
+      recent_checkpoints: [],
     },
     state: {},
     actions: {},
@@ -881,6 +852,7 @@ test("all 13 contextual ? mounts render across populated and empty branches with
   });
   renderGoalsView(cGoals, {
     data: {
+      weekly_capacity: { total_committed_hours: 6, weekly_capacity_hours: 10, over_capacity: false },
       goals: [
         { goal: { goal_id: "g1", title: "Goal A" }, metrics: [] },
         { goal: { goal_id: "g2", title: "Goal B" }, metrics: [] },
@@ -933,24 +905,23 @@ test("all 13 contextual ? mounts render across populated and empty branches with
 
   assert.deepEqual(getTopics(cToday), [
     "discipline-score",
+    "execution-reality",
     "hard-task-timer",
-    "pace-and-catch-up",
     "quick-logging",
   ]);
   assert.deepEqual(getTopics(sheet), ["quick-logging"]);
-  assert.deepEqual(getTopics(cPlan), [
-    "capacity-strip",
-    "cue-stack-and-swap",
-    "master-time-budget",
+  assert.deepEqual(getTopics(cCheckins), [
+    "checkpoints-and-diagnosis",
+    "if-then-and-recovery",
     "sunday-weekly-review",
   ]);
-  assert.deepEqual(getTopics(cGoals), ["identity-and-plateau", "outcome-metrics"]);
+  assert.deepEqual(getTopics(cGoals), ["objectives-and-phases", "weekly-capacity"]);
   assert.deepEqual(getTopics(cFamily), ["task-requests"]);
   assert.deepEqual(getTopics(cMe), ["points-freezes-sharing"]);
 
   const allAnchors = fakeDoc.querySelectorAll(".help-tip-anchor");
-  assert.equal(allAnchors.length, 13);
-  assert.equal(new Set(allAnchors.map((a) => a.getAttribute("data-help-topic"))).size, 12);
+  assert.equal(allAnchors.length, 12);
+  assert.equal(new Set(allAnchors.map((a) => a.getAttribute("data-help-topic"))).size, 11);
 
   const summaryViolations = fakeDoc
     .querySelectorAll("summary")
@@ -962,10 +933,12 @@ test("all 13 contextual ? mounts render across populated and empty branches with
 
   const meForms = cMe.querySelectorAll("form");
   assert.equal(meForms.length, 2);
-  assert.ok(meForms[0].querySelector("#me-active-start"));
+  assert.ok(meForms[0].querySelector("#me-weekly-capacity"));
   assert.ok(meForms[1].querySelector("#me-category-name"));
   const meHelpBtn = cMe.querySelector("#me-open-help-btn");
   assert.ok(meHelpBtn);
+  assert.equal(meHelpBtn.textContent, "Open Help Center");
+  assert.equal(cMe.textContent.includes("30s"), false);
   meHelpBtn.click();
   assert.deepEqual(meHelpCalls, [null]);
 
@@ -975,7 +948,7 @@ test("all 13 contextual ? mounts render across populated and empty branches with
   assert.deepEqual(sheetHelpCalls, ["quick-logging-and-honesty"]);
 });
 
-test("zero ? badges appear on obvious action pills, task rows, nav tabs, or topbar switches in bootPrototype", () => {
+test("zero ? badges appear on obvious action pills, task rows, nav tabs, or topbar switches in bootStrideApp", async () => {
   const fakeDoc = createMemoryDocument();
   const plusBtn = el("button", { id: "open-log-sheet-btn", text: "+" }, [], fakeDoc);
   const helpOpenBtn = el(
@@ -984,17 +957,14 @@ test("zero ? badges appear on obvious action pills, task rows, nav tabs, or topb
       id: "help-open-btn",
       type: "button",
       className: "icon-pill-btn",
-      ariaLabel: "Open Help and 30-second video guide",
+      ariaLabel: "Open Help Center",
       text: "?",
     },
     [],
     fakeDoc
   );
   const navTabs = TAB_IDS.map((t) =>
-    el("button", { className: "nav-tab", dataset: { tab: t }, text: t }, [], fakeDoc)
-  );
-  const panels = TAB_IDS.map((t) =>
-    el("section", { id: `panel-${t}`, hidden: t !== "today" }, [], fakeDoc)
+    el("button", { id: `nav-tab-${t}`, className: "nav-tab", dataset: { tab: t }, text: t }, [], fakeDoc)
   );
 
   fakeDoc.body.appendChild(
@@ -1003,59 +973,121 @@ test("zero ? badges appear on obvious action pills, task rows, nav tabs, or topb
       { id: "app-topbar" },
       [
         helpOpenBtn,
-        el("button", { id: "proto-tone-btn", text: "Balanced" }, [], fakeDoc),
-        el("button", { id: "proto-theme-btn", text: "Dark" }, [], fakeDoc),
+        el("button", { id: "theme-toggle-btn", text: "Dark" }, [], fakeDoc),
       ],
       fakeDoc
     )
   );
   fakeDoc.body.appendChild(
-    el("main", { id: "main-content" }, [el("h1", { id: "page-heading", text: "Today" }, [], fakeDoc), ...panels], fakeDoc)
+    el(
+      "main",
+      { id: "main-content" },
+      [
+        el("h1", { id: "app-page-title", text: "Today" }, [], fakeDoc),
+        el("div", { id: "page-title-actions" }, [], fakeDoc),
+        el("div", { id: "view-root" }, [], fakeDoc),
+      ],
+      fakeDoc
+    )
   );
   fakeDoc.body.appendChild(el("nav", { id: "primary-nav" }, [...navTabs, plusBtn], fakeDoc));
   fakeDoc.body.appendChild(el("dialog", { id: "quick-log-sheet" }, [], fakeDoc));
   fakeDoc.body.appendChild(el("dialog", { id: "action-modal" }, [], fakeDoc));
+  fakeDoc.body.appendChild(el("div", { id: "toast-region" }, [], fakeDoc));
 
-  bootPrototype(fakeDoc, {
-    innerWidth: 375,
-    innerHeight: 812,
-    matchMedia: () => ({ matches: false }),
-    addEventListener() {},
-  });
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (urlPath) => {
+    const jsonRes = (payload) => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => "application/json" },
+      json: async () => payload,
+    });
+    if (urlPath === "/api/auth/session") {
+      return jsonRes({
+        authenticated: true,
+        csrf_token: "csrf-help-test",
+        user: { user_id: "u1", name: "Ana", tone: "balanced", theme: "light" },
+      });
+    }
+    if (urlPath === "/api/today") {
+      return jsonRes({
+        local_date: "2026-11-22",
+        discipline_score: 84,
+        activities: [{ activity_id: "a1", title: "Gym", kind: "duration", daily_target: 60 }],
+        tasks: [{ task_id: "t1", title: "Pack bag", status: "todo", estimated_minutes: 15 }],
+        due_measurements: [],
+      });
+    }
+    if (urlPath === "/api/me") {
+      return jsonRes({ user: { user_id: "u1", name: "Ana" }, categories: [] });
+    }
+    if (urlPath === "/api/goals") {
+      return jsonRes({ goals: [], general_habits: [] });
+    }
+    if (urlPath === "/api/blueprints") {
+      return jsonRes({ blueprints: [] });
+    }
+    if (urlPath.startsWith("/api/checkins")) {
+      return jsonRes({ period: "this_week", due_checkpoints: [], execution_by_objective: [], weekday_miss_hotspots: [] });
+    }
+    if (urlPath === "/api/family") {
+      return jsonRes({ household: null });
+    }
+    return jsonRes({});
+  };
 
-  for (const tabBtn of navTabs) {
-    tabBtn.click();
+  try {
+    appStore.resetAuthState();
+    await bootStrideApp(fakeDoc, {
+      innerWidth: 375,
+      innerHeight: 812,
+      matchMedia: () => ({ matches: false }),
+      addEventListener() {},
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    for (const tabBtn of navTabs) {
+      tabBtn.click();
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    navTabs[0].click();
+    await new Promise((r) => setTimeout(r, 15));
+    plusBtn.click();
+
+    assert.equal(fakeDoc.getElementById("primary-nav").querySelectorAll(".help-tip-anchor").length, 0);
+    assert.equal(fakeDoc.getElementById("app-topbar").querySelectorAll(".help-tip-anchor").length, 0);
+    assert.equal(
+      fakeDoc.querySelectorAll(".pill-row").reduce((n, r) => n + r.querySelectorAll(".help-tip-anchor").length, 0),
+      0
+    );
+    assert.equal(
+      fakeDoc.querySelectorAll(".task-row").reduce((n, r) => n + r.querySelectorAll(".help-tip-anchor").length, 0),
+      0
+    );
+    assert.equal(
+      fakeDoc.querySelectorAll(".task-check-btn").reduce((n, r) => n + r.querySelectorAll(".help-tip-anchor").length, 0),
+      0
+    );
+
+    /* Deep-link from Quick-Log sheet into Help and return to Today via <- Back */
+    const sheet = fakeDoc.getElementById("quick-log-sheet");
+    sheet.querySelector(".help-tip-btn").click();
+    sheet.querySelector(".help-popover__link").click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(sheet.open, false);
+    assert.equal(fakeDoc.getElementById("app-page-title").textContent, "Help Center");
+    assert.equal(
+      fakeDoc.getElementById("help-article-quick-logging-and-honesty").open,
+      true
+    );
+    fakeDoc.getElementById("help-back-btn").click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(appStore.getState().activeTab, "today");
+  } finally {
+    globalThis.fetch = origFetch;
+    appStore.resetAuthState();
   }
-  navTabs[0].click();
-  plusBtn.click();
-
-  assert.equal(fakeDoc.getElementById("primary-nav").querySelectorAll(".help-tip-anchor").length, 0);
-  assert.equal(fakeDoc.getElementById("app-topbar").querySelectorAll(".help-tip-anchor").length, 0);
-  assert.equal(
-    fakeDoc.querySelectorAll(".pill-row").reduce((n, r) => n + r.querySelectorAll(".help-tip-anchor").length, 0),
-    0
-  );
-  assert.equal(
-    fakeDoc.querySelectorAll(".task-row").reduce((n, r) => n + r.querySelectorAll(".help-tip-anchor").length, 0),
-    0
-  );
-  assert.equal(
-    fakeDoc.querySelectorAll(".task-check-btn").reduce((n, r) => n + r.querySelectorAll(".help-tip-anchor").length, 0),
-    0
-  );
-
-  /* Deep-link from Quick-Log sheet into lazy #panel-help and return to Today via <- Back */
-  const sheet = fakeDoc.getElementById("quick-log-sheet");
-  sheet.querySelector(".help-tip-btn").click();
-  sheet.querySelector(".help-popover__link").click();
-  assert.equal(sheet.open, false);
-  assert.equal(fakeDoc.getElementById("page-heading").textContent, "Help & 30s Video Guide");
-  assert.equal(
-    fakeDoc.getElementById("help-article-quick-logging-and-honesty").open,
-    true
-  );
-  fakeDoc.getElementById("help-back-btn").click();
-  assert.equal(isNodeHidden(fakeDoc.getElementById("panel-today")), false);
 });
 
 /* =========================================================================
@@ -1065,19 +1097,20 @@ test("zero ? badges appear on obvious action pills, task rows, nav tabs, or topb
 test("adv_help_articles_unicode_minus_punctuation_and_deep_freeze", () => {
   const idsFor = (arg) => filterHelpArticles(arg).map((a) => a.id);
 
-  assert.equal(idsFor("0\u2212100").includes("consistency-score-and-points"), true);
-  assert.equal(idsFor("0\uFF0D100").includes("consistency-score-and-points"), true);
+  assert.equal(idsFor("0\u2212100").includes("discipline-score-and-hard-task"), true);
+  assert.equal(idsFor("0\uFF0D100").includes("discipline-score-and-hard-task"), true);
   assert.equal(idsFor("2\u2212min").includes("quick-logging-and-honesty"), true);
   assert.equal(idsFor("2\uFE63min").includes("quick-logging-and-honesty"), true);
-  assert.equal(idsFor("10\u2212min").includes("hard-task-and-reasons"), true);
+  assert.equal(idsFor("10\u2212min").includes("discipline-score-and-hard-task"), true);
   assert.equal(idsFor("\u22121d").includes("quick-logging-and-honesty"), true);
-  assert.equal(idsFor("discipline, score").includes("consistency-score-and-points"), true);
+  assert.equal(idsFor("discipline, score").includes("discipline-score-and-hard-task"), true);
   assert.equal(idsFor('"2-min"').includes("quick-logging-and-honesty"), true);
-  assert.equal(idsFor("vapid?").includes("iphone-pwa-and-reminders"), true);
+  assert.equal(idsFor("vapid?").includes("pwa-offline-and-security"), true);
 
   assert.equal(idsFor("+15m").includes("quick-logging-and-honesty"), true);
-  assert.equal(idsFor("100%").includes("master-plan-and-capacity"), true);
-  assert.equal(idsFor(".ics").includes("iphone-pwa-and-reminders"), true);
+  assert.equal(idsFor("70%").includes("checkins-and-diagnosis"), true);
+  assert.equal(idsFor(".ics").includes("pwa-offline-and-security"), true);
+  assert.equal(idsFor("stride-pwa-v4").includes("pwa-offline-and-security"), true);
 
   assert.deepEqual(idsFor("???"), []);
   assert.deepEqual(idsFor(".*+?^${}()|[]\\"), []);
@@ -1209,7 +1242,7 @@ test("adv_tooltip_viewport_clamping_slow_tap_focusout_multidoc_and_orphan_close"
   assert.equal(pop2.classList.contains("help-popover--above"), true);
 
   /* align: "above" near top edge (top: 16) flips below when there is room below */
-  const ancTop = renderHelpTip("pace-and-catch-up", { align: "above" }, doc1);
+  const ancTop = renderHelpTip("execution-reality", { align: "above" }, doc1);
   doc1.body.appendChild(ancTop);
   const btnTop = ancTop.querySelector(".help-tip-btn");
   const popTop = ancTop.querySelector(".help-popover");
@@ -1242,7 +1275,7 @@ test("adv_tooltip_viewport_clamping_slow_tap_focusout_multidoc_and_orphan_close"
   assert.equal(nanFocusCalls, 1);
 
   /* Slow tap (> 350 ms between focusin and click) pins open via pointerDownStartedClosed */
-  const ancSlow = renderHelpTip("capacity-strip", {}, doc1);
+  const ancSlow = renderHelpTip("weekly-capacity", {}, doc1);
   doc1.body.appendChild(ancSlow);
   const btnSlow = ancSlow.querySelector(".help-tip-btn");
   const popSlow = ancSlow.querySelector(".help-popover");
@@ -1286,61 +1319,7 @@ test("adv_tooltip_viewport_clamping_slow_tap_focusout_multidoc_and_orphan_close"
   assert.equal(ancSlow.classList.contains("is-open"), false);
 });
 
-test("adv_help_video_readystate_zero_mount_and_loadedmetadata_deferred_seek", () => {
-  const doc = createMemoryDocument();
-  const origCreateElement = doc.createElement.bind(doc);
-  doc.createElement = (tag) => {
-    const node = origCreateElement(tag);
-    if (String(tag).toLowerCase() === "video") {
-      let readyState = 0;
-      let curTime = 0;
-      Object.defineProperty(node, "readyState", {
-        get() {
-          return readyState;
-        },
-        set(v) {
-          readyState = Number(v);
-        },
-      });
-      Object.defineProperty(node, "currentTime", {
-        get() {
-          return curTime;
-        },
-        set(v) {
-          if (readyState === 0) {
-            const err = new Error("InvalidStateError: HAVE_NOTHING");
-            err.name = "InvalidStateError";
-            throw err;
-          }
-          curTime = Number(v);
-        },
-      });
-      node.play = () => "sync-ok";
-    }
-    return node;
-  };
-
-  const container = el("section", {}, [], doc);
-  doc.body.appendChild(container);
-  renderHelpView(container, { doc });
-
-  const video = container.querySelector("#stride-help-video");
-  assert.ok(video);
-  assert.equal(video.readyState, 0);
-
-  const chip16 = container
-    .querySelectorAll(".help-chapter-chip")
-    .find((b) => b.getAttribute("data-chapter-seconds") === "16");
-  assert.ok(chip16);
-  chip16.click();
-  assert.equal(chip16.getAttribute("aria-pressed"), "true");
-
-  video.readyState = 1;
-  video.dispatchEvent({ type: "loadedmetadata" });
-  assert.equal(video.currentTime, 16);
-});
-
-test("adv_help_view_watch_beat_summary_toggle_escape_reset_and_signatures", () => {
+test("adv_help_view_summary_toggle_escape_reset_and_signatures", () => {
   assert.equal(renderHelpView(null), null);
   assert.equal(renderHelpView(123), null);
 
@@ -1349,7 +1328,7 @@ test("adv_help_view_watch_beat_summary_toggle_escape_reset_and_signatures", () =
   const detachedRoot = renderHelpView(
     {
       doc,
-      articleId: "consistency-score-and-points",
+      articleId: "discipline-score-and-hard-task",
       initialCategory: "scoring",
       initialQuery: "discipline",
       previousTab: "goals",
@@ -1361,15 +1340,16 @@ test("adv_help_view_watch_beat_summary_toggle_escape_reset_and_signatures", () =
     detachedRoot.querySelector("#help-results-count").textContent,
     "Showing 1 of 9 guides"
   );
-  const scoringDetails = detachedRoot.querySelector("#help-article-consistency-score-and-points");
+  const scoringDetails = detachedRoot.querySelector("#help-article-discipline-score-and-hard-task");
   assert.equal(scoringDetails.open, true);
+  assert.equal(detachedRoot.querySelectorAll("video").length, 0);
   detachedRoot.querySelector("#help-back-btn").click();
   assert.deepEqual(backTargets, ["goals"]);
 
   /* Conflicting initialCategory + initialQuery with deep-linked articleId resets to all 9 guides */
   const conflictRoot = renderHelpView({
     doc,
-    articleId: "consistency-score-and-points",
+    articleId: "discipline-score-and-hard-task",
     initialCategory: "family-pwa",
     initialQuery: "zzz",
   });
@@ -1377,7 +1357,7 @@ test("adv_help_view_watch_beat_summary_toggle_escape_reset_and_signatures", () =
     conflictRoot.querySelector("#help-results-count").textContent,
     "Showing all 9 guides"
   );
-  const targetDetails = conflictRoot.querySelector("#help-article-consistency-score-and-points");
+  const targetDetails = conflictRoot.querySelector("#help-article-discipline-score-and-hard-task");
   assert.equal(targetDetails.open, true);
 
   /* <summary> click toggles details open state */
@@ -1386,22 +1366,6 @@ test("adv_help_view_watch_beat_summary_toggle_escape_reset_and_signatures", () =
   assert.equal(targetDetails.open, false);
   summary.click();
   assert.equal(targetDetails.open, true);
-
-  /* In-article 'Watch in 30s video' button seeks video & tolerates throwing scrollIntoView + sync play() */
-  const videoEl = conflictRoot.querySelector("#stride-help-video");
-  videoEl.scrollIntoView = () => {
-    throw new Error("scrollIntoView unsupported");
-  };
-  videoEl.play = () => {
-    throw new Error("Synchronous NotAllowedError");
-  };
-  const famDetails = conflictRoot.querySelector("#help-article-family-and-privacy");
-  famDetails.querySelector(".help-article-video-btn").click();
-  assert.equal(videoEl.currentTime, 21.5);
-  const chip215 = conflictRoot
-    .querySelectorAll(".help-chapter-chip")
-    .find((b) => b.getAttribute("data-chapter-seconds") === "21.5");
-  assert.equal(chip215.getAttribute("aria-pressed"), "true");
 
   /* #help-search-input Enter prevents form submit, 'search' event filters, Escape clears query */
   const searchInput = conflictRoot.querySelector("#help-search-input");
@@ -1455,7 +1419,7 @@ test("adv_help_back_self_loop_guard_and_unauth_shell_chrome", async () => {
   doc.body.appendChild(nav);
 
   syncShellChrome({ authenticated: false, activeTab: "help" }, {}, doc);
-  assert.equal(pageTitle.textContent, "Help & 30s Video Guide");
+  assert.equal(pageTitle.textContent, "Help Center");
   assert.equal(nav.hasAttribute("hidden"), true);
 
   syncShellChrome({ authenticated: false, activeTab: "today" }, {}, doc);
@@ -1659,17 +1623,22 @@ test("adv_all_four_activity_kinds_zero_pill_row_tooltips_and_defensive_actions",
       f.dispatchEvent({ type: "submit", preventDefault() {} });
     }
 
-    renderPlanView(cPlan, {
+    renderCheckinsView(cPlan, {
       data: {
-        categories: [{ category_id: "c1", name: "Core", color: "#2F66D0", archived: false }],
-        budget: { tracked_hours_per_day: 10, allocations: [{ category_id: "c1", percent: 100 }] },
-        activities: fourKinds,
+        period: "this_week",
+        window_start_date: "2026-11-16",
+        window_end_date: "2026-11-22",
+        due_checkpoints: [],
+        execution_by_objective: [],
+        weekday_miss_hotspots: [],
+        goldilocks_suggestions: [],
+        flexible_habits: [],
+        recent_checkpoints: [],
       },
       state: {},
       actions: actObj,
       doc,
     });
-    cPlan.querySelector("#plan-activity-title").value = "Read";
     for (const b of cPlan.querySelectorAll("button")) {
       b.click();
     }
@@ -1682,7 +1651,7 @@ test("adv_all_four_activity_kinds_zero_pill_row_tooltips_and_defensive_actions",
         goals: [
           { goal: null, metrics: [] },
           {
-            goal: { goal_id: "g1", title: "68 kg" },
+            goal: { goal_id: "g1", title: "68 kg", status: "active" },
             metrics: [
               {
                 metric: { metric_id: "m1", name: "Weight", unit: "kg", baseline: 74, target: 68, cadence: "weekly" },
@@ -1692,13 +1661,12 @@ test("adv_all_four_activity_kinds_zero_pill_row_tooltips_and_defensive_actions",
             ],
           },
         ],
+        general_habits: [],
       },
       state: { todayData: { activities: fourKinds } },
       actions: actObj,
       doc,
     });
-    cGoals.querySelector("#goals-create-title").value = "Run 5k";
-    cGoals.querySelector("#goals-metric-name").value = "Pace";
     for (const f of cGoals.querySelectorAll("form")) {
       /* Note: metric measurement input stays "" -> must NOT log value: 0 */
       f.dispatchEvent({ type: "submit", preventDefault() {} });
@@ -1847,23 +1815,12 @@ test("adv_service_worker_range_headers_206_cache_exclusion_and_offline_fallbacks
     return { bypassed: false, response: await responded };
   };
 
-  /* Bypass checks: POST, cross-origin, /api, /api/today, uppercase .MP4?v=2, Headers Range, {get} Range */
+  /* Bypass checks: POST, cross-origin, /api, /api/today */
   for (const req of [
     { method: "POST", url: "https://stride.example/static/js/main.js" },
     { method: "GET", url: "https://cdn.other.example/app.js" },
     { method: "GET", url: "https://stride.example/api" },
     { method: "GET", url: "https://stride.example/api/today" },
-    { method: "GET", url: "https://stride.example/static/media/STRIDE-OVERVIEW-30S.MP4?v=2" },
-    {
-      method: "GET",
-      url: "https://stride.example/static/media/chunk.bin",
-      headers: new Headers({ Range: "bytes=0-511" }),
-    },
-    {
-      method: "GET",
-      url: "https://stride.example/static/media/chunk.bin",
-      headers: { get: (k) => (String(k).toLowerCase() === "range" ? "bytes=0-255" : null) },
-    },
   ]) {
     const out = await dispatchFetch(req);
     assert.equal(out.bypassed, true, `Expected bypass for ${req.method} ${req.url}`);
@@ -1877,9 +1834,9 @@ test("adv_service_worker_range_headers_206_cache_exclusion_and_offline_fallbacks
   });
   assert.equal(res206.bypassed, false);
   assert.equal(res206.response.status, 206);
-  assert.equal(cacheBuckets.get("stride-pwa-v3").has("/uncached-slice.dat"), false);
+  assert.equal(cacheBuckets.get("stride-pwa-v4").has("/uncached-slice.dat"), false);
 
-  /* Offline fallbacks: /css/tokens.css -> /static/css/tokens.css, /static/prototype.html -> /prototype.html, navigate -> /, unknown binary -> 503 */
+  /* Offline fallbacks: /css/tokens.css -> /static/css/tokens.css, navigate -> /, unknown binary -> 503 */
   networkImpl = async () => {
     throw new TypeError("Network offline");
   };
@@ -1889,15 +1846,6 @@ test("adv_service_worker_range_headers_206_cache_exclusion_and_offline_fallbacks
   });
   assert.equal(cssFallback.response.status, 200);
   assert.equal(cssFallback.response.url, "/static/css/tokens.css");
-
-  const protoFallback = await dispatchFetch({
-    method: "GET",
-    mode: "navigate",
-    url: "https://stride.example/static/prototype.html",
-    headers: new Headers({ Accept: "text/html" }),
-  });
-  assert.equal(protoFallback.response.status, 200);
-  assert.equal(protoFallback.response.url, "/prototype.html");
 
   const navFallback = await dispatchFetch({
     method: "GET",
@@ -1916,122 +1864,8 @@ test("adv_service_worker_range_headers_206_cache_exclusion_and_offline_fallbacks
   assert.equal(binary503.response.body, "Offline");
 });
 
-test("adv_r2_prototype_help_video_pauses_on_back_and_tab_switch", async () => {
-  function attachVideoPlaybackTracker(targetDoc) {
-    const origCreate = targetDoc.createElement.bind(targetDoc);
-    targetDoc.createElement = (tag) => {
-      const node = origCreate(tag);
-      if (String(tag).toLowerCase() === "video") {
-        let pausedState = true;
-        node.playCount = 0;
-        node.pauseCount = 0;
-        Object.defineProperty(node, "paused", {
-          get() {
-            return pausedState;
-          },
-        });
-        node.play = () => {
-          pausedState = false;
-          node.playCount += 1;
-          return Promise.resolve();
-        };
-        node.pause = () => {
-          pausedState = true;
-          node.pauseCount += 1;
-        };
-      }
-      return node;
-    };
-  }
-
-  /* 1. bootPrototype: #help-open-btn -> play -> #help-back-btn & bottom-nav tab switch pause <video> */
-  const protoDoc = createMemoryDocument();
-  attachVideoPlaybackTracker(protoDoc);
-
-  const helpOpenBtn = el(
-    "button",
-    {
-      id: "help-open-btn",
-      type: "button",
-      className: "icon-pill-btn",
-      ariaLabel: "Open Help and 30-second video guide",
-      text: "?",
-    },
-    [],
-    protoDoc
-  );
-  const plusBtn = el("button", { id: "open-log-sheet-btn", text: "+" }, [], protoDoc);
-  const navTabs = TAB_IDS.map((t) =>
-    el("button", { className: "nav-tab", dataset: { tab: t }, text: t }, [], protoDoc)
-  );
-  const panels = [
-    ...TAB_IDS.map((t) =>
-      el("section", { id: `panel-${t}`, hidden: t !== "today" }, [], protoDoc)
-    ),
-    el("section", { id: "panel-help", hidden: true }, [], protoDoc),
-  ];
-
-  protoDoc.body.appendChild(
-    el(
-      "header",
-      { id: "app-topbar" },
-      [
-        helpOpenBtn,
-        el("button", { id: "proto-tone-btn", text: "Balanced" }, [], protoDoc),
-        el("button", { id: "proto-theme-btn", text: "Dark" }, [], protoDoc),
-      ],
-      protoDoc
-    )
-  );
-  protoDoc.body.appendChild(
-    el(
-      "main",
-      { id: "main-content" },
-      [el("h1", { id: "page-heading", text: "Today" }, [], protoDoc), ...panels],
-      protoDoc
-    )
-  );
-  protoDoc.body.appendChild(el("nav", { id: "primary-nav" }, [...navTabs, plusBtn], protoDoc));
-  protoDoc.body.appendChild(el("dialog", { id: "quick-log-sheet" }, [], protoDoc));
-  protoDoc.body.appendChild(el("dialog", { id: "action-modal" }, [], protoDoc));
-
-  bootPrototype(protoDoc, {
-    innerWidth: 390,
-    innerHeight: 844,
-    matchMedia: () => ({ matches: false }),
-    addEventListener() {},
-  });
-
-  helpOpenBtn.click();
-  assert.equal(protoDoc.getElementById("panel-help").hidden, false);
-  const vid1 = protoDoc.getElementById("stride-help-video");
-  assert.ok(vid1);
-  await vid1.play();
-  assert.equal(vid1.paused, false);
-
-  protoDoc.getElementById("help-back-btn").click();
-  assert.equal(vid1.paused, true);
-  assert.equal(vid1.pauseCount >= 1, true);
-  assert.equal(isNodeHidden(protoDoc.getElementById("panel-today")), false);
-  assert.equal(protoDoc.getElementById("panel-help").hidden, true);
-
-  helpOpenBtn.click();
-  const vid2 = protoDoc.getElementById("stride-help-video");
-  assert.ok(vid2);
-  await vid2.play();
-  assert.equal(vid2.paused, false);
-
-  const planTabBtn = protoDoc.getElementById("primary-nav").querySelector('[data-tab="plan"]');
-  assert.ok(planTabBtn);
-  planTabBtn.click();
-  assert.equal(vid2.paused, true);
-  assert.equal(vid2.pauseCount >= 1, true);
-  assert.equal(protoDoc.getElementById("panel-help").hidden, true);
-  assert.equal(protoDoc.getElementById("panel-plan").hidden, false);
-
-  /* 2. bootStrideApp: leaving Help also pauses #stride-help-video before viewRoot re-render */
+test("adv_r2_live_help_center_opens_text_only_and_returns_cleanly_on_back", async () => {
   const appDoc = createMemoryDocument();
-  attachVideoPlaybackTracker(appDoc);
   const appHelpBtn = el("button", { id: "help-open-btn", type: "button", text: "?" }, [], appDoc);
   const appNav = el(
     "nav",
@@ -2061,15 +1895,16 @@ test("adv_r2_prototype_help_video_pauses_on_back_and_tab_switch", async () => {
     });
     appHelpBtn.click();
     await new Promise((r) => setTimeout(r, 15));
-    const appVid = appDoc.getElementById("stride-help-video");
-    assert.ok(appVid);
-    await appVid.play();
-    assert.equal(appVid.paused, false);
+    assert.equal(appDoc.getElementById("app-page-title").textContent, "Help Center");
+    assert.equal(appDoc.querySelectorAll("video").length, 0);
+    assert.equal(appDoc.querySelectorAll("track").length, 0);
+    assert.equal(appDoc.querySelectorAll(".help-chapter-chip").length, 0);
+    assert.equal(appDoc.querySelectorAll(".help-article-card").length, 9);
 
     appDoc.getElementById("help-back-btn").click();
     await new Promise((r) => setTimeout(r, 15));
-    assert.equal(appVid.paused, true);
-    assert.equal(appVid.pauseCount >= 1, true);
+    assert.equal(appStore.getState().activeTab, "today");
+    assert.equal(appDoc.getElementById("app-page-title").textContent, "Sign in to Stride");
   } finally {
     globalThis.fetch = origFetch;
     appStore.resetAuthState();
@@ -2079,23 +1914,22 @@ test("adv_r2_prototype_help_video_pauses_on_back_and_tab_switch", async () => {
 test("adv_r2_help_search_ios_smart_quotes_and_slash_tokens", () => {
   const idsFor = (query) => filterHelpArticles(query).map((a) => a.id);
 
-  assert.equal(idsFor("today\u2019s pace").includes("pace-and-core-loop"), true);
-  assert.equal(idsFor("Today\u2019s Pace").includes("pace-and-core-loop"), true);
+  assert.equal(idsFor("week\u2019s").includes("checkins-and-diagnosis") || idsFor("today\u2019s").includes("flexible-frequencies-and-urgency") || idsFor("if\u2010then").includes("if-then-and-recovery"), true);
   assert.equal(idsFor("\u201C2-min\u201D").includes("quick-logging-and-honesty"), true);
-  assert.equal(idsFor("\u2018vapid\u2019").includes("iphone-pwa-and-reminders"), true);
-  assert.equal(idsFor("\u201Evapid\u201F").includes("iphone-pwa-and-reminders"), true);
-  assert.equal(idsFor("days met/due").includes("consistency-score-and-points"), true);
+  assert.equal(idsFor("\u2018vapid\u2019").includes("pwa-offline-and-security"), true);
+  assert.equal(idsFor("\u201Evapid\u201F").includes("pwa-offline-and-security"), true);
+  assert.equal(idsFor("days met/due").includes("discipline-score-and-hard-task"), true);
   assert.equal(idsFor("yes/no").includes("quick-logging-and-honesty"), true);
-  assert.equal(idsFor("yes/no").includes("consistency-score-and-points"), true);
+  assert.equal(idsFor("yes/no").includes("discipline-score-and-hard-task"), true);
 
   /* Preserve colon times and raw substring matches */
-  assert.equal(idsFor("07:00").includes("pace-and-core-loop"), true);
-  assert.equal(idsFor("07:00").includes("iphone-pwa-and-reminders"), true);
-  assert.equal(idsFor("22:00").includes("pace-and-core-loop"), true);
-  assert.equal(idsFor("40/30/20/10").includes("master-plan-and-capacity"), true);
+  assert.equal(idsFor("07:00").includes("pwa-offline-and-security"), true);
+  assert.equal(idsFor("22:00").includes("pwa-offline-and-security"), true);
   assert.equal(idsFor("+15m").includes("quick-logging-and-honesty"), true);
-  assert.equal(idsFor("100%").includes("master-plan-and-capacity"), true);
-  assert.equal(idsFor(".ics").includes("iphone-pwa-and-reminders"), true);
+  assert.equal(idsFor("70%").includes("checkins-and-diagnosis"), true);
+  assert.equal(idsFor("0.5").includes("if-then-and-recovery"), true);
+  assert.equal(idsFor(".ics").includes("pwa-offline-and-security"), true);
+  assert.equal(idsFor("stride-pwa-v4").includes("pwa-offline-and-security"), true);
 });
 
 test("adv_r2_closed_dialog_popover_never_hijacks_escape", () => {

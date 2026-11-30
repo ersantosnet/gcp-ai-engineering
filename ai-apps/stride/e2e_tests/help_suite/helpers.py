@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Shared opaque-box E2E helpers for Stride Help Center, '?' popovers, SW, and HyperFrames media."""
+"""Shared opaque-box E2E helpers for Stride v2 Help Center, '?' popovers, and PWA shell."""
 
 from __future__ import annotations
 
@@ -20,16 +20,12 @@ import contextlib
 import http.server
 import json
 import os
-import re
 import struct
 import subprocess
-import sys
 import threading
-import wave
 import zlib
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
-from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -43,19 +39,7 @@ from e2e_tests.conftest import (
 STATIC_DIR = STRIDE_ROOT / "static"
 JS_DIR = STATIC_DIR / "js"
 CSS_DIR = STATIC_DIR / "css"
-MEDIA_DIR = STATIC_DIR / "media"
-VIDEO_DIR = STRIDE_ROOT / "video"
 
-MP4_PATH = MEDIA_DIR / "stride-overview-30s.mp4"
-POSTER_PNG_PATH = MEDIA_DIR / "stride-overview-poster.png"
-VTT_PATH = MEDIA_DIR / "stride-overview-30s.vtt"
-
-HYPERFRAMES_HTML_PATH = VIDEO_DIR / "stride_explainer_30s.html"
-SOUNDTRACK_SCRIPT_PATH = VIDEO_DIR / "synthesize_soundtrack.py"
-RENDER_SCRIPT_PATH = VIDEO_DIR / "render_hyperframes.mjs"
-
-FFPROBE_BIN = Path("/usr/bin/ffprobe")
-FFMPEG_BIN = Path("/usr/bin/ffmpeg")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 JSON_SENTINEL = "__STRIDE_E2E_JSON__:"
 STRIDE_BUILD_START_TS = datetime(2026, 11, 22, 12, 58, 0, tzinfo=UTC).timestamp()
@@ -70,45 +54,43 @@ FORBIDDEN_BOUNDARY_NEEDLES: tuple[str, ...] = (
     "file:" + "//",
 )
 
-EXPECTED_ARTICLE_IDS: tuple[str, ...] = (
-    "pace-and-core-loop",
-    "quick-logging-and-honesty",
-    "master-plan-and-capacity",
-    "consistency-score-and-points",
-    "hard-task-and-reasons",
-    "goals-and-measurements",
-    "family-and-privacy",
-    "iphone-pwa-and-reminders",
-    "habit-playbook",
+EXPECTED_HELP_CATEGORIES: tuple[tuple[str, str], ...] = (
+    ("all", "All guides"),
+    ("objectives", "Objectives & phases"),
+    ("daily-flow", "Today & logging"),
+    ("checkins", "Check-ins & diagnosis"),
+    ("scoring", "Recovery & score"),
+    ("family-pwa", "Family & PWA"),
 )
 
-EXPECTED_VIDEO_CHAPTERS: tuple[tuple[str, float, float], ...] = (
-    ("0:00", 0.0, 4.5),
-    ("0:05", 4.5, 9.5),
-    ("0:10", 9.5, 16.0),
-    ("0:16", 16.0, 21.5),
-    ("0:22", 21.5, 26.0),
-    ("0:26", 26.0, 30.0),
+EXPECTED_ARTICLE_IDS: tuple[str, ...] = (
+    "objectives-and-phases",
+    "flexible-frequencies-and-urgency",
+    "checkins-and-diagnosis",
+    "if-then-and-recovery",
+    "weekly-capacity-and-life-areas",
+    "family-and-privacy",
+    "quick-logging-and-honesty",
+    "discipline-score-and-hard-task",
+    "pwa-offline-and-security",
 )
 
 EXPECTED_TOOLTIP_MAP: dict[str, str] = {
-    "discipline-score": "consistency-score-and-points",
-    "pace-and-catch-up": "pace-and-core-loop",
-    "hard-task-timer": "hard-task-and-reasons",
+    "execution-reality": "flexible-frequencies-and-urgency",
+    "discipline-score": "discipline-score-and-hard-task",
+    "hard-task-timer": "discipline-score-and-hard-task",
     "quick-logging": "quick-logging-and-honesty",
-    "capacity-strip": "master-plan-and-capacity",
-    "master-time-budget": "master-plan-and-capacity",
-    "sunday-weekly-review": "master-plan-and-capacity",
-    "outcome-metrics": "goals-and-measurements",
+    "objectives-and-phases": "objectives-and-phases",
+    "weekly-capacity": "weekly-capacity-and-life-areas",
+    "checkpoints-and-diagnosis": "checkins-and-diagnosis",
+    "if-then-and-recovery": "if-then-and-recovery",
+    "sunday-weekly-review": "checkins-and-diagnosis",
     "task-requests": "family-and-privacy",
     "points-freezes-sharing": "family-and-privacy",
-    "cue-stack-and-swap": "habit-playbook",
-    "identity-and-plateau": "habit-playbook",
 }
 
-WEBVTT_CUE_TIMING_RE = re.compile(
-    r"^(?:(\d{2}):)?(\d{2}):(\d{2}\.\d{3})\s*-->\s*(?:(\d{2}):)?(\d{2}):(\d{2}\.\d{3})(?:\s+.*)?$"
-)
+EXPECTED_SW_CACHE_NAME = "stride-pwa-v4"
+EXPECTED_SW_PRECACHE_COUNT = 31
 
 NODE_MEMORY_PRELUDE_JS = r"""
 import assert from "node:assert/strict";
@@ -218,13 +200,6 @@ function isElementHidden(node) {
 function getVisibleDetails(root) {
   if (!root) return [];
   return root.querySelectorAll("details").filter((d) => !isElementHidden(d));
-}
-
-function getVideoSource(videoEl) {
-  if (!videoEl) return null;
-  if (videoEl.getAttribute("src")) return videoEl.getAttribute("src");
-  const sourceEl = videoEl.querySelector("source");
-  return sourceEl ? sourceEl.getAttribute("src") : null;
 }
 
 function decodeHtmlEntities(str) {
@@ -397,8 +372,9 @@ function installApiSnapshotFetch(snapshot, extraHandlers = {}) {
       let payloadData = null;
       if (method === "GET" && route === "/api/auth/session") payloadData = stateCopy.session;
       else if (method === "GET" && route === "/api/today") payloadData = stateCopy.today;
-      else if (method === "GET" && route === "/api/plan") payloadData = stateCopy.plan;
+      else if (method === "GET" && route === "/api/checkins") payloadData = stateCopy.checkins;
       else if (method === "GET" && route === "/api/goals") payloadData = stateCopy.goals;
+      else if (method === "GET" && route === "/api/blueprints") payloadData = stateCopy.blueprints || { blueprints: [] };
       else if (method === "GET" && route === "/api/family") payloadData = stateCopy.family;
       else if (method === "GET" && route === "/api/me") payloadData = stateCopy.me;
       else if (method === "POST" && route === "/api/me/settings") {
@@ -699,8 +675,9 @@ def capture_live_api_snapshot(auth_client: StrideE2EClient) -> dict[str, Any]:
     endpoints = {
         "session": "/api/auth/session",
         "today": "/api/today",
-        "plan": "/api/plan?period=today",
+        "checkins": "/api/checkins?period=this_week",
         "goals": "/api/goals",
+        "blueprints": "/api/blueprints",
         "family": "/api/family",
         "me": "/api/me",
     }
@@ -710,140 +687,6 @@ def capture_live_api_snapshot(auth_client: StrideE2EClient) -> dict[str, Any]:
         assert res.status_code == 200, f"GET {path} failed ({res.status_code}): {res.text}"
         snapshot[key] = res.json()
     return snapshot
-
-
-def probe_mp4_streams_and_format(mp4_path: Path = MP4_PATH) -> dict[str, Any]:
-    """Inspects MP4 video/audio streams and container duration using `/usr/bin/ffprobe`."""
-    assert mp4_path.is_file(), f"Missing rendered MP4 deliverable: {mp4_path}"
-    assert FFPROBE_BIN.is_file(), f"Missing ffprobe binary at {FFPROBE_BIN}"
-    proc = subprocess.run(
-        [
-            str(FFPROBE_BIN),
-            "-v",
-            "error",
-            "-print_format",
-            "json",
-            "-show_format",
-            "-show_streams",
-            str(mp4_path),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
-    assert proc.returncode == 0, f"ffprobe failed on {mp4_path}:\n{proc.stderr}"
-    raw = json.loads(proc.stdout)
-    streams = raw.get("streams", [])
-    video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
-    audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
-    assert video_stream is not None, f"No video stream in {mp4_path}"
-    assert audio_stream is not None, f"No audio stream in {mp4_path}"
-    fmt = raw.get("format", {})
-    return {
-        "raw": raw,
-        "format": fmt,
-        "video_stream": video_stream,
-        "audio_stream": audio_stream,
-        "duration": float(fmt.get("duration", 0.0)),
-        "size_bytes": mp4_path.stat().st_size,
-    }
-
-
-def parse_mp4_top_level_boxes(data: bytes) -> list[tuple[bytes, int, int]]:
-    """Walks top-level ISO-BMFF boxes returning `(box_type, offset, box_size)`."""
-    boxes: list[tuple[bytes, int, int]] = []
-    pos = 0
-    total = len(data)
-    assert total >= 16, f"ISO-BMFF payload too short ({total} bytes)"
-    while pos < total:
-        assert pos + 8 <= total, f"Truncated ISO-BMFF box header at offset {pos}"
-        size32, box_type = struct.unpack(">I4s", data[pos : pos + 8])
-        if size32 == 1:
-            assert pos + 16 <= total, f"Truncated 64-bit ISO-BMFF header at offset {pos}"
-            (box_size,) = struct.unpack(">Q", data[pos + 8 : pos + 16])
-            assert box_size >= 16, f"Invalid 64-bit ISO-BMFF size {box_size} at offset {pos}"
-        elif size32 == 0:
-            box_size = total - pos
-        else:
-            assert size32 >= 8, f"Invalid ISO-BMFF box size {size32} at offset {pos}"
-            box_size = size32
-        assert pos + box_size <= total, (
-            f"Truncated ISO-BMFF box {box_type!r} at {pos} (size={box_size}, total={total})"
-        )
-        boxes.append((box_type, pos, box_size))
-        pos += box_size
-    assert pos == total, f"ISO-BMFF box walk ended at {pos} != {total}"
-    return boxes
-
-
-def inspect_iso_bmff_atoms(mp4_path: Path = MP4_PATH) -> dict[str, Any]:
-    """Parses ISO-BMFF top-level atoms and checks `ftyp` header and `moov < mdat` fast-start."""
-    assert mp4_path.is_file(), f"Missing MP4 deliverable: {mp4_path}"
-    data = mp4_path.read_bytes()
-    boxes = parse_mp4_top_level_boxes(data)
-    atoms = [b_type.decode("latin1") for b_type, _, _ in boxes]
-    moov_off = next((off for b_type, off, _ in boxes if b_type == b"moov"), None)
-    mdat_off = next((off for b_type, off, _ in boxes if b_type == b"mdat"), None)
-    major_brand = data[8:12].decode("latin1") if len(data) >= 12 and data[4:8] == b"ftyp" else ""
-    return {
-        "has_ftyp_header": len(data) >= 8 and data[4:8] == b"ftyp",
-        "major_brand": major_brand,
-        "atoms": atoms,
-        "boxes": boxes,
-        "moov_offset": moov_off,
-        "mdat_offset": mdat_off,
-        "is_faststart": moov_off is not None and mdat_off is not None and moov_off < mdat_off,
-    }
-
-
-def run_soundtrack_synthesizer(tmp_dir: Path, filename: str = "test_soundtrack.wav") -> Path:
-    """Runs `video/synthesize_soundtrack.py` into `tmp_dir / filename` using stdlib Python."""
-    assert SOUNDTRACK_SCRIPT_PATH.is_file(), (
-        f"Missing soundtrack synthesizer deliverable: {SOUNDTRACK_SCRIPT_PATH}"
-    )
-    target = tmp_dir / filename
-    attempts = [
-        [sys.executable, "-B", str(SOUNDTRACK_SCRIPT_PATH), "--output", str(target)],
-        [sys.executable, "-B", str(SOUNDTRACK_SCRIPT_PATH), "-o", str(target)],
-        [sys.executable, "-B", str(SOUNDTRACK_SCRIPT_PATH), str(target)],
-    ]
-    last_err = ""
-    for cmd in attempts:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(tmp_dir),
-            capture_output=True,
-            text=True,
-            timeout=25,
-            check=False,
-        )
-        if proc.returncode == 0 and target.is_file():
-            break
-        last_err = f"cmd={cmd} rc={proc.returncode} stderr={proc.stderr}"
-    else:
-        proc = subprocess.run(
-            [sys.executable, "-B", str(SOUNDTRACK_SCRIPT_PATH)],
-            cwd=str(tmp_dir),
-            capture_output=True,
-            text=True,
-            timeout=25,
-            check=False,
-        )
-        assert proc.returncode == 0, (
-            f"synthesize_soundtrack.py failed:\n{last_err}\nfallback stderr={proc.stderr}"
-        )
-        wavs = sorted(tmp_dir.rglob("*.wav"))
-        if wavs:
-            target.write_bytes(wavs[0].read_bytes())
-        else:
-            video_wavs = sorted(VIDEO_DIR.glob("*.wav"))
-            assert video_wavs, "synthesize_soundtrack.py emitted no .wav file"
-            target.write_bytes(video_wavs[0].read_bytes())
-
-    with wave.open(str(target), "rb") as wf:
-        assert wf.getnframes() > 0, f"Synthesized WAV {target} has 0 frames"
-    return target
 
 
 def build_minimal_png_bytes(*, width: int, height: int, color_type: int) -> bytes:
@@ -862,12 +705,12 @@ def build_minimal_png_bytes(*, width: int, height: int, color_type: int) -> byte
 
 
 def inspect_rgba_png(
-    png_path: Path = POSTER_PNG_PATH,
+    png_path: Path,
     *,
-    expected_size: tuple[int, int] | None = (1080, 1920),
+    expected_size: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Validates RFC 2083 8-bit RGBA (`color_type=6`) PNG signature, CRCs, and distinct colors."""
-    assert png_path.is_file(), f"Missing poster PNG deliverable: {png_path}"
+    assert png_path.is_file(), f"Missing PNG deliverable: {png_path}"
     data = png_path.read_bytes()
     errors: list[str] = []
     if len(data) < 33 or data[:8] != PNG_SIGNATURE:
@@ -977,80 +820,6 @@ def inspect_rgba_png(
     }
 
 
-def _vtt_ts_to_seconds(hh: str | None, mm: str, ss_mmm: str) -> float:
-    hours = int(hh) if hh else 0
-    minutes = int(mm)
-    seconds = float(ss_mmm)
-    return hours * 3600.0 + minutes * 60.0 + seconds
-
-
-def parse_webvtt_cues(vtt_text: str) -> list[dict[str, Any]]:
-    """Parses UTF-8 WebVTT text into a list of `{start, end, text}` cue dicts."""
-    normalized = vtt_text.lstrip("\ufeff").replace("\r\n", "\n")
-    lines = normalized.split("\n")
-    assert lines and lines[0].strip().startswith("WEBVTT"), "WebVTT file must start with WEBVTT"
-
-    blocks = re.split(r"\n\s*\n", normalized.strip())
-    cues: list[dict[str, Any]] = []
-    for block in blocks[1:]:
-        blines = [ln.strip() for ln in block.splitlines() if ln.strip()]
-        if not blines or blines[0].startswith("NOTE") or blines[0].startswith("STYLE"):
-            continue
-        timing_idx = 0
-        match = WEBVTT_CUE_TIMING_RE.match(blines[0])
-        if match is None and len(blines) >= 2:
-            timing_idx = 1
-            match = WEBVTT_CUE_TIMING_RE.match(blines[1])
-        assert match is not None, f"Invalid WebVTT cue timing block: {block!r}"
-        start_sec = _vtt_ts_to_seconds(match.group(1), match.group(2), match.group(3))
-        end_sec = _vtt_ts_to_seconds(match.group(4), match.group(5), match.group(6))
-        cue_text = " ".join(blines[timing_idx + 1 :]).strip()
-        cues.append(
-            {
-                "start": start_sec,
-                "end": end_sec,
-                "start_sec": start_sec,
-                "end_sec": end_sec,
-                "text": cue_text,
-            }
-        )
-    return cues
-
-
-def parse_and_validate_webvtt(vtt_path: Path = VTT_PATH) -> dict[str, Any]:
-    """Reads and validates `stride-overview-30s.vtt` cues, boundaries, and hygiene."""
-    assert vtt_path.is_file(), f"Missing WebVTT captions deliverable: {vtt_path}"
-    text = vtt_path.read_text(encoding="utf-8")
-    errors: list[str] = []
-    for needle in FORBIDDEN_BOUNDARY_NEEDLES:
-        hay = text.lower() if "@" in needle else text
-        if needle in hay:
-            errors.append(f"Forbidden boundary token in {vtt_path}")
-    if "<script" in text.lower():
-        errors.append("Forbidden <script tag in WebVTT")
-    if not text.lstrip("\ufeff").startswith("WEBVTT"):
-        errors.append("Missing WEBVTT header on line 1")
-        return {"valid": False, "errors": errors, "cues": []}
-
-    cues = parse_webvtt_cues(text)
-    if len(cues) < 6:
-        errors.append(f"Expected >= 6 cues, got {len(cues)}")
-    for idx, cue in enumerate(cues):
-        if not (cue["start"] < cue["end"]):
-            errors.append(f"Cue {idx} non-positive duration: {cue}")
-        if not cue["text"]:
-            errors.append(f"Cue {idx} has empty text")
-        if idx > 0 and cue["start"] < cues[idx - 1]["end"] - 1e-6:
-            errors.append(f"Cue {idx} overlaps prior cue: {cues[idx - 1]} vs {cue}")
-    if cues:
-        if abs(cues[0]["start"] - 0.0) > 0.05:
-            errors.append(f"First cue must start at ~0.0s, got {cues[0]['start']}")
-        if abs(cues[-1]["end"] - 30.0) > 0.05:
-            errors.append(f"Last cue must end at ~30.0s, got {cues[-1]['end']}")
-
-    return {"valid": len(errors) == 0, "errors": errors, "cues": cues, "raw_text": text}
-
-
 def parse_csp_directives(csp_header: str) -> dict[str, list[str]]:
     """Parses a Content-Security-Policy header into `{directive: [tokens...]}`."""
     assert csp_header and csp_header.strip(), "Empty Content-Security-Policy header"
@@ -1065,483 +834,6 @@ def parse_csp_directives(csp_header: str) -> dict[str, list[str]]:
         assert name not in directives, f"Duplicate CSP directive {name!r}"
         directives[name] = tokens[1:]
     return directives
-
-
-class _HyperFramesHTMLInspector(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.root_attrs: dict[str, str] | None = None
-        self.external_scripts: list[str] = []
-        self.inline_scripts: list[str] = []
-        self.styles: list[str] = []
-        self.clips: list[dict[str, Any]] = []
-        self.video_clips: list[dict[str, str]] = []
-        self.all_ids: list[str] = []
-        self.all_text_chunks: list[str] = []
-        self._capture_tag: str | None = None
-        self._capture_buf: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        attr_map = {k: (v if v is not None else "") for k, v in attrs}
-        tag_lower = tag.lower()
-        if attr_map.get("id"):
-            self.all_ids.append(attr_map["id"])
-        if "data-composition-id" in attr_map and self.root_attrs is None:
-            self.root_attrs = attr_map
-        classes = set(attr_map.get("class", "").split())
-        if "clip" in classes:
-            if tag_lower == "video":
-                self.video_clips.append(attr_map)
-            self.clips.append(
-                {
-                    "tag": tag_lower,
-                    "id": attr_map.get("id", ""),
-                    "classes": sorted(classes),
-                    "data_start": attr_map.get("data-start"),
-                    "data_duration": attr_map.get("data-duration"),
-                    "data_track_index": attr_map.get("data-track-index", "0"),
-                    "attrs": attr_map,
-                }
-            )
-        if tag_lower == "script":
-            src = attr_map.get("src", "").strip()
-            if src:
-                self.external_scripts.append(src)
-            else:
-                self._capture_tag = "script"
-                self._capture_buf = []
-        elif tag_lower == "style":
-            self._capture_tag = "style"
-            self._capture_buf = []
-
-    def handle_endtag(self, tag: str) -> None:
-        tag_lower = tag.lower()
-        if self._capture_tag == tag_lower:
-            body = "".join(self._capture_buf)
-            if tag_lower == "script":
-                self.inline_scripts.append(body)
-            elif tag_lower == "style":
-                self.styles.append(body)
-            self._capture_tag = None
-            self._capture_buf = []
-
-    def handle_data(self, data: str) -> None:
-        if self._capture_tag is not None:
-            self._capture_buf.append(data)
-        else:
-            stripped = data.strip()
-            if stripped:
-                self.all_text_chunks.append(stripped)
-
-
-def inspect_hyperframes_composition(html_path: Path = HYPERFRAMES_HTML_PATH) -> dict[str, Any]:
-    """Parses `video/stride_explainer_30s.html` and extracts HyperFrames composition metadata."""
-    assert html_path.is_file(), f"Missing HyperFrames HTML composition: {html_path}"
-    raw_html = html_path.read_text(encoding="utf-8")
-    parser = _HyperFramesHTMLInspector()
-    parser.feed(raw_html)
-    joined_styles = "\n".join(parser.styles)
-    joined_text = re.sub(r"\s+", " ", " ".join(parser.all_text_chunks)).strip()
-    return {
-        "raw_html": raw_html,
-        "root_attrs": parser.root_attrs,
-        "external_scripts": parser.external_scripts,
-        "inline_scripts": parser.inline_scripts,
-        "styles": parser.styles,
-        "joined_styles": joined_styles,
-        "clips": parser.clips,
-        "video_clips": parser.video_clips,
-        "all_ids": parser.all_ids,
-        "rendered_text": joined_text,
-    }
-
-
-def evaluate_hyperframes_timeline_in_node(
-    html_path: Path = HYPERFRAMES_HTML_PATH,
-    sample_times: list[float] | None = None,
-) -> dict[str, Any]:
-    """Executes `stride_explainer_30s.html`'s GSAP timeline and playback driver in `node:vm`."""
-    parsed = inspect_hyperframes_composition(html_path)
-    assert parsed["root_attrs"] is not None, "Missing [data-composition-id] root element"
-    assert len(parsed["inline_scripts"]) >= 1, "Expected inline GSAP timeline/driver scripts"
-
-    times = (
-        sample_times
-        if sample_times is not None
-        else [0.0, 2.0, 4.5, 6.0, 9.5, 12.0, 16.0, 18.5, 21.5, 23.5, 26.0, 28.0, 30.0]
-    )
-
-    vm_runner_js = r"""
-    const { compId, compStart, clipsMeta, allIds, inlineScripts, sampleEntries } = PAYLOAD;
-
-    function makeDummyEl({
-      id = "",
-      classes = [],
-      dataset = {},
-      hasStartAttr = false,
-      hasDurationAttr = false,
-    } = {}) {
-      return {
-        id,
-        _hasStartAttr: hasStartAttr,
-        _hasDurationAttr: hasDurationAttr,
-        children: [],
-        appendChild(ch) {
-          return ch;
-        },
-        removeChild(ch) {
-          return ch;
-        },
-        classList: {
-          contains: (c) => classes.includes(c),
-          add() {},
-          remove() {},
-          toggle() {},
-        },
-        dataset: { ...dataset },
-        style: { visibility: "hidden" },
-        textContent: "",
-        getAttribute(k) {
-          if (k === "id") return id;
-          if (k.startsWith("data-")) {
-            const camel = k
-              .slice(5)
-              .replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
-            return this.dataset[camel] ?? null;
-          }
-          return null;
-        },
-        setAttribute() {},
-        querySelector: () => makeDummyEl(),
-        querySelectorAll: () => [],
-      };
-    }
-
-    const compRoot = makeDummyEl({
-      id: "composition",
-      dataset: {
-        compositionId: compId,
-        start: String(compStart),
-        width: "1080",
-        height: "1920",
-      },
-    });
-    compRoot.getAttribute = (k) => {
-      if (k === "data-composition-id") return compId;
-      if (k === "data-start") return String(compStart);
-      if (k === "data-width") return "1080";
-      if (k === "data-height") return "1920";
-      return null;
-    };
-
-    const clipDomNodes = clipsMeta.map((c) =>
-      makeDummyEl({
-        id: c.id,
-        classes: c.classes,
-        hasStartAttr: c.data_start !== null && c.data_start !== undefined,
-        hasDurationAttr: c.data_duration !== null && c.data_duration !== undefined,
-        dataset: {
-          start: String(c.data_start ?? ""),
-          duration: String(c.data_duration ?? ""),
-          trackIndex: String(c.data_track_index ?? "0"),
-        },
-      })
-    );
-
-    const idMap = new Map();
-    idMap.set("composition", compRoot);
-    for (const cNode of clipDomNodes) {
-      if (cNode.id) idMap.set(cNode.id, cNode);
-    }
-    for (const extraId of allIds) {
-      if (!idMap.has(extraId)) {
-        idMap.set(extraId, makeDummyEl({ id: extraId }));
-      }
-    }
-
-    function queryDummyAll(sel) {
-      const s = String(sel || "");
-      if (s.includes(".clip")) {
-        if (s.includes("data-start") && s.includes("data-duration")) {
-          return clipDomNodes.filter(
-            (n) =>
-              n._hasStartAttr &&
-              n._hasDurationAttr &&
-              n.dataset.start !== "" &&
-              n.dataset.duration !== ""
-          );
-        }
-        return clipDomNodes;
-      }
-      if (s.startsWith("#")) {
-        const hit = idMap.get(sel.slice(1));
-        return hit ? [hit] : [];
-      }
-      return [makeDummyEl()];
-    }
-
-    function queryDummyOne(sel) {
-      const s = String(sel || "");
-      if (s.includes("data-composition-id") || s === "#composition") {
-        return compRoot;
-      }
-      if (s.startsWith("#")) {
-        return idMap.get(s.slice(1)) || makeDummyEl({ id: s.slice(1) });
-      }
-      if (s.includes(".clip")) {
-        return queryDummyAll(s)[0] || null;
-      }
-      return makeDummyEl();
-    }
-
-    compRoot.querySelector = queryDummyOne;
-    compRoot.querySelectorAll = queryDummyAll;
-
-    const fakeDoc = {
-      body: makeDummyEl({ id: "body" }),
-      documentElement: makeDummyEl({ id: "documentElement" }),
-      createElement: (tag) => makeDummyEl({ id: String(tag || "") }),
-      createElementNS: (_ns, tag) => makeDummyEl({ id: String(tag || "") }),
-      getElementById: (id) => idMap.get(id) || makeDummyEl({ id }),
-      querySelector: queryDummyOne,
-      querySelectorAll: queryDummyAll,
-      addEventListener() {},
-    };
-
-    function createGsapTimeline(opts = {}) {
-      const defaultDur =
-        opts.defaults && typeof opts.defaults.duration === "number"
-          ? opts.defaults.duration
-          : 0.5;
-      const labels = new Map();
-      let cursor = 0;
-      let prevStart = 0;
-      let prevEnd = 0;
-      let maxTime = 0;
-      let pausedState = Boolean(opts.paused);
-      let playCalled = false;
-      let infiniteRepeat = opts.repeat === -1;
-      const seekHistory = [];
-
-      function resolvePos(pos) {
-        if (pos === undefined || pos === null) return cursor;
-        if (typeof pos === "number") return pos;
-        const s = String(pos).trim();
-        if (/^-?\d+(?:\.\d+)?$/.test(s)) return parseFloat(s);
-        if (s === "<") return prevStart;
-        if (s.startsWith("<+=")) return prevStart + parseFloat(s.slice(3));
-        if (s.startsWith("<-=")) return Math.max(0, prevStart - parseFloat(s.slice(3)));
-        if (s.startsWith("<")) return prevStart + (parseFloat(s.slice(1)) || 0);
-        if (s === ">") return prevEnd;
-        if (s.startsWith(">+=")) return prevEnd + parseFloat(s.slice(3));
-        if (s.startsWith(">-=")) return Math.max(0, prevEnd - parseFloat(s.slice(3)));
-        if (s.startsWith(">")) return prevEnd + (parseFloat(s.slice(1)) || 0);
-        if (s.startsWith("+=")) return cursor + parseFloat(s.slice(2));
-        if (s.startsWith("-=")) return Math.max(0, cursor - parseFloat(s.slice(2)));
-        const lm = /^([a-zA-Z0-9_-]+)(?:([+-]=)(-?\d+(?:\.\d+)?))?$/.exec(s);
-        if (lm) {
-          const base = labels.has(lm[1]) ? labels.get(lm[1]) : cursor;
-          if (!lm[2]) return base;
-          const delta = parseFloat(lm[3]);
-          return lm[2] === "+=" ? base + delta : Math.max(0, base - delta);
-        }
-        return cursor;
-      }
-
-      function recordTween(vars, pos, isSet = false) {
-        if (vars && vars.repeat === -1) infiniteRepeat = true;
-        let dur = isSet
-          ? 0
-          : vars && typeof vars.duration === "number"
-            ? vars.duration
-            : defaultDur;
-        if (vars && typeof vars.repeat === "number" && vars.repeat > 0) {
-          dur = dur * (1 + vars.repeat);
-        }
-        const start = resolvePos(pos);
-        const end = start + dur;
-        prevStart = start;
-        prevEnd = end;
-        if (end > maxTime) maxTime = end;
-        cursor = maxTime;
-        return api;
-      }
-
-      const api = {
-        get _paused() {
-          return pausedState;
-        },
-        get _playCalled() {
-          return playCalled;
-        },
-        get _infiniteRepeat() {
-          return infiniteRepeat;
-        },
-        get _seekHistory() {
-          return seekHistory;
-        },
-        set(_t, vars, pos) {
-          return recordTween(vars, pos, true);
-        },
-        to(_t, vars, pos) {
-          return recordTween(vars, pos, false);
-        },
-        from(_t, vars, pos) {
-          return recordTween(vars, pos, false);
-        },
-        fromTo(_t, _fVars, toVars, pos) {
-          return recordTween(toVars, pos, false);
-        },
-        addLabel(name, pos) {
-          labels.set(String(name), resolvePos(pos));
-          return api;
-        },
-        add(child, pos) {
-          if (typeof child === "string") {
-            labels.set(child, resolvePos(pos));
-          } else if (child && typeof child.duration === "function") {
-            const start = resolvePos(pos);
-            const end = start + child.duration();
-            prevStart = start;
-            prevEnd = end;
-            if (end > maxTime) maxTime = end;
-            cursor = maxTime;
-          }
-          return api;
-        },
-        call(_fn, _params, pos) {
-          return recordTween({}, pos, true);
-        },
-        pause() {
-          pausedState = true;
-          return api;
-        },
-        play() {
-          playCalled = true;
-          pausedState = false;
-          return api;
-        },
-        seek(t) {
-          seekHistory.push(Number(t));
-          return api;
-        },
-        duration() {
-          return maxTime;
-        },
-        totalDuration() {
-          return maxTime;
-        },
-      };
-      return api;
-    }
-
-    const gsapStub = {
-      timeline: (opts) => createGsapTimeline(opts),
-      set: () => {},
-      to: () => {},
-      from: () => {},
-      fromTo: () => {},
-      registerPlugin: () => {},
-      utils: {
-        toArray: (x) => (Array.isArray(x) ? x : [x]),
-        clamp: (a, b, v) => Math.min(b, Math.max(a, v)),
-        interpolate: (a, b, p) => a + (b - a) * p,
-      },
-    };
-
-    let fakeNowMs = 0;
-    const rafCallbacks = [];
-    const winObj = {
-      document: fakeDoc,
-      gsap: gsapStub,
-      performance: { now: () => fakeNowMs },
-      requestAnimationFrame: (cb) => {
-        rafCallbacks.push(cb);
-        return rafCallbacks.length;
-      },
-      addEventListener() {},
-    };
-    winObj.window = winObj;
-
-    const ctx = vm.createContext({
-      window: winObj,
-      globalThis: winObj,
-      document: fakeDoc,
-      gsap: gsapStub,
-      performance: winObj.performance,
-      requestAnimationFrame: winObj.requestAnimationFrame,
-      setTimeout: () => 0,
-      clearTimeout: () => {},
-      parseFloat,
-      parseInt,
-      Number,
-      Math,
-      String,
-      Array,
-      Object,
-      Map,
-      Set,
-      console,
-    });
-
-    // 1. Run timeline script(s) except driver (or run first script and check sync registration)
-    const timelineScripts =
-      inlineScripts.length > 1 ? inlineScripts.slice(0, -1) : [inlineScripts[0]];
-    for (const code of timelineScripts) {
-      vm.runInContext(code, ctx);
-    }
-
-    const tl = winObj.__timelines ? winObj.__timelines[compId] : undefined;
-    const registeredSync = Boolean(tl);
-    const pausedAfterTimeline = tl ? Boolean(tl._paused) : false;
-    const playCalledAfterTimeline = tl ? Boolean(tl._playCalled) : false;
-    const infiniteRepeat = tl ? Boolean(tl._infiniteRepeat) : false;
-    const duration = tl ? Number(tl.duration()) : -1;
-
-    // 2. Run driver script if separate (or already ran if single combined script)
-    if (inlineScripts.length > 1) {
-      vm.runInContext(inlineScripts[inlineScripts.length - 1], ctx);
-    }
-
-    // Clear initial tick seek at t=0 and step sampleTimes deterministically
-    if (tl) tl._seekHistory.length = 0;
-    const visibleClipsByTime = {};
-    for (const entry of sampleEntries) {
-      fakeNowMs = Number(entry.t) * 1000.0;
-      const tickFn = rafCallbacks.pop();
-      if (typeof tickFn === "function") {
-        tickFn(fakeNowMs);
-      }
-      visibleClipsByTime[entry.key] = clipDomNodes
-        .filter((n) => n.style.visibility === "visible")
-        .map((n) => n.id);
-    }
-
-    emitResult({
-      registeredSync,
-      paused: pausedAfterTimeline,
-      playCalled: playCalledAfterTimeline,
-      infiniteRepeat,
-      duration,
-      seekHistory: tl ? tl._seekHistory : [],
-      visibleClipsByTime,
-    });
-    """
-
-    comp_id = parsed["root_attrs"].get("data-composition-id", "stride-overview-30s")
-    comp_start = float(parsed["root_attrs"].get("data-start", "0") or "0")
-    return run_node_esm(
-        vm_runner_js,
-        payload={
-            "compId": comp_id,
-            "compStart": comp_start,
-            "clipsMeta": parsed["clips"],
-            "allIds": parsed["all_ids"],
-            "inlineScripts": parsed["inline_scripts"],
-            "sampleEntries": [{"t": float(t), "key": str(t)} for t in times],
-        },
-        with_dom_prelude=True,
-    )
 
 
 def assert_stride_hygiene(target_paths: Iterable[Path] | None = None) -> None:
@@ -1597,40 +889,24 @@ __all__ = [
     "CSS_DIR",
     "EXPECTED_APACHE_COPYRIGHT",
     "EXPECTED_ARTICLE_IDS",
+    "EXPECTED_HELP_CATEGORIES",
+    "EXPECTED_SW_CACHE_NAME",
+    "EXPECTED_SW_PRECACHE_COUNT",
     "EXPECTED_TOOLTIP_MAP",
-    "EXPECTED_VIDEO_CHAPTERS",
-    "FFMPEG_BIN",
-    "FFPROBE_BIN",
     "FORBIDDEN_BOUNDARY_NEEDLES",
-    "HYPERFRAMES_HTML_PATH",
     "JSON_SENTINEL",
     "JS_DIR",
-    "MEDIA_DIR",
-    "MP4_PATH",
     "NODE_MEMORY_PRELUDE_JS",
     "PNG_SIGNATURE",
-    "POSTER_PNG_PATH",
-    "RENDER_SCRIPT_PATH",
-    "SOUNDTRACK_SCRIPT_PATH",
     "STATIC_DIR",
     "STRIDE_BUILD_START_TS",
-    "VIDEO_DIR",
-    "VTT_PATH",
     "assert_demo_directory_untouched",
     "assert_stride_hygiene",
     "build_minimal_png_bytes",
     "capture_live_api_snapshot",
-    "evaluate_hyperframes_timeline_in_node",
-    "inspect_hyperframes_composition",
-    "inspect_iso_bmff_atoms",
     "inspect_rgba_png",
     "live_stride_http_bridge",
-    "parse_and_validate_webvtt",
     "parse_csp_directives",
-    "parse_mp4_top_level_boxes",
-    "parse_webvtt_cues",
-    "probe_mp4_streams_and_format",
     "run_node_esm",
-    "run_soundtrack_synthesizer",
     "strip_js_comments",
 ]

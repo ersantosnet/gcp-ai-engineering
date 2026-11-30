@@ -27,7 +27,9 @@ from stride.config import AppConfig
 from stride.main import create_app
 from stride.models import (
     ID_RE,
+    Activity,
     Goal,
+    GoalPhase,
     Household,
     Measurement,
     Membership,
@@ -35,6 +37,11 @@ from stride.models import (
     TaskRequest,
 )
 from stride.security import CSRF_HEADER_NAME
+from stride.services.calendar_service import (
+    build_google_calendar_url,
+    build_ics_document,
+    resolve_calendar_block,
+)
 from stride.services.consistency_service import next_monotonic_id
 from stride.storage.base import StrideRepository
 
@@ -173,15 +180,15 @@ def test_two_tap_duration_count_yes_no_and_done_remaining_minutes(sqlite_repo: S
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     water = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Hydration", "category_id": self_id, "kind": "count", "daily_target": 8},
     ).json()["activity"]
     vitamins = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Vitamins", "category_id": self_id, "kind": "yes_no", "daily_target": 1},
     ).json()["activity"]
 
@@ -227,7 +234,7 @@ def test_log_minutes_bounds_and_zero_duration_rejected_422(sqlite_repo: StrideRe
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -254,11 +261,11 @@ def test_idempotency_key_deduplication_and_cross_tenant_isolation(repo: StrideRe
     ana_cat = ana.categories_by_name()["Self-improvement"]["category_id"]
     eri_cat = eri.categories_by_name()["Self-improvement"]["category_id"]
     ana_gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym A", "category_id": ana_cat, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     eri_gym = eri.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym B", "category_id": eri_cat, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -293,7 +300,7 @@ def test_backdating_gate_future_and_3d_422_vs_1d_pts_vs_2d_zero_pts(repo: Stride
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     reading = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Reading", "category_id": self_id, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
 
@@ -334,7 +341,7 @@ def test_avoid_activity_daily_idempotent_kept_across_distinct_keys(repo: StrideR
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
 
@@ -366,11 +373,11 @@ def test_avoid_activity_log_slip_resets_streak_and_outcome_kind_guards_422(sqlit
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -424,7 +431,7 @@ def test_minimum_two_minute_version_preserves_streak_without_faking_target(sqlit
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     walk = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Morning run",
             "category_id": self_id,
@@ -461,7 +468,7 @@ def test_activity_timestamp_timer_started_at_computes_minutes_and_rejects_future
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -639,11 +646,11 @@ def test_undo_entry_404_cross_tenant_and_reverses_rollup_and_all_due_bonus(repo:
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     reading = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Reading", "category_id": self_id, "kind": "duration", "daily_target": 30},
     ).json()["activity"]
 
@@ -683,7 +690,7 @@ def test_undo_over_cap_partial_and_surplus_entries_preserves_cap_invariant(sqlit
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -725,7 +732,7 @@ def test_today_endpoint_praise_tones_new_records_inbox_count_and_due_metrics(rep
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
 
     run_5k = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "5K Run", "category_id": self_id, "kind": "duration", "daily_target": 120},
     ).json()["activity"]
 
@@ -827,11 +834,11 @@ def test_same_second_fixed_clock_logs_preserve_fifo_order_and_today_outcome(
     assert minted == sorted(minted)
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
 
@@ -895,7 +902,7 @@ def test_duration_zero_minute_done_rejected_422_and_already_met_done_undo_clears
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -972,7 +979,7 @@ def test_secondary_avoid_kept_binds_idempotency_key_across_undo_and_midnight(
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
 
@@ -1049,7 +1056,7 @@ def test_activity_timer_rejects_subsecond_and_one_second_future_started_at_422(
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -1086,7 +1093,7 @@ def test_count_activity_minimum_version_defaults_zero_count_without_faking_targe
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     plunge = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Cold Plunge",
             "category_id": self_id,
@@ -1136,7 +1143,7 @@ def test_today_consistency_7d_preserves_duration_logged_and_target_minutes_and_h
     ana = _AuthActor(app)
     self_id = ana.categories_by_name()["Self-improvement"]["category_id"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
 
@@ -1175,7 +1182,7 @@ def test_log_rejects_simultaneous_activity_and_task_422_and_complete_task_binds_
     self_id = cats["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Gym", "category_id": self_id, "kind": "duration", "daily_target": 60},
     ).json()["activity"]
     task = ana.post(
@@ -1242,3 +1249,204 @@ def test_log_rejects_simultaneous_activity_and_task_422_and_complete_task_binds_
     assert c3["task"]["status"] == "done"
     assert c3["entry"]["idempotency_key"].startswith("tcomp_")
     assert ana.get("/api/me").json()["total_points"] == 10
+
+
+def test_task_goal_id_404_phase_id_validation_and_category_none_logging_and_calendar_export(
+    repo: StrideRepository,
+) -> None:
+    clock = FixedClock("2026-11-22T12:00:00Z")
+    app = create_app(config=_make_config(), repo=repo, clock=clock)
+    ana = _AuthActor(app, user_id="user_ana", email="ana@example.com")
+    eri = _AuthActor(app, user_id="user_eri", email="eri@example.com")
+    work_id = ana.categories_by_name()["Core work"]["category_id"]
+
+    ana_goal = repo.upsert_goal(
+        ana.user_id,
+        Goal(
+            goal_id="goal_ana_marathon",
+            user_id=ana.user_id,
+            title="Sub-4h Marathon",
+            why="Build endurance",
+            target_date="2027-04-15",
+            phases=[
+                GoalPhase(
+                    phase_id="phs_base",
+                    title="Base",
+                    start_date="2026-11-01",
+                    end_date="2026-12-31",
+                    order=1,
+                ),
+                GoalPhase(
+                    phase_id="phs_build",
+                    title="Build",
+                    start_date="2027-01-01",
+                    end_date="2027-03-15",
+                    order=2,
+                ),
+            ],
+        ),
+    )
+    eri_goal = repo.upsert_goal(
+        eri.user_id,
+        Goal(
+            goal_id="goal_eri_private",
+            user_id=eri.user_id,
+            title="Eri Private Goal",
+            why="Private",
+            target_date="2027-05-01",
+        ),
+    )
+
+    # 1. Unknown or foreign goal_id on POST /api/tasks -> HTTP 404
+    assert (
+        ana.post(
+            "/api/tasks",
+            json={"title": "Ghost goal task", "goal_id": "goal_nonexistent"},
+        ).status_code
+        == 404
+    )
+    assert (
+        ana.post(
+            "/api/tasks",
+            json={"title": "Foreign goal task", "goal_id": eri_goal.goal_id},
+        ).status_code
+        == 404
+    )
+
+    # 2. phase_id without goal_id or unknown phase_id for owned goal -> HTTP 422
+    assert (
+        ana.post(
+            "/api/tasks",
+            json={"title": "Orphan phase", "category_id": work_id, "phase_id": "phs_base"},
+        ).status_code
+        == 422
+    )
+    assert (
+        ana.post(
+            "/api/tasks",
+            json={
+                "title": "Unknown phase",
+                "goal_id": ana_goal.goal_id,
+                "phase_id": "phs_unknown",
+            },
+        ).status_code
+        == 422
+    )
+
+    # 3. Valid goal-linked task with category_id=None succeeds, auto-fills phase_label, completes (+10) & undoes (-10)
+    goal_task_resp = ana.post(
+        "/api/tasks",
+        json={
+            "title": "Register for half-marathon tune-up",
+            "goal_id": ana_goal.goal_id,
+            "phase_id": "phs_base",
+            "planned_date": "2026-11-22",
+            "estimated_minutes": 20,
+        },
+    )
+    assert goal_task_resp.status_code == 200, goal_task_resp.text
+    goal_task = goal_task_resp.json()["task"]
+    assert goal_task["category_id"] is None
+    assert goal_task["goal_id"] == ana_goal.goal_id
+    assert goal_task["phase_id"] == "phs_base"
+    assert goal_task["phase_label"] == "Base"
+
+    comp = ana.post(
+        f"/api/tasks/{goal_task['task_id']}/complete",
+        json={"idempotency_key": "goal-task-comp-1"},
+    )
+    assert comp.status_code == 200, comp.text
+    comp_body = comp.json()
+    assert comp_body["points_awarded"] == 10
+    assert comp_body["entry"]["category_id"] is None
+
+    undone_task = ana.post(f"/api/log/{comp_body['entry']['entry_id']}/undo")
+    assert undone_task.status_code == 200, undone_task.text
+    assert undone_task.json()["points_reversed"] == 10
+    assert undone_task.json()["total_points"] == 0
+
+    # 4. Habit Activity with category_id=None logs, replays idempotently, updates HabitMonthRollup, and undoes cleanly
+    catless_act = repo.upsert_activity(
+        ana.user_id,
+        Activity(
+            activity_id="act_easy_run_nocat",
+            user_id=ana.user_id,
+            category_id=None,
+            goal_id=ana_goal.goal_id,
+            title="Easy Run",
+            kind="duration",
+            daily_target=40,
+            schedule_mode="times_per_week",
+            frequency_target=4,
+            created_local_date="2026-11-01",
+        ),
+    )
+
+    log_1 = ana.post(
+        "/api/log",
+        json={
+            "activity_id": catless_act.activity_id,
+            "minutes": 40,
+            "idempotency_key": "nocat-run-1",
+        },
+    )
+    assert log_1.status_code == 200, log_1.text
+    log_1_body = log_1.json()
+    assert log_1_body["entry"]["category_id"] is None
+    assert log_1_body["deduplicated"] is False
+    assert log_1_body["points_awarded"] == 60  # 40m + 20 all_due_met_bonus
+
+    # Idempotency replay with category_id=None
+    log_replay = ana.post(
+        "/api/log",
+        json={
+            "activity_id": catless_act.activity_id,
+            "category_id": None,
+            "minutes": 40,
+            "idempotency_key": "nocat-run-1",
+        },
+    )
+    assert log_replay.status_code == 200
+    assert log_replay.json()["deduplicated"] is True
+    assert log_replay.json()["points_awarded"] == 0
+
+    # HabitMonthRollup populated cleanly
+    rollup = repo.get_habit_month_rollup(ana.user_id, catless_act.activity_id, "2026-11")
+    assert rollup is not None
+    assert "2026-11-22" in rollup.days
+    assert rollup.days["2026-11-22"].logged_minutes == 40
+    assert rollup.days["2026-11-22"].is_met is True
+
+    # Undo reverses cleanly and preserves category_id=None safety
+    undo_act = ana.post(f"/api/log/{log_1_body['entry']['entry_id']}/undo")
+    assert undo_act.status_code == 200, undo_act.text
+    assert undo_act.json()["points_reversed"] == 60
+    assert undo_act.json()["total_points"] == 0
+
+    # 5. calendar_service safely exports both category_id=None task and category_id=None activity
+    ana_user = repo.get_user(ana.user_id)
+    assert ana_user is not None
+    task_block = resolve_calendar_block(
+        repo=repo,
+        clock=clock,
+        user=ana_user,
+        task_id=goal_task["task_id"],
+        date_str="2026-11-22",
+        start_hhmm="08:00",
+    )
+    assert "Stride task (Task)" in task_block.details
+    assert "calendar.google.com/calendar/render" in build_google_calendar_url(task_block)
+    assert "BEGIN:VEVENT" in build_ics_document(task_block, clock)
+
+    act_block = resolve_calendar_block(
+        repo=repo,
+        clock=clock,
+        user=ana_user,
+        activity_id=catless_act.activity_id,
+        date_str="2026-11-22",
+        start_hhmm="06:30",
+    )
+    assert "Stride activity (Activity)" in act_block.details
+    assert "calendar.google.com/calendar/render" in build_google_calendar_url(act_block)
+    assert "BEGIN:VEVENT" in build_ics_document(act_block, clock)
+

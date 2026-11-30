@@ -21,11 +21,14 @@ from typing import Any
 from stride.config import AppConfig
 from stride.storage.base import (
     StrideRepository,
-    build_default_categories_and_budget,
+    build_default_categories,
+    compute_habit_day_summary,
     deterministic_default_category_id,
+    resolve_effective_daily_target,
     verify_owner,
 )
 from stride.storage.firestore_repo import FirestoreRepository
+from stride.storage.migrate_v2 import backfill_v2_all_users, backfill_v2_for_user
 from stride.storage.sqlite_repo import SQLiteRepository
 
 SQLiteStrideRepository = SQLiteRepository
@@ -52,8 +55,12 @@ __all__ = [
     "SQLiteRepository",
     "SQLiteStrideRepository",
     "StrideRepository",
-    "build_default_categories_and_budget",
+    "backfill_v2_all_users",
+    "backfill_v2_for_user",
+    "build_default_categories",
+    "compute_habit_day_summary",
     "create_repository",
     "deterministic_default_category_id",
+    "resolve_effective_daily_target",
     "verify_owner",
 ]

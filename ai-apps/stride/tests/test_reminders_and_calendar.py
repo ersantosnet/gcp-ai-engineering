@@ -158,7 +158,7 @@ class _AuthActor:
         )
 
     def category_map(self) -> dict[str, dict[str, Any]]:
-        res = self.get("/api/plan")
+        res = self.get("/api/me")
         assert res.status_code == 200, res.text
         return {c["name"]: c for c in res.json()["categories"]}
 
@@ -679,7 +679,7 @@ def test_reminder_copy_morning_midday_pace_catch_up_and_evening_no_pii_leak(
     ana = _AuthActor(app, timezone_name="UTC")
     cat_id = ana.category_map()["Self-improvement"]["category_id"]
     ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": cat_id,
@@ -740,9 +740,14 @@ def test_reminder_copy_morning_midday_pace_catch_up_and_evening_no_pii_leak(
             assert "71.2" not in json.dumps(payload)
             assert "71.2" not in emails[0]["body"]
             if win == "midday":
-                assert "0/300 min" in payload["body"]
+                assert "0/300 min" not in payload["body"]
+                assert "Gym" in payload["body"] or "left" in payload["body"].lower()
             if win == "evening":
                 assert "10 air squats" in payload["body"]
+                body_lower = payload["body"].lower()
+                assert "miss reason" not in body_lower
+                assert "close out" not in body_lower
+                assert "tag why" not in body_lower
 
 
 def test_calendar_link_snapshot_timezone_conversion_task_and_activity_resolution(
@@ -779,7 +784,7 @@ def test_calendar_link_snapshot_timezone_conversion_task_and_activity_resolution
 
     # Activity resolution inherits title & daily_target + midnight rollover (23:30 local + 60m)
     act_id = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Evening Stretch",
             "category_id": cats["Self-improvement"]["category_id"],
@@ -862,7 +867,7 @@ def test_calendar_negative_auth_401_cross_tenant_idor_404_and_validation_422(
         json={"title": "Bob private", "category_id": bob_cat, "planned_date": "2026-11-22"},
     ).json()["task"]["task_id"]
     b_act_id = bob.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Bob run", "category_id": bob_cat, "kind": "duration", "daily_target": 30},
     ).json()["activity"]["activity_id"]
 
@@ -1029,3 +1034,185 @@ def test_cron_and_calendar_finite_safe_route_401_before_422_and_no_500(
             )
             assert res.status_code == 422
             assert "detail" in res.json()
+
+
+def test_sunday_morning_weekly_accountability_digest_privacy_quiet_hours_and_ssrf(
+    repo: StrideRepository,
+) -> None:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from stride.models import Membership
+
+    # 2026-11-22 is a Sunday!
+    clock = FixedClock("2026-11-22T09:00:00Z")
+    pushes: list[dict[str, Any]] = []
+    emails: list[dict[str, Any]] = []
+    app = create_app(
+        config=_make_config(),
+        repo=repo,
+        clock=clock,
+        oidc_verifier=_make_oidc_verifier(clock),
+        push_sender=lambda **kw: pushes.append(kw) or True,
+        email_sender=lambda **kw: emails.append(kw) or True,
+    )
+    ana = _AuthActor(app, user_id="user_ana", email="ana@example.com", name="Ana", timezone_name="UTC")
+    eri = _AuthActor(app, user_id="user_eri", email="eri@example.com", name="Eri", timezone_name="UTC")
+
+    hh_id = ana.post("/api/family/households", json={"name": "Casa Santos"}).json()["household"]["household_id"]
+    repo.upsert_membership(
+        Membership(household_id=hh_id, user_id=eri.user_id, role="member", joined_at=clock.now_utc_iso())
+    )
+
+    ana.post(
+        "/api/me/settings",
+        json={
+            "timezone": "UTC",
+            "reminder_channels": ["web_push", "email"],
+            "weekly_accountability_digest": True,
+        },
+    )
+    eri.post(
+        "/api/me/settings",
+        json={
+            "timezone": "UTC",
+            "reminder_channels": ["email"],
+            "weekly_accountability_digest": False,
+        },
+    )
+    ana.post(
+        "/api/me/push-subscriptions",
+        json={
+            "endpoint": "https://push.example.com/sub/ana-sun",
+            "keys": {"p256dh": "k", "auth": "a"},
+        },
+    )
+
+    # Eri creates 1 household goal WITH measurements, 1 household goal WITHOUT measurements, and 1 private goal
+    g_vis = eri.post(
+        "/api/goals/plan",
+        json={
+            "title": "Run Half-Marathon",
+            "visibility": "household",
+            "share_measurements_with_household": True,
+            "metrics": [
+                {"name": "Long run", "unit": "km", "direction": "increase", "baseline": 8.0, "target": 21.1}
+            ],
+            "habits": [
+                {
+                    "title": "Long Run",
+                    "kind": "duration",
+                    "daily_target": 40,
+                    "schedule_mode": "times_per_week",
+                    "frequency_target": 3,
+                    "if_then_plans": [
+                        {"trigger": "If morning rain hits", "action": "Run 20m on indoor treadmill"}
+                    ],
+                }
+            ],
+        },
+    ).json()
+    eri.post(f"/api/metrics/{g_vis['metrics'][0]['metric_id']}/measurements", json={"value": 10.5})
+
+    g_hid = eri.post(
+        "/api/goals/plan",
+        json={
+            "title": "Spanish B1",
+            "visibility": "household",
+            "share_measurements_with_household": False,
+            "metrics": [
+                {"name": "Lessons", "unit": "lessons", "direction": "increase", "baseline": 0.0, "target": 30.0}
+            ],
+        },
+    ).json()
+    eri.post(f"/api/metrics/{g_hid['metrics'][0]['metric_id']}/measurements", json={"value": 4.2})
+
+    g_priv = eri.post(
+        "/api/goals/plan",
+        json={
+            "title": "Secret Career Pivot",
+            "visibility": "private",
+            "share_measurements_with_household": True,
+            "metrics": [
+                {"name": "Interviews", "unit": "count", "direction": "increase", "baseline": 0.0, "target": 5.0}
+            ],
+        },
+    ).json()
+    eri.post(f"/api/metrics/{g_priv['metrics'][0]['metric_id']}/measurements", json={"value": 3.9})
+
+    client = TestClient(app)
+    auth_hdr = {"Authorization": f"Bearer {VALID_OIDC_TOKEN}"}
+
+    # 1. Sunday morning -> Ana gets regular nudge + Weekly Household Accountability Digest; Eri opted out of digest
+    res_sun = client.post("/api/cron/morning", headers=auth_hdr)
+    assert res_sun.status_code == 200
+    ana_emails = [e for e in emails if e["to_email"] == "ana@example.com"]
+    eri_emails = [e for e in emails if e["to_email"] == "eri@example.com"]
+    digest_emails = [e for e in ana_emails if "Accountability Digest" in e["subject"] or "Household" in e["subject"]]
+    assert len(digest_emails) == 1
+    assert all("Accountability Digest" not in e["subject"] for e in eri_emails)
+    digest_body = digest_emails[0]["body"]
+    assert "Run Half-Marathon" in digest_body
+    assert "Spanish B1" in digest_body
+    assert "10.5" in digest_body
+    # STRICT PRIVACY: private goal & non-shared measurements NEVER appear in digest!
+    assert "Secret Career Pivot" not in digest_body
+    assert "3.9" not in digest_body
+    assert "4.2" not in digest_body
+
+    # 2. Monday morning -> ZERO Sunday accountability digests dispatched
+    pushes.clear()
+    emails.clear()
+    clock.set_utc("2026-11-23T09:00:00Z")
+    res_mon = client.post("/api/cron/morning", headers=auth_hdr)
+    assert res_mon.status_code == 200
+    assert all("Accountability Digest" not in e["subject"] for e in emails)
+
+    # 3. Sunday morning during Ana's quiet hours (06:00Z inside 22:00-07:00) -> suppressed cleanly
+    pushes.clear()
+    emails.clear()
+    clock.set_utc("2026-11-29T06:00:00Z")
+    res_qh = client.post("/api/cron/morning", headers=auth_hdr)
+    assert res_qh.status_code == 200
+    assert all(e["to_email"] != "ana@example.com" for e in emails)
+    assert pushes == []
+
+    # 4. SSRF guard blocks rebound IP for Sunday digest push delivery BEFORE HTTP request
+    vapid_priv = ec.generate_private_key(ec.SECP256R1())
+    raw_scalar = _b64u_encode(vapid_priv.private_numbers().private_value.to_bytes(32, "big"))
+    ua_pub = _b64u_encode(
+        ec.generate_private_key(ec.SECP256R1())
+        .public_key()
+        .public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    )
+    ana.post(
+        "/api/me/push-subscriptions",
+        json={
+            "endpoint": "https://rebind.attacker.example/sun-digest",
+            "keys": {"p256dh": ua_pub, "auth": _b64u_encode(secrets.token_bytes(16))},
+        },
+    )
+    clock.set_utc("2026-11-29T09:00:00Z")
+    http_called = False
+
+    def _fail_http(_req: httpx.Request) -> httpx.Response:
+        nonlocal http_called
+        http_called = True
+        return httpx.Response(201)
+
+    with httpx.Client(transport=httpx.MockTransport(_fail_http)) as mock_http:
+        dispatch_cron_window(
+            repo=repo,
+            clock=clock,
+            config=_make_config(
+                enable_web_push=True,
+                vapid_private_key=raw_scalar,
+            ),
+            window="morning",
+            email_sender=lambda **_kw: True,
+            http_client=mock_http,
+            dns_resolver=lambda host, port, fam=0, typ=0: [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", port))
+            ],
+        )
+    assert http_called is False

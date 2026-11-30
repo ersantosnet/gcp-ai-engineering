@@ -103,8 +103,10 @@ def format_praise_message(
 def _require_owned_category(
     repo: StrideRepository,
     user_id: str,
-    category_id: str,
-) -> Category:
+    category_id: str | None,
+) -> Category | None:
+    if category_id is None:
+        return None
     category = repo.get_category(user_id, category_id)
     if category is None:
         raise HTTPException(
@@ -127,8 +129,11 @@ def _resolve_entry_label(
         task = repo.get_task(user_id, entry.task_id)
         if task is not None:
             return task.title
-    cat = repo.get_category(user_id, entry.category_id)
-    return cat.name if cat is not None else "Activity"
+    if entry.category_id is not None:
+        cat = repo.get_category(user_id, entry.category_id)
+        if cat is not None:
+            return cat.name
+    return "Activity"
 
 
 def _compute_post_log_atomic_feedback(
@@ -154,7 +159,6 @@ def _compute_post_log_atomic_feedback(
         include_undone=False,
     )
     active_activities = repo.list_activities(user_id, include_archived=False)
-    active_by_id = {a.activity_id: a for a in active_activities}
 
     day_entries = [
         e
@@ -172,7 +176,10 @@ def _compute_post_log_atomic_feedback(
     ):
         active_goals = repo.list_goals(user_id, status="active")
         linked_goals = [
-            g for g in active_goals if activity.activity_id in g.linked_activity_ids
+            g
+            for g in active_goals
+            if activity.activity_id in g.linked_activity_ids
+            or activity.goal_id == g.goal_id
         ]
         goal_with_stmt = next(
             (g for g in linked_goals if g.identity_statement),
@@ -180,9 +187,10 @@ def _compute_post_log_atomic_feedback(
         )
         if goal_with_stmt is not None:
             goal_acts = [
-                active_by_id[aid]
-                for aid in goal_with_stmt.linked_activity_ids
-                if aid in active_by_id
+                a
+                for a in active_activities
+                if a.goal_id == goal_with_stmt.goal_id
+                or a.activity_id in goal_with_stmt.linked_activity_ids
             ] or [activity]
             v30, vtot = count_activity_identity_votes(
                 goal_acts,
@@ -199,9 +207,10 @@ def _compute_post_log_atomic_feedback(
         elif linked_goals and activity.identity_label:
             primary_goal = linked_goals[0]
             goal_acts = [
-                active_by_id[aid]
-                for aid in primary_goal.linked_activity_ids
-                if aid in active_by_id
+                a
+                for a in active_activities
+                if a.goal_id == primary_goal.goal_id
+                or a.activity_id in primary_goal.linked_activity_ids
             ] or [activity]
             v30, vtot = count_activity_identity_votes(
                 goal_acts,
@@ -285,7 +294,7 @@ def _bind_deduplicated_idempotency_alias(
     user: User,
     *,
     canonical_entry: TimeEntry,
-    category_id: str,
+    category_id: str | None,
     activity: Activity | None,
     task: Task | None,
     outcome: TimeEntryOutcomeType,
@@ -390,9 +399,19 @@ def _assert_log_idempotency_binding(
     canonical = _unwrap_dedup_alias(repo, user_id, raw_existing)
     req_aid = req.activity_id.strip() if req.activity_id is not None else None
     req_tid = req.task_id.strip() if req.task_id is not None else None
+    resolved_req_cat: str | None = req.category_id
+    if resolved_req_cat is None:
+        if req_aid is not None:
+            req_act = repo.get_activity(user_id, req_aid)
+            if req_act is not None:
+                resolved_req_cat = req_act.category_id
+        elif req_tid is not None:
+            req_tsk = repo.get_task(user_id, req_tid)
+            if req_tsk is not None:
+                resolved_req_cat = req_tsk.category_id
     if (
         canonical.source == "task_complete"
-        or raw_existing.category_id != req.category_id
+        or raw_existing.category_id != resolved_req_cat
         or raw_existing.activity_id != req_aid
         or raw_existing.task_id != req_tid
         or raw_existing.outcome != req.outcome
@@ -474,7 +493,7 @@ def log_time_entry(
             next_stacked_activity=next_stacked,
         )
 
-    # 2. Category (422) & optional Activity / Task anti-IDOR ownership checks (404)
+    # 2. Optional Category (422 when provided & unowned) & Activity / Task anti-IDOR ownership checks (404)
     category = _require_owned_category(repo, user.user_id, req.category_id)
 
     activity: Activity | None = None
@@ -496,6 +515,22 @@ def log_time_entry(
         task = repo.get_task(user.user_id, tid)
         if task is None:
             raise HTTPException(status_code=404, detail="Task not found.")
+
+    if category is None and activity is None and task is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Provide category_id, activity_id, or task_id.",
+        )
+
+    resolved_category_id: str | None = (
+        category.category_id
+        if category is not None
+        else (
+            activity.category_id
+            if activity is not None
+            else (task.category_id if task is not None else None)
+        )
+    )
 
     # 3. User-timezone local date & 2-day late backdating gate
     user_today = clock.today_local_date(user.timezone)
@@ -576,7 +611,7 @@ def log_time_entry(
                     clock,
                     user,
                     canonical_entry=existing_kept,
-                    category_id=category.category_id,
+                    category_id=resolved_category_id,
                     activity=activity,
                     task=task,
                     outcome="kept",
@@ -625,7 +660,7 @@ def log_time_entry(
                         clock,
                         user,
                         canonical_entry=existing_day[-1],
-                        category_id=category.category_id,
+                        category_id=resolved_category_id,
                         activity=activity,
                         task=task,
                         outcome="done",
@@ -686,7 +721,7 @@ def log_time_entry(
         user_id=user.user_id,
         activity_id=activity.activity_id if activity is not None else None,
         task_id=task.task_id if task is not None else None,
-        category_id=category.category_id,
+        category_id=resolved_category_id,
         minutes=resolved_minutes,
         count_value=resolved_count,
         outcome=req.outcome,
@@ -701,7 +736,11 @@ def log_time_entry(
     label = (
         activity.title
         if activity is not None
-        else (task.title if task is not None else category.name)
+        else (
+            task.title
+            if task is not None
+            else (category.name if category is not None else "Activity")
+        )
     )
     if not created:
         canonical_stored = _assert_log_idempotency_binding(repo, user.user_id, stored_entry, req)
@@ -849,8 +888,30 @@ def create_task(
     user: User,
     req: TaskCreateRequest,
 ) -> TaskResponse:
-    """Creates a category-bound `Task` while enforcing at most one hard task (`is_hard_task=True`) per day."""
-    _require_owned_category(repo, user.user_id, req.category_id)
+    """Creates a `Task` validating optional `category_id` (`422`), `goal_id` (`404`), and `phase_id` (`422`)."""
+    category = _require_owned_category(repo, user.user_id, req.category_id)
+    goal = None
+    if req.goal_id is not None:
+        goal = repo.get_goal(user.user_id, req.goal_id)
+        if goal is None:
+            raise HTTPException(status_code=404, detail="Goal not found.")
+
+    resolved_phase_label = req.phase_label
+    if req.phase_id is not None:
+        if goal is None:
+            raise HTTPException(status_code=422, detail="phase_id requires goal_id.")
+        matched_phase = next(
+            (p for p in goal.phases if p.phase_id == req.phase_id),
+            None,
+        )
+        if matched_phase is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Unknown phase_id for the specified goal.",
+            )
+        if not resolved_phase_label:
+            resolved_phase_label = matched_phase.title
+
     user_today_str = clock.today_local(user.timezone)
     planned_date = req.planned_date or req.due_date or user_today_str
     due_date = req.due_date or planned_date
@@ -871,7 +932,10 @@ def create_task(
 
     task = Task(
         user_id=user.user_id,
-        category_id=req.category_id,
+        category_id=category.category_id if category is not None else None,
+        goal_id=goal.goal_id if goal is not None else None,
+        phase_id=req.phase_id,
+        phase_label=resolved_phase_label,
         title=req.title,
         notes=req.notes,
         due_date=due_date,

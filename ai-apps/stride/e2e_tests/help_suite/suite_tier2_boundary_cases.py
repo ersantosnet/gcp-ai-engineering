@@ -12,16 +12,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Tier 2 opaque-box boundary, negative, formula-parity, media & security E2E tests (48 tests)."""
+"""Tier 2 opaque-box boundary, negative, formula-parity & security E2E tests."""
 
 from __future__ import annotations
 
-import ast
-import math
 import re
-import struct
-import subprocess
-import sys
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -40,31 +35,17 @@ from e2e_tests.help_suite.helpers import (
     CSS_DIR,
     EXPECTED_APACHE_COPYRIGHT,
     EXPECTED_ARTICLE_IDS,
+    EXPECTED_HELP_CATEGORIES,
+    EXPECTED_SW_CACHE_NAME,
+    EXPECTED_SW_PRECACHE_COUNT,
     EXPECTED_TOOLTIP_MAP,
-    EXPECTED_VIDEO_CHAPTERS,
-    FFMPEG_BIN,
-    HYPERFRAMES_HTML_PATH,
     JS_DIR,
-    MP4_PATH,
-    PNG_SIGNATURE,
-    POSTER_PNG_PATH,
-    RENDER_SCRIPT_PATH,
-    SOUNDTRACK_SCRIPT_PATH,
     STATIC_DIR,
-    VIDEO_DIR,
-    VTT_PATH,
     assert_demo_directory_untouched,
     build_minimal_png_bytes,
     capture_live_api_snapshot,
-    evaluate_hyperframes_timeline_in_node,
-    inspect_hyperframes_composition,
-    inspect_iso_bmff_atoms,
     inspect_rgba_png,
-    parse_and_validate_webvtt,
     parse_csp_directives,
-    parse_mp4_top_level_boxes,
-    parse_webvtt_cues,
-    probe_mp4_streams_and_format,
     run_node_esm,
 )
 
@@ -162,24 +143,26 @@ def test_t2_f1_01_lookup_unknown_null_prototype_keys_and_deep_immutability() -> 
 
         emitResult({
           articleIds: mod.HELP_ARTICLES.map((a) => a.id),
-          chapterCount: mod.HELP_VIDEO_CHAPTERS.length,
+          categoryCount: mod.HELP_CATEGORIES.length,
+          hasChaptersExport: "HELP_VIDEO_CHAPTERS" in mod,
           tooltipIds: Object.keys(norm.byTopicId),
           allArticleProbesNull: articleProbes.every(Boolean),
           allTooltipProbesNull: tooltipProbes.every(Boolean),
           articlesFrozen: Object.isFrozen(mod.HELP_ARTICLES),
-          chaptersFrozen: Object.isFrozen(mod.HELP_VIDEO_CHAPTERS),
+          categoriesFrozen: Object.isFrozen(mod.HELP_CATEGORIES),
           tooltipsFrozen: Object.isFrozen(mod.HELP_TOOLTIPS),
           pushThrew,
         });
         """
     )
     assert res["articleIds"] == list(EXPECTED_ARTICLE_IDS)
-    assert res["chapterCount"] == 6
+    assert res["categoryCount"] == len(EXPECTED_HELP_CATEGORIES)
+    assert res["hasChaptersExport"] is False
     assert set(res["tooltipIds"]) == set(EXPECTED_TOOLTIP_MAP.keys())
     assert res["allArticleProbesNull"] is True
     assert res["allTooltipProbesNull"] is True
     assert res["articlesFrozen"] is True
-    assert res["chaptersFrozen"] is True
+    assert res["categoriesFrozen"] is True
     assert res["tooltipsFrozen"] is True
     assert res["pushThrew"] is True
 
@@ -235,9 +218,9 @@ def test_t2_f1_02_filter_query_boundaries_empty_whitespace_case_special_regex_an
     assert res["emptyB"] == canonical
     assert res["emptyC"] == canonical
     assert res["wsD"] == canonical
-    assert "consistency-score-and-points" in res["discIds"]
-    assert "iphone-pwa-and-reminders" in res["quietIds"]
-    assert "goals-and-measurements" in res["goalIds"]
+    assert "discipline-score-and-hard-task" in res["discIds"]
+    assert "pwa-offline-and-security" in res["quietIds"]
+    assert "checkins-and-diagnosis" in res["goalIds"]
     assert res["adversarialCounts"] == [0, 0, 0, 0]
     assert res["allCatsValid"] is True
     assert res["badCatCount"] == 0
@@ -319,7 +302,7 @@ def test_t2_f1_03_hard_task_20pt_cap_and_5_hamilton_reasons_match_live_backend(
     kb = run_node_esm(
         r"""
         const { getHelpArticleById, getHelpTooltip } = await import("./data/help_articles.js");
-        const art = getHelpArticleById("hard-task-and-reasons");
+        const art = getHelpArticleById("discipline-score-and-hard-task");
         const tip = getHelpTooltip("hard-task-timer");
         emitResult({
           text: [
@@ -356,7 +339,7 @@ def test_t2_f1_04_two_min_minimum_streak_only_and_avoid_slip_unbridgeable_match_
     self_id = auth_client.category_map()["Self-improvement"]["category_id"]
 
     gym = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": self_id,
@@ -366,7 +349,7 @@ def test_t2_f1_04_two_min_minimum_streak_only_and_avoid_slip_unbridgeable_match_
         },
     ).json()["activity"]
     no_sugar = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
 
@@ -440,7 +423,7 @@ def test_t2_f1_04_two_min_minimum_streak_only_and_avoid_slip_unbridgeable_match_
         r"""
         const { getHelpArticleById, getHelpTooltip } = await import("./data/help_articles.js");
         const a2 = getHelpArticleById("quick-logging-and-honesty");
-        const a4 = getHelpArticleById("consistency-score-and-points");
+        const a4 = getHelpArticleById("discipline-score-and-hard-task");
         const tQuick = getHelpTooltip("quick-logging");
         const tDisc = getHelpTooltip("discipline-score");
         emitResult({
@@ -463,7 +446,7 @@ def test_t2_f1_05_backdating_minus1d_scored_minus2d_zero_pts_3plus_days_422_and_
     e2e_harness.clock.set_utc(datetime(2026, 11, 16, 14, 30, 0, tzinfo=UTC))
     work_id = auth_client.category_map()["Core work"]["category_id"]
     deep = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep work",
             "category_id": work_id,
@@ -638,9 +621,9 @@ def test_t2_f1_06_decreasing_metric_47pct_quiet_hours_half_open_and_4_vs_5_priva
     kb = run_node_esm(
         r"""
         const { getHelpArticleById, getHelpTooltip } = await import("./data/help_articles.js");
-        const g = getHelpArticleById("goals-and-measurements");
+        const g = getHelpArticleById("objectives-and-phases");
         const f = getHelpArticleById("family-and-privacy");
-        const p = getHelpArticleById("iphone-pwa-and-reminders");
+        const p = getHelpArticleById("pwa-offline-and-security");
         const t = getHelpTooltip("points-freezes-sharing");
         emitResult({
           goals: [g.whyItMatters, ...g.howToSteps, g.formulaOrExample].join(" "),
@@ -649,7 +632,7 @@ def test_t2_f1_06_decreasing_metric_47pct_quiet_hours_half_open_and_4_vs_5_priva
         });
         """
     )
-    assert "47" in kb["goals"]
+    assert "5 measure" in kb["goals"].lower()
     assert "opt-in" in kb["family"].lower() or "private" in kb["family"].lower()
     assert "22:00" in kb["pwa"] and "07:00" in kb["pwa"]
 
@@ -762,15 +745,16 @@ def test_t2_f2_03_simultaneous_today_and_quick_log_sheet_zero_duplicate_ids() ->
         doc.body.appendChild(sheetDialog);
         doc.body.appendChild(otherHost);
 
-        for (const t of ["discipline-score", "pace-and-catch-up", "hard-task-timer", "quick-logging"]) {
+        for (const t of ["discipline-score", "execution-reality", "hard-task-timer", "quick-logging"]) {
           todayHost.appendChild(renderHelpTip(t, {}, doc));
         }
         sheetDialog.appendChild(renderHelpTip("quick-logging", {}, doc));
         for (const t of [
-          "capacity-strip",
-          "master-time-budget",
+          "objectives-and-phases",
+          "weekly-capacity",
+          "checkpoints-and-diagnosis",
+          "if-then-and-recovery",
           "sunday-weekly-review",
-          "outcome-metrics",
           "task-requests",
           "points-freezes-sharing",
         ]) {
@@ -825,7 +809,7 @@ def test_t2_f2_04_viewport_375px_edge_clamping_uses_css_modifier_classes_with_ze
         globalThis.window = win;
         try {
           const leftTip = renderHelpTip("discipline-score", { align: "auto" }, doc);
-          const rightTip = renderHelpTip("pace-and-catch-up", { align: "auto" }, doc);
+          const rightTip = renderHelpTip("execution-reality", { align: "auto" }, doc);
           const bottomTip = renderHelpTip("hard-task-timer", { align: "auto" }, doc);
           for (const t of [leftTip, rightTip, bottomTip]) doc.body.appendChild(t);
 
@@ -884,7 +868,7 @@ def test_t2_f2_05_escape_key_focus_restoration_outside_pointer_dismissal_and_dee
         const doc = createTrackedMemoryDocument();
         const openedArticles = [];
         const tip = renderHelpTip(
-          "outcome-metrics",
+          "objectives-and-phases",
           { onOpenArticle: (id) => openedArticles.push(id) },
           doc
         );
@@ -941,7 +925,7 @@ def test_t2_f2_05_escape_key_focus_restoration_outside_pointer_dismissal_and_dee
         "staysOpenOnInsidePointer": True,
         "closesOnOutsidePointer": True,
         "closedAfterDeepLink": True,
-        "openedArticles": ["goals-and-measurements"],
+        "openedArticles": ["objectives-and-phases"],
     }
 
 
@@ -976,7 +960,7 @@ def test_t2_f2_06_wcag_aa_contrast_light_and_dark_44px_tap_floor_18px_glyph_and_
         emitResult({ bodies: norm.list.map((t) => t.body) });
         """
     )["bodies"]
-    assert len(tips) == 12
+    assert len(tips) == len(EXPECTED_TOOLTIP_MAP)
     for body in tips:
         stripped = body.strip()
         assert 20 <= len(stripped) <= 450, f"Tooltip body length out of bounds: {stripped!r}"
@@ -986,60 +970,8 @@ def test_t2_f2_06_wcag_aa_contrast_light_and_dark_44px_tap_floor_18px_glyph_and_
 
 
 # ===========================================================================
-# F3: `media-src 'self'` CSP, `stride-pwa-v3` SW & Scanner Rules (Tests 13-18)
+# F3: Strict CSP, `stride-pwa-v4` SW & Scanner Boundaries
 # ===========================================================================
-
-
-def test_t2_f3_01_mp4_http_range_partial_content_206_and_unsatisfiable_range_416(
-    anon_client: StrideE2EClient,
-) -> None:
-    r_head = anon_client.get(
-        "/static/media/stride-overview-30s.mp4",
-        headers={"Range": "bytes=0-63"},
-    )
-    assert r_head.status_code == 206
-    assert r_head.headers.get("accept-ranges", "").lower() == "bytes"
-    assert r_head.headers["content-type"].lower().startswith("video/mp4")
-    assert len(r_head.content) == 64
-    assert r_head.content[4:8] == b"ftyp"
-    cr_match = re.match(r"^bytes 0-63/(\d+)$", r_head.headers.get("content-range", ""))
-    assert cr_match is not None
-    assert int(cr_match.group(1)) < 5 * 1024 * 1024
-    assert "no-store" not in r_head.headers.get("cache-control", "").lower()
-
-    r_mid = anon_client.get(
-        "/static/media/stride-overview-30s.mp4",
-        headers={"Range": "bytes=1024-2047"},
-    )
-    assert r_mid.status_code == 206
-    assert len(r_mid.content) == 1024
-    assert r_mid.headers.get("content-range", "").startswith("bytes 1024-2047/")
-
-    r_oob = anon_client.get(
-        "/static/media/stride-overview-30s.mp4",
-        headers={"Range": "bytes=99999999-99999999"},
-    )
-    assert r_oob.status_code == 416
-
-
-def test_t2_f3_02_vtt_and_poster_mime_types_nosniff_and_disallowed_http_verbs_405(
-    anon_client: StrideE2EClient,
-) -> None:
-    vtt = anon_client.get("/static/media/stride-overview-30s.vtt")
-    assert vtt.status_code == 200
-    assert vtt.headers["content-type"].lower().startswith("text/vtt")
-    assert vtt.headers.get("x-content-type-options", "").lower() == "nosniff"
-    assert vtt.text.lstrip("\ufeff").startswith("WEBVTT")
-
-    png = anon_client.get("/static/media/stride-overview-poster.png")
-    assert png.status_code == 200
-    assert png.headers["content-type"].lower() == "image/png"
-    assert png.headers.get("x-content-type-options", "").lower() == "nosniff"
-    assert png.content[:8] == PNG_SIGNATURE
-
-    for verb in ("PUT", "DELETE", "PATCH"):
-        res = anon_client.request(verb, "/static/media/stride-overview-30s.mp4")
-        assert res.status_code == 405
 
 
 def test_t2_f3_03_csp_policy_enforces_exact_media_src_self_and_rejects_cdn_or_unsafe_directives(
@@ -1047,10 +979,10 @@ def test_t2_f3_03_csp_policy_enforces_exact_media_src_self_and_rejects_cdn_or_un
 ) -> None:
     routes = (
         "/",
-        "/prototype.html",
+        "/manifest.webmanifest",
         "/sw.js",
-        "/static/media/stride-overview-30s.vtt",
-        "/static/media/stride-overview-30s.mp4",
+        "/static/js/views/help.js",
+        "/static/icons/icon-192.png",
         "/api/health",
     )
     for route in routes:
@@ -1076,8 +1008,13 @@ def test_t2_f3_03_csp_policy_enforces_exact_media_src_self_and_rejects_cdn_or_un
         ):
             assert banned not in lower, f"Banned CSP token {banned!r} on {route}"
 
+    for retired_route in ("/prototype.html", "/unknown-shell.html"):
+        gone = anon_client.get(retired_route)
+        assert gone.status_code == 404
+        assert gone.headers.get("x-content-type-options", "").lower() == "nosniff"
 
-def test_t2_f3_04_sw_vm_undefined_headers_vs_range_get_only_vs_range_has_vs_mp4_passthrough() -> None:
+
+def test_t2_f3_04_sw_vm_method_origin_api_bypass_206_skip_and_v4_bucket() -> None:
     res = run_node_esm(
         r"""
         const vmSw = evaluateServiceWorkerInVm();
@@ -1103,55 +1040,46 @@ def test_t2_f3_04_sw_vm_undefined_headers_vs_range_get_only_vs_range_has_vs_mp4_
         const r1 = fire({ method: "GET", url: helpJsUrl });
         await r1.promise;
 
-        const r2 = fire({
-          method: "GET",
-          url: "https://stride.example/static/media/stride-overview-poster.png",
-          headers: { get: (k) => (k.toLowerCase() === "range" ? "bytes=0-63" : null) },
-        });
-        const r3 = fire({
-          method: "GET",
-          url: "https://stride.example/static/media/stride-overview-poster.png",
-          headers: { has: (k) => k.toLowerCase() === "range" },
-        });
-        const r4 = fire({
-          method: "GET",
-          url: "https://stride.example/static/media/stride-overview-30s.mp4",
-        });
+        const rPost = fire({ method: "POST", url: helpJsUrl });
+        const rCrossOrigin = fire({ method: "GET", url: "https://other.example/static/app.js" });
+        const rApi = fire({ method: "GET", url: "https://stride.example/api/today" });
 
-        const partialUrl = "https://stride.example/static/media/partial-test.txt";
+        const partialUrl = "https://stride.example/static/icons/partial-test.txt";
         vmSw.setSimulatedFetch(async () => new vmSw.FakeResponse("part", { status: 206 }));
-        const r5 = fire({ method: "GET", url: partialUrl });
-        if (r5.promise) await r5.promise;
+        const rPartial = fire({ method: "GET", url: partialUrl });
+        if (rPartial.promise) await rPartial.promise;
 
-        const v2 = vmSw.cacheBuckets.get("stride-pwa-v3");
+        const v4 = vmSw.cacheBuckets.get(PAYLOAD.swCacheName);
         emitResult({
+          hasBucket: Boolean(v4),
           r1Responded: r1.responded,
-          r1Cached: v2.has(helpJsUrl),
-          r2Responded: r2.responded,
-          r3Responded: r3.responded,
-          r4Responded: r4.responded,
-          mp4InCache: Array.from(v2.keys()).some((k) => k.endsWith(".mp4")),
-          partial206Cached: v2.has(partialUrl),
+          r1Cached: v4.has(helpJsUrl),
+          rPostResponded: rPost.responded,
+          rCrossOriginResponded: rCrossOrigin.responded,
+          rApiResponded: rApi.responded,
+          partial206Cached: v4.has(partialUrl),
         });
-        """
+        """,
+        payload={"swCacheName": EXPECTED_SW_CACHE_NAME},
     )
     assert res == {
+        "hasBucket": True,
         "r1Responded": True,
         "r1Cached": True,
-        "r2Responded": False,
-        "r3Responded": False,
-        "r4Responded": False,
-        "mp4InCache": False,
+        "rPostResponded": False,
+        "rCrossOriginResponded": False,
+        "rApiResponded": False,
         "partial206Cached": False,
     }
 
 
-def test_t2_f3_05_sw_v2_cache_migration_prunes_v1_and_precache_manifest_excludes_mp4() -> None:
+def test_t2_f3_05_sw_v4_cache_migration_prunes_older_buckets_and_matches_31_precache_entries() -> None:
     res = run_node_esm(
         r"""
         const vmSw = evaluateServiceWorkerInVm();
         vmSw.cacheBuckets.set("stride-pwa-v0", new Map([["/a", {}]]));
         vmSw.cacheBuckets.set("stride-pwa-v1", new Map([["/b", {}]]));
+        vmSw.cacheBuckets.set("stride-pwa-v3", new Map([["/c", {}]]));
 
         let w1 = null;
         vmSw.listeners.get("install")({ waitUntil(p) { w1 = p; } });
@@ -1162,25 +1090,30 @@ def test_t2_f3_05_sw_v2_cache_migration_prunes_v1_and_precache_manifest_excludes
 
         emitResult({
           bucketNames: Array.from(vmSw.cacheBuckets.keys()),
-          urls: Array.from(vmSw.cacheBuckets.get("stride-pwa-v3").keys()),
+          urls: Array.from(vmSw.cacheBuckets.get(PAYLOAD.swCacheName).keys()),
         });
-        """
+        """,
+        payload={"swCacheName": EXPECTED_SW_CACHE_NAME},
     )
-    assert res["bucketNames"] == ["stride-pwa-v3"]
+    assert res["bucketNames"] == [EXPECTED_SW_CACHE_NAME]
     urls = set(res["urls"])
-    assert len(urls) == 33
+    assert len(urls) == EXPECTED_SW_PRECACHE_COUNT
     for required in (
         "/static/js/data/help_articles.js",
         "/static/js/ui/tooltip.js",
         "/static/js/views/help.js",
-        "/static/media/stride-overview-poster.png",
-        "/static/media/stride-overview-30s.vtt",
+        "/static/js/views/checkins.js",
+        "/static/js/views/wizard.js",
+        "/static/js/views/checkpoint.js",
     ):
         assert required in urls
-    assert not any(u.endswith(".mp4") for u in urls)
+    assert not any(
+        u.endswith((".mp4", ".vtt")) or "/prototype.html" in u or "/static/media/" in u
+        for u in urls
+    )
 
 
-def test_t2_f3_06_static_scanner_media_rules_reject_corrupt_vtt_mp4_and_unsafe_csp(
+def test_t2_f3_06_static_scanner_csp_and_png_rules_reject_corrupt_png_and_unsafe_csp(
     tmp_path: Path,
     anon_client: StrideE2EClient,
 ) -> None:
@@ -1212,33 +1145,8 @@ def test_t2_f3_06_static_scanner_media_rules_reject_corrupt_vtt_mp4_and_unsafe_c
     csp_unsafe = live_csp.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
     assert _is_compliant_csp(csp_unsafe) is False
 
-    live_vtt = parse_and_validate_webvtt(VTT_PATH)
-    assert live_vtt["valid"] is True and live_vtt["errors"] == []
-    live_mp4 = inspect_iso_bmff_atoms(MP4_PATH)
-    assert live_mp4["has_ftyp_header"] is True and live_mp4["is_faststart"] is True
-    live_png = inspect_rgba_png(POSTER_PNG_PATH, expected_size=(1080, 1920))
+    live_png = inspect_rgba_png(STATIC_DIR / "icons" / "icon-192.png", expected_size=(192, 192))
     assert live_png["valid"] is True and live_png["color_type"] == 6
-
-    bad_vtt = tmp_path / "bad.vtt"
-    bad_vtt.write_text("INVALID_HEADER\n00:00.000 --> 00:05.000\nHi\n", encoding="utf-8")
-    assert parse_and_validate_webvtt(bad_vtt)["valid"] is False
-
-    leak_vtt = tmp_path / "leak.vtt"
-    leak_vtt.write_text(
-        VTT_PATH.read_text(encoding="utf-8").rstrip("\n")
-        + " <script>x</script> foo"
-        + "@"
-        + "google"
-        + ".com\n",
-        encoding="utf-8",
-    )
-    leak_res = parse_and_validate_webvtt(leak_vtt)
-    assert leak_res["valid"] is False and len(leak_res["errors"]) >= 2
-
-    bad_mp4 = tmp_path / "bad.mp4"
-    bad_mp4.write_bytes(b"\x00\x00\x00\x18NOPEisom000000000000")
-    bad_mp4_res = inspect_iso_bmff_atoms(bad_mp4)
-    assert bad_mp4_res["has_ftyp_header"] is False and bad_mp4_res["is_faststart"] is False
 
     bad_png = tmp_path / "bad_rgb.png"
     bad_png.write_bytes(build_minimal_png_bytes(width=16, height=16, color_type=2))
@@ -1247,339 +1155,7 @@ def test_t2_f3_06_static_scanner_media_rules_reject_corrupt_vtt_mp4_and_unsafe_c
 
 
 # ===========================================================================
-# F4: Canonical `1080x1920` 30s HyperFrames Composition Boundaries (Tests 19-24)
-# ===========================================================================
-
-
-def test_t2_f4_01_composition_outside_static_root_dimensions_and_hidden_clip_css() -> None:
-    assert HYPERFRAMES_HTML_PATH.is_file()
-    assert list(STATIC_DIR.rglob("*explainer*")) == []
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    root = info["root_attrs"]
-    assert root is not None
-    assert root.get("data-composition-id") == "stride-overview-30s"
-    assert root.get("data-start") == "0"
-    assert root.get("data-width") == "1080"
-    assert root.get("data-height") == "1920"
-    sizing_styles = root.get("style", "") + "\n" + info["joined_styles"]
-    assert "1080px" in sizing_styles and "1920px" in sizing_styles
-    assert "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js" in info["external_scripts"]
-    assert re.search(r"\.clip\s*\{[^}]*visibility\s*:\s*hidden", info["joined_styles"])
-    assert info["video_clips"] == []
-
-
-def test_t2_f4_02_all_clips_have_finite_numeric_start_and_duration_and_non_overlapping_tracks() -> None:
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    clips = info["clips"]
-    assert len(clips) >= 6
-    seen_ids: set[str] = set()
-    tracks: dict[str, list[tuple[float, float]]] = {}
-    all_intervals: set[tuple[float, float]] = set()
-
-    for clip in clips:
-        cid = clip["id"]
-        assert cid and cid not in seen_ids, f"Missing or duplicate clip id: {cid!r}"
-        seen_ids.add(cid)
-        ds, dd = str(clip["data_start"] or ""), str(clip["data_duration"] or "")
-        assert re.match(r"^\d+(?:\.\d+)?$", ds), f"Non-numeric data-start {ds!r} on {cid}"
-        assert re.match(r"^\d+(?:\.\d+)?$", dd), f"Non-numeric data-duration {dd!r} on {cid}"
-        start = float(ds)
-        dur = float(dd)
-        assert 0.0 <= start < 30.0 and dur > 0.0 and start + dur <= 30.0001
-        t_key = str(clip["data_track_index"])
-        tracks.setdefault(t_key, []).append((start, start + dur))
-        all_intervals.add((round(start, 2), round(start + dur, 2)))
-
-    for t_key, spans in tracks.items():
-        ordered = sorted(spans)
-        for i in range(1, len(ordered)):
-            assert ordered[i - 1][1] <= ordered[i][0] + 1e-6, f"Overlap on track {t_key}"
-
-    required = {(0.0, 4.5), (4.5, 9.5), (9.5, 16.0), (16.0, 21.5), (21.5, 26.0), (26.0, 30.0)}
-    assert required.issubset(all_intervals)
-
-
-def test_t2_f4_03_synchronous_paused_gsap_timeline_exact_30s_duration_and_zero_infinite_or_play() -> None:
-    vm_res = evaluate_hyperframes_timeline_in_node(HYPERFRAMES_HTML_PATH)
-    assert vm_res["registeredSync"] is True
-    assert vm_res["paused"] is True
-    assert vm_res["playCalled"] is False
-    assert vm_res["infiniteRepeat"] is False
-    assert abs(float(vm_res["duration"]) - 30.0) < 1e-6
-
-
-def test_t2_f4_04_strict_frame_determinism_zero_random_clock_fetch_or_css_keyframes() -> None:
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    tl_code = strip_js_comments(info["inline_scripts"][0])
-    for banned in ("Math.random", "Date.now", "new Date", "fetch(", "XMLHttpRequest", ".play("):
-        assert banned not in tl_code, f"Non-deterministic token {banned!r} in timeline script"
-
-    styles = info["joined_styles"]
-    assert "#3b82f6" not in styles.lower()
-    assert "roboto" not in styles.lower()
-    for calm_hex in ("#f7f6f2", "#2f66d0", "#e09b2d", "#6c9e78", "#d15f3b"):
-        assert calm_hex in info["raw_html"].lower()
-    assert "tabular-nums" in info["raw_html"]
-
-
-def test_t2_f4_05_verbatim_playback_driver_boundary_visibility_at_exact_scene_transitions() -> None:
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    driver = info["inline_scripts"][-1]
-    for marker in (
-        "[data-composition-id]",
-        ".clip[data-start][data-duration]",
-        "parseFloat(clip.dataset.start)",
-        "parseFloat(clip.dataset.duration)",
-        "window.__timelines",
-        "timeline.seek(t)",
-    ):
-        assert marker in driver
-
-    ordered_spans = (
-        (0.0, 4.5),
-        (4.5, 9.5),
-        (9.5, 16.0),
-        (16.0, 21.5),
-        (21.5, 26.0),
-        (26.0, 30.0),
-    )
-    primary_order: list[str] = []
-    for span in ordered_spans:
-        matching = [
-            c
-            for c in info["clips"]
-            if (
-                round(float(c["data_start"]), 2),
-                round(float(c["data_start"]) + float(c["data_duration"]), 2),
-            )
-            == span
-        ]
-        assert matching, f"Missing primary scene clip for span {span}"
-        matching.sort(
-            key=lambda c: (
-                0 if "scene" in c["classes"] else 1,
-                int(c["data_track_index"]) if str(c["data_track_index"]).isdigit() else 99,
-            )
-        )
-        primary_order.append(matching[0]["id"])
-    primary_ids = set(primary_order)
-    assert len(primary_ids) == 6
-
-    boundaries = [-0.1, 0.0, 4.499, 4.5, 9.5, 16.0, 21.5, 26.0, 29.999, 30.0]
-    vm_res = evaluate_hyperframes_timeline_in_node(HYPERFRAMES_HTML_PATH, sample_times=boundaries)
-    vis_by_time = vm_res["visibleClipsByTime"]
-    observed_sequence: list[str] = []
-    for t_val in boundaries:
-        t_key = str(t_val) if str(t_val) in vis_by_time else str(int(t_val))
-        vis_primary = [cid for cid in vis_by_time[t_key] if cid in primary_ids]
-        if t_val < 0.0 or t_val >= 30.0:
-            assert len(vis_primary) == 0, f"Expected 0 primary scenes at t={t_val}, got {vis_primary}"
-        else:
-            assert len(vis_primary) == 1, f"Expected 1 primary scene at t={t_val}, got {vis_primary}"
-            if not observed_sequence or observed_sequence[-1] != vis_primary[0]:
-                observed_sequence.append(vis_primary[0])
-    assert observed_sequence == primary_order
-
-
-def test_t2_f4_06_six_storyboard_scenes_encode_required_headlines_and_5_reason_chips() -> None:
-    info = inspect_hyperframes_composition(HYPERFRAMES_HTML_PATH)
-    txt = info["rendered_text"].lower()
-    for headline in (
-        "know where your time goes",
-        "log daily effort in two taps",
-        "turn discomfort and excuses into action",
-        "tie daily discipline to measured results",
-        "plan together without losing privacy",
-        "own your hours",
-        "beat your records",
-        "get results",
-    ):
-        assert headline in txt, f"Missing storyboard headline {headline!r}"
-    assert "10:00" in txt
-    assert "47%" in txt or "71.2" in txt or "68" in txt
-    for reason_chip in (
-        "avoiding discomfort",
-        "distracted",
-        "underestimated time",
-        "low energy",
-        "real emergency",
-    ):
-        assert reason_chip in txt, f"Missing postpone reason chip {reason_chip!r}"
-
-
-# ===========================================================================
-# F5: Procedural Soundtrack, CDP Renderer & Media Binary Boundaries (Tests 25-30)
-# ===========================================================================
-
-
-def test_t2_f5_01_mp4_size_under_5mb_and_iso_bmff_moov_before_mdat_faststart() -> None:
-    assert MP4_PATH.is_file()
-    mp4_bytes = MP4_PATH.read_bytes()
-    assert 10_000 < len(mp4_bytes) < 5 * 1024 * 1024
-
-    boxes = parse_mp4_top_level_boxes(mp4_bytes)
-    box_types = [b_type for b_type, _, _ in boxes]
-    assert box_types[0] == b"ftyp"
-    assert b"moov" in box_types and b"mdat" in box_types
-    assert box_types.index(b"moov") < box_types.index(b"mdat")
-
-    synthetic_bad = (
-        struct.pack(">I4s", 16, b"ftyp")
-        + b"isom0000"
-        + struct.pack(">I4s", 16, b"mdat")
-        + b"01234567"
-        + struct.pack(">I4s", 16, b"moov")
-        + b"01234567"
-    )
-    bad_types = [b_type for b_type, _, _ in parse_mp4_top_level_boxes(synthetic_bad)]
-    assert not (bad_types.index(b"moov") < bad_types.index(b"mdat"))
-
-
-def test_t2_f5_02_ffprobe_mp4_streams_1080x1920_h264_yuv420p_aac_30s_and_frame_count() -> None:
-    meta = probe_mp4_streams_and_format(MP4_PATH)
-    assert abs(meta["duration"] - 30.0) <= 0.15
-    vs = meta["video_stream"]
-    aus = meta["audio_stream"]
-    assert vs["codec_name"] == "h264"
-    assert int(vs["width"]) == 1080 and int(vs["height"]) == 1920
-    assert vs["pix_fmt"] == "yuv420p"
-    assert vs.get("r_frame_rate") == "30/1"
-    nb_frames = int(vs.get("nb_frames", "0"))
-    assert 895 <= nb_frames <= 905
-    assert aus["codec_name"] == "aac"
-    assert abs(float(aus.get("duration", meta["duration"])) - 30.0) <= 0.25
-
-
-def test_t2_f5_03_poster_png_1080x1920_8bit_rgba_color_type_6_and_rejects_rgb_color_type_2(
-    tmp_path: Path,
-) -> None:
-    assert POSTER_PNG_PATH.is_file()
-    info = inspect_rgba_png(POSTER_PNG_PATH, expected_size=(1080, 1920))
-    assert info["valid"] is True and info["errors"] == []
-    assert info["bit_depth"] == 8 and info["color_type"] == 6
-    assert info["width"] == 1080 and info["height"] == 1920
-    assert info["raw_scanline_bytes"] == 1920 * (1 + 1080 * 4)
-    assert info["distinct_sampled_colors"] >= 16
-
-    rgb_path = tmp_path / "bad_rgb.png"
-    rgb_path.write_bytes(build_minimal_png_bytes(width=16, height=16, color_type=2))
-    rgb_info = inspect_rgba_png(rgb_path, expected_size=(16, 16))
-    assert rgb_info["valid"] is False
-    assert rgb_info["color_type"] == 2
-    assert any("color_type=6" in err for err in rgb_info["errors"])
-
-    corrupt_crc_bytes = bytearray(build_minimal_png_bytes(width=16, height=16, color_type=6))
-    corrupt_crc_bytes[32] ^= 0xFF
-    corrupt_crc_path = tmp_path / "bad_crc.png"
-    corrupt_crc_path.write_bytes(bytes(corrupt_crc_bytes))
-    crc_info = inspect_rgba_png(corrupt_crc_path, expected_size=(16, 16))
-    assert crc_info["valid"] is False
-    assert any("CRC32 mismatch" in err for err in crc_info["errors"])
-
-    corrupt_sig_path = tmp_path / "bad_sig.png"
-    corrupt_sig_path.write_bytes(b"NOT_A_VALID_PNG_BUFFER_0123456789ABCDEF")
-    sig_info = inspect_rgba_png(corrupt_sig_path, expected_size=(16, 16))
-    assert sig_info["valid"] is False
-    assert any("Invalid PNG signature" in err for err in sig_info["errors"])
-
-
-def test_t2_f5_04_webvtt_contiguous_0_to_30s_cues_utf8_no_overlaps_and_6_scene_alignment() -> None:
-    assert VTT_PATH.is_file()
-    vtt_text = VTT_PATH.read_text(encoding="utf-8")
-    assert "<script" not in vtt_text.lower()
-    cues = parse_webvtt_cues(vtt_text)
-    assert len(cues) >= 6
-    assert abs(cues[0]["start"] - 0.0) <= 0.25
-    assert abs(cues[-1]["end"] - 30.0) <= 0.25
-    for idx, cue in enumerate(cues):
-        assert cue["start"] < cue["end"]
-        assert cue["text"]
-        if idx + 1 < len(cues):
-            assert cue["end"] <= cues[idx + 1]["start"] + 1e-6
-            assert cues[idx + 1]["start"] - cue["end"] <= 0.5
-
-    chapters = run_node_esm(
-        r"""
-        const { HELP_VIDEO_CHAPTERS } = await import("./data/help_articles.js");
-        emitResult({ chapters: HELP_VIDEO_CHAPTERS });
-        """
-    )["chapters"]
-    assert [(c["timeLabel"], float(c["startSeconds"])) for c in chapters] == [
-        (lbl, s) for lbl, s, _ in EXPECTED_VIDEO_CHAPTERS
-    ]
-    cue_starts = [c["start"] for c in cues]
-    for ch in chapters:
-        ch_start = float(ch["startSeconds"])
-        assert any(abs(cs - ch_start) <= 0.25 for cs in cue_starts), (
-            f"Chapter start {ch_start} misaligned with WebVTT cue starts {cue_starts}"
-        )
-
-
-def test_t2_f5_05_soundtrack_synthesizer_stdlib_ast_and_decoded_aac_non_silent_unclipped() -> None:
-    assert SOUNDTRACK_SCRIPT_PATH.is_file()
-    tree = ast.parse(SOUNDTRACK_SCRIPT_PATH.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                root_mod = alias.name.split(".")[0]
-                assert root_mod in sys.stdlib_module_names, f"Non-stdlib import {root_mod}"
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            root_mod = node.module.split(".")[0]
-            assert root_mod in sys.stdlib_module_names, f"Non-stdlib import {root_mod}"
-
-    assert MP4_PATH.is_file() and FFMPEG_BIN.is_file()
-    proc = subprocess.run(
-        [
-            str(FFMPEG_BIN),
-            "-v",
-            "error",
-            "-i",
-            str(MP4_PATH),
-            "-f",
-            "s16le",
-            "-ac",
-            "1",
-            "-ar",
-            "22050",
-            "pipe:1",
-        ],
-        capture_output=True,
-        timeout=25,
-        check=True,
-    )
-    raw_pcm = proc.stdout
-    sample_count = len(raw_pcm) // 2
-    assert abs(sample_count - 22050 * 30) <= 4410
-    samples = struct.unpack(f"<{sample_count}h", raw_pcm[: sample_count * 2])
-
-    for _, s_sec, e_sec in EXPECTED_VIDEO_CHAPTERS:
-        i0 = int(s_sec * 22050)
-        i1 = min(sample_count, int(e_sec * 22050))
-        seg = samples[i0:i1]
-        rms = math.sqrt(sum(float(v) * float(v) for v in seg) / len(seg))
-        peak = max(abs(v) for v in seg)
-        assert rms >= 80.0, f"Decoded AAC window [{s_sec}, {e_sec}] too quiet (rms={rms})"
-        assert peak < 32700, f"Decoded AAC window [{s_sec}, {e_sec}] clipped (peak={peak})"
-
-
-def test_t2_f5_06_render_hyperframes_mjs_zero_file_scheme_valid_syntax_and_raf_guard() -> None:
-    assert RENDER_SCRIPT_PATH.is_file()
-    check_proc = subprocess.run(
-        ["node", "--check", str(RENDER_SCRIPT_PATH)],
-        capture_output=True,
-        text=True,
-        timeout=15,
-        check=False,
-    )
-    assert check_proc.returncode == 0, check_proc.stderr
-    src = RENDER_SCRIPT_PATH.read_text(encoding="utf-8")
-    assert ("file:" + "//") not in src
-    assert "900" in src or "30" in src
-    assert "faststart" in src.lower()
-
-
-# ===========================================================================
-# F6: Help Center View & `9:16` Video Hero Player Boundaries (Tests 31-36)
+# F6: Help Center View Boundaries
 # ===========================================================================
 
 
@@ -1662,61 +1238,6 @@ def test_t2_f6_02_invalid_deep_link_article_id_fallback_without_crash_vs_valid_a
     assert res["allValidOk"] is True
 
 
-def test_t2_f6_03_chapter_seek_chips_guard_missing_and_rejecting_video_play_in_headless_dom() -> None:
-    res = run_node_esm(
-        r"""
-        const helpMod = await import("./views/help.js");
-        const doc = createTrackedMemoryDocument();
-        const root = doc.createElement("div");
-        doc.body.appendChild(root);
-        invokeRenderHelpView(helpMod, root, {}, doc);
-
-        const video = root.querySelector("#stride-help-video");
-        const track = video.querySelector("track");
-        const chips = root.querySelectorAll(".help-chapter-chip");
-
-        const seeksUndefinedPlay = [];
-        for (const chip of chips) {
-          chip.click();
-          seeksUndefinedPlay.push(Number(video.currentTime));
-        }
-
-        let unhandled = 0;
-        const onRej = () => { unhandled += 1; };
-        process.on("unhandledRejection", onRej);
-        video.play = () => Promise.reject(new Error("NotAllowedError"));
-        chips[3].click();
-        await new Promise((r) => setTimeout(r, 20));
-        process.off("unhandledRejection", onRej);
-
-        emitResult({
-          controls: video.hasAttribute("controls"),
-          playsinline: video.hasAttribute("playsinline"),
-          preload: video.getAttribute("preload"),
-          poster: video.getAttribute("poster"),
-          src: getVideoSource(video),
-          trackDefault: track.hasAttribute("default"),
-          trackSrc: track.getAttribute("src"),
-          chipSecs: chips.map((c) => c.getAttribute("data-chapter-seconds")),
-          seeksUndefinedPlay,
-          afterRejectSeek: Number(video.currentTime),
-          unhandled,
-        });
-        """
-    )
-    assert res["controls"] is True
-    assert res["playsinline"] is True
-    assert res["preload"] == "metadata"
-    assert res["poster"] == "/static/media/stride-overview-poster.png"
-    assert res["src"] == "/static/media/stride-overview-30s.mp4"
-    assert res["trackDefault"] is True
-    assert res["trackSrc"] == "/static/media/stride-overview-30s.vtt"
-    assert res["chipSecs"] == ["0", "4.5", "9.5", "16", "21.5", "26"]
-    assert res["seeksUndefinedPlay"] == [0.0, 4.5, 9.5, 16.0, 21.5, 26.0]
-    assert res["afterRejectSeek"] == 16.0
-    assert res["unhandled"] == 0
-
-
 def test_t2_f6_04_combined_category_chip_and_keyword_intersection_and_null_container_guard() -> None:
     res = run_node_esm(
         r"""
@@ -1730,7 +1251,7 @@ def test_t2_f6_04_combined_category_chip_and_keyword_intersection_and_null_conta
         doc.body.appendChild(root);
         invokeRenderHelpView(helpMod, root, {}, doc);
 
-        const pwaArticle = HELP_ARTICLES.find((a) => a.id === "iphone-pwa-and-reminders");
+        const pwaArticle = HELP_ARTICLES.find((a) => a.id === "pwa-offline-and-security");
         const otherCat = HELP_CATEGORIES.find((c) => c.id !== "all" && c.id !== pwaArticle.category);
 
         const otherChip =
@@ -1755,7 +1276,7 @@ def test_t2_f6_04_combined_category_chip_and_keyword_intersection_and_null_conta
     )
     assert 1 <= res["catOnlyCount"] < 9
     assert res["disjointCount"] == 0
-    assert "help-article-iphone-pwa-and-reminders" in res["restoredKeywordIds"]
+    assert "help-article-pwa-offline-and-security" in res["restoredKeywordIds"]
 
 
 def test_t2_f6_05_zero_h1_inside_help_view_and_programmatic_label_parity_on_search_input() -> None:
@@ -1858,51 +1379,18 @@ def test_t2_f6_06_portrait_9_16_css_constraints_and_zero_unsafe_dom_or_inline_st
     help_rule_bodies = [
         body
         for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", combined_css)
-        if ".help-" in sel or "#stride-help-video" in sel
+        if ".help-" in sel
     ]
     joined_help_css = "\n".join(help_rule_bodies)
-    assert re.search(r"aspect-ratio\s*:\s*9\s*/\s*16", joined_help_css)
-
-    max_h_vals = [v.strip().lower() for v in re.findall(r"max-height\s*:\s*([^;]+)", joined_help_css)]
-    max_w_vals = [
-        v.strip().lower()
-        for body in help_rule_bodies
-        if "aspect-ratio" in body or "video" in body
-        for v in re.findall(r"max-width\s*:\s*([^;]+)", body)
-    ]
-
-    def _is_bounded_max_h(val: str) -> bool:
-        if val.startswith(("min(", "clamp(")):
-            return True
-        m_px = re.match(r"^(\d+(?:\.\d+)?)px$", val)
-        if m_px:
-            return float(m_px.group(1)) <= 640.0
-        m_rem = re.match(r"^(\d+(?:\.\d+)?)rem$", val)
-        if m_rem:
-            return float(m_rem.group(1)) <= 40.0
-        m_vh = re.match(r"^(\d+(?:\.\d+)?)d?vh$", val)
-        if m_vh:
-            return float(m_vh.group(1)) <= 85.0
-        return False
-
-    def _is_bounded_max_w(val: str) -> bool:
-        if val.startswith(("min(", "clamp(")):
-            return True
-        m_px = re.match(r"^(\d+(?:\.\d+)?)px$", val)
-        if m_px:
-            return float(m_px.group(1)) <= 360.0
-        m_rem = re.match(r"^(\d+(?:\.\d+)?)rem$", val)
-        if m_rem:
-            return float(m_rem.group(1)) <= 24.0
-        return False
-
-    assert any(_is_bounded_max_h(v) for v in max_h_vals) or any(
-        _is_bounded_max_w(v) for v in max_w_vals
-    ), f"Expected bounded portrait max-height or max-width, got max_h={max_h_vals}, max_w={max_w_vals}"
+    assert ".help-formula-box" in combined_css
+    assert ".help-formula-box__copy" in combined_css
+    assert "#stride-help-video" not in combined_css
+    assert ".help-chapter-chip" not in combined_css
+    assert "overflow-wrap" in joined_help_css or "word-break" in joined_help_css
 
     base_mobile_css = _strip_min_width_media(combined_css)
     for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", base_mobile_css):
-        if ".help-" not in sel and "#stride-help-video" not in sel:
+        if ".help-" not in sel:
             continue
         for prop, raw_val in re.findall(r"(?<![-\w])(width|min-width)\s*:\s*([^;]+)", body):
             m_fixed = re.match(r"^(\d+(?:\.\d+)?)px$", raw_val.strip().lower())
@@ -1955,84 +1443,83 @@ def test_t2_f7_01_router_tab_ids_stays_5_invalid_tab_normalizes_to_today_and_hel
         """
     )
     assert res == {
-        "tabIds": ["today", "plan", "goals", "family", "me"],
+        "tabIds": ["today", "goals", "checkins", "family", "me"],
         "tabInvalid": "today",
         "tabEmpty": "today",
         "tabHelp": "help",
-        "headingHelp": "Help & 30s Video Guide",
+        "headingHelp": "Help Center",
         "anyAriaCurrent": False,
         "anyActiveClass": False,
     }
 
 
-def test_t2_f7_02_back_navigation_roundtrip_from_all_5_tabs_and_repeated_help_click_no_self_loop() -> None:
+def test_t2_f7_02_back_navigation_roundtrip_from_all_5_tabs_and_repeated_help_click_no_self_loop(
+    auth_client: StrideE2EClient,
+) -> None:
+    snapshot = capture_live_api_snapshot(auth_client)
     res = run_node_esm(
         r"""
-        const { bootPrototype } = await import("./prototype.js");
-        const doc = hydrateHtmlShell("../prototype.html");
+        const { bootStrideApp } = await import("./main.js");
+        const doc = hydrateHtmlShell("../index.html");
         const win = createMockWindow();
-        bootPrototype(doc, win);
+        installApiSnapshotFetch(PAYLOAD);
+        await bootStrideApp(doc, win);
+        await flushAsync();
 
-        const tabs = ["today", "plan", "goals", "family", "me"];
+        const tabs = ["today", "goals", "checkins", "family", "me"];
         const roundtrips = [];
         for (const t of tabs) {
-          doc.querySelector(`[data-tab="${t}"]`).click();
-          const panelBefore = !isElementHidden(doc.getElementById(`panel-${t}`));
+          doc.getElementById(`nav-tab-${t}`).click();
+          await flushAsync();
+          const ariaBefore =
+            doc.getElementById(`nav-tab-${t}`).getAttribute("aria-current") === "page";
 
           doc.getElementById("help-open-btn").click();
-          const onHelpHeading = doc.getElementById("page-heading").textContent === "Help & 30s Video Guide";
-          const allFiveHidden = tabs.every((k) => isElementHidden(doc.getElementById(`panel-${k}`)));
+          await flushAsync();
+          const onHelpHeading = doc.getElementById("app-page-title").textContent === "Help Center";
           const helpVisible =
-            !isElementHidden(doc.getElementById("stride-help-video")) &&
+            doc.querySelectorAll(".help-article-card").length === 9 &&
+            doc.querySelectorAll("video").length === 0 &&
             !isElementHidden(doc.getElementById("help-back-btn"));
 
           // Second click while already on Help must NOT clobber previousTab with "help"
           doc.getElementById("help-open-btn").click();
+          await flushAsync();
           doc.getElementById("help-back-btn").click();
+          await flushAsync();
 
-          const panelRestored = !isElementHidden(doc.getElementById(`panel-${t}`));
-          const helpHidden =
-            isElementHidden(doc.getElementById("stride-help-video")) &&
-            isElementHidden(doc.getElementById("help-back-btn"));
           const ariaRestored =
-            doc.querySelector(`[data-tab="${t}"]`).getAttribute("aria-current") === "page";
-          roundtrips.push(
-            panelBefore &&
-              onHelpHeading &&
-              allFiveHidden &&
-              helpVisible &&
-              panelRestored &&
-              helpHidden &&
-              ariaRestored
-          );
+            doc.getElementById(`nav-tab-${t}`).getAttribute("aria-current") === "page";
+          roundtrips.push(ariaBefore && onHelpHeading && helpVisible && ariaRestored);
         }
         emitResult({ allOk: roundtrips.every(Boolean), count: roundtrips.length });
-        """
+        """,
+        payload=snapshot,
     )
     assert res == {"allOk": True, "count": 5}
 
 
-def test_t2_f7_03_index_and_prototype_html_topbar_help_btn_exact_7_links_and_single_h1(
+def test_t2_f7_03_index_html_topbar_help_btn_single_h1_and_retired_prototype_404(
     anon_client: StrideE2EClient,
 ) -> None:
-    for route, is_proto in (("/", False), ("/prototype.html", True)):
-        resp = anon_client.get(route)
-        assert resp.status_code == 200
-        p = _StrictShellParser()
-        p.feed(resp.text)
-        assert p.h1_count == 1
-        assert p.inline_scripts == 0
-        assert p.style_blocks == 0
-        assert p.style_attrs == 0
-        assert p.event_attrs == 0
-        assert p.has_topbar is True
-        assert p.help_btn is not None and p.help_btn_inside_topbar is True
-        assert p.help_btn.get("type") == "button"
-        assert "icon-pill-btn" in p.help_btn.get("class", "")
-        assert p.help_btn.get("aria-label") == "Open Help and 30-second video guide"
-        assert "href" not in p.help_btn
-        if is_proto:
-            assert len(p.links) == 7 and len(set(p.links)) == 7
+    resp = anon_client.get("/")
+    assert resp.status_code == 200
+    p = _StrictShellParser()
+    p.feed(resp.text)
+    assert p.h1_count == 1
+    assert p.inline_scripts == 0
+    assert p.style_blocks == 0
+    assert p.style_attrs == 0
+    assert p.event_attrs == 0
+    assert p.has_topbar is True
+    assert p.help_btn is not None and p.help_btn_inside_topbar is True
+    assert p.help_btn.get("type") == "button"
+    assert "icon-pill-btn" in p.help_btn.get("class", "")
+    assert p.help_btn.get("aria-label") == "Open Help Center"
+    assert "href" not in p.help_btn
+    assert len(p.links) >= 5 and len(p.links) == len(set(p.links))
+
+    assert anon_client.get("/prototype.html").status_code == 404
 
 
 def test_t2_f7_04_me_view_help_launcher_card_is_form_free_and_preserves_form0_and_form1() -> None:
@@ -2076,7 +1563,7 @@ def test_t2_f7_04_me_view_help_launcher_card_is_form_free_and_preserves_form0_an
         emitResult({
           btnTag: btn.tagName,
           btnType: btn.getAttribute("type"),
-          mentionsHelp: root.textContent.includes("Help & 30s Video Guide") || root.textContent.includes("Help"),
+          mentionsHelp: root.textContent.includes("Help Center") && root.textContent.includes("9 guides"),
           helpCalls,
           formCount: forms.length,
           saveSettingsCalls,
@@ -2092,71 +1579,6 @@ def test_t2_f7_04_me_view_help_launcher_card_is_form_free_and_preserves_form0_an
         "formCount": 2,
         "saveSettingsCalls": 1,
         "saveCategoryCalls": 1,
-    }
-
-
-def test_t2_f7_05_boot_prototype_minimal_synthetic_dom_without_panel_help_or_help_btn_does_not_crash() -> None:
-    res = run_node_esm(
-        r"""
-        const { bootPrototype } = await import("./prototype.js");
-
-        // 1. Minimal synthetic DOM lacking #panel-help and #help-open-btn must boot & handle deep-link without crashing
-        const minimalDoc = createTrackedMemoryDocument();
-        const minimalWin = createMockWindow();
-        const main = el(
-          "main",
-          { id: "main-content" },
-          [
-            el("h1", { id: "page-heading", text: "Today" }, [], minimalDoc),
-            el("section", { id: "panel-today" }, [], minimalDoc),
-            el("section", { id: "panel-plan", hidden: true }, [], minimalDoc),
-            el("section", { id: "panel-goals", hidden: true }, [], minimalDoc),
-            el("section", { id: "panel-family", hidden: true }, [], minimalDoc),
-            el("section", { id: "panel-me", hidden: true }, [], minimalDoc),
-          ],
-          minimalDoc
-        );
-        minimalDoc.body.appendChild(main);
-
-        bootPrototype(minimalDoc, minimalWin);
-        const minimalTodayRendered = minimalDoc.getElementById("panel-today").children.length > 0;
-        const minimalLink = minimalDoc.getElementById("panel-today").querySelector(".help-popover__link");
-        assert.ok(minimalLink, "Expected .help-popover__link inside minimal #panel-today");
-        minimalLink.click();
-        const minimalHeading = minimalDoc.getElementById("page-heading").textContent;
-
-        // 2. Hydrated prototype.html deep-link opens Help view and auto-expands target <details>
-        const protoDoc = hydrateHtmlShell("../prototype.html");
-        bootPrototype(protoDoc, createMockWindow());
-        const tipBtn = protoDoc.getElementById("panel-today").querySelector(".help-tip-btn");
-        tipBtn.click();
-        const firstLink = protoDoc.getElementById("panel-today").querySelector(".help-popover__link");
-        const targetArtId = firstLink.getAttribute("data-help-article-link");
-        firstLink.click();
-
-        const targetDetails = protoDoc.getElementById(`help-article-${targetArtId}`);
-        emitResult({
-          minimalTodayRendered,
-          minimalHeading,
-          protoHeading: protoDoc.getElementById("page-heading").textContent,
-          helpControlsVisible:
-            !isElementHidden(protoDoc.getElementById("stride-help-video")) &&
-            !isElementHidden(protoDoc.getElementById("help-back-btn")),
-          targetExpanded: Boolean(
-            targetDetails &&
-              !isElementHidden(targetDetails) &&
-              targetDetails.open === true &&
-              targetDetails.hasAttribute("open")
-          ),
-        });
-        """
-    )
-    assert res == {
-        "minimalTodayRendered": True,
-        "minimalHeading": "Help & 30s Video Guide",
-        "protoHeading": "Help & 30s Video Guide",
-        "helpControlsVisible": True,
-        "targetExpanded": True,
     }
 
 
@@ -2204,11 +1626,11 @@ def test_t2_f7_06_store_reset_auth_state_and_unauthenticated_shell_boundary() ->
 
 
 # ===========================================================================
-# F8: Restrained 10 `?` Mounts, Hygiene, Licensing & Demo Boundary (Tests 43-48)
+# F8: Restrained 12 `?` Mounts, Hygiene, Licensing & Demo Boundary
 # ===========================================================================
 
 
-def test_t2_f8_01_exact_11_mount_sites_across_views_and_zero_badges_inside_summary(
+def test_t2_f8_01_exact_12_mount_sites_across_views_and_zero_badges_inside_summary(
     e2e_harness: E2EHarness,
     auth_client: StrideE2EClient,
 ) -> None:
@@ -2217,11 +1639,11 @@ def test_t2_f8_01_exact_11_mount_sites_across_views_and_zero_badges_inside_summa
     self_id = cats["Self-improvement"]["category_id"]
 
     auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Deep work", "category_id": work_id, "kind": "duration", "daily_target": 120},
     )
     auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No sugar", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     )
     today_date = auth_client.get("/api/today").json()["local_date"]
@@ -2260,7 +1682,7 @@ def test_t2_f8_01_exact_11_mount_sites_across_views_and_zero_badges_inside_summa
     res = run_node_esm(
         r"""
         const { renderTodayView } = await import("./views/today.js");
-        const { renderPlanView } = await import("./views/plan.js");
+        const { renderCheckinsView } = await import("./views/checkins.js");
         const { renderGoalsView } = await import("./views/goals.js");
         const { renderFamilyView } = await import("./views/family.js");
         const { renderMeView } = await import("./views/me.js");
@@ -2280,7 +1702,7 @@ def test_t2_f8_01_exact_11_mount_sites_across_views_and_zero_badges_inside_summa
         doc.body.appendChild(sheet);
 
         const today = mount(renderTodayView, PAYLOAD.today);
-        const plan = mount(renderPlanView, PAYLOAD.plan);
+        const checkins = mount(renderCheckinsView, PAYLOAD.checkins);
         const goals = mount(renderGoalsView, PAYLOAD.goals);
         const family = mount(renderFamilyView, PAYLOAD.family);
         const me = mount(renderMeView, PAYLOAD.me);
@@ -2304,14 +1726,14 @@ def test_t2_f8_01_exact_11_mount_sites_across_views_and_zero_badges_inside_summa
               s.querySelectorAll(".help-tip-anchor").length > 0
           ).length;
 
-        emitResult({ today, sheetTopics, plan, goals, family, me, summaryViolations });
+        emitResult({ today, sheetTopics, checkins, goals, family, me, summaryViolations });
         """,
         payload=snapshot,
     )
-    assert res["today"] == ["discipline-score", "hard-task-timer", "pace-and-catch-up", "quick-logging"]
+    assert res["today"] == ["discipline-score", "execution-reality", "hard-task-timer", "quick-logging"]
     assert res["sheetTopics"] == ["quick-logging"]
-    assert res["plan"] == ["capacity-strip", "cue-stack-and-swap", "master-time-budget", "sunday-weekly-review"]
-    assert res["goals"] == ["identity-and-plateau", "outcome-metrics"]
+    assert res["checkins"] == ["checkpoints-and-diagnosis", "if-then-and-recovery", "sunday-weekly-review"]
+    assert res["goals"] == ["objectives-and-phases", "weekly-capacity"]
     assert res["family"] == ["task-requests"]
     assert res["me"] == ["points-freezes-sharing"]
     assert res["summaryViolations"] == 0
@@ -2321,28 +1743,35 @@ def test_t2_f8_02_empty_and_null_state_branches_preserve_exact_per_view_tooltip_
     res = run_node_esm(
         r"""
         const { renderTodayView } = await import("./views/today.js");
+        const { renderCheckinsView } = await import("./views/checkins.js");
         const { renderGoalsView } = await import("./views/goals.js");
         const { renderFamilyView } = await import("./views/family.js");
         const { openQuickLogSheet } = await import("./ui/sheet.js");
 
         const doc = createTrackedMemoryDocument();
         const cToday = doc.createElement("div");
+        const cCheckins = doc.createElement("div");
         const cGoals = doc.createElement("div");
         const cFamily = doc.createElement("div");
         const sheet = el("dialog", { id: "quick-log-sheet" }, [], doc);
-        for (const n of [cToday, cGoals, cFamily, sheet]) doc.body.appendChild(n);
+        for (const n of [cToday, cCheckins, cGoals, cFamily, sheet]) doc.body.appendChild(n);
 
         renderTodayView(cToday, {
           data: {
             local_date: "2026-11-16",
             user: { name: "Ana", tone: "balanced" },
-            pace: { categories: [], expected_minutes: 0, logged_minutes: 0, unlogged_minutes: 600 },
             hard_task: null,
             formula_display: null,
             activities: [],
             tasks_today: [],
             due_measurements: [],
           },
+          state: {},
+          actions: {},
+          doc,
+        });
+        renderCheckinsView(cCheckins, {
+          data: { due_checkpoints: [], objectives: [], weekly_review: null },
           state: {},
           actions: {},
           doc,
@@ -2382,7 +1811,14 @@ def test_t2_f8_02_empty_and_null_state_branches_preserve_exact_per_view_tooltip_
             .querySelectorAll(".help-tip-anchor")
             .map((a) => a.getAttribute("data-help-topic"))
             .sort(),
-          goalsTopics: cGoals.querySelectorAll(".help-tip-anchor").map((a) => a.getAttribute("data-help-topic")),
+          checkinsTopics: cCheckins
+            .querySelectorAll(".help-tip-anchor")
+            .map((a) => a.getAttribute("data-help-topic"))
+            .sort(),
+          goalsTopics: cGoals
+            .querySelectorAll(".help-tip-anchor")
+            .map((a) => a.getAttribute("data-help-topic"))
+            .sort(),
           familyTopics: cFamily.querySelectorAll(".help-tip-anchor").map((a) => a.getAttribute("data-help-topic")),
           sheetTopics,
           sheetClosedAfter: sheet.open === false && !sheet.hasAttribute("open"),
@@ -2392,30 +1828,43 @@ def test_t2_f8_02_empty_and_null_state_branches_preserve_exact_per_view_tooltip_
     )
     assert res["todayTopics"] == [
         "discipline-score",
+        "execution-reality",
         "hard-task-timer",
-        "pace-and-catch-up",
         "quick-logging",
     ]
-    assert res["goalsTopics"] == ["outcome-metrics", "identity-and-plateau"]
+    assert res["checkinsTopics"] == [
+        "checkpoints-and-diagnosis",
+        "if-then-and-recovery",
+        "sunday-weekly-review",
+    ]
+    assert res["goalsTopics"] == ["objectives-and-phases"]
     assert res["familyTopics"] == ["task-requests"]
     assert res["sheetTopics"] == ["quick-logging"]
     assert res["sheetClosedAfter"] is True
     assert res["openedHelp"] == ["quick-logging-and-honesty"]
 
 
-def test_t2_f8_03_zero_help_badges_on_obvious_controls_nav_tabs_and_theme_toggles() -> None:
+def test_t2_f8_03_zero_help_badges_on_obvious_controls_nav_tabs_and_theme_toggles(
+    auth_client: StrideE2EClient,
+) -> None:
+    snapshot = capture_live_api_snapshot(auth_client)
     res = run_node_esm(
         r"""
-        const { bootPrototype } = await import("./prototype.js");
-        const doc = hydrateHtmlShell("../prototype.html");
+        const { bootStrideApp } = await import("./main.js");
+        const doc = hydrateHtmlShell("../index.html");
         const win = createMockWindow();
-        bootPrototype(doc, win);
+        installApiSnapshotFetch(PAYLOAD);
+        await bootStrideApp(doc, win);
+        await flushAsync();
 
-        for (const tab of ["today", "plan", "goals", "family", "me"]) {
-          doc.querySelector(`[data-tab="${tab}"]`).click();
+        for (const tab of ["today", "goals", "checkins", "family", "me"]) {
+          doc.getElementById(`nav-tab-${tab}`).click();
+          await flushAsync();
         }
-        doc.querySelector('[data-tab="today"]').click();
-        doc.getElementById("open-log-sheet-btn").click();
+        doc.getElementById("nav-tab-today").click();
+        await flushAsync();
+        doc.getElementById("fab-quick-log")?.click();
+        await flushAsync();
 
         const navCount = doc.getElementById("primary-nav").querySelectorAll(".help-tip-anchor").length;
         const topbarCount = doc.getElementById("app-topbar").querySelectorAll(".help-tip-anchor").length;
@@ -2430,7 +1879,8 @@ def test_t2_f8_03_zero_help_badges_on_obvious_controls_nav_tabs_and_theme_toggle
           .reduce((acc, n) => acc + n.querySelectorAll(".help-tip-anchor").length, 0);
 
         emitResult({ navCount, topbarCount, pillRowCount, taskRowCount, checkBtnCount });
-        """
+        """,
+        payload=snapshot,
     )
     assert res == {
         "navCount": 0,
@@ -2441,7 +1891,12 @@ def test_t2_f8_03_zero_help_badges_on_obvious_controls_nav_tabs_and_theme_toggle
     }
 
 
-def test_t2_f8_04_stride_tree_zero_file_uri_or_corp_boundary_leaks_including_video_and_docs() -> None:
+def test_t2_f8_04_stride_tree_zero_file_uri_or_corp_boundary_leaks_and_retired_media_absent() -> None:
+    assert not (STRIDE_ROOT / "video").exists()
+    assert not (STATIC_DIR / "media").exists()
+    assert not (STATIC_DIR / "prototype.html").exists()
+    assert not (JS_DIR / "prototype.js").exists()
+
     needles = (
         "file:" + "//",
         "@" + "google" + ".com",
@@ -2450,24 +1905,22 @@ def test_t2_f8_04_stride_tree_zero_file_uri_or_corp_boundary_leaks_including_vid
         "/" + "usr/" + "local/" + "google/",
         "Copyright" + " 2026 Google LLC",
     )
-    video_files_scanned = 0
+    files_scanned = 0
     for path in sorted(STRIDE_ROOT.rglob("*")):
         if not path.is_file() or ".venv" in path.parts or "__pycache__" in path.parts:
             continue
-        if VIDEO_DIR in path.parents:
-            video_files_scanned += 1
         try:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
+        files_scanned += 1
         for needle in needles:
             hay = text.lower() if "@" in needle else text
             assert needle not in hay, f"Forbidden boundary token found in {path}"
-    assert video_files_scanned >= 3
+    assert files_scanned >= 50
 
 
 def test_t2_f8_05_every_python_and_js_deliverable_carries_eri_santos_apache2_header_and_readme_docs() -> None:
-    assert SOUNDTRACK_SCRIPT_PATH.is_file()
     for py_path in sorted(STRIDE_ROOT.rglob("*.py")):
         if ".venv" in py_path.parts or "__pycache__" in py_path.parts:
             continue
@@ -2476,11 +1929,13 @@ def test_t2_f8_05_every_python_and_js_deliverable_carries_eri_santos_apache2_hea
         assert lines[0].strip() == EXPECTED_APACHE_COPYRIGHT, f"Header mismatch in {py_path}"
         assert "SPDX-License-Identifier: Apache-2.0" in lines[1], f"Missing SPDX in {py_path}"
 
-    assert RENDER_SCRIPT_PATH.is_file(), f"Missing renderer script: {RENDER_SCRIPT_PATH}"
     for js_path in (
         JS_DIR / "data" / "help_articles.js",
         JS_DIR / "ui" / "tooltip.js",
         JS_DIR / "views" / "help.js",
+        JS_DIR / "views" / "checkins.js",
+        JS_DIR / "views" / "wizard.js",
+        JS_DIR / "views" / "checkpoint.js",
     ):
         assert js_path.is_file(), f"Missing JS deliverable: {js_path}"
         js_head = "\n".join(js_path.read_text(encoding="utf-8").splitlines()[:20])
@@ -2488,9 +1943,8 @@ def test_t2_f8_05_every_python_and_js_deliverable_carries_eri_santos_apache2_hea
         assert "Apache-2.0" in js_head
 
     readme = (STRIDE_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "help.js" in readme or "Help & 30s Video Guide" in readme
+    assert "help.js" in readme or "Help Center" in readme
     assert "tooltip.js" in readme or "popover" in readme.lower()
-    assert "render_hyperframes.mjs" in readme and "stride_explainer_30s.html" in readme
     assert "media-src 'self'" in readme
     for forbidden_link in (".gemini/", ".agents/", "_agents/", "AGENTS.md", "GEMINI.md"):
         assert f"]({forbidden_link}" not in readme

@@ -82,7 +82,7 @@ class _AuthActor:
         )
 
     def category_map(self) -> dict[str, dict[str, Any]]:
-        res = self.get("/api/plan")
+        res = self.get("/api/me")
         assert res.status_code == 200, res.text
         return {c["name"]: c for c in res.json()["categories"]}
 
@@ -363,17 +363,22 @@ def test_family_request_decide_matrix_accept_decline_counter_propose_and_conflic
         == 403
     )
 
-    # Validation 422 checks on accept / decline / counter_propose
-    assert (
-        eri.post(f"/api/family/requests/{req_1}/decide", json={"decision": "accept"}).status_code
-        == 422
-    )
+    # Validation checks on accept / decline / counter_propose (v2: category_id & goal_id are optional)
+    ana_goal = ana.post("/api/goals", json={"title": "Ana Private Goal"}).json()["goal"]["goal_id"]
+    eri_goal = eri.post("/api/goals", json={"title": "Eri Home Goal"}).json()["goal"]["goal_id"]
     assert (
         eri.post(
             f"/api/family/requests/{req_1}/decide",
             json={"decision": "accept", "category_id": ana_cat},
         ).status_code
         == 422
+    )
+    assert (
+        eri.post(
+            f"/api/family/requests/{req_1}/decide",
+            json={"decision": "accept", "goal_id": ana_goal},
+        ).status_code
+        == 404
     )
     assert (
         eri.post(f"/api/family/requests/{req_1}/decide", json={"decision": "decline"}).status_code
@@ -406,6 +411,25 @@ def test_family_request_decide_matrix_accept_decline_counter_propose_and_conflic
     assert spawned["sender_user_id"] == ana.user_id
     assert spawned["sender_name"] == "Ana"
     assert spawned["source_request_id"] == req_1
+
+    # Accept WITHOUT category_id (category-less v2 task) and linked to owned goal_id -> 200
+    req_nocat = ana.post(
+        "/api/family/requests",
+        json={
+            "recipient_user_id": eri.user_id,
+            "title": "Order trail shoes",
+            "estimated_minutes": 15,
+            "suggested_date": "2026-11-19",
+        },
+    ).json()["task_request"]["request_id"]
+    acc_nocat = eri.post(
+        f"/api/family/requests/{req_nocat}/decide",
+        json={"decision": "accept", "goal_id": eri_goal},
+    )
+    assert acc_nocat.status_code == 200, acc_nocat.text
+    spawned_nocat = acc_nocat.json()["spawned_task"]
+    assert spawned_nocat["category_id"] is None
+    assert spawned_nocat["goal_id"] == eri_goal
 
     # Re-deciding an accepted request -> 409
     assert (
@@ -535,7 +559,7 @@ def test_strict_privacy_filter_omits_five_opt_in_keys_by_default_and_toggles_cle
     eri_self = eri.category_map()["Self-improvement"]["category_id"]
 
     act_id = eri.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Mobility", "category_id": eri_self, "kind": "duration", "daily_target": 30},
     ).json()["activity"]["activity_id"]
     eri.post(
@@ -554,9 +578,15 @@ def test_strict_privacy_filter_omits_five_opt_in_keys_by_default_and_toggles_cle
     eri.post(f"/api/tasks/{t_a}/postpone", json={"to_date": "2026-11-18", "reason_code": "distracted"})
     eri.post(f"/api/tasks/{t_b}/postpone", json={"to_date": "2026-11-17", "reason_code": "low_energy"})
 
+    # Household-visible goal (measurements opt-in via share_measurements)
     g_id = eri.post(
         "/api/goals",
-        json={"title": "Private Goal", "why": "Health", "target_date": "2027-02-01"},
+        json={
+            "title": "Household Health Goal",
+            "why": "Health",
+            "target_date": "2027-02-01",
+            "visibility": "household",
+        },
     ).json()["goal"]["goal_id"]
     m_id = eri.post(
         f"/api/goals/{g_id}/metrics",
@@ -570,15 +600,37 @@ def test_strict_privacy_filter_omits_five_opt_in_keys_by_default_and_toggles_cle
     ).json()["metric"]["metric_id"]
     eri.post(f"/api/metrics/{m_id}/measurements", json={"value": 71.2})
 
+    # Private goal (default visibility="private") MUST NEVER leak even if share_measurements=True
+    g_priv = eri.post(
+        "/api/goals",
+        json={"title": "Ultra Private Salary Goal", "why": "Private", "target_date": "2027-02-01"},
+    ).json()["goal"]["goal_id"]
+    m_priv = eri.post(
+        f"/api/goals/{g_priv}/metrics",
+        json={
+            "name": "Savings",
+            "unit": "k",
+            "direction": "increase",
+            "baseline": 10.0,
+            "target": 50.0,
+        },
+    ).json()["metric"]["metric_id"]
+    eri.post(f"/api/metrics/{m_priv}/measurements", json={"value": 33.7})
+
     fam_res = ana.get("/api/family")
     assert fam_res.status_code == 200, fam_res.text
     assert "Secret Anniversary Ring" not in fam_res.text
+    assert "Ultra Private Salary Goal" not in fam_res.text
+    assert "33.7" not in fam_res.text
     assert "71.2" not in fam_res.text
     assert "eri@example.com" not in fam_res.text
 
     eri_card = next(c for c in fam_res.json()["members"] if c["user_id"] == eri.user_id)
-    for default_on in ("points", "streak_days", "plan_vs_actual_summary", "sent_task_status"):
+    for default_on in ("points", "streak_days", "execution_summary", "sent_task_status", "shared_objectives"):
         assert default_on in eri_card
+    assert "plan_vs_actual_summary" not in eri_card
+    assert [o["goal_id"] for o in eri_card["shared_objectives"]] == [g_id]
+    assert eri_card["shared_objectives"][0]["measurements"] == []
     for opt_in_off in (
         "measurements",
         "task_titles",
@@ -605,9 +657,13 @@ def test_strict_privacy_filter_omits_five_opt_in_keys_by_default_and_toggles_cle
         ).status_code
         == 200
     )
-    card_all = next(c for c in ana.get("/api/family").json()["members"] if c["user_id"] == eri.user_id)
+    fam_all_res = ana.get("/api/family")
+    assert "Ultra Private Salary Goal" not in fam_all_res.text
+    assert "33.7" not in fam_all_res.text
+    card_all = next(c for c in fam_all_res.json()["members"] if c["user_id"] == eri.user_id)
     assert "points" not in card_all and "total_points" not in card_all
     assert len(card_all["measurements"]) == 1
+    assert card_all["measurements"][0]["value"] == 71.2
     assert "Secret Anniversary Ring" in card_all["task_titles"]
     assert len(card_all["time_entries"]) == 1
     assert isinstance(card_all["discipline_score"], int)
@@ -700,14 +756,35 @@ def test_dev_seed_14_day_household_ledger_rollup_parity_and_env_guards(
         assert me["total_points"] > 0
         assert me["total_points"] == me["score_events_total_check"]
 
-        pva = client.get("/api/plan?period=last_30_days").json()["plan_vs_actual"]
-        raw_sum = sum(
-            int(e.minutes)
-            for e in repo.list_time_entries(uid, include_undone=False)
-        )
-        assert pva["total_logged_minutes"] == raw_sum > 0
-        assert len(client.get("/api/goals").json()["goals"]) >= 1
-        assert client.get("/api/family").json()["household"]["household_id"] == "hh_casa_santos"
+        checkins = client.get("/api/checkins?period=last_30_days").json()
+        assert len(checkins["objective_execution"]) == 2
+        assert sum(r["planned_actions"] for r in checkins["objective_execution"]) > 0
+        assert sum(r["completed_actions"] for r in checkins["objective_execution"]) > 0
+        assert len(repo.list_habit_month_rollups(uid)) >= 2
+
+        goals_payload = client.get("/api/goals").json()
+        gmap = {g["goal"]["goal_id"]: g for g in goals_payload["goals"]}
+        assert len(gmap) == 2
+        if uid == "user_ana":
+            assert gmap["goal_ana_weight"]["diagnostic"]["verdict"] == "working_on_track"
+            assert gmap["goal_ana_spanish"]["diagnostic"]["verdict"] == "execution_gap"
+            assert gmap["goal_ana_spanish"]["diagnostic"]["drift_alert"] is True
+            today_payload = client.get("/api/today").json()
+            assert any(c["goal_id"] == "goal_ana_weight" for c in today_payload["due_checkpoints"])
+        else:
+            assert gmap["goal_eri_marathon"]["diagnostic"]["verdict"] == "working_on_track"
+            assert len(gmap["goal_eri_marathon"]["goal"]["phases"]) == 4
+            assert gmap["goal_eri_cert"]["diagnostic"]["verdict"] == "plan_adjustment_needed"
+
+        fam = client.get("/api/family").json()
+        assert fam["household"]["household_id"] == "hh_casa_santos"
+        shared_ids = {
+            o["goal_id"] for m in fam["members"] for o in m["shared_objectives"]
+        }
+        # Strict privacy: Ana's private weight & Eri's private cert NEVER appear in Family
+        assert "goal_ana_weight" not in shared_ids
+        assert "goal_eri_cert" not in shared_ids
+        assert shared_ids == {"goal_ana_spanish", "goal_eri_marathon"}
 
 
 def test_family_post_routes_reject_raw_nonfinite_json_numbers_with_422(
@@ -761,7 +838,7 @@ def test_family_post_routes_reject_raw_nonfinite_json_numbers_with_422(
             assert "no-store" in resp.headers.get("cache-control", "")
 
 
-def test_opt_in_shared_measurements_exclude_archived_goals_preserving_list_shape(
+def test_opt_in_shared_measurements_exclude_archived_and_private_goals_preserving_list_shape(
     repo: StrideRepository,
 ) -> None:
     clock = FixedClock("2026-11-18T12:00:00Z")
@@ -782,7 +859,13 @@ def test_opt_in_shared_measurements_exclude_archived_goals_preserving_list_shape
 
     g_active = eri.post(
         "/api/goals",
-        json={"title": "Active Goal", "why": "Health", "target_date": "2027-02-01"},
+        json={
+            "title": "Active Goal",
+            "why": "Health",
+            "target_date": "2027-02-01",
+            "visibility": "household",
+            "share_measurements_with_household": True,
+        },
     ).json()["goal"]["goal_id"]
     m_active = eri.post(
         f"/api/goals/{g_active}/metrics",
@@ -803,6 +886,7 @@ def test_opt_in_shared_measurements_exclude_archived_goals_preserving_list_shape
             "why": "Done",
             "target_date": "2027-02-01",
             "status": "achieved",
+            "visibility": "household",
         },
     ).json()["goal"]["goal_id"]
     m_achieved = eri.post(
@@ -817,9 +901,31 @@ def test_opt_in_shared_measurements_exclude_archived_goals_preserving_list_shape
     ).json()["metric"]["metric_id"]
     assert eri.post(f"/api/metrics/{m_achieved}/measurements", json={"value": 23.8}).status_code == 200
 
+    # Private goal MUST NEVER leak even when share_measurements=True
+    g_private = eri.post(
+        "/api/goals",
+        json={"title": "Private Goal", "why": "Personal", "target_date": "2027-02-01"},
+    ).json()["goal"]["goal_id"]
+    m_private = eri.post(
+        f"/api/goals/{g_private}/metrics",
+        json={
+            "name": "Private Metric",
+            "unit": "pts",
+            "direction": "increase",
+            "baseline": 0.0,
+            "target": 100.0,
+        },
+    ).json()["metric"]["metric_id"]
+    assert eri.post(f"/api/metrics/{m_private}/measurements", json={"value": 88.8}).status_code == 200
+
     g_archived = eri.post(
         "/api/goals",
-        json={"title": "Archived Goal", "why": "Old", "target_date": "2027-02-01"},
+        json={
+            "title": "Archived Goal",
+            "why": "Old",
+            "target_date": "2027-02-01",
+            "visibility": "household",
+        },
     ).json()["goal"]["goal_id"]
     m_archived = eri.post(
         f"/api/goals/{g_archived}/metrics",
@@ -841,6 +947,7 @@ def test_opt_in_shared_measurements_exclude_archived_goals_preserving_list_shape
                 "why": "Old",
                 "target_date": "2027-02-01",
                 "status": "archived",
+                "visibility": "household",
             },
         ).status_code
         == 200
@@ -849,8 +956,113 @@ def test_opt_in_shared_measurements_exclude_archived_goals_preserving_list_shape
     fam_res = ana.get("/api/family")
     assert fam_res.status_code == 200, fam_res.text
     assert "94.6" not in fam_res.text
+    assert "88.8" not in fam_res.text
+    assert "Private Goal" not in fam_res.text
     eri_card = next(
         c for c in fam_res.json()["members"] if c["user_id"] == eri.user_id
     )
     assert isinstance(eri_card["measurements"], list)
     assert sorted(ms["value"] for ms in eri_card["measurements"]) == [23.8, 71.2]
+
+
+def test_family_shared_objectives_privacy_measurements_gate_and_six_cheer_codes(
+    repo: StrideRepository,
+) -> None:
+    clock = FixedClock("2026-11-18T12:00:00Z")
+    app = create_app(config=_make_config(), repo=repo, clock=clock)
+    ana, eri, _hh_id = _setup_two_member_household(app, repo, clock)
+
+    # Disable ALL standard sharing flags on Eri
+    all_flags_off = {
+        "share_points": False,
+        "share_streaks": False,
+        "share_execution_summary": False,
+        "share_sent_task_status": False,
+        "share_measurements": False,
+        "share_task_titles": False,
+        "share_time_entries": False,
+        "share_discipline_score": False,
+        "share_postpone_reasons": False,
+    }
+    assert eri.post("/api/me/settings", json={"sharing": all_flags_off}).status_code == 200
+
+    # With 0 household objectives and all sharing off -> can_cheer omitted & cheering returns 403
+    fam_before = ana.get("/api/family").json()
+    eri_card_before = next(c for c in fam_before["members"] if c["user_id"] == eri.user_id)
+    assert "can_cheer" not in eri_card_before
+    assert (
+        ana.post(
+            "/api/family/cheers",
+            json={"recipient_user_id": eri.user_id, "cheer_code": "checkin_nudge"},
+        ).status_code
+        == 403
+    )
+
+    # Create 1 private objective + 2 household objectives (one with measurements shared, one hidden)
+    eri.post(
+        "/api/goals/plan",
+        json={
+            "title": "Secret Personal Debt Payoff",
+            "visibility": "private",
+            "share_measurements_with_household": True,
+            "metrics": [
+                {"name": "Debt", "unit": "USD", "direction": "decrease", "baseline": 5000, "target": 0}
+            ],
+        },
+    )
+    hh_hidden = eri.post(
+        "/api/goals/plan",
+        json={
+            "title": "Shared Spanish B1",
+            "visibility": "household",
+            "share_measurements_with_household": False,
+            "metrics": [
+                {"name": "Lessons", "unit": "count", "direction": "increase", "baseline": 0, "target": 30}
+            ],
+        },
+    ).json()
+    eri.post(
+        f"/api/metrics/{hh_hidden['metrics'][0]['metric_id']}/measurements",
+        json={"value": 7.0},
+    )
+    hh_visible = eri.post(
+        "/api/goals/plan",
+        json={
+            "title": "Shared Marathon Prep",
+            "visibility": "household",
+            "share_measurements_with_household": True,
+            "metrics": [
+                {"name": "Long run", "unit": "km", "direction": "increase", "baseline": 8.0, "target": 21.1}
+            ],
+        },
+    ).json()
+    eri.post(
+        f"/api/metrics/{hh_visible['metrics'][0]['metric_id']}/measurements",
+        json={"value": 12.5},
+    )
+
+    fam_after_res = ana.get("/api/family")
+    assert fam_after_res.status_code == 200
+    assert "Secret Personal Debt Payoff" not in fam_after_res.text
+    assert "5000" not in fam_after_res.text
+    assert "7.0" not in fam_after_res.text
+
+    eri_card = next(c for c in fam_after_res.json()["members"] if c["user_id"] == eri.user_id)
+    assert eri_card["can_cheer"] is True
+    by_title = {o["title"]: o for o in eri_card["shared_objectives"]}
+    assert set(by_title) == {"Shared Spanish B1", "Shared Marathon Prep"}
+    assert by_title["Shared Spanish B1"]["measurements"] == []
+    assert len(by_title["Shared Marathon Prep"]["measurements"]) == 1
+    assert by_title["Shared Marathon Prep"]["measurements"][0]["latest_value"] == 12.5
+
+    # All 6 cheer codes work across distinct days
+    for idx, code in enumerate(
+        ("streak", "consistency", "milestone", "keep_going", "checkin_nudge", "phase_milestone")
+    ):
+        clock.set_utc(f"2026-11-{18 + idx:02d}T12:00:00Z")
+        res = ana.post(
+            "/api/family/cheers",
+            json={"recipient_user_id": eri.user_id, "cheer_code": code},
+        )
+        assert res.status_code == 200, (code, res.text)
+        assert res.json()["cheer"]["cheer_code"] == code

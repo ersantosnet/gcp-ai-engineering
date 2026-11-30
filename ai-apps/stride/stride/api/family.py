@@ -22,7 +22,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from stride.api.goals import FiniteSafeAPIRoute
 from stride.clock import Clock
-from stride.deps import get_clock, get_repo, require_current_user
+from stride.config import AppConfig
+from stride.deps import get_clock, get_config, get_repo, require_current_user
 from stride.models import (
     HouseholdCreateRequest,
     HouseholdCreateResponse,
@@ -62,9 +63,10 @@ def get_family(
     user: Annotated[User, Depends(require_current_user)],
     repo: Annotated[StrideRepository, Depends(get_repo)],
     clock: Annotated[Clock, Depends(get_clock)],
+    config: Annotated[AppConfig, Depends(get_config)],
 ) -> dict[str, Any]:
-    """Returns household state, privacy-filtered member cards, inbox/sent requests, and on-time rate."""
-    return get_family_view(repo, clock, user).model_dump()
+    """Returns household state, privacy-filtered member cards with shared objectives, requests, and on-time rate."""
+    return get_family_view(repo, clock, user, config=config).model_dump()
 
 
 @router.post("/households", response_model=HouseholdCreateResponse)

@@ -427,15 +427,15 @@ export function renderNavIcon(kind, doc = globalThis.document) {
       doc
     );
   }
-  if (kind === "plan") {
+  if (kind === "checkins" || kind === "plan") {
     return svgEl(
       "svg",
       baseAttrs,
       [
         svgEl("rect", { x: 5, y: 4, width: 14, height: 17, rx: 2 }, [], doc),
         svgEl("path", { d: "M9 4.5h6v2H9z" }, [], doc),
-        svgEl("line", { x1: 8.5, y1: 11, x2: 15.5, y2: 11 }, [], doc),
-        svgEl("line", { x1: 8.5, y1: 15, x2: 13.5, y2: 15 }, [], doc),
+        svgEl("path", { d: "M9 12.5l2 2 4-4" }, [], doc),
+        svgEl("line", { x1: 8.5, y1: 17, x2: 15.5, y2: 17 }, [], doc),
       ],
       doc
     );

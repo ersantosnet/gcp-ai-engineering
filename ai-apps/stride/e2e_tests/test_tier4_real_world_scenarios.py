@@ -12,11 +12,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Tier 4 longitudinal real-world multi-day lifecycle scenarios for Stride (7 scenarios)."""
+"""Tier 4 longitudinal real-world multi-day lifecycle scenarios for Stride (11 scenarios)."""
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 
@@ -48,9 +49,10 @@ def test_t4_scenario_01_bootstrap_admin_14_day_solo_discipline_and_records_journ
         timezone_name="America/Sao_Paulo",
     )
 
-    plan_init = ana.get("/api/plan?period=today").json()
-    assert plan_init["budget"]["tracked_hours_per_day"] == 10.0
-    assert sorted(a["percent"] for a in plan_init["budget"]["allocations"]) == [10.0, 20.0, 30.0, 40.0]
+    assert ana.get("/api/plan?period=today").status_code == 404
+    assert ana.post("/api/plan/budget", json={}).status_code == 404
+    me_init = ana.get("/api/me").json()
+    assert me_init["user"]["weekly_capacity_hours"] == 15.0
 
     cats = ana.category_map()
     work_id = cats["Core work"]["category_id"]
@@ -58,7 +60,7 @@ def test_t4_scenario_01_bootstrap_admin_14_day_solo_discipline_and_records_journ
     other_id = cats["Other"]["category_id"]
 
     deep = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Deep work",
             "category_id": work_id,
@@ -68,7 +70,7 @@ def test_t4_scenario_01_bootstrap_admin_14_day_solo_discipline_and_records_journ
         },
     ).json()["activity"]
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": self_id,
@@ -79,7 +81,7 @@ def test_t4_scenario_01_bootstrap_admin_14_day_solo_discipline_and_records_journ
         },
     ).json()["activity"]
     no_sugar = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No sugar",
             "category_id": self_id,
@@ -124,9 +126,9 @@ def test_t4_scenario_01_bootstrap_admin_14_day_solo_discipline_and_records_journ
         d_str = (date(2026, 11, 9) + timedelta(days=offset)).isoformat()
         harness.clock.set_local(d_str, "14:30", "America/Sao_Paulo")
         mid_today = ana.get("/api/today").json()
-        assert mid_today["pace"]["elapsed_fraction"] == 0.5
-        assert mid_today["pace"]["status"] == "behind"
-        assert mid_today["pace"]["catch_up_step"] is not None
+        assert "pace" not in mid_today
+        assert mid_today["execution_reality"]["planned_actions"] >= 3
+        assert mid_today["execution_reality"]["next_best_action"] is not None
 
         ana.post(
             "/api/log",
@@ -182,18 +184,12 @@ def test_t4_scenario_01_bootstrap_admin_14_day_solo_discipline_and_records_journ
     )
 
     rev_res = ana.post(
-        "/api/plan/weekly-review",
+        "/api/checkins/weekly-review",
         json={
             "week_start_date": "2026-11-09",
             "wins_note": "Strong deep work mornings",
             "misses_note": "Friday travel gap",
-            "adjustment_note": "Raise Core work to 45%",
-            "next_week_allocations": [
-                {"category_id": work_id, "percent": 45.0},
-                {"category_id": cats["Housekeeping"]["category_id"], "percent": 25.0},
-                {"category_id": self_id, "percent": 20.0},
-                {"category_id": other_id, "percent": 10.0},
-            ],
+            "adjustment_note": "Keep weekly rhythm steady",
         },
     )
     assert rev_res.status_code == 200, rev_res.text
@@ -286,11 +282,11 @@ def test_t4_scenario_01_bootstrap_admin_14_day_solo_discipline_and_records_journ
     active_minutes = sum(
         (e.get("minutes") or 0) for e in exported["time_entries"] if e.get("undone_at") is None
     )
-    for period in ("today", "this_week", "last_7_days", "this_month", "last_30_days"):
-        pva = ana.get(f"/api/plan?period={period}").json()["plan_vs_actual"]
-        assert pva["unlogged_minutes"] == max(0, pva["total_budget_minutes"] - pva["total_logged_minutes"])
-    pva_30 = ana.get("/api/plan?period=last_30_days").json()["plan_vs_actual"]
-    assert pva_30["total_logged_minutes"] == active_minutes
+    assert sum(r["logged_minutes"] for r in exported["daily_rollups"]) == active_minutes
+    for period in ("this_week", "last_7_days", "last_14_days", "last_30_days"):
+        chk = ana.get(f"/api/checkins?period={period}")
+        assert chk.status_code == 200, chk.text
+        assert chk.json()["weekly_capacity"] is not None
 
     me = ana.get("/api/me").json()
     assert me["total_points"] == me["score_events_total_check"]
@@ -434,11 +430,12 @@ def test_t4_scenario_03_commuter_pwa_shell_offline_outbox_and_background_timer_j
     auth_client: StrideE2EClient,
     node_test_runner: NodeTestRunner,
 ) -> None:
-    for route in ("/", "/prototype.html", "/manifest.webmanifest", "/sw.js", "/static/css/tokens.css"):
+    for route in ("/", "/manifest.webmanifest", "/sw.js", "/static/css/tokens.css", "/api/health"):
         resp = anon_client.get(route)
         assert resp.status_code == 200, f"PWA shell route {route} failed: {resp.status_code}"
         csp = resp.headers.get("content-security-policy", "")
         assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
+    assert anon_client.get("/unknown-shell.html").status_code == 404
 
     manifest = json.loads(anon_client.get("/manifest.webmanifest").text)
     assert manifest.get("short_name") == "Stride"
@@ -465,11 +462,11 @@ def test_t4_scenario_03_commuter_pwa_shell_offline_outbox_and_background_timer_j
     assert fin["timer_completed"] is True
 
     reading = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Commute Reading", "category_id": self_id, "kind": "duration", "daily_target": 45},
     ).json()["activity"]
     no_sugar = auth_client.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "No pastry", "category_id": self_id, "kind": "avoid", "daily_target": 1},
     ).json()["activity"]
 
@@ -524,7 +521,7 @@ def test_t4_scenario_04_31_day_goal_transformation_all_cadences_and_30d_consiste
     self_id = ana.category_map()["Self-improvement"]["category_id"]
 
     gym = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "Gym",
             "category_id": self_id,
@@ -534,7 +531,7 @@ def test_t4_scenario_04_31_day_goal_transformation_all_cadences_and_30d_consiste
         },
     ).json()["activity"]
     snacks = ana.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={
             "title": "No late snacks",
             "category_id": self_id,
@@ -601,7 +598,7 @@ def test_t4_scenario_04_31_day_goal_transformation_all_cadences_and_30d_consiste
             assert mid_w["progress_pct"] == 47
         elif cur_str == "2026-11-27":
             tempo = ana.post(
-                "/api/plan/activities",
+                "/api/activities",
                 json={"title": "Tempo Run", "category_id": self_id, "kind": "duration", "daily_target": 30},
             ).json()["activity"]
             tempo_id = tempo["activity_id"]
@@ -637,8 +634,13 @@ def test_t4_scenario_04_31_day_goal_transformation_all_cadences_and_30d_consiste
         for e in exported["time_entries"]
         if e.get("undone_at") is None and "2026-11-02" <= e["local_date"] <= "2026-12-01"
     )
-    pva_30 = ana.get("/api/plan?period=last_30_days").json()["plan_vs_actual"]
-    assert pva_30["total_logged_minutes"] == window_sum
+    rollup_window_sum = sum(
+        r["logged_minutes"]
+        for r in exported["daily_rollups"]
+        if "2026-11-02" <= r["local_date"] <= "2026-12-01"
+    )
+    assert rollup_window_sum == window_sum
+    assert ana.get("/api/checkins?period=last_30_days").status_code == 200
 
 
 def test_t4_scenario_05_global_traveler_timezone_migration_and_oidc_cron_journey(
@@ -686,7 +688,8 @@ def test_t4_scenario_05_global_traveler_timezone_migration_and_oidc_cron_journey
     today_tyo = auth_client.get("/api/today").json()
     assert today_tyo["local_date"] == "2026-11-18"
     assert today_tyo["local_time"] == "23:30"
-    assert today_tyo["pace"]["elapsed_fraction"] == 1.0
+    assert "pace" not in today_tyo
+    assert "execution_reality" in today_tyo
 
     sup_tyo = e2e_harness.trigger_cron("evening", bearer_token=VALID_CRON_OIDC_TOKEN).json()
     assert sup_tyo["suppressed_quiet_hours_count"] == 1 and sup_tyo["dispatched_count"] == 0
@@ -721,8 +724,10 @@ def test_t4_scenario_06_dev_seed_14_day_household_and_persona_switching_journey(
     p1_login = dev_client.dev_login(personas[0]["user_id"])
     assert p1_login.status_code == 200
     assert dev_client.get("/api/today").status_code == 200
-    assert dev_client.get("/api/plan?period=last_30_days").json()["plan_vs_actual"]["total_logged_minutes"] > 0
-    assert len(dev_client.get("/api/goals").json()["goals"]) >= 1
+    chk_30 = dev_client.get("/api/checkins?period=last_30_days").json()
+    assert len(chk_30["objective_execution"]) >= 2
+    assert chk_30["weekly_capacity"]["total_committed_minutes"] > 0
+    assert len(dev_client.get("/api/goals").json()["goals"]) >= 2
     hh_1 = dev_client.get("/api/family").json()["household"]
     assert hh_1 is not None
 
@@ -735,7 +740,9 @@ def test_t4_scenario_06_dev_seed_14_day_household_and_persona_switching_journey(
 
     p2_login = dev_client.dev_login(personas[1]["user_id"])
     assert p2_login.status_code == 200
-    hh_2 = dev_client.get("/api/family").json()["household"]
+    fam_2 = dev_client.get("/api/family")
+    assert "Lose 6 kg" not in fam_2.text
+    hh_2 = fam_2.json()["household"]
     assert hh_2["household_id"] == hh_1["household_id"]
 
 
@@ -768,7 +775,7 @@ def test_t4_scenario_07_data_portability_export_and_full_account_erasure_journey
 
     eri_cat = eri.category_map()["Self-improvement"]["category_id"]
     eri_act = eri.post(
-        "/api/plan/activities",
+        "/api/activities",
         json={"title": "Eri Cycling", "category_id": eri_cat, "kind": "duration", "daily_target": 45},
     ).json()["activity"]
     eri.post(
@@ -802,18 +809,21 @@ def test_t4_scenario_07_data_portability_export_and_full_account_erasure_journey
     eri.post(f"/api/metrics/{m['metric_id']}/measurements", json={"value": 235.0})
 
     bundle = eri.get("/api/me/export").json()
+    assert "budget" not in bundle
     for collection_key in (
         "categories",
         "activities",
         "tasks",
         "time_entries",
         "daily_rollups",
+        "habit_month_rollups",
         "score_events",
         "goals",
         "metrics",
         "measurements",
     ):
         assert len(bundle[collection_key]) >= 1, f"Expected non-empty {collection_key} in export"
+    assert "checkpoints" in bundle
 
     del_res = eri.post("/api/me/delete-account", json={"confirm": "DELETE"})
     assert del_res.status_code == 200 and del_res.json()["status"] == "deleted"
@@ -832,3 +842,585 @@ def test_t4_scenario_07_data_portability_export_and_full_account_erasure_journey
     assert ana.get("/api/today").status_code == 200
     assert ana.get("/api/family").status_code == 200
     assert len(ana.get("/api/me/export").json()["time_entries"]) == 1
+
+
+# ===========================================================================
+# Stride v2 Multi-Week Objective Lifecycle Journeys (Scenarios 08..11)
+# ===========================================================================
+
+
+@pytest.mark.parametrize("backend_name", ["sqlite", "firestore"])
+def test_t4_scenario_08_phased_half_marathon_ramp_taper_dip_and_extend_phase(
+    backend_name: str,
+    make_harness: Callable[..., E2EHarness],
+) -> None:
+    harness = make_harness(
+        backend_name=backend_name,
+        initial_utc=datetime(2026, 10, 5, 9, 0, 0, tzinfo=UTC),  # Monday Oct 5
+    )
+    eri = harness.create_authenticated_actor(email="ana@example.com", name="Eri", timezone_name="UTC")
+
+    # 1. Customize curated run_marathon blueprint (Base -> Build -> Peak -> Taper with Taper dip).
+    cust_res = eri.post(
+        "/api/blueprints/run_marathon/customize",
+        json={
+            "start_date": "2026-10-05",
+            "target_weeks": 12,
+            "availability_days_per_week": 4,
+        },
+    )
+    assert cust_res.status_code == 200, cust_res.text
+    draft = cust_res.json()["draft"]
+    assert len(draft["phases"]) == 4
+    phase_titles = [p["title"].lower() for p in draft["phases"]]
+    assert any("base" in t for t in phase_titles)
+    assert any("build" in t for t in phase_titles)
+    assert any("peak" in t for t in phase_titles)
+    assert any("taper" in t for t in phase_titles)
+
+    # Verify Taper phase intentionally dips target load below Peak phase.
+    peak_ph = draft["phases"][2]
+    taper_ph = draft["phases"][3]
+    peak_targets = [
+        o["daily_target"] for o in peak_ph.get("habit_overrides", []) if o.get("daily_target") is not None
+    ]
+    taper_targets = [
+        o["daily_target"] for o in taper_ph.get("habit_overrides", []) if o.get("daily_target") is not None
+    ]
+    if peak_targets and taper_targets:
+        assert min(taper_targets) < max(peak_targets)
+
+    # Commit the customized blueprint atomically via POST /api/goals/plan.
+    commit_res = eri.post("/api/goals/plan", json=draft)
+    assert commit_res.status_code == 200, commit_res.text
+    committed = commit_res.json()
+    goal = committed["goal"]
+    goal_id = goal["goal_id"]
+    phases = goal["phases"]
+    assert len(phases) == 4
+    base_ph, build_ph, peak_ph_saved, taper_ph_saved = phases
+
+    run_act = committed["activities"][0]
+    self_id = eri.category_map()["Self-improvement"]["category_id"]
+
+    # 2. Execute Base phase sessions and verify active phase surfaces on /api/today.
+    today_base = eri.get("/api/today").json()
+    run_card_base = next(a for a in today_base["activities"] if a["activity_id"] == run_act["activity_id"])
+    assert run_card_base["phase_id"] == base_ph["phase_id"]
+    assert run_card_base["phase_title"] == base_ph["title"]
+
+    assert eri.post(
+        "/api/log",
+        json={
+            "activity_id": run_act["activity_id"],
+            "category_id": self_id,
+            "minutes": max(30, run_act["daily_target"]),
+            "idempotency_key": "s8-base-r1",
+        },
+    ).status_code == 200
+
+    # 3. Advance into Build phase (past Base end_date) -> Base is now completed & immutable!
+    build_start_dt = date.fromisoformat(build_ph["start_date"])
+    harness.clock.set_local(build_start_dt.isoformat(), "09:00", "UTC")
+    today_build = eri.get("/api/today").json()
+    run_card_build = next(a for a in today_build["activities"] if a["activity_id"] == run_act["activity_id"])
+    assert run_card_build["phase_id"] == build_ph["phase_id"]
+
+    # Extending completed Base phase must fail 422.
+    assert (
+        eri.post(
+            f"/api/goals/{goal_id}/phases/extend",
+            json={"phase_id": base_ph["phase_id"], "extra_days": 7},
+        ).status_code
+        == 422
+    )
+
+    # 4. 1-tap Extend Current Phase (Build +7 days) shifts Build end, Peak/Taper windows, and target_date.
+    orig_build_end = date.fromisoformat(build_ph["end_date"])
+    orig_peak_start = date.fromisoformat(peak_ph_saved["start_date"])
+    orig_taper_start = date.fromisoformat(taper_ph_saved["start_date"])
+    orig_target_date = date.fromisoformat(goal["target_date"])
+
+    ext_res = eri.post(
+        f"/api/goals/{goal_id}/phases/extend",
+        json={"phase_id": build_ph["phase_id"], "extra_days": 7, "shift_target_date": True},
+    )
+    assert ext_res.status_code == 200, ext_res.text
+    ext_goal = ext_res.json()["goal"]
+    assert ext_goal["phases"][0]["end_date"] == base_ph["end_date"]  # Base untouched
+    assert ext_goal["phases"][1]["end_date"] == (orig_build_end + timedelta(days=7)).isoformat()
+    assert ext_goal["phases"][2]["start_date"] == (orig_peak_start + timedelta(days=7)).isoformat()
+    assert ext_goal["phases"][3]["start_date"] == (orig_taper_start + timedelta(days=7)).isoformat()
+    assert ext_goal["target_date"] == (orig_target_date + timedelta(days=7)).isoformat()
+
+    # 5. Advance into shifted Taper phase -> re-authenticate past 30d session TTL and confirm Taper active.
+    shifted_taper_start = ext_goal["phases"][3]["start_date"]
+    harness.clock.set_local(shifted_taper_start, "09:00", "UTC")
+    assert eri.oauth_login(email="ana@example.com", name="Eri").status_code in (302, 303, 307)
+    today_taper_res = eri.get("/api/today")
+    assert today_taper_res.status_code == 200, today_taper_res.text
+    today_taper = today_taper_res.json()
+    run_card_taper = next(a for a in today_taper["activities"] if a["activity_id"] == run_act["activity_id"])
+    assert run_card_taper["phase_id"] == ext_goal["phases"][3]["phase_id"]
+    assert "taper" in run_card_taper["phase_title"].lower()
+
+
+@pytest.mark.parametrize("backend_name", ["sqlite", "firestore"])
+def test_t4_scenario_09_private_weight_loss_on_track_excluded_from_family_and_sunday_digest(
+    backend_name: str,
+    make_harness: Callable[..., E2EHarness],
+) -> None:
+    harness = make_harness(
+        backend_name=backend_name,
+        initial_utc=datetime(2026, 11, 9, 9, 0, 0, tzinfo=UTC),  # Monday Nov 9
+    )
+    ana = harness.create_authenticated_actor(email="ana@example.com", name="Ana", timezone_name="UTC")
+    eri = harness.onboard_household_member(ana, email="eri@example.com", name="Eri")
+    eri.post(
+        "/api/me/settings",
+        json={
+            "timezone": "UTC",
+            "quiet_hours_start": "22:00",
+            "quiet_hours_end": "07:00",
+            "weekly_accountability_digest": True,
+        },
+    )
+    _set_channels(eri, ["web_push", "email"])
+    eri.post(
+        "/api/me/push-subscriptions",
+        json={"endpoint": "https://push.example.com/s9-eri", "keys": {"p256dh": "s9-p256", "auth": "s9-auth"}},
+    )
+
+    ana_self = ana.category_map()["Self-improvement"]["category_id"]
+
+    # Private Weight Loss objective (visibility='private' MUST never leak anywhere).
+    priv_wl = ana.post(
+        "/api/goals/plan",
+        json={
+            "title": "Private Weight Loss",
+            "why": "Joint health and stamina",
+            "start_date": "2026-11-09",
+            "target_date": "2027-02-01",
+            "visibility": "private",
+            "checkpoint_cadence": "weekly",
+            "expected_lag_days": 7,
+            "metrics": [
+                {
+                    "name": "Body Weight",
+                    "unit": "kg",
+                    "direction": "decrease",
+                    "baseline": 74.0,
+                    "target": 68.0,
+                    "cadence": "weekly",
+                }
+            ],
+            "habits": [
+                {
+                    "title": "Morning Walk",
+                    "category_id": ana_self,
+                    "kind": "duration",
+                    "daily_target": 30,
+                    "schedule_days": [0, 1, 2, 3, 4, 5, 6],
+                }
+            ],
+        },
+    ).json()
+    wl_goal_id = priv_wl["goal"]["goal_id"]
+    wl_metric_id = priv_wl["metrics"][0]["metric_id"]
+    wl_act_id = priv_wl["activities"][0]["activity_id"]
+
+    # Companion household objective so Sunday digest fires with genuine partner content.
+    hh_plan = ana.post(
+        "/api/goals/plan",
+        json={
+            "title": "Shared Evening Stretching",
+            "why": "Wind down together",
+            "start_date": "2026-11-09",
+            "target_date": "2027-02-01",
+            "visibility": "household",
+            "share_measurements_with_household": False,
+            "metrics": [
+                {
+                    "name": "Stretch Sessions",
+                    "unit": "sessions",
+                    "direction": "increase",
+                    "baseline": 0.0,
+                    "target": 30.0,
+                    "cadence": "weekly",
+                }
+            ],
+        },
+    ).json()
+    assert hh_plan["goal"]["visibility"] == "household"
+
+    # Execute 2 full weeks of Morning Walks + weekly weigh-ins (74.0 -> 72.8 -> 71.6 kg).
+    for day_offset in range(14):
+        d_str = (date(2026, 11, 9) + timedelta(days=day_offset)).isoformat()
+        harness.clock.set_local(d_str, "08:30", "UTC")
+        assert ana.post(
+            "/api/log",
+            json={
+                "activity_id": wl_act_id,
+                "category_id": ana_self,
+                "minutes": 30,
+                "idempotency_key": f"s9-walk-{d_str}",
+            },
+        ).status_code == 200
+        if d_str == "2026-11-15":
+            cp1 = ana.post(
+                f"/api/goals/{wl_goal_id}/checkpoints",
+                json={
+                    "idempotency_key": "s9-cp-w1",
+                    "measurements": [{"metric_id": wl_metric_id, "value": 72.8}],
+                    "reflection_note": "Week 1 on track",
+                },
+            )
+            assert cp1.status_code == 200, cp1.text
+            assert cp1.json()["diagnostic"]["verdict"] == "working_on_track"
+        elif d_str == "2026-11-22":
+            # Verify live GET /api/goals/{id} shows working_on_track across the full 7-day Week 2 window before CP2 resets the window.
+            pre_cp2_detail = ana.get(f"/api/goals/{wl_goal_id}").json()
+            assert pre_cp2_detail["diagnostic"]["verdict"] == "working_on_track"
+            cp2 = ana.post(
+                f"/api/goals/{wl_goal_id}/checkpoints",
+                json={
+                    "idempotency_key": "s9-cp-w2",
+                    "measurements": [{"metric_id": wl_metric_id, "value": 71.6}],
+                    "reflection_note": "Week 2 steady drop",
+                },
+            )
+            assert cp2.status_code == 200, cp2.text
+            assert cp2.json()["diagnostic"]["verdict"] == "working_on_track"
+
+    # Across the 14-day period view on /api/checkins, the private objective is working_on_track.
+    ck14 = ana.get("/api/checkins?period=last_14_days").json()
+    wl_row = next(r for r in ck14["objective_execution"] if r["goal_id"] == wl_goal_id)
+    assert wl_row["verdict"] == "working_on_track"
+
+    # Even if Ana opts into legacy share_measurements=True, private weight loss stays strictly hidden!
+    assert ana.update_sharing(share_measurements=True, share_discipline_score=True).status_code == 200
+    eri_fam = eri.get("/api/family")
+    assert "Shared Evening Stretching" in eri_fam.text
+    for secret in ("Private Weight Loss", "72.8", "71.6", "Body Weight"):
+        assert secret not in eri_fam.text
+
+    # Sunday Nov 22 morning cron -> Eri receives Weekly Household Accountability Digest (zero private data!).
+    harness.clock.set_local("2026-11-22", "08:30", "UTC")
+    cron_res = harness.trigger_cron("morning", bearer_token=VALID_CRON_OIDC_TOKEN)
+    assert cron_res.status_code == 200, cron_res.text
+    digest_emails = [
+        e for e in harness.fake_email.sent
+        if "Weekly Household Digest" in str(e.get("subject", ""))
+    ]
+    digest_pushes = [
+        p for p in harness.fake_push.sent
+        if "weekly_accountability_digest" in json.dumps(p, default=str)
+    ]
+    assert len(digest_emails) >= 1
+    assert len(digest_pushes) >= 1
+    combined_digest = (
+        str(digest_emails[0].get("body", ""))
+        + " "
+        + json.dumps(digest_pushes[0], default=str)
+    )
+    assert "Shared Evening Stretching" in combined_digest
+    for secret in ("Private Weight Loss", "72.8", "71.6", "Body Weight"):
+        assert secret not in combined_digest
+
+
+@pytest.mark.parametrize("backend_name", ["sqlite", "firestore"])
+def test_t4_scenario_10_shared_spanish_b1_slippage_cheer_effective_dated_resize_and_7d_recovery(
+    backend_name: str,
+    make_harness: Callable[..., E2EHarness],
+) -> None:
+    harness = make_harness(
+        backend_name=backend_name,
+        initial_utc=datetime(2026, 11, 2, 9, 0, 0, tzinfo=UTC),  # Monday Nov 2 (Week 1)
+    )
+    ana = harness.create_authenticated_actor(email="ana@example.com", name="Ana", timezone_name="UTC")
+    eri = harness.onboard_household_member(ana, email="eri@example.com", name="Eri")
+    ana_uid = ana.user["user_id"]  # type: ignore[index]
+    ana_self = ana.category_map()["Self-improvement"]["category_id"]
+
+    plan = ana.post(
+        "/api/goals/plan",
+        json={
+            "title": "Conversational Spanish B1",
+            "why": "Speak fluently with family",
+            "start_date": "2026-11-02",
+            "target_date": "2026-11-30",
+            "visibility": "household",
+            "share_measurements_with_household": False,
+            "checkpoint_cadence": "weekly",
+            "metrics": [
+                {
+                    "name": "CEFR Level",
+                    "unit": "level",
+                    "measure_kind": "ordinal",
+                    "ordinal_labels": ["A1", "A2", "B1"],
+                    "direction": "increase",
+                    "baseline": 0.0,
+                    "target": 2.0,
+                    "cadence": "every_two_weeks",
+                }
+            ],
+            "habits": [
+                {
+                    "title": "Spanish Practice",
+                    "category_id": ana_self,
+                    "kind": "duration",
+                    "daily_target": 30,
+                    "schedule_mode": "times_per_week",
+                    "frequency_target": 5,
+                    "minimum_version": "5-min flashcards",
+                }
+            ],
+        },
+    ).json()
+    goal_id = plan["goal"]["goal_id"]
+    spanish_act_id = plan["activities"][0]["activity_id"]
+
+    # Week 1 (Nov 2 .. Nov 8): Ana slips — only 2 of 5 planned sessions completed (40% adherence).
+    for d_str in ("2026-11-02", "2026-11-04"):
+        harness.clock.set_local(d_str, "10:00", "UTC")
+        assert ana.post(
+            "/api/log",
+            json={
+                "activity_id": spanish_act_id,
+                "category_id": ana_self,
+                "minutes": 30,
+                "idempotency_key": f"s10-w1-{d_str}",
+            },
+        ).status_code == 200
+
+    harness.clock.set_local("2026-11-08", "18:00", "UTC")  # Sunday end of Week 1
+    w1_checkins_before = ana.get("/api/checkins?period=this_week&week_start=2026-11-02").json()
+    w1_row_before = next(r for r in w1_checkins_before["objective_execution"] if r["goal_id"] == goal_id)
+    assert w1_row_before["planned_actions"] == 5
+    assert w1_row_before["completed_actions"] == 2
+    assert w1_row_before["verdict"] == "execution_gap"
+
+    # Partner Eri sees slippage on shared household objective and sends a cheer.
+    eri_fam = eri.get("/api/family").json()
+    ana_card = next(m for m in eri_fam["members"] if m["user_id"] == ana_uid)
+    assert ana_card["can_cheer"] is True
+    assert any(o["goal_id"] == goal_id and o["verdict"] == "execution_gap" for o in ana_card["shared_objectives"])
+    cheer_res = eri.post(
+        "/api/family/cheers",
+        json={"recipient_user_id": ana_uid, "cheer_code": "keep_going"},
+    )
+    assert cheer_res.status_code == 200, cheer_res.text
+
+    # Week 2 Monday (Nov 9): Ana submits guided checkpoint resizing 5x -> 3x + entering 7-day recovery.
+    harness.clock.set_local("2026-11-09", "09:00", "UTC")
+    cp_res = ana.post(
+        f"/api/goals/{goal_id}/checkpoints",
+        json={
+            "idempotency_key": "s10-cp-resize-recovery",
+            "reflection_note": "5x was too steep during travel week",
+            "obstacle_note": "Late meetings",
+            "adjustments": [
+                {
+                    "action": "adjust_frequency",
+                    "activity_id": spanish_act_id,
+                    "schedule_mode": "times_per_week",
+                    "frequency_target": 3,
+                },
+                {
+                    "action": "enter_7d_recovery",
+                    "activity_id": spanish_act_id,
+                },
+            ],
+        },
+    )
+    assert cp_res.status_code == 200, cp_res.text
+
+    # Verify effective-dated frequency_history appended (zero retroactive mutation of Week 1!).
+    exp_mid = ana.get("/api/me/export").json()
+    act_mid = next(a for a in exp_mid["activities"] if a["activity_id"] == spanish_act_id)
+    assert act_mid["frequency_target"] == 3
+    assert act_mid["recovery_until_date"] == "2026-11-15"
+    assert len(act_mid["frequency_history"]) >= 2
+    assert act_mid["frequency_history"][0]["frequency_target"] == 5
+    assert act_mid["frequency_history"][-1]["frequency_target"] == 3
+    assert act_mid["frequency_history"][-1]["effective_date"] == "2026-11-09"
+
+    # Re-query Week 1 (Nov 2): planned_actions MUST remain 5 (zero retroactive drift!).
+    w1_checkins_after = ana.get("/api/checkins?period=this_week&week_start=2026-11-02").json()
+    w1_row_after = next(r for r in w1_checkins_after["objective_execution"] if r["goal_id"] == goal_id)
+    assert w1_row_after["planned_actions"] == 5
+    assert w1_row_after["completed_actions"] == 2
+
+    # Week 2 (Nov 9 .. Nov 15, inside 7-day recovery): 3 minimum rescues count as 1.0 weight -> 100% adherence!
+    for d_str in ("2026-11-09", "2026-11-11", "2026-11-13"):
+        harness.clock.set_local(d_str, "10:00", "UTC")
+        assert ana.post(
+            "/api/log",
+            json={
+                "activity_id": spanish_act_id,
+                "category_id": ana_self,
+                "minutes": 5,
+                "outcome": "minimum",
+                "idempotency_key": f"s10-w2-min-{d_str}",
+            },
+        ).status_code == 200
+
+    harness.clock.set_local("2026-11-15", "18:00", "UTC")
+    today_w2 = ana.get("/api/today").json()
+    assert today_w2["execution_reality"]["recovery_active"] is True
+    assert today_w2["execution_reality"]["planned_actions"] == 3
+    assert today_w2["execution_reality"]["minimum_rescued_actions"] == 3
+    assert today_w2["execution_reality"]["adherence_pct"] == 100.0
+
+    # Week 3 (Nov 16 .. Nov 22, AFTER 7-day recovery expired): 3 minimum rescues revert to 0.5 weight -> 50% adherence!
+    for d_str in ("2026-11-16", "2026-11-18", "2026-11-20"):
+        harness.clock.set_local(d_str, "10:00", "UTC")
+        assert ana.post(
+            "/api/log",
+            json={
+                "activity_id": spanish_act_id,
+                "category_id": ana_self,
+                "minutes": 5,
+                "outcome": "minimum",
+                "idempotency_key": f"s10-w3-min-{d_str}",
+            },
+        ).status_code == 200
+
+    harness.clock.set_local("2026-11-22", "18:00", "UTC")
+    today_w3 = ana.get("/api/today").json()
+    assert today_w3["execution_reality"]["recovery_active"] is False
+    assert today_w3["execution_reality"]["planned_actions"] == 3
+    assert today_w3["execution_reality"]["minimum_rescued_actions"] == 3
+    assert today_w3["execution_reality"]["adherence_pct"] == 50.0
+
+
+@pytest.mark.parametrize("backend_name", ["sqlite", "firestore"])
+def test_t4_scenario_11_career_cert_plan_adjustment_needed_after_two_checkpoints_and_lag_days(
+    backend_name: str,
+    make_harness: Callable[..., E2EHarness],
+) -> None:
+    harness = make_harness(
+        backend_name=backend_name,
+        initial_utc=datetime(2026, 10, 5, 9, 0, 0, tzinfo=UTC),  # Monday Oct 5
+    )
+    eri = harness.create_authenticated_actor(email="ana@example.com", name="Eri", timezone_name="UTC")
+    self_id = eri.category_map()["Self-improvement"]["category_id"]
+
+    plan = eri.post(
+        "/api/goals/plan",
+        json={
+            "title": "Cloud Architect Cert",
+            "why": "Career switch into cloud architecture",
+            "start_date": "2026-10-05",
+            "target_date": "2027-01-10",
+            "visibility": "private",
+            "checkpoint_cadence": "weekly",
+            "expected_lag_days": 14,
+            "metrics": [
+                {
+                    "name": "Mock Exam Score",
+                    "unit": "%",
+                    "direction": "increase",
+                    "baseline": 58.0,
+                    "target": 85.0,
+                    "cadence": "weekly",
+                }
+            ],
+            "habits": [
+                {
+                    "title": "Architecture Study Block",
+                    "category_id": self_id,
+                    "kind": "duration",
+                    "daily_target": 45,
+                    "schedule_days": [0, 1, 2, 3, 4],
+                }
+            ],
+        },
+    ).json()
+    goal_id = plan["goal"]["goal_id"]
+    exam_metric_id = plan["metrics"][0]["metric_id"]
+    study_act_id = plan["activities"][0]["activity_id"]
+
+    # Week 1 (Oct 5 .. Oct 9): 5/5 weekday study blocks completed (100% adherence), flat 58% mock score.
+    for offset in range(5):
+        d_str = (date(2026, 10, 5) + timedelta(days=offset)).isoformat()
+        harness.clock.set_local(d_str, "08:00", "UTC")
+        assert eri.post(
+            "/api/log",
+            json={
+                "activity_id": study_act_id,
+                "category_id": self_id,
+                "minutes": 45,
+                "idempotency_key": f"s11-w1-{d_str}",
+            },
+        ).status_code == 200
+
+    # Checkpoint 1 on Oct 11 (only 7 active days < expected_lag_days=14 & only 1 checkpoint) -> plateau_early!
+    harness.clock.set_local("2026-10-11", "18:00", "UTC")
+    cp1 = eri.post(
+        f"/api/goals/{goal_id}/checkpoints",
+        json={
+            "idempotency_key": "s11-cp-1",
+            "measurements": [{"metric_id": exam_metric_id, "value": 58.0, "note": "Mock 1 flat"}],
+            "reflection_note": "Read docs all week, score stayed flat",
+        },
+    )
+    assert cp1.status_code == 200, cp1.text
+    assert cp1.json()["diagnostic"]["verdict"] == "plateau_early"
+
+    # Week 2 (Oct 12 .. Oct 16): another 5/5 weekday study blocks (100% adherence).
+    for offset in range(5):
+        d_str = (date(2026, 10, 12) + timedelta(days=offset)).isoformat()
+        harness.clock.set_local(d_str, "08:00", "UTC")
+        assert eri.post(
+            "/api/log",
+            json={
+                "activity_id": study_act_id,
+                "category_id": self_id,
+                "minutes": 45,
+                "idempotency_key": f"s11-w2-{d_str}",
+            },
+        ).status_code == 200
+
+    # Checkpoint 2 on Oct 19 (>= 14 active days & >= 2 checkpoints, high adherence, flat 58% score) -> plan_adjustment_needed!
+    harness.clock.set_local("2026-10-19", "18:00", "UTC")
+    cp2 = eri.post(
+        f"/api/goals/{goal_id}/checkpoints",
+        json={
+            "idempotency_key": "s11-cp-2",
+            "measurements": [{"metric_id": exam_metric_id, "value": 58.0, "note": "Mock 2 still flat"}],
+            "reflection_note": "Passive reading isn't moving mock exam score",
+            "obstacle_note": "Need timed practice labs instead of passive notes",
+        },
+    )
+    assert cp2.status_code == 200, cp2.text
+    assert cp2.json()["diagnostic"]["verdict"] == "plan_adjustment_needed"
+    assert len(eri.get(f"/api/goals/{goal_id}/checkpoints").json()["checkpoints"]) == 2
+
+    # Week 3 (Oct 20 .. Oct 22): 3/3 study blocks in the post-CP2 window still show plan_adjustment_needed until strategy changes.
+    for d_str in ("2026-10-20", "2026-10-21", "2026-10-22"):
+        harness.clock.set_local(d_str, "08:00", "UTC")
+        assert eri.post(
+            "/api/log",
+            json={
+                "activity_id": study_act_id,
+                "category_id": self_id,
+                "minutes": 45,
+                "idempotency_key": f"s11-w3-{d_str}",
+            },
+        ).status_code == 200
+
+    # Verify all 3 tones render distinct summaries with identical numeric tokens for plan_adjustment_needed.
+    summaries: list[str] = []
+    num_sigs: list[list[str]] = []
+    for tone in ("supportive", "balanced", "direct"):
+        assert eri.post("/api/me/settings", json={"tone": tone}).status_code == 200
+        g_detail = eri.get(f"/api/goals/{goal_id}").json()
+        assert g_detail["diagnostic"]["verdict"] == "plan_adjustment_needed"
+        summary = g_detail["diagnostic"]["summary"]
+        summaries.append(summary)
+        num_sigs.append(re.findall(r"\d+", summary))
+    assert num_sigs[0] == num_sigs[1] == num_sigs[2]
+    assert len(set(summaries)) == 3
+
+

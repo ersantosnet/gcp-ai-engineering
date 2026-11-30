@@ -162,11 +162,19 @@ def resolve_calendar_block(
     utc_end_compact = utc_end.strftime("%Y%m%dT%H%M%SZ")
 
     if task is not None:
-        cat = repo.get_category(user.user_id, task.category_id)
+        cat = (
+            repo.get_category(user.user_id, task.category_id)
+            if task.category_id is not None
+            else None
+        )
         cat_label = cat.name if cat is not None else "Task"
         details = f"Stride task ({cat_label})" + (f" - {task.notes}" if task.notes else "")
     elif activity is not None:
-        cat = repo.get_category(user.user_id, activity.category_id)
+        cat = (
+            repo.get_category(user.user_id, activity.category_id)
+            if activity.category_id is not None
+            else None
+        )
         cat_label = cat.name if cat is not None else "Activity"
         details = f"Stride activity ({cat_label})"
     else:

@@ -279,6 +279,40 @@ class AppConfig:
         default_factory=lambda: _env_bool("SMTP_USE_TLS", default=True)
     )
 
+    # Objective 2x2 Diagnostic Thresholds (Q3, A-06)
+    diag_adherence_cutoff_pct: int = field(
+        default_factory=lambda: int(os.getenv("DIAG_ADHERENCE_CUTOFF_PCT", "70"))
+    )
+    diag_on_pace_tolerance_pct: int = field(
+        default_factory=lambda: int(os.getenv("DIAG_ON_PACE_TOLERANCE_PCT", "-10"))
+    )
+
+    # Optional Single-Shot Gemini / Vertex AI Plan Drafter (F26, Q0, A-16, A-21)
+    enable_ai_planner: bool = field(
+        default_factory=lambda: _env_bool("ENABLE_AI_PLANNER", default=False)
+    )
+    stride_plan_model: str = field(
+        default_factory=lambda: os.getenv("STRIDE_PLAN_MODEL", "gemini-3.8-flash").strip()
+    )
+    google_genai_use_vertexai: bool = field(
+        default_factory=lambda: _env_bool(
+            "GOOGLE_GENAI_USE_VERTEXAI",
+            default=(os.getenv("APP_ENV", "development").strip().lower() == "production"),
+        )
+    )
+    gemini_api_key: str | None = field(
+        default_factory=lambda: _read_optional_secret("GEMINI_API_KEY") or None
+    )
+    ai_planner_max_requests_per_day: int = field(
+        default_factory=lambda: int(os.getenv("AI_PLANNER_MAX_REQUESTS_PER_DAY", "10"))
+    )
+    ai_planner_timeout_seconds: int = field(
+        default_factory=lambda: int(os.getenv("AI_PLANNER_TIMEOUT_SECONDS", "15"))
+    )
+    model_armor_template: str | None = field(
+        default_factory=lambda: os.getenv("MODEL_ARMOR_TEMPLATE", "").strip() or None
+    )
+
     def __post_init__(self) -> None:
         normalized_env = (self.app_env or "development").strip().lower()
         object.__setattr__(self, "app_env", normalized_env)
@@ -296,6 +330,46 @@ class AppConfig:
             )
         if self.session_max_age_seconds <= 0:
             raise ValueError("session_max_age_seconds must be positive.")
+        if not (0 <= self.diag_adherence_cutoff_pct <= 100):
+            raise ValueError("diag_adherence_cutoff_pct must be between 0 and 100.")
+        if not (-100 <= self.diag_on_pace_tolerance_pct <= 100):
+            raise ValueError("diag_on_pace_tolerance_pct must be between -100 and 100.")
+        if (
+            isinstance(self.ai_planner_max_requests_per_day, bool)
+            or not (1 <= int(self.ai_planner_max_requests_per_day) <= 1000)
+        ):
+            raise ValueError("ai_planner_max_requests_per_day must be between 1 and 1000.")
+        if (
+            isinstance(self.ai_planner_timeout_seconds, bool)
+            or not (1 <= int(self.ai_planner_timeout_seconds) <= 60)
+        ):
+            raise ValueError("ai_planner_timeout_seconds must be between 1 and 60.")
+
+        object.__setattr__(self, "enable_ai_planner", bool(self.enable_ai_planner))
+        object.__setattr__(
+            self,
+            "stride_plan_model",
+            (self.stride_plan_model or "").strip() or "gemini-3.8-flash",
+        )
+        object.__setattr__(
+            self,
+            "model_armor_template",
+            self.model_armor_template.strip() or None if self.model_armor_template else None,
+        )
+        cleaned_gemini_key = (
+            self.gemini_api_key.strip() or None if self.gemini_api_key else None
+        )
+        if normalized_env == "production":
+            # Production strictly uses Vertex AI + Application Default Credentials (A-16).
+            object.__setattr__(self, "google_genai_use_vertexai", True)
+            object.__setattr__(self, "gemini_api_key", None)
+        else:
+            object.__setattr__(
+                self,
+                "google_genai_use_vertexai",
+                bool(self.google_genai_use_vertexai),
+            )
+            object.__setattr__(self, "gemini_api_key", cleaned_gemini_key)
 
         for str_attr in (
             "sqlite_db_path",

@@ -18,16 +18,26 @@ from __future__ import annotations
 
 import hashlib
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import Any
 
 from stride.models import (
     DEFAULT_CATEGORY_SPECS,
-    DEFAULT_TRACKED_HOURS_PER_DAY,
+    MAX_CHECKPOINT_WRITES,
+    MAX_OBJECTIVE_PLAN_WRITES,
+    USER_PLAN_MAX_HABITS,
+    USER_PLAN_MAX_METRICS,
+    USER_PLAN_MAX_PHASES,
+    USER_PLAN_MAX_TASKS,
     Activity,
+    AiDraftUsage,
     Category,
-    CategoryAllocation,
+    Checkpoint,
     DailyRollup,
     Goal,
+    GoalPhase,
+    HabitDaySummary,
+    HabitMonthRollup,
     Household,
     HouseholdCheer,
     HouseholdInvitation,
@@ -40,7 +50,6 @@ from stride.models import (
     SessionRecord,
     Task,
     TaskRequest,
-    TimeBudget,
     TimeEntry,
     User,
     WeeklyReview,
@@ -84,12 +93,281 @@ def deterministic_default_category_id(user_id: str, slug: str) -> str:
     return f"cat_{digest}"
 
 
-def build_default_categories_and_budget(
+def resolve_effective_daily_target(
+    activity: Activity,
+    local_date: str,
+    goal_phases: Sequence[GoalPhase] = (),
+) -> int:
+    """Resolves the active `daily_target` for `activity` on `local_date`.
+
+    Applies effective-dated `FrequencyRule` history (`effective_date <= local_date`)
+    composed with any matching `GoalPhase` `PhaseHabitOverride` (`start_date <= local_date <= end_date`),
+    where a manual `FrequencyRule` created on or after the phase's `start_date` overrides
+    the phase default while a later phase starting after `rule.effective_date` takes over.
+    """
+    if activity.kind in ("yes_no", "avoid"):
+        return 1
+
+    latest_rule = None
+    for rule in activity.frequency_history:
+        if rule.effective_date <= local_date:
+            latest_rule = rule
+
+    covering_phase = None
+    phase_override_target: int | None = None
+    for phase in goal_phases:
+        if phase.start_date <= local_date <= phase.end_date:
+            for ov in phase.habit_overrides:
+                if ov.activity_id == activity.activity_id and ov.daily_target is not None:
+                    covering_phase = phase
+                    phase_override_target = int(ov.daily_target)
+                    break
+            if covering_phase is not None:
+                break
+
+    if latest_rule is not None and covering_phase is not None and phase_override_target is not None:
+        if latest_rule.effective_date >= covering_phase.start_date:
+            return int(latest_rule.daily_target)
+        return phase_override_target
+    if latest_rule is not None:
+        return int(latest_rule.daily_target)
+    if phase_override_target is not None:
+        return phase_override_target
+    return int(activity.daily_target)
+
+
+def compute_habit_day_summary(
+    local_date: str,
+    active_entries: Sequence[TimeEntry],
+    activity: Activity | None,
+    *,
+    goal_phases: Sequence[GoalPhase] = (),
+) -> HabitDaySummary | None:
+    """Recomputes exact `HabitDaySummary` from all active non-undone entries on `local_date`.
+
+    Returns `None` when zero active entries remain for that `(activity_id, local_date)`.
+    """
+    active = [
+        e
+        for e in active_entries
+        if e.undone_at is None
+        and e.local_date == local_date
+        and (activity is None or e.activity_id == activity.activity_id)
+    ]
+    if not active:
+        return None
+
+    logged_minutes = sum(int(e.minutes) for e in active)
+    logged_count = sum(
+        (
+            int(e.count_value)
+            if e.count_value > 0
+            else (1 if e.outcome == "done" else 0)
+        )
+        for e in active
+    )
+    has_done = any(e.outcome == "done" for e in active)
+    has_minimum = any(e.outcome == "minimum" for e in active)
+    has_kept = any(e.outcome == "kept" for e in active)
+    has_slip = any(e.outcome == "slip" for e in active)
+
+    if activity is not None:
+        effective_target = resolve_effective_daily_target(
+            activity,
+            local_date,
+            goal_phases=goal_phases,
+        )
+        if activity.kind == "duration":
+            is_met = logged_minutes >= effective_target
+        elif activity.kind == "count":
+            is_met = logged_count >= effective_target
+        elif activity.kind == "yes_no":
+            is_met = any(
+                e.outcome in ("done", "logged")
+                or (e.outcome != "minimum" and (e.count_value >= 1 or e.minutes >= 1))
+                for e in active
+            )
+        else:  # "avoid"
+            is_met = has_kept and not has_slip
+    else:
+        is_met = (
+            has_done
+            or (has_kept and not has_slip)
+            or (
+                not has_minimum
+                and not has_slip
+                and (logged_minutes > 0 or logged_count > 0)
+            )
+        )
+
+    return HabitDaySummary(
+        local_date=local_date,
+        logged_minutes=logged_minutes,
+        logged_count=logged_count,
+        has_done=has_done,
+        has_minimum=has_minimum,
+        has_kept=has_kept,
+        has_slip=has_slip,
+        is_met=is_met,
+        entry_count=len(active),
+    )
+
+
+def validate_objective_plan_batch(
     user_id: str,
-) -> tuple[list[Category], TimeBudget]:
-    """Constructs the 4 default categories and 40/30/20/10 TimeBudget for first login."""
+    goal: Goal,
+    metrics: Sequence[Metric],
+    activities: Sequence[Activity],
+    tasks: Sequence[Task],
+) -> tuple[Goal, list[Metric], list[Activity], list[Task]]:
+    """Pre-validates ownership, nested DoS caps, goal linkage, and unique IDs before atomic write."""
+    verify_owner(user_id, goal.user_id)
+    if len(goal.phases) > USER_PLAN_MAX_PHASES:
+        raise ValueError(f"Objective plan cannot exceed {USER_PLAN_MAX_PHASES} phases.")
+    metrics_list = list(metrics)
+    activities_list = list(activities)
+    tasks_list = list(tasks)
+
+    if len(metrics_list) > USER_PLAN_MAX_METRICS:
+        raise ValueError(f"Objective plan cannot exceed {USER_PLAN_MAX_METRICS} metrics.")
+    if len(activities_list) > USER_PLAN_MAX_HABITS:
+        raise ValueError(f"Objective plan cannot exceed {USER_PLAN_MAX_HABITS} habits.")
+    if len(tasks_list) > USER_PLAN_MAX_TASKS:
+        raise ValueError(f"Objective plan cannot exceed {USER_PLAN_MAX_TASKS} tasks.")
+
+    total_writes = 1 + len(metrics_list) + len(activities_list) + len(tasks_list)
+    if total_writes > MAX_OBJECTIVE_PLAN_WRITES:
+        raise ValueError(
+            f"Objective plan exceeds atomic batch cap of {MAX_OBJECTIVE_PLAN_WRITES} writes."
+        )
+
+    seen_metrics: set[str] = set()
+    for met in metrics_list:
+        verify_owner(user_id, met.user_id)
+        if met.goal_id != goal.goal_id:
+            raise ValueError(
+                f"Metric '{met.metric_id}' goal_id '{met.goal_id}' does not match '{goal.goal_id}'."
+            )
+        if met.metric_id in seen_metrics:
+            raise ValueError(f"Duplicate metric_id '{met.metric_id}' in objective plan batch.")
+        seen_metrics.add(met.metric_id)
+
+    seen_activities: set[str] = set()
+    for act in activities_list:
+        verify_owner(user_id, act.user_id)
+        if act.goal_id is not None and act.goal_id != goal.goal_id:
+            raise ValueError(
+                f"Activity '{act.activity_id}' goal_id '{act.goal_id}' does not match '{goal.goal_id}'."
+            )
+        if act.activity_id in seen_activities:
+            raise ValueError(
+                f"Duplicate activity_id '{act.activity_id}' in objective plan batch."
+            )
+        seen_activities.add(act.activity_id)
+
+    seen_tasks: set[str] = set()
+    for tsk in tasks_list:
+        verify_owner(user_id, tsk.user_id)
+        if tsk.goal_id is not None and tsk.goal_id != goal.goal_id:
+            raise ValueError(
+                f"Task '{tsk.task_id}' goal_id '{tsk.goal_id}' does not match '{goal.goal_id}'."
+            )
+        if tsk.task_id in seen_tasks:
+            raise ValueError(f"Duplicate task_id '{tsk.task_id}' in objective plan batch.")
+        seen_tasks.add(tsk.task_id)
+
+    return goal, metrics_list, activities_list, tasks_list
+
+
+def validate_checkpoint_batch(
+    user_id: str,
+    checkpoint: Checkpoint,
+    *,
+    updated_goal: Goal | None = None,
+    updated_metrics: Sequence[Metric] = (),
+    new_measurements: Sequence[Measurement] = (),
+    updated_activities: Sequence[Activity] = (),
+    new_tasks: Sequence[Task] = (),
+    score_event: ScoreEvent | None = None,
+) -> tuple[
+    Goal | None,
+    list[Metric],
+    list[Measurement],
+    list[Activity],
+    list[Task],
+    ScoreEvent | None,
+]:
+    """Pre-validates ownership, deduplicates mutable paths, and enforces `<= 25` batch cap."""
+    verify_owner(user_id, checkpoint.user_id)
+    if updated_goal is not None:
+        verify_owner(user_id, updated_goal.user_id)
+        if updated_goal.goal_id != checkpoint.goal_id:
+            raise ValueError(
+                f"updated_goal '{updated_goal.goal_id}' does not match checkpoint goal_id '{checkpoint.goal_id}'."
+            )
+
+    dedup_metrics_map: dict[str, Metric] = {}
+    for met in updated_metrics:
+        verify_owner(user_id, met.user_id)
+        dedup_metrics_map[met.metric_id] = met
+    dedup_metrics = list(dedup_metrics_map.values())
+
+    measurements_list: list[Measurement] = []
+    seen_measurements: set[str] = set()
+    for ms in new_measurements:
+        verify_owner(user_id, ms.user_id)
+        if ms.measurement_id in seen_measurements:
+            raise ValueError(
+                f"Duplicate measurement_id '{ms.measurement_id}' in checkpoint batch."
+            )
+        seen_measurements.add(ms.measurement_id)
+        measurements_list.append(ms)
+
+    dedup_activities_map: dict[str, Activity] = {}
+    for act in updated_activities:
+        verify_owner(user_id, act.user_id)
+        dedup_activities_map[act.activity_id] = act
+    dedup_activities = list(dedup_activities_map.values())
+
+    tasks_list: list[Task] = []
+    seen_tasks: set[str] = set()
+    for tsk in new_tasks:
+        verify_owner(user_id, tsk.user_id)
+        if tsk.task_id in seen_tasks:
+            raise ValueError(f"Duplicate task_id '{tsk.task_id}' in checkpoint batch.")
+        seen_tasks.add(tsk.task_id)
+        tasks_list.append(tsk)
+
+    if score_event is not None:
+        verify_owner(user_id, score_event.user_id)
+
+    total_writes = (
+        1
+        + (1 if updated_goal is not None else 0)
+        + len(dedup_metrics)
+        + len(measurements_list)
+        + len(dedup_activities)
+        + len(tasks_list)
+        + (1 if score_event is not None else 0)
+    )
+    if total_writes > MAX_CHECKPOINT_WRITES:
+        raise ValueError(
+            f"Checkpoint commit exceeds atomic batch cap of {MAX_CHECKPOINT_WRITES} writes (got {total_writes})."
+        )
+
+    return (
+        updated_goal,
+        dedup_metrics,
+        measurements_list,
+        dedup_activities,
+        tasks_list,
+        score_event,
+    )
+
+
+def build_default_categories(user_id: str) -> list[Category]:
+    """Constructs the 4 default Life Area categories for first login."""
     categories: list[Category] = []
-    allocations: list[CategoryAllocation] = []
     for spec in DEFAULT_CATEGORY_SPECS:
         cat_id = deterministic_default_category_id(user_id, str(spec["slug"]))
         categories.append(
@@ -103,15 +381,7 @@ def build_default_categories_and_budget(
                 archived=False,
             )
         )
-        allocations.append(
-            CategoryAllocation(category_id=cat_id, percent=float(spec["percent"]))
-        )
-    budget = TimeBudget(
-        user_id=user_id,
-        tracked_hours_per_day=DEFAULT_TRACKED_HOURS_PER_DAY,
-        allocations=allocations,
-    )
-    return categories, budget
+    return categories
 
 
 class StrideRepository(ABC):
@@ -262,7 +532,7 @@ class StrideRepository(ABC):
         """Returns pending invitations matching normalized `email`."""
         return self.list_invitations_by_email(email, status="pending")
 
-    # ── 4. Categories & TimeBudget ────────────────────────────────────────────
+    # ── 4. Categories ─────────────────────────────────────────────────────────
 
     @abstractmethod
     def upsert_category(self, user_id: str, category: Category) -> Category:
@@ -277,14 +547,6 @@ class StrideRepository(ABC):
         self, user_id: str, include_archived: bool = False
     ) -> list[Category]:
         """Returns categories ordered by `(sort_order, category_id)` ASC."""
-        raise NotImplementedError
-
-    @abstractmethod
-    def upsert_time_budget(self, user_id: str, budget: TimeBudget) -> TimeBudget:
-        raise NotImplementedError
-
-    @abstractmethod
-    def get_time_budget(self, user_id: str) -> TimeBudget | None:
         raise NotImplementedError
 
     # ── 5. Activities, Tasks & Postponements ──────────────────────────────────
@@ -303,6 +565,7 @@ class StrideRepository(ABC):
         user_id: str,
         include_archived: bool = False,
         category_id: str | None = None,
+        goal_id: str | None = None,
     ) -> list[Activity]:
         """Returns activities ordered by `(created_local_date, activity_id)` ASC."""
         raise NotImplementedError
@@ -324,6 +587,8 @@ class StrideRepository(ABC):
         planned_date: str | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
+        category_id: str | None = None,
+        goal_id: str | None = None,
     ) -> list[Task]:
         """Returns tasks ordered by `(planned_date or '9999-99-99', due_date or '9999-99-99', task_id)` ASC."""
         raise NotImplementedError
@@ -571,13 +836,102 @@ class StrideRepository(ABC):
     ) -> bool:
         raise NotImplementedError
 
+    # ── 9b. HabitMonthRollups, Checkpoints, Atomic Plan Commits & AI Quota ────
+
+    @abstractmethod
+    def upsert_habit_month_rollup(
+        self, rollup: HabitMonthRollup
+    ) -> HabitMonthRollup:
+        """Persists a `HabitMonthRollup` (or deletes it if `rollup.days` is empty)."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_habit_month_rollup(
+        self, user_id: str, activity_id: str, year_month: str
+    ) -> HabitMonthRollup | None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def list_habit_month_rollups(
+        self,
+        user_id: str,
+        start_ym: str | None = None,
+        end_ym: str | None = None,
+        activity_id: str | None = None,
+    ) -> list[HabitMonthRollup]:
+        """Returns non-empty monthly habit rollups ordered by `(year_month, activity_id)` ASC."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def list_checkpoints(
+        self, user_id: str, goal_id: str | None = None
+    ) -> list[Checkpoint]:
+        """Returns checkpoints ordered by `(local_date, created_at, checkpoint_id)` DESC."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_checkpoint(
+        self, user_id: str, checkpoint_id: str
+    ) -> Checkpoint | None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_checkpoint_by_idempotency_key(
+        self, user_id: str, idempotency_key: str
+    ) -> Checkpoint | None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def commit_objective_plan(
+        self,
+        user_id: str,
+        goal: Goal,
+        metrics: Sequence[Metric],
+        activities: Sequence[Activity],
+        tasks: Sequence[Task],
+    ) -> tuple[Goal, list[Metric], list[Activity], list[Task]]:
+        """Atomically writes a Goal + Metrics + Activities + Tasks bundle (`<= 33` writes)."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def commit_checkpoint(
+        self,
+        user_id: str,
+        checkpoint: Checkpoint,
+        *,
+        updated_goal: Goal | None = None,
+        updated_metrics: Sequence[Metric] = (),
+        new_measurements: Sequence[Measurement] = (),
+        updated_activities: Sequence[Activity] = (),
+        new_tasks: Sequence[Task] = (),
+        score_event: ScoreEvent | None = None,
+    ) -> tuple[Checkpoint, bool]:
+        """Atomically persists a Checkpoint and all side effects, deduplicated by `idempotency_key`.
+
+        Returns `(stored_checkpoint, deduplicated)` where `deduplicated=True` on replay
+        (zero writes applied) and `deduplicated=False` on initial atomic commit.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def increment_ai_draft_usage(
+        self,
+        user_id: str,
+        local_date: str,
+        limit: int,
+        updated_at: str,
+    ) -> tuple[AiDraftUsage, bool]:
+        """Atomically checks and increments per-user daily AI draft usage.
+
+        Returns `(usage, allowed)` where `allowed=False` if `current >= limit` (no increment).
+        """
+        raise NotImplementedError
+
     # ── 10. Lifecycle Operations (Defaults, Export, Account Deletion) ─────────
 
     @abstractmethod
-    def initialize_user_defaults(
-        self, user_id: str
-    ) -> tuple[list[Category], TimeBudget]:
-        """Idempotently seeds the 4 default categories and 40/30/20/10 TimeBudget."""
+    def initialize_user_defaults(self, user_id: str) -> list[Category]:
+        """Idempotently seeds the 4 default Life Area categories."""
         raise NotImplementedError
 
     def export_user_data(self, user_id: str) -> dict[str, Any] | None:
@@ -586,14 +940,12 @@ class StrideRepository(ABC):
         if user is None:
             return None
         public_user = user.to_public()
-        budget = self.get_time_budget(user_id)
         return {
             "user": public_user.model_dump(),
             "categories": [
                 c.model_dump()
                 for c in self.list_categories(user_id, include_archived=True)
             ],
-            "budget": budget.model_dump() if budget is not None else None,
             "activities": [
                 a.model_dump()
                 for a in self.list_activities(user_id, include_archived=True)
@@ -605,6 +957,9 @@ class StrideRepository(ABC):
             ],
             "daily_rollups": [
                 r.model_dump() for r in self.list_daily_rollups(user_id)
+            ],
+            "habit_month_rollups": [
+                r.model_dump() for r in self.list_habit_month_rollups(user_id)
             ],
             "weekly_reviews": [
                 w.model_dump() for w in self.list_weekly_reviews(user_id)
@@ -619,6 +974,9 @@ class StrideRepository(ABC):
             "metrics": [m.model_dump() for m in self.list_metrics(user_id)],
             "measurements": [
                 ms.model_dump() for ms in self.list_measurements(user_id)
+            ],
+            "checkpoints": [
+                chk.model_dump() for chk in self.list_checkpoints(user_id)
             ],
             "task_requests_received": [
                 r.model_dump()

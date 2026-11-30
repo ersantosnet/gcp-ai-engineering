@@ -780,7 +780,10 @@ class FakeCollectionRef(FakeQuery):
 
 
 class FakeWriteBatch:
-    def __init__(self) -> None:
+    MAX_BATCH_OPS: int = 500
+
+    def __init__(self, store: dict[str, dict[str, Any]] | None = None) -> None:
+        self._store = store
         self._ops: list[Callable[[], None]] = []
         self._touched_paths: set[str] = set()
 
@@ -809,10 +812,25 @@ class FakeWriteBatch:
         return self
 
     def commit(self) -> list[None]:
-        for op in self._ops:
-            op()
-        self._ops.clear()
-        self._touched_paths.clear()
+        if len(self._ops) > self.MAX_BATCH_OPS:
+            raise ValueError(
+                f"Firestore WriteBatch exceeds maximum of {self.MAX_BATCH_OPS} operations "
+                f"(got {len(self._ops)})."
+            )
+        rollback_snapshot = (
+            copy.deepcopy(self._store) if self._store is not None else None
+        )
+        try:
+            for op in self._ops:
+                op()
+        except Exception:
+            if self._store is not None and rollback_snapshot is not None:
+                self._store.clear()
+                self._store.update(rollback_snapshot)
+            raise
+        finally:
+            self._ops.clear()
+            self._touched_paths.clear()
         return []
 
 
@@ -838,10 +856,10 @@ class FakeFirestoreClient:
         return FakeCollectionRef(self.store, name)
 
     def batch(self) -> FakeWriteBatch:
-        return FakeWriteBatch()
+        return FakeWriteBatch(self.store)
 
     def transaction(self) -> FakeTransaction:
-        return FakeTransaction()
+        return FakeTransaction(self.store)
 
 
 # ---------------------------------------------------------------------------

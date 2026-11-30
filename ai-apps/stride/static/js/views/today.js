@@ -1,7 +1,7 @@
 /* Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/) | SPDX-License-Identifier: Apache-2.0 */
-/* Today Screen: Pace & Catch-Up, Hard-Task 10-Min Timer, Quick-Log Cards, Tasks, Due Metrics & 7-Day Strips */
+/* Today Screen: Weekly Execution Reality, Due Check-ins, Drift Recovery, Objective-Grouped Habits, Hard Task & Tasks */
 
-import { renderStackedPaceBar } from "../ui/charts.js";
+import { renderObjectiveExecutionChart } from "../ui/charts.js";
 import { clearChildren, el, renderCategoryDot, renderProgressBar } from "../ui/dom.js";
 import { renderHelpTip } from "../ui/tooltip.js";
 import {
@@ -10,9 +10,10 @@ import {
   formatHardTaskPrompt,
   formatHoursAgainstTarget,
   formatMinutesShort,
-  formatPaceHeadline,
   formatPercent,
+  formatScheduleSummary,
   formatTimerMmSs,
+  formatUrgencyBadge,
   isHardTimerComplete,
   remainingTimerSeconds,
   shiftIsoDate,
@@ -43,6 +44,30 @@ function resolveWeekdayIndexMondayZero(isoDate, fallbackIdx = 0) {
     }
   }
   return ((fallbackIdx % 7) + 7) % 7;
+}
+
+function buildGoalTitleMap(today, state) {
+  const map = new Map();
+  const goalsList = Array.isArray(state?.goalsData?.goals) ? state.goalsData.goals : [];
+  for (const item of goalsList) {
+    const g = item?.goal || item;
+    if (g && g.goal_id && g.title) {
+      map.set(g.goal_id, g.title);
+    }
+  }
+  const dueCheckpoints = Array.isArray(today?.due_checkpoints) ? today.due_checkpoints : [];
+  for (const cp of dueCheckpoints) {
+    if (cp && cp.goal_id && cp.goal_title && !map.has(cp.goal_id)) {
+      map.set(cp.goal_id, cp.goal_title);
+    }
+  }
+  const activities = Array.isArray(today?.activities) ? today.activities : [];
+  for (const act of activities) {
+    if (act && act.goal_id && act.goal_title && !map.has(act.goal_id)) {
+      map.set(act.goal_id, act.goal_title);
+    }
+  }
+  return map;
 }
 
 function renderFormulaDetails(formulaDisplay, doc) {
@@ -113,100 +138,197 @@ function renderFormulaDetails(formulaDisplay, doc) {
   );
 }
 
-function renderPaceHeroCard(today, tone, actions, openHelp, doc) {
-  const pace = today.pace || {};
-  const categories = Array.isArray(pace.categories) ? pace.categories : [];
-  const legendItems = categories.map((cat) =>
+function buildNextBestActionLogPayload(nba, matchedAct, localDate) {
+  const kind = matchedAct?.kind || "duration";
+  const categoryId = matchedAct?.category_id ?? null;
+  if (kind === "avoid") {
+    return {
+      activity_id: nba.target_id,
+      category_id: categoryId,
+      minutes: 0,
+      outcome: "kept",
+      local_date: localDate,
+      source: "next_best_action",
+      title: matchedAct?.title || nba.title,
+    };
+  }
+  if (kind === "count" || kind === "yes_no") {
+    return {
+      activity_id: nba.target_id,
+      category_id: categoryId,
+      minutes: 0,
+      count_value: 1,
+      outcome: "done",
+      local_date: localDate,
+      source: "next_best_action",
+      title: matchedAct?.title || nba.title,
+    };
+  }
+  const suggestedMin =
+    Array.isArray(matchedAct?.quick_increments) && matchedAct.quick_increments.length > 0
+      ? Math.max(1, Number(matchedAct.quick_increments[0]) || 15)
+      : Math.max(5, Math.min(30, Number(matchedAct?.daily_target) || 15));
+  return {
+    activity_id: nba.target_id,
+    category_id: categoryId,
+    minutes: suggestedMin,
+    outcome: "logged",
+    local_date: localDate,
+    source: "next_best_action",
+    title: matchedAct?.title || nba.title,
+  };
+}
+
+function renderExecutionRealityHeroCard(today, activities, tasks, actions, openHelp, doc) {
+  const reality = today.execution_reality || {};
+  const doneActions = Math.max(0, Math.round(Number(reality.done_actions ?? 0)));
+  const minActions = Math.max(0, Math.round(Number(reality.minimum_rescued_actions ?? 0)));
+  const missedActions = Math.max(0, Math.round(Number(reality.missed_actions ?? 0)));
+  const leftActions = Math.max(0, Math.round(Number(reality.remaining_actions ?? 0)));
+  const plannedActions = Math.max(
+    0,
+    Math.round(
+      Number(
+        reality.planned_actions ??
+          doneActions + minActions + missedActions + leftActions
+      )
+    )
+  );
+  const adherencePct = Number.isFinite(Number(reality.adherence_pct))
+    ? Math.round(Number(reality.adherence_pct))
+    : 0;
+
+  const realityTiles = [
+    { label: "Done", value: String(doneActions), cls: "stat-tile stat-tile--done" },
+    { label: "2-min", value: String(minActions), cls: "stat-tile stat-tile--minimum" },
+    { label: "Missed", value: String(missedActions), cls: "stat-tile stat-tile--missed" },
+    { label: "Left", value: String(leftActions), cls: "stat-tile stat-tile--left" },
+  ].map((tile) =>
     el(
-      "li",
-      { className: "legend-item" },
+      "div",
+      { className: tile.cls },
       [
-        renderCategoryDot(cat.color || "#2F66D0", 11, doc),
-        el(
-          "span",
-          {},
+        el("span", { className: "stat-tile__label", text: tile.label }, [], doc),
+        el("span", { className: "stat-tile__value tabular-nums", text: tile.value }, [], doc),
+      ],
+      doc
+    )
+  );
+
+  const chartNode =
+    plannedActions > 0
+      ? el(
+          "div",
+          { className: "chart-slot" },
           [
-            `${cat.name} `,
-            el("strong", { className: "tabular-nums", text: `${Math.round(Number(cat.percent || 0))}%` }, [], doc),
-            el(
-              "span",
-              {
-                className: "caption-copy tabular-nums",
-                text: ` (${Math.round(Number(cat.logged_minutes || 0))}/${Math.round(Number(cat.planned_daily_minutes || 0))}m)`,
-              },
-              [],
-              doc
+            renderObjectiveExecutionChart(
+              doc,
+              [
+                {
+                  goal_id: "weekly_reality",
+                  title: "This week",
+                  done_actions: doneActions,
+                  minimum_rescued_actions: minActions,
+                  missed_actions: missedActions,
+                  left_actions: leftActions,
+                  planned_actions: plannedActions,
+                  adherence_pct: adherencePct,
+                },
+              ],
+              { width: 320 }
             ),
           ],
           doc
-        ),
-      ],
-      doc
-    )
-  );
+        )
+      : el(
+          "p",
+          {
+            className: "muted-copy",
+            text: "No planned actions due yet this week. Start an objective to build your weekly plan.",
+          },
+          [],
+          doc
+        );
 
-  const unloggedMin = Math.max(0, Math.round(Number(pace.unlogged_minutes || 0)));
-  legendItems.push(
-    el(
-      "li",
-      { className: "legend-item" },
+  const nba =
+    reality.next_best_action && typeof reality.next_best_action === "object"
+      ? reality.next_best_action
+      : null;
+  let nbaStrip = null;
+  if (nba && nba.title) {
+    const matchedAct = activities.find((a) => a.activity_id === nba.target_id) || null;
+    const matchedTask = tasks.find((t) => t.task_id === nba.target_id) || null;
+    let ctaLabel = "Log action";
+    if (nba.kind === "checkpoint") {
+      ctaLabel = "Start Check-in";
+    } else if (nba.kind === "task") {
+      ctaLabel = "Complete task";
+    } else if (matchedAct?.kind === "duration") {
+      const inc =
+        Array.isArray(matchedAct.quick_increments) && matchedAct.quick_increments.length > 0
+          ? Math.max(1, Number(matchedAct.quick_increments[0]) || 15)
+          : Math.max(5, Math.min(30, Number(matchedAct.daily_target) || 15));
+      ctaLabel = `+${inc} min`;
+    } else if (matchedAct?.kind === "avoid") {
+      ctaLabel = "Mark kept";
+    } else if (matchedAct?.kind === "count") {
+      ctaLabel = "+1 rep";
+    } else {
+      ctaLabel = "Mark done";
+    }
+
+    nbaStrip = el(
+      "div",
+      { className: "nba-strip", dataset: { nbaKind: nba.kind || "habit" } },
       [
-        el("span", { className: "legend-swatch swatch--unlogged", attrs: { "aria-hidden": "true" } }, [], doc),
         el(
-          "span",
-          {},
+          "div",
+          { className: "nba-strip__copy" },
           [
-            "Unlogged ",
-            el("strong", { className: "tabular-nums", text: `${unloggedMin}m` }, [], doc),
+            el("span", { className: "badge-chip badge-chip--info", text: "Next best action" }, [], doc),
+            el("strong", { className: "nba-strip__title", text: nba.title }, [], doc),
+            nba.reason
+              ? el("span", { className: "caption-copy", text: nba.reason }, [], doc)
+              : null,
           ],
           doc
         ),
-      ],
-      doc
-    )
-  );
-
-  const step = pace.catch_up_step;
-  let catchUpBtn = null;
-  if (step && step.title) {
-    const stepMin = Math.max(5, Math.round(Number(step.suggested_minutes || 15)));
-    catchUpBtn = el(
-      "button",
-      {
-        type: "button",
-        className: "pill-btn pill-btn--primary pill-btn--compact tabular-nums",
-        text: `+${stepMin} min ${step.title}`,
-        on: {
-          click: () => {
-            if (step.target_type === "task" && step.target_id) {
-              actions?.onCompleteTask?.(step.target_id, { actual_minutes: stepMin, title: step.title });
-            } else {
-              actions?.onQuickLog?.({
-                ...(step.target_type === "activity" && step.target_id
-                  ? { activity_id: step.target_id }
-                  : {}),
-                category_id: step.category_id,
-                minutes: stepMin,
-                outcome: "logged",
-                local_date: today.local_date,
-                source: "catch_up",
-                title: step.title,
-              });
-            }
+        el(
+          "button",
+          {
+            type: "button",
+            className: "pill-btn pill-btn--primary pill-btn--compact tabular-nums",
+            text: ctaLabel,
+            on: {
+              click: (evt) => {
+                if (nba.kind === "checkpoint" && nba.target_id) {
+                  actions?.onOpenCheckpoint?.(nba.target_id, { triggerEl: evt.currentTarget });
+                } else if (nba.kind === "task" && nba.target_id) {
+                  actions?.onCompleteTask?.(nba.target_id, {
+                    actual_minutes: matchedTask?.estimated_minutes || 15,
+                    title: nba.title,
+                  });
+                } else {
+                  actions?.onQuickLog?.(
+                    buildNextBestActionLogPayload(nba, matchedAct, today.local_date)
+                  );
+                }
+              },
+            },
           },
-        },
-      },
-      [],
+          [],
+          doc
+        ),
+      ],
       doc
     );
   }
 
-  const resolvedScore =
-    today.discipline_score ?? today.formula_display?.score ?? 0;
+  const resolvedScore = today.discipline_score ?? today.formula_display?.score ?? 0;
 
   return el(
     "article",
-    { className: "card card--hero", attrs: { "aria-labelledby": "today-sofar-heading" } },
+    { className: "card card--hero", attrs: { "aria-labelledby": "today-reality-heading" } },
     [
       el(
         "div",
@@ -216,27 +338,46 @@ function renderPaceHeroCard(today, tone, actions, openHelp, doc) {
             "div",
             { className: "heading-with-tip" },
             [
-              el("h2", { id: "today-sofar-heading", className: "card-title", text: "Today so far" }, [], doc),
-              renderHelpTip("pace-and-catch-up", { onOpenArticle: openHelp }, doc),
+              el(
+                "h2",
+                { id: "today-reality-heading", className: "card-title", text: "Weekly execution reality" },
+                [],
+                doc
+              ),
+              renderHelpTip("execution-reality", { onOpenArticle: openHelp }, doc),
             ],
             doc
           ),
-          el("span", { className: "card-subtitle", text: "Planned vs actual" }, [], doc),
+          el(
+            "span",
+            {
+              className:
+                adherencePct >= 80
+                  ? "badge-chip badge-chip--success tabular-nums"
+                  : adherencePct >= 60
+                    ? "badge-chip badge-chip--info tabular-nums"
+                    : "badge-chip badge-chip--warning tabular-nums",
+              text: `${adherencePct}% adherence`,
+            },
+            [],
+            doc
+          ),
         ],
         doc
       ),
-      el("div", { className: "chart-slot" }, [renderStackedPaceBar(pace, { doc }, doc)], doc),
-      el("ul", { className: "category-legend", ariaLabel: "Time budget categories" }, legendItems, doc),
-      el("hr", { className: "card-divider" }, [], doc),
       el(
         "div",
-        { className: "pace-footer" },
-        [
-          el("p", { className: "pace-copy tabular-nums", text: formatPaceHeadline(pace, tone) }, [], doc),
-          catchUpBtn,
-        ],
+        {
+          className: "execution-reality-grid",
+          role: "group",
+          ariaLabel: "Weekly execution counts: done, 2-min, missed, left",
+        },
+        realityTiles,
         doc
       ),
+      chartNode,
+      nbaStrip,
+      el("hr", { className: "card-divider" }, [], doc),
       el(
         "div",
         { className: "heading-with-tip" },
@@ -258,6 +399,185 @@ function renderPaceHeroCard(today, tone, actions, openHelp, doc) {
     ],
     doc
   );
+}
+
+function renderDueCheckinsBanner(dueCheckpoints, actions, doc) {
+  const list = Array.isArray(dueCheckpoints) ? dueCheckpoints : [];
+  if (list.length === 0) {
+    return null;
+  }
+  const rows = list.map((cp) => {
+    const overdueDays = Math.max(0, Math.round(Number(cp.days_overdue ?? 0)));
+    const dueLabel =
+      overdueDays > 0
+        ? `${overdueDays}d overdue`
+        : cp.next_checkpoint_date
+          ? `Due ${cp.next_checkpoint_date}`
+          : "Due now";
+    return el(
+      "div",
+      { className: "checkin-banner-row" },
+      [
+        el(
+          "div",
+          { className: "checkin-banner-row__copy" },
+          [
+            el("strong", { className: "activity-title", text: cp.goal_title || "Objective" }, [], doc),
+            el(
+              "span",
+              {
+                className: "caption-copy tabular-nums",
+                text: cp.active_phase_title
+                  ? `${cp.active_phase_title} \u00B7 ${dueLabel}`
+                  : dueLabel,
+              },
+              [],
+              doc
+            ),
+          ],
+          doc
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            className: "pill-btn pill-btn--primary pill-btn--compact",
+            text: "Start Check-in",
+            dataset: { checkpointGoalId: cp.goal_id || "" },
+            on: {
+              click: (evt) =>
+                actions?.onOpenCheckpoint?.(cp.goal_id, { triggerEl: evt.currentTarget }),
+            },
+          },
+          [],
+          doc
+        ),
+      ],
+      doc
+    );
+  });
+
+  return el(
+    "article",
+    { className: "card card--callout due-checkins-banner", attrs: { "aria-label": "Due objective check-ins" } },
+    [
+      el(
+        "div",
+        { className: "card-header" },
+        [
+          el("h2", { className: "card-title", text: "Check-ins due" }, [], doc),
+          el(
+            "span",
+            { className: "badge-chip badge-chip--info tabular-nums", text: `${list.length} due` },
+            [],
+            doc
+          ),
+        ],
+        doc
+      ),
+      el("div", { className: "form-stack" }, rows, doc),
+    ],
+    doc
+  );
+}
+
+function renderDriftRecoveryBanner(today, activities, actions, doc) {
+  const reality = today.execution_reality || {};
+  const isDriftActive =
+    reality.drift_alert_active === true || reality.drift_alert === true;
+  const isRecoveryActive = reality.recovery_active === true;
+
+  if (isDriftActive) {
+    const adherencePct = Math.round(Number(reality.adherence_pct ?? 0));
+    const thresholdPct = Math.round(Number(reality.drift_threshold_pct ?? 60));
+    return el(
+      "article",
+      { className: "card card--callout drift-alert-banner", role: "status" },
+      [
+        el(
+          "div",
+          { className: "card-header" },
+          [
+            el("h2", { className: "card-title", text: "Weekly rhythm drifted" }, [], doc),
+            el(
+              "span",
+              {
+                className: "badge-chip badge-chip--warning tabular-nums",
+                text: `${adherencePct}% vs ${thresholdPct}% floor`,
+              },
+              [],
+              doc
+            ),
+          ],
+          doc
+        ),
+        el(
+          "p",
+          {
+            className: "muted-copy",
+            text: "Heavy weeks happen. Reset friction with a calm 7-day Recovery where 2-minute starters count as full adherence.",
+          },
+          [],
+          doc
+        ),
+        el(
+          "div",
+          { className: "pill-row" },
+          [
+            el(
+              "button",
+              {
+                type: "button",
+                className: "pill-btn pill-btn--primary",
+                text: "Start 7-day Recovery",
+                on: {
+                  click: () =>
+                    actions?.onEnterRecovery?.({
+                      localDate: today.local_date,
+                      activities,
+                    }),
+                },
+              },
+              [],
+              doc
+            ),
+          ],
+          doc
+        ),
+      ],
+      doc
+    );
+  }
+
+  if (isRecoveryActive) {
+    return el(
+      "article",
+      { className: "card recovery-active-banner", role: "status" },
+      [
+        el(
+          "div",
+          { className: "card-header" },
+          [
+            el("h2", { className: "card-title", text: "7-day Recovery active" }, [], doc),
+            el("span", { className: "badge-chip badge-chip--info", text: "2-min = full credit" }, [], doc),
+          ],
+          doc
+        ),
+        el(
+          "p",
+          {
+            className: "muted-copy",
+            text: "Keep showing up with your 2-minute starters this week to protect your rhythm with zero penalty.",
+          },
+          [],
+          doc
+        ),
+      ],
+      doc
+    );
+  }
+
+  return null;
 }
 
 function renderHardTaskCard(hardTask, tone, nowMs, actions, openHelp, doc) {
@@ -355,14 +675,17 @@ function renderHardTaskCard(hardTask, tone, nowMs, actions, openHelp, doc) {
   );
 }
 
-function renderDueMeasurementPrompts(dueList, localDate, actions, doc) {
+function renderDueMeasurementCards(dueList, localDate, actions, doc) {
   if (!Array.isArray(dueList) || dueList.length === 0) {
     return null;
   }
-  const rows = dueList.map((dm) => {
+  const rows = dueList.map((dm, idx) => {
+    const safeMetricId = String(dm.metric_id || idx).replace(/[^a-zA-Z0-9_-]/g, "");
+    const inputId = `today-due-metric-${safeMetricId}-${idx}`;
     const valInput = el(
       "input",
       {
+        id: inputId,
         type: "number",
         step: "any",
         required: true,
@@ -436,8 +759,94 @@ function renderMissTwiceBadge(act, doc) {
   return null;
 }
 
+function renderHabitMetadataBadges(act, localDate, doc) {
+  const badges = [];
+  if (act.phase_title) {
+    badges.push(el("span", { className: "badge-chip", text: act.phase_title }, [], doc));
+  }
+  if (act.urgency_state) {
+    const urg = formatUrgencyBadge(
+      act.urgency_state,
+      act.days_left_in_window,
+      act.unrecoverable_misses
+    );
+    badges.push(el("span", { className: urg.badgeClass, text: urg.label }, [], doc));
+  }
+  const mode = act.schedule_mode || "fixed_days";
+  if (mode !== "fixed_days") {
+    const winDone = Math.max(0, Math.round(Number(act.window_done ?? 0)));
+    const winTarget = Math.max(
+      1,
+      Math.round(Number(act.window_target ?? act.frequency_target ?? 1))
+    );
+    badges.push(
+      el(
+        "span",
+        { className: "badge-chip tabular-nums", text: `${winDone}/${winTarget} window` },
+        [],
+        doc
+      )
+    );
+  }
+  if (
+    typeof act.recovery_until_date === "string" &&
+    act.recovery_until_date &&
+    (!localDate || act.recovery_until_date >= localDate)
+  ) {
+    badges.push(
+      el("span", { className: "badge-chip badge-chip--info", text: "Recovery" }, [], doc)
+    );
+  }
+  if (Number(act.identity_votes_total ?? 0) > 0) {
+    badges.push(
+      el(
+        "span",
+        {
+          className: "badge-chip tabular-nums",
+          text: `${Math.round(Number(act.identity_votes_total))} reps`,
+        },
+        [],
+        doc
+      )
+    );
+  }
+  const missTwice = renderMissTwiceBadge(act, doc);
+  if (missTwice) {
+    badges.push(missTwice);
+  }
+  return badges;
+}
+
+function renderIfThenCallout(act, doc) {
+  const plans = Array.isArray(act.surfaced_if_then_plans) ? act.surfaced_if_then_plans : [];
+  const valid = plans.filter((p) => p && (p.trigger || p.action));
+  if (valid.length === 0) {
+    return null;
+  }
+  return el(
+    "div",
+    { className: "if-then-callout", role: "note" },
+    [
+      el("strong", { className: "if-then-callout__label", text: "Backup plan" }, [], doc),
+      ...valid.map((plan) =>
+        el(
+          "p",
+          {
+            className: "if-then-callout__rule",
+            text: `If ${plan.trigger || "plans shift"} \u2192 ${plan.action || "use 2-min starter"}`,
+          },
+          [],
+          doc
+        )
+      ),
+    ],
+    doc
+  );
+}
+
 function renderBuildCueLine(act, doc) {
   const segments = [
+    act.schedule_mode && act.schedule_mode !== "fixed_days" ? formatScheduleSummary(act) : "",
     act.cue_time ? `Cue ${act.cue_time}` : "",
     act.cue_location ? String(act.cue_location) : "",
     act.stack_after_label ? `After ${act.stack_after_label}` : "",
@@ -494,8 +903,10 @@ function renderCheerStripCard(recentCheers, doc) {
 function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions, doc) {
   const kind = act.kind || "duration";
   const color = act.category_color || "#6C9E78";
+  const categoryId = act.category_id ?? null;
   const activeStartIso = activeTimers && activeTimers[act.activity_id];
-  const missTwiceBadge = renderMissTwiceBadge(act, doc);
+  const metaBadges = renderHabitMetadataBadges(act, localDate, doc);
+  const ifThenCallout = renderIfThenCallout(act, doc);
 
   if (kind === "avoid") {
     const outcomeBadge =
@@ -523,7 +934,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
 
     return el(
       "article",
-      { className: "card activity-card" },
+      { className: "card activity-card", dataset: { activityId: act.activity_id || "" } },
       [
         el(
           "div",
@@ -533,7 +944,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
             el(
               "div",
               { className: "top-bar__badges" },
-              [missTwiceBadge, keptRatioBadge, el("span", { className: badgeClass, text: outcomeBadge }, [], doc)],
+              [...metaBadges, keptRatioBadge, el("span", { className: badgeClass, text: outcomeBadge }, [], doc)],
               doc
             ),
           ],
@@ -542,6 +953,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
         act.friction_plan
           ? el("p", { className: "activity-cue muted-copy", text: `Swap: ${act.friction_plan}` }, [], doc)
           : null,
+        ifThenCallout,
         el(
           "div",
           { className: "pill-row" },
@@ -556,7 +968,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
                   click: () =>
                     actions?.onQuickLog?.({
                       activity_id: act.activity_id,
-                      category_id: act.category_id,
+                      category_id: categoryId,
                       minutes: 0,
                       outcome: "kept",
                       local_date: localDate,
@@ -578,7 +990,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
                   click: () =>
                     actions?.onQuickLog?.({
                       activity_id: act.activity_id,
-                      category_id: act.category_id,
+                      category_id: categoryId,
                       minutes: 0,
                       outcome: "slip",
                       local_date: localDate,
@@ -604,6 +1016,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
     const target = Math.max(1, Number(act.daily_target || 1));
     const countLogged = Number(act.logged_today_count || (act.is_met_today ? target : 0));
     const pct = Math.min(100, Math.round((countLogged / target) * 100));
+    const unitSuffix = act.target_unit ? ` ${act.target_unit}` : "";
     const pills = [
       el(
         "button",
@@ -615,7 +1028,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
             click: () =>
               actions?.onQuickLog?.({
                 activity_id: act.activity_id,
-                category_id: act.category_id,
+                category_id: categoryId,
                 minutes: 0,
                 count_value: 1,
                 outcome: "done",
@@ -641,7 +1054,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
               click: () =>
                 actions?.onQuickLog?.({
                   activity_id: act.activity_id,
-                  category_id: act.category_id,
+                  category_id: categoryId,
                   minutes: 2,
                   outcome: "minimum",
                   local_date: localDate,
@@ -658,7 +1071,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
 
     return el(
       "article",
-      { className: "card activity-card" },
+      { className: "card activity-card", dataset: { activityId: act.activity_id || "" } },
       [
         el(
           "div",
@@ -670,7 +1083,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
                 className: "activity-title tabular-nums",
                 text:
                   kind === "count"
-                    ? `${act.title} — ${countLogged} / ${target}`
+                    ? `${act.title} — ${countLogged} / ${target}${unitSuffix}`
                     : act.title,
               },
               [],
@@ -680,7 +1093,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
               "div",
               { className: "top-bar__badges" },
               [
-                missTwiceBadge,
+                ...metaBadges,
                 el(
                   "span",
                   { className: "activity-pct tabular-nums", text: act.is_met_today ? "Done" : formatPercent(pct) },
@@ -694,6 +1107,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
           doc
         ),
         cueLine,
+        ifThenCallout,
         renderProgressBar({ value: countLogged, max: target, color }, doc),
         el("div", { className: "pill-row" }, pills, doc),
       ],
@@ -721,7 +1135,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
           click: () =>
             actions?.onQuickLog?.({
               activity_id: act.activity_id,
-              category_id: act.category_id,
+              category_id: categoryId,
               minutes: Number(inc),
               outcome: "logged",
               local_date: localDate,
@@ -746,7 +1160,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
           click: () =>
             actions?.onQuickLog?.({
               activity_id: act.activity_id,
-              category_id: act.category_id,
+              category_id: categoryId,
               minutes: remainingMin,
               outcome: "done",
               local_date: localDate,
@@ -773,7 +1187,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
             click: () =>
               actions?.onQuickLog?.({
                 activity_id: act.activity_id,
-                category_id: act.category_id,
+                category_id: categoryId,
                 minutes: 2,
                 outcome: "minimum",
                 local_date: localDate,
@@ -849,7 +1263,7 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
 
   return el(
     "article",
-    { className: "card activity-card" },
+    { className: "card activity-card", dataset: { activityId: act.activity_id || "" } },
     [
       el(
         "div",
@@ -867,13 +1281,17 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
           el(
             "div",
             { className: "top-bar__badges" },
-            [missTwiceBadge, el("span", { className: "activity-pct tabular-nums", text: formatPercent(pct) }, [], doc)],
+            [
+              ...metaBadges,
+              el("span", { className: "activity-pct tabular-nums", text: formatPercent(pct) }, [], doc),
+            ],
             doc
           ),
         ],
         doc
       ),
       cueLine,
+      ifThenCallout,
       renderProgressBar({ value: loggedMin, max: targetMin, color }, doc),
       el("div", { className: "pill-row" }, pills, doc),
     ],
@@ -881,12 +1299,42 @@ function renderActivityQuickLogCard(act, localDate, activeTimers, nowMs, actions
   );
 }
 
-function renderTasksCard(today, categories, actions, openHelp, includeHardTaskTip, doc) {
+function groupActivitiesByObjective(activities, goalTitleMap) {
+  const goalGroups = new Map();
+  const general = [];
+  for (const act of activities) {
+    if (!act) continue;
+    if (act.goal_id) {
+      if (!goalGroups.has(act.goal_id)) {
+        goalGroups.set(act.goal_id, {
+          goalId: act.goal_id,
+          title: goalTitleMap.get(act.goal_id) || "Objective",
+          items: [],
+        });
+      }
+      goalGroups.get(act.goal_id).items.push(act);
+    } else {
+      general.push(act);
+    }
+  }
+  const ordered = [...goalGroups.values()];
+  if (general.length > 0) {
+    ordered.push({
+      goalId: null,
+      title: "General habits",
+      items: general,
+    });
+  }
+  return ordered;
+}
+
+function renderTasksCard(today, categories, activeGoals, goalTitleMap, actions, openHelp, includeHardTaskTip, doc) {
   const tasks = Array.isArray(today.tasks) ? today.tasks : [];
   const localDate = today.local_date || "2026-11-22";
 
   const rows = tasks.map((task) => {
     const isDone = task.status === "done";
+    const isOverdue = !isDone && typeof task.due_date === "string" && task.due_date && task.due_date < localDate;
     const titleChildren = [
       el(
         "span",
@@ -895,6 +1343,20 @@ function renderTasksCard(today, categories, actions, openHelp, includeHardTaskTi
         doc
       ),
     ];
+    if (task.phase_label) {
+      titleChildren.push(
+        el("span", { className: "badge-chip", text: task.phase_label }, [], doc)
+      );
+    } else if (task.goal_id && goalTitleMap.has(task.goal_id)) {
+      titleChildren.push(
+        el("span", { className: "badge-chip", text: goalTitleMap.get(task.goal_id) }, [], doc)
+      );
+    }
+    if (isOverdue) {
+      titleChildren.push(
+        el("span", { className: "badge-chip badge-chip--danger", text: "Overdue" }, [], doc)
+      );
+    }
     if (task.sender_name) {
       titleChildren.push(
         el("span", { className: "sender-pill", text: `from ${task.sender_name}` }, [], doc)
@@ -1000,15 +1462,14 @@ function renderTasksCard(today, categories, actions, openHelp, includeHardTaskTi
     );
   });
 
-  const rawCatList =
-    Array.isArray(categories) && categories.length > 0
-      ? categories
-      : (today.pace?.categories || []).map((c) => ({
-          category_id: c.category_id,
-          name: c.name,
-          archived: Boolean(c.archived),
-        }));
-  const catList = rawCatList.filter((c) => c && c.category_id && !c.archived);
+  const catList = (Array.isArray(categories) ? categories : []).filter(
+    (c) => c && c.category_id && !c.archived
+  );
+  const goalList = (Array.isArray(activeGoals) ? activeGoals : []).filter(
+    (g) => g && g.goal_id && g.status !== "archived"
+  );
+  const defaultCatVal = catList[0]?.category_id || "";
+  const defaultGoalVal = !defaultCatVal && goalList.length > 0 ? goalList[0].goal_id : "";
 
   const titleInput = el(
     "input",
@@ -1016,7 +1477,7 @@ function renderTasksCard(today, categories, actions, openHelp, includeHardTaskTi
       id: "today-task-title",
       type: "text",
       className: "text-input",
-      placeholder: "Add a task (category required)",
+      placeholder: "Add a task (link an objective or life area)",
       required: true,
       ariaLabel: "New task title",
     },
@@ -1028,11 +1489,41 @@ function renderTasksCard(today, categories, actions, openHelp, includeHardTaskTi
     {
       id: "today-task-category",
       className: "select-input",
-      required: true,
-      value: catList[0]?.category_id || "",
-      ariaLabel: "Task category",
+      value: defaultCatVal,
+      ariaLabel: "Task life area (optional)",
     },
-    catList.map((c) => el("option", { value: c.category_id, text: c.name }, [], doc)),
+    [
+      el("option", { value: "", text: "No life area (optional)", selected: defaultCatVal === "" }, [], doc),
+      ...catList.map((c) =>
+        el(
+          "option",
+          { value: c.category_id, text: c.name, selected: c.category_id === defaultCatVal },
+          [],
+          doc
+        )
+      ),
+    ],
+    doc
+  );
+  const goalSelect = el(
+    "select",
+    {
+      id: "today-task-goal",
+      className: "select-input",
+      value: defaultGoalVal,
+      ariaLabel: "Task objective (optional)",
+    },
+    [
+      el("option", { value: "", text: "No objective (optional)", selected: defaultGoalVal === "" }, [], doc),
+      ...goalList.map((g) =>
+        el(
+          "option",
+          { value: g.goal_id, text: g.title || g.goal_id, selected: g.goal_id === defaultGoalVal },
+          [],
+          doc
+        )
+      ),
+    ],
     doc
   );
   const minInput = el(
@@ -1069,6 +1560,12 @@ function renderTasksCard(today, categories, actions, openHelp, includeHardTaskTi
     [],
     doc
   );
+  const formNote = el(
+    "p",
+    { className: "caption-copy", text: "", hidden: true },
+    [],
+    doc
+  );
 
   const addForm = el(
     "form",
@@ -1078,10 +1575,19 @@ function renderTasksCard(today, categories, actions, openHelp, includeHardTaskTi
         submit: (e) => {
           e.preventDefault();
           const trimmed = titleInput.value.trim();
-          if (!trimmed || !catSelect.value) return;
+          const chosenCat = catSelect.value || null;
+          const chosenGoal = goalSelect.value || null;
+          if (!trimmed) return;
+          if (!chosenCat && !chosenGoal) {
+            formNote.textContent = "Choose an objective or a life area to attach this task.";
+            formNote.hidden = false;
+            return;
+          }
+          formNote.hidden = true;
           actions?.onCreateTask?.({
             title: trimmed,
-            category_id: catSelect.value,
+            category_id: chosenCat,
+            goal_id: chosenGoal,
             planned_date: localDate,
             due_date: localDate,
             estimated_minutes: Math.max(5, Number(minInput.value) || 30),
@@ -1093,17 +1599,18 @@ function renderTasksCard(today, categories, actions, openHelp, includeHardTaskTi
     },
     [
       titleInput,
+      el("div", { className: "form-row" }, [goalSelect, catSelect], doc),
       el(
         "div",
         { className: "form-row" },
         [
-          catSelect,
           minInput,
           hardToggle,
           el("button", { type: "submit", className: "pill-btn pill-btn--primary", text: "Add task" }, [], doc),
         ],
         doc
       ),
+      formNote,
     ],
     doc
   );
@@ -1175,7 +1682,7 @@ function renderConsistencyCards(activities, doc) {
       );
     });
 
-    const targetWeekMin = (Number(act.daily_target || 0) * Number(c7.days_due || 7));
+    const targetWeekMin = Number(act.daily_target || 0) * Number(c7.days_due || 7);
     const loggedWeekMin =
       c7.logged_minutes !== undefined
         ? Number(c7.logged_minutes)
@@ -1262,31 +1769,52 @@ export function renderTodayView(
   const tone =
     state?.user?.tone || state?.meData?.user?.tone || today.user?.tone || "balanced";
   const activities = Array.isArray(today.activities) ? today.activities : [];
-  const categories =
-    (state?.meData?.categories?.length ? state.meData.categories : null) ||
-    (state?.planData?.categories?.length ? state.planData.categories : null) ||
-    [];
+  const tasks = Array.isArray(today.tasks) ? today.tasks : [];
+  const categories = state?.meData?.categories?.length ? state.meData.categories : [];
+  const activeGoals = (Array.isArray(state?.goalsData?.goals) ? state.goalsData.goals : [])
+    .map((item) => item?.goal || item)
+    .filter((g) => g && g.goal_id && g.status !== "archived");
+  const goalTitleMap = buildGoalTitleMap(today, state);
+  const groupedHabits = groupActivitiesByObjective(activities, goalTitleMap);
 
-  const primaryCol = [
-    renderHardTaskCard(today.hard_task, tone, nowMs, actions, openHelp, doc),
-    renderDueMeasurementPrompts(today.due_measurements, today.local_date, actions, doc),
-    el(
-      "div",
-      { className: "heading-with-tip" },
-      [
-        el("h2", { className: "section-heading", text: "Quick log" }, [], doc),
-        renderHelpTip("quick-logging", { onOpenArticle: openHelp }, doc),
-      ],
-      doc
-    ),
-    ...(activities.length > 0
-      ? activities.map((act) =>
-          renderActivityQuickLogCard(
-            act,
-            today.local_date,
-            state?.activeActivityTimers,
-            nowMs,
-            actions,
+  const habitNodes =
+    groupedHabits.length > 0
+      ? groupedHabits.map((group) =>
+          el(
+            "section",
+            {
+              className: "habit-group",
+              dataset: { goalGroup: group.goalId || "general" },
+            },
+            [
+              el(
+                "div",
+                { className: "habit-group__header" },
+                [
+                  el("span", { className: "habit-group__title", text: group.title }, [], doc),
+                  el(
+                    "span",
+                    {
+                      className: "caption-copy tabular-nums",
+                      text: `${group.items.length} ${group.items.length === 1 ? "habit" : "habits"}`,
+                    },
+                    [],
+                    doc
+                  ),
+                ],
+                doc
+              ),
+              ...group.items.map((act) =>
+                renderActivityQuickLogCard(
+                  act,
+                  today.local_date,
+                  state?.activeActivityTimers,
+                  nowMs,
+                  actions,
+                  doc
+                )
+              ),
+            ],
             doc
           )
         )
@@ -1299,20 +1827,66 @@ export function renderTodayView(
                 "p",
                 {
                   className: "muted-copy",
-                  text: "No activities scheduled yet. Create your first activity in the Plan tab.",
+                  text: "No habits scheduled yet. Launch the Objective Wizard to turn your first goal into daily habits.",
                 },
                 [],
+                doc
+              ),
+              el(
+                "div",
+                { className: "pill-row" },
+                [
+                  el(
+                    "button",
+                    {
+                      type: "button",
+                      className: "pill-btn pill-btn--primary",
+                      text: "Create your first objective",
+                      on: {
+                        click: (evt) =>
+                          actions?.onOpenWizard?.({ triggerEl: evt.currentTarget }),
+                      },
+                    },
+                    [],
+                    doc
+                  ),
+                ],
                 doc
               ),
             ],
             doc
           ),
-        ]),
+        ];
+
+  const primaryCol = [
+    renderDueCheckinsBanner(today.due_checkpoints, actions, doc),
+    renderDriftRecoveryBanner(today, activities, actions, doc),
+    renderHardTaskCard(today.hard_task, tone, nowMs, actions, openHelp, doc),
+    renderDueMeasurementCards(today.due_measurements, today.local_date, actions, doc),
+    el(
+      "div",
+      { className: "heading-with-tip" },
+      [
+        el("h2", { className: "section-heading", text: "Today's habits" }, [], doc),
+        renderHelpTip("quick-logging", { onOpenArticle: openHelp }, doc),
+      ],
+      doc
+    ),
+    ...habitNodes,
   ];
 
   const secondaryCol = [
     renderCheerStripCard(today.recent_cheers, doc),
-    renderTasksCard(today, categories, actions, openHelp, !today.hard_task, doc),
+    renderTasksCard(
+      today,
+      categories,
+      activeGoals,
+      goalTitleMap,
+      actions,
+      openHelp,
+      !today.hard_task,
+      doc
+    ),
     ...renderConsistencyCards(activities, doc),
   ];
 
@@ -1321,7 +1895,7 @@ export function renderTodayView(
       "div",
       { className: "today-grid" },
       [
-        renderPaceHeroCard(today, tone, actions, openHelp, doc),
+        renderExecutionRealityHeroCard(today, activities, tasks, actions, openHelp, doc),
         el("div", { className: "today-col-primary" }, primaryCol, doc),
         el("div", { className: "today-col-secondary" }, secondaryCol, doc),
       ],

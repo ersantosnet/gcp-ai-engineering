@@ -24,6 +24,7 @@ from stride.clock import Clock, parse_iso_date, parse_utc_timestamp, validate_ti
 from stride.models import (
     ALL_POSTPONE_REASON_CODES,
     Activity,
+    HabitMonthRollup,
     PersonalRecordsSummary,
     PostponeReasonBreakdownItem,
     ScoreEvent,
@@ -41,6 +42,7 @@ from stride.storage.base import StrideRepository
 
 POINTS_PER_LEVEL: int = 250
 CHECK_ACTIVITY_POINTS: int = 15
+CHECKPOINT_COMPLETE_POINTS: int = 15
 MINIMUM_VERSION_CHECK_POINTS: int = 2
 STANDARD_TASK_POINTS: int = 10
 HARD_TASK_BONUS_POINTS: int = 10
@@ -137,7 +139,11 @@ def _compute_day_ledger_and_deserved_state(
     standing_by_act: dict[str, int] = defaultdict(int)
     standing_bonus = 0
     for ev in events_on_day:
-        if ev.source_task_id is not None or ev.reason in TASK_POINT_REASONS:
+        if (
+            ev.source_task_id is not None
+            or ev.reason in TASK_POINT_REASONS
+            or ev.reason == "checkpoint_complete"
+        ):
             continue
         if ev.reason == "all_due_met_bonus" or (
             ev.reason == "undo_reversal" and ev.source_entry_id is None
@@ -508,6 +514,25 @@ def award_task_completion_points(
     return awarded
 
 
+def award_checkpoint_completion_points(
+    user_id: str,
+    checkpoint_id: str,
+    local_date: str,
+    now_iso: str,
+) -> ScoreEvent:
+    """Constructs the `+15` `checkpoint_complete` `ScoreEvent` for atomic checkpoint persistence."""
+    return ScoreEvent(
+        event_id=next_monotonic_id("pts"),
+        user_id=user_id,
+        local_date=local_date,
+        points=CHECKPOINT_COMPLETE_POINTS,
+        reason="checkpoint_complete",
+        source_entry_id=checkpoint_id,
+        source_task_id=None,
+        created_at=now_iso,
+    )
+
+
 def compute_personal_records(
     repo: StrideRepository,
     clock: Clock,
@@ -516,6 +541,7 @@ def compute_personal_records(
     today_local: str | None = None,
     score_events: Sequence[ScoreEvent] | None = None,
     active_entries: Sequence[TimeEntry] | None = None,
+    month_rollups: Sequence[HabitMonthRollup] | None = None,
     all_activities: Sequence[Activity] | None = None,
     tasks: Sequence[Task] | None = None,
 ) -> PersonalRecordsSummary:
@@ -526,10 +552,15 @@ def compute_personal_records(
     resolved_events = (
         score_events if score_events is not None else repo.list_score_events(user.user_id)
     )
-    resolved_entries = (
-        active_entries
-        if active_entries is not None
-        else repo.list_time_entries(user.user_id, include_undone=False)
+    use_rollups = month_rollups is not None and active_entries is None
+    resolved_entries: Sequence[TimeEntry] = (
+        ()
+        if use_rollups
+        else (
+            active_entries
+            if active_entries is not None
+            else repo.list_time_entries(user.user_id, include_undone=False)
+        )
     )
     resolved_all_activities = (
         all_activities
@@ -556,50 +587,87 @@ def compute_personal_records(
         week_totals[mon] += pts
     best_week_points = max([0, *week_totals.values()])
 
-    # Single-pass pre-indexing of `resolved_entries` by `(activity_id, local_date)`
+    # Single-pass pre-indexing of `resolved_entries` or `month_rollups` by `(activity_id, local_date)`
     act_week_minutes: dict[tuple[str, date], int] = defaultdict(int)
     per_act_day: dict[str, dict[str, list[int]]] = {
         a.activity_id: {} for a in resolved_all_activities
     }
     min_engagement_iso: str | None = None
+    has_activity_history = False
 
-    for entry in resolved_entries:
-        d_iso = entry.local_date
-        if min_engagement_iso is None or d_iso < min_engagement_iso:
-            min_engagement_iso = d_iso
-        aid = entry.activity_id
-        if aid is None:
-            continue
-        mins = int(entry.minutes)
-        if mins > 0:
-            mon = monday_cache.get(d_iso)
-            if mon is None:
-                dt = date.fromisoformat(d_iso)
-                mon = dt - timedelta(days=dt.weekday())
-                monday_cache[d_iso] = mon
-            act_week_minutes[(aid, mon)] += mins
-        day_map = per_act_day.get(aid)
-        if day_map is None:
-            continue
-        out = entry.outcome
-        cv = int(entry.count_value)
-        cnt_inc = cv if cv > 0 else (1 if out == "done" else 0)
-        flags = 0
-        if out == "slip":
-            flags |= 1
-        elif out == "kept":
-            flags |= 2
-        elif out == "minimum":
-            flags |= 4
-        if out in ("done", "logged") or (out != "minimum" and (cv >= 1 or mins >= 1)):
-            flags |= 8
-        rec = day_map.get(d_iso)
-        if rec is None:
-            day_map[d_iso] = [mins, cnt_inc, flags]
-        else:
-            rec[0] += mins
-            rec[1] += cnt_inc
-            rec[2] |= flags
+    if use_rollups and month_rollups is not None:
+        for rollup in month_rollups:
+            aid = rollup.activity_id
+            day_map = per_act_day.get(aid)
+            for d_iso, summary in rollup.days.items():
+                has_activity_history = True
+                if min_engagement_iso is None or d_iso < min_engagement_iso:
+                    min_engagement_iso = d_iso
+                mins = int(summary.logged_minutes)
+                if mins > 0:
+                    mon = monday_cache.get(d_iso)
+                    if mon is None:
+                        dt = date.fromisoformat(d_iso)
+                        mon = dt - timedelta(days=dt.weekday())
+                        monday_cache[d_iso] = mon
+                    act_week_minutes[(aid, mon)] += mins
+                if day_map is None:
+                    continue
+                flags = 0
+                if summary.has_slip:
+                    flags |= 1
+                if summary.has_kept:
+                    flags |= 2
+                if summary.has_minimum:
+                    flags |= 4
+                if summary.has_done or summary.is_met:
+                    flags |= 8
+                rec = day_map.get(d_iso)
+                if rec is None:
+                    day_map[d_iso] = [mins, int(summary.logged_count), flags]
+                else:
+                    rec[0] += mins
+                    rec[1] += int(summary.logged_count)
+                    rec[2] |= flags
+    else:
+        for entry in resolved_entries:
+            has_activity_history = True
+            d_iso = entry.local_date
+            if min_engagement_iso is None or d_iso < min_engagement_iso:
+                min_engagement_iso = d_iso
+            aid = entry.activity_id
+            if aid is None:
+                continue
+            mins = int(entry.minutes)
+            if mins > 0:
+                mon = monday_cache.get(d_iso)
+                if mon is None:
+                    dt = date.fromisoformat(d_iso)
+                    mon = dt - timedelta(days=dt.weekday())
+                    monday_cache[d_iso] = mon
+                act_week_minutes[(aid, mon)] += mins
+            day_map = per_act_day.get(aid)
+            if day_map is None:
+                continue
+            out = entry.outcome
+            cv = int(entry.count_value)
+            cnt_inc = cv if cv > 0 else (1 if out == "done" else 0)
+            flags = 0
+            if out == "slip":
+                flags |= 1
+            elif out == "kept":
+                flags |= 2
+            elif out == "minimum":
+                flags |= 4
+            if out in ("done", "logged") or (out != "minimum" and (cv >= 1 or mins >= 1)):
+                flags |= 8
+            rec = day_map.get(d_iso)
+            if rec is None:
+                day_map[d_iso] = [mins, cnt_inc, flags]
+            else:
+                rec[0] += mins
+                rec[1] += cnt_inc
+                rec[2] |= flags
 
     # PR 4: Most logged minutes in an ISO week for a single activity
     most_weekly_activity_minutes = max([0, *act_week_minutes.values()])
@@ -754,7 +822,7 @@ def compute_personal_records(
                             elif idx < last_idx or any_slip:
                                 run = 0
 
-                    if resolved_entries:
+                    if has_activity_history:
                         disc_start = max(today_dt - timedelta(days=365), earliest_active)
                         disc_idx0 = (disc_start - earliest_active).days
                         for idx in range(disc_idx0, act_span):
