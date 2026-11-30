@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Unified Contract, Protocol, Sidecar & Capstone Verifier (`data/verify_all_harness_lessons.py`).
 
 Verifies:
@@ -17,13 +16,11 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import re
 import socket
 import subprocess
 import sys
-import time
-import urllib.request
+from pathlib import Path
 
 WORKSHOP_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = WORKSHOP_ROOT.parent.parent
@@ -46,8 +43,8 @@ except ImportError:
 from google.adk.tools.skill_toolset import SkillToolset
 from shared_harness_lab import (
     CUSTOMIZATION_DOT_DIRS,
-    ModelCandidateRun,
     SUBAGENT_MODEL_TIERS,
+    ModelCandidateRun,
     classify_customization_path,
     evaluate_best_of_n_candidates,
     recommend_antigravity_best_of_n_pattern,
@@ -58,7 +55,7 @@ from shared_harness_lab import (
 NATIVE_ALERT_RE = re.compile(r"\b(?:window\.)?(?:alert|confirm|prompt)\s*\(")
 INTERNAL_LEAK_RE = re.compile(
     r"(\bjetski\b|(?<![a-zA-Z0-9])_agents\b|(?<![a-zA-Z0-9])_agent\b|\bgoogle3\b|\bpiper\b|\bcitc\b|\bg3doc\b)",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -77,7 +74,13 @@ def verify_skills() -> None:
         REPO_ROOT / ".gemini" / "skills" / "repo-notebook-creator",
         REPO_ROOT / ".gemini" / "skills" / "wget-url-extractor",
     ]
-    all_targets = [*skill_dirs, *workspace_skills]
+    present_workspace_skills: list[Path] = []
+    for sdir in workspace_skills:
+        if sdir.is_dir():
+            present_workspace_skills.append(sdir)
+        else:
+            print(f"[SKIP] Private workspace skill absent in clean clone: {sdir.relative_to(REPO_ROOT)}")
+    all_targets = [*skill_dirs, *present_workspace_skills]
     for sdir in all_targets:
         rep = validate_skill_directory(sdir)
         assert rep.valid, f"Skill validation failed for {sdir}: {rep.errors}"
@@ -97,11 +100,17 @@ def verify_skills() -> None:
     # Verify ADK SkillToolset integration across harness_pack/skills and .gemini/skills
     loaded_skills = load_skills_from_dir(skills_root)
     assert len(loaded_skills) == 3, f"ADK load_skills_from_dir loaded {len(loaded_skills)} skills"
-    ws_loaded = load_skills_from_dir(REPO_ROOT / ".gemini" / "skills")
-    ws_names = {s.name for s in ws_loaded}
-    assert {"repo-notebook-creator", "wget-url-extractor"}.issubset(ws_names), (
-        f"Expected workspace skills in ADK loader, got {sorted(ws_names)}"
-    )
+    gemini_skills_dir = REPO_ROOT / ".gemini" / "skills"
+    present_ws_names = {sdir.name for sdir in present_workspace_skills}
+    if gemini_skills_dir.is_dir() and present_ws_names:
+        ws_loaded = load_skills_from_dir(gemini_skills_dir)
+        ws_names = {s.name for s in ws_loaded}
+        assert present_ws_names.issubset(ws_names), (
+            f"Expected workspace skills in ADK loader, got {sorted(ws_names)}"
+        )
+    else:
+        print("[SKIP] Private .gemini/skills ADK SkillToolset check skipped (absent in clean clone).")
+        ws_loaded = []
     toolset = SkillToolset(skills=[*loaded_skills, *ws_loaded])
     assert toolset is not None
     print(f"[PASS] 1. Verified {len(all_targets)} SKILL.md bundles, zip-bomb rules, scripts & ADK SkillToolset.")

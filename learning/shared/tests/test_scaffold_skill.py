@@ -159,8 +159,7 @@ def test_scaffold_notebook_all_five_profiles(tmp_path, profile, rel_path, groups
 
     # Linter check on learning-* profiles
     if profile.startswith("learning-"):
-        authoring = tmp_path / "learning" / ".authoring" / nb_path.parent.name / f"{nb_path.stem}.py"
-        assert authoring.is_file()
+        assert not (tmp_path / "learning" / ".authoring").exists()
         rep = lint_notebooks.Report()
         lint_notebooks.lint_notebook(nb_path, rep, allow_unexecuted=True, forbidden=[])
         assert rep.errors == [], "\n".join(rep.errors)

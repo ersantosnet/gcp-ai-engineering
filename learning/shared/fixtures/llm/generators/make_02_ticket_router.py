@@ -15,7 +15,7 @@ router, *not* a real model output; each record says so in its ``note`` field and
 * lognormal latency (median ≈ 0.8 s) with a 2 % slow tail; tokens estimated with ``approx_tokens``.
 
 The dataset code is imported from ``02-supervised-learning/challenges/solutions/ticket_router_data.py``.
-When the (git-ignored) percent source ``.authoring/02-supervised-learning/06_supervised_learning_for_ai_engineers.py``
+When the tracked notebook ``02-supervised-learning/06_supervised_learning_for_ai_engineers.ipynb``
 exists, it is also checked against the notebook's own dataset cell, so the notebook's assertion
 "fixture coverage = 100 %" holds by construction. The output is deterministic (fixed seed).
 
@@ -40,7 +40,7 @@ from learnkit.meters import approx_tokens
 HERE = Path(__file__).resolve().parent  # learning/shared/fixtures/llm/generators
 LEARNING = HERE.parents[3]
 FOLDER = LEARNING / "02-supervised-learning"
-NOTEBOOK_SOURCE = LEARNING / ".authoring" / "02-supervised-learning" / "06_supervised_learning_for_ai_engineers.py"
+NOTEBOOK_SOURCE = FOLDER / "06_supervised_learning_for_ai_engineers.ipynb"
 OUT = LEARNING / "shared" / "fixtures" / "llm" / "02_ticket_router.jsonl"
 sys.path.insert(0, str(FOLDER / "challenges" / "solutions"))
 
@@ -54,16 +54,13 @@ P_FENCED = 0.04
 
 
 def notebook_dataset_cell() -> str:
-    """Source of the percent-format cell that defines make_router_dataset in the notebook source."""
-    text = NOTEBOOK_SOURCE.read_text(encoding="utf-8")
-    cells, current = [], []
-    for line in text.splitlines():
-        if line.startswith("# %%"):
-            cells.append("\n".join(current))
-            current = []
-        else:
-            current.append(line)
-    cells.append("\n".join(current))
+    """Source of the code cell that defines make_router_dataset in the tracked notebook."""
+    nb = json.loads(NOTEBOOK_SOURCE.read_text(encoding="utf-8"))
+    cells = [
+        "".join(c["source"]) if isinstance(c["source"], list) else str(c["source"])
+        for c in nb.get("cells", [])
+        if c.get("cell_type") == "code"
+    ]
     matches = [c for c in cells if "def make_router_dataset(" in c]
     if len(matches) != 1:
         raise SystemExit(f"expected exactly one dataset cell in {NOTEBOOK_SOURCE.name}, found {len(matches)}")

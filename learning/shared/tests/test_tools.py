@@ -599,3 +599,154 @@ def test_adv_py2nb_cli_main_forward_and_reverse(tmp_path: Path) -> None:
 
     with pytest.raises(SystemExit):
         py2nb.main([str(src_py), str(src_py), "-o", str(out_ipynb)])
+
+
+def test_scrub_local_paths_strips_abs_and_tilde_prefixes_across_all_output_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import execute_notebooks
+
+    fake_home = tmp_path / "home"
+    fake_repo = fake_home / "workspace" / "project"
+    fake_overlay = fake_home / ".sandbox" / "overlay-mount"
+    fake_repo.mkdir(parents=True)
+    fake_overlay.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(fake_home))
+
+    c = code("x = 1")
+    c.execution_count = 7
+    c.outputs = [
+        nbformat.v4.new_output(
+            "stream",
+            name="stderr",
+            text=f"{fake_repo}/learning/01_demo.py:12: UserWarning: check ~/workspace/project/data/in.csv\n",
+        ),
+        nbformat.v4.new_output(
+            "error",
+            ename="FileNotFoundError",
+            evalue=f"Missing {fake_overlay}/learning/02_demo.py and ~/.sandbox/overlay-mount/cfg.yaml",
+            traceback=[
+                "\x1b[0;32m~/workspace/project/learning/01_demo.py\x1b[0m in <module>()",
+                "\x1b[0;32m~/.sandbox/overlay-mount/learning/02_demo.py\x1b[0m in run()",
+            ],
+        ),
+        nbformat.v4.new_output(
+            "execute_result",
+            execution_count=7,
+            data={
+                "text/plain": f"Saved to {fake_repo}/artifacts/out.png (root={fake_repo})",
+                "text/html": f"<b>{fake_repo}/untouched_html</b>",
+            },
+        ),
+    ]
+    nb = nbformat.v4.new_notebook(cells=[md("# Header"), c])
+
+    hits = execute_notebooks.scrub_local_paths(
+        nb,
+        repo_root=fake_repo,
+        extra_prefixes=[fake_overlay],
+    )
+    assert hits == 8
+    assert nb.cells[1].outputs[0]["text"] == "learning/01_demo.py:12: UserWarning: check data/in.csv\n"
+    assert nb.cells[1].outputs[1]["evalue"] == "Missing learning/02_demo.py and cfg.yaml"
+    assert nb.cells[1].outputs[1]["traceback"] == [
+        "\x1b[0;32mlearning/01_demo.py\x1b[0m in <module>()",
+        "\x1b[0;32mlearning/02_demo.py\x1b[0m in run()",
+    ]
+    assert nb.cells[1].outputs[2]["data"]["text/plain"] == "Saved to artifacts/out.png (root=.)"
+    assert nb.cells[1].outputs[2]["data"]["text/html"] == f"<b>{fake_repo}/untouched_html</b>"
+
+
+def test_scrub_local_paths_leaves_sources_and_execution_counts_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import execute_notebooks
+
+    fake_home = tmp_path / "home"
+    fake_repo = fake_home / "workspace" / "project"
+    fake_repo.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(fake_home))
+
+    md_src = f"# Notes mentioning {fake_repo}/README.md and ~/workspace/project/guide.md"
+    code_src = f'p = "{fake_repo}/learning/01_a.ipynb"\nraise ValueError("boom")'
+    c1 = code(code_src)
+    c1.execution_count = 4
+    c1.outputs = [
+        nbformat.v4.new_output(
+            "error",
+            ename="ValueError",
+            evalue="bad path ~/workspace/project/learning/01_a.ipynb",
+            traceback=[f"\x1b[0;32m{fake_repo}/learning/01_a.ipynb\x1b[0m"],
+        )
+    ]
+    c2 = code("y = 2")
+    c2.execution_count = None
+    nb = nbformat.v4.new_notebook(cells=[md(md_src), c1, c2])
+
+    execute_notebooks.scrub_local_paths(nb, repo_root=fake_repo)
+    assert nb.cells[0].source == md_src
+    assert nb.cells[1].source == code_src
+    assert nb.cells[1].execution_count == 4
+    assert nb.cells[2].source == "y = 2"
+    assert nb.cells[2].execution_count is None
+
+
+def test_execute_notebooks_scrub_only_includes_cloud_starts_no_kernel_and_is_idempotent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import execute_notebooks
+
+    fake_home = tmp_path / "home"
+    fake_prefix = fake_home / "leaked-root"
+    fake_prefix.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(fake_home))
+
+    def _forbid_kernel(*args, **kwargs):
+        raise AssertionError("execute_one must not run during --scrub-only")
+
+    monkeypatch.setattr(execute_notebooks, "execute_one", _forbid_kernel)
+
+    folder = tmp_path / "notebooks" / "01-topic"
+    folder.mkdir(parents=True)
+
+    cpu_cell = code("1 + 1")
+    cpu_cell.execution_count = 1
+    cpu_cell.outputs = [nbformat.v4.new_output("stream", name="stdout", text=f"{fake_prefix}/a/b.py\n")]
+    cpu_nb = _write_notebook(folder / "01_cpu.ipynb", [md("# CPU"), cpu_cell])
+
+    cloud_cell = code("2 + 2")
+    cloud_cell.execution_count = 2
+    cloud_cell.outputs = [
+        nbformat.v4.new_output("execute_result", execution_count=2, data={"text/plain": "~/leaked-root/c/d.sql"})
+    ]
+    cloud_nb = _write_notebook(
+        folder / "07_scale_on_gcp_demo.ipynb",
+        [md("# Cloud"), cloud_cell],
+        learning={"folder": "01", "express": False, "cloud": True},
+    )
+
+    clean_cell = code("3 + 3")
+    clean_cell.execution_count = 3
+    clean_cell.outputs = [nbformat.v4.new_output("stream", name="stdout", text="already clean\n")]
+    clean_nb = _write_notebook(folder / "02_clean.ipynb", [md("# Clean"), clean_cell])
+    clean_bytes_before = clean_nb.read_bytes()
+
+    rc1 = execute_notebooks.main(
+        ["--scrub-only", "--strip-prefix", str(fake_prefix), str(tmp_path / "notebooks")]
+    )
+    assert rc1 == 0
+    assert nbformat.read(cpu_nb, as_version=4).cells[1].outputs[0]["text"] == "a/b.py\n"
+    assert nbformat.read(cloud_nb, as_version=4).cells[1].outputs[0]["data"]["text/plain"] == "c/d.sql"
+    assert clean_nb.read_bytes() == clean_bytes_before
+
+    cpu_bytes_after_first = cpu_nb.read_bytes()
+    cloud_bytes_after_first = cloud_nb.read_bytes()
+    mtime_ns_before = cpu_nb.stat().st_mtime_ns
+
+    rc2 = execute_notebooks.main(
+        ["--scrub-only", "--strip-prefix", str(fake_prefix), str(tmp_path / "notebooks")]
+    )
+    assert rc2 == 0
+    assert cpu_nb.read_bytes() == cpu_bytes_after_first
+    assert cloud_nb.read_bytes() == cloud_bytes_after_first
+    assert cpu_nb.stat().st_mtime_ns == mtime_ns_before

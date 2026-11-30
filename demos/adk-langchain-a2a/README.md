@@ -9,16 +9,16 @@ This production-ready demo showcases **bidirectional cross-framework communicati
 ## 🏗️ Architectural Highlights
 
 1. **Direction 1 (`Google ADK ──[A2A]──> LangChain :8002`):**
-   - **Caller:** [`AdkCustomerOpsCoordinator`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-langchain-a2a/adk_service/agent.py) (`google.adk.agents.LlmAgent`) configured with [`RemoteA2aAgent`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-langchain-a2a/adk_service/agent.py) pointing to `http://127.0.0.1:8002/.well-known/agent-card.json`.
-   - **Callee:** [`LangChainDataSpecialistAgent`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-langchain-a2a/langchain_service/a2a_server.py) wrapped in `LangChainA2aAgentExecutor(AgentExecutor)` on Port `8002`, querying `data/ecommerce_ops.sqlite3` via `@tool` SQL functions (`get_delayed_vip_orders`, `detect_high_defect_products`, `query_ecommerce_sql`).
+   - **Caller:** [`AdkCustomerOpsCoordinator`](adk_service/agent.py) (`google.adk.agents.LlmAgent`) configured with [`RemoteA2aAgent`](adk_service/agent.py) pointing to `http://127.0.0.1:8002/.well-known/agent-card.json`.
+   - **Callee:** [`LangChainDataSpecialistAgent`](langchain_service/a2a_server.py) wrapped in `LangChainA2aAgentExecutor(AgentExecutor)` on Port `8002`, querying `data/ecommerce_ops.sqlite3` via `@tool` SQL functions (`get_delayed_vip_orders`, `detect_high_defect_products`, `query_ecommerce_sql`).
    - **Result:** ADK retrieves delayed/defective VIP orders from LangChain over A2A and applies local ADK corporate SLA compensation rules (`evaluate_refund_and_sla_policy`).
 
 2. **Direction 2 (`LangChain ──[A2A]──> Google ADK :8001`):**
-   - **Caller:** [`LangChainDataSpecialistAgent`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-langchain-a2a/langchain_service/lc_agent.py) equipped with the LangChain `@tool` [`consult_adk_policy_agent_via_a2a`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-langchain-a2a/langchain_service/a2a_client_tool.py).
-   - **Callee:** [`AdkPolicyA2aService`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-langchain-a2a/adk_service/a2a_server.py) exposed as a Starlette A2A microservice on Port `8001` via ADK's `to_a2a(...)` utility.
+   - **Caller:** [`LangChainDataSpecialistAgent`](langchain_service/lc_agent.py) equipped with the LangChain `@tool` [`consult_adk_policy_agent_via_a2a`](langchain_service/a2a_client_tool.py).
+   - **Callee:** [`AdkPolicyA2aService`](adk_service/a2a_server.py) exposed as a Starlette A2A microservice on Port `8001` via ADK's `to_a2a(...)` utility.
    - **Result:** LangChain scans SQLite for high-defect hardware SKUs (`>= 8%` defect rate) and invokes the ADK Policy Server over A2A to issue mandatory supplier restock freezes (`evaluate_supplier_restock_hold`).
 
-3. **Self-Contained Synthetic E-Commerce SQLite Dataset ([`data/seed_data.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-langchain-a2a/data/seed_data.py)):**
+3. **Self-Contained Synthetic E-Commerce SQLite Dataset ([`data/seed_data.py`](data/seed_data.py)):**
    - Deterministically creates `data/ecommerce_ops.sqlite3` (gitignored) with `customers` (8 rows), `products` (6 rows), `orders` (12 rows), and `support_tickets` (8 rows), protected by a strict read-only `SELECT`/`mode=ro` SQL guardrail.
 
 ```mermaid

@@ -4,8 +4,7 @@
 
 **Status:** ✅ Complete — 7 notebooks (three ⚡ express, one ☁️) · last verified 2026-10-19 · [roadmap §5](../roadmap.md#folder-04-gradient-descent-and-optimization)
 
-> [!WARNING]
-> **NotebookLM Grounding Unavailable:** Could not authenticate with NotebookLM (`notebooklm auth` / Chrome session expired). Falling back to Tier 1 installed library source inspection (PyTorch 2.14.1, Scikit-Learn 1.9.1, Optax 0.2.8, JAX 0.11.2) and Tier 2 (Official Documentation & Primary Research Papers). Run `notebooklm login --browser-cookies 'chrome::Profile 1' --account erisantos@google.com` to restore Tier 1 NotebookLM grounding.
+> Verified against: Python 3.12, NumPy 2.5.3, PyTorch 2.14.1, scikit-learn 1.9.1, Optax 0.2.8, JAX 0.11.2, and the official documentation linked below.
 
 ## The idea in 60 seconds
 

@@ -18,7 +18,7 @@ Three naming replies carry realistic formatting quirks (a Markdown code fence, a
 object that forces one repair retry). Latency is lognormal with a 2 % slow tail; tokens use ``approx_tokens``.
 
 The data and prompt code is imported from ``03-unsupervised-learning/challenges/solutions/ai_engineering_data.py``.
-When the (git-ignored) percent source ``.authoring/03-unsupervised-learning/06_unsupervised_learning_for_ai_engineers.py``
+When the tracked notebook ``03-unsupervised-learning/06_unsupervised_learning_for_ai_engineers.ipynb``
 exists, its masking, naming, consolidation, rationale and taxonomy cells are executed and must produce the same
 texts and prompts as the module copy. The generator also checks that the prompts survive 1e-5 embedding noise
 (two seeds), so floating-point differences between machines cannot break the notebook's 100 % coverage
@@ -47,7 +47,7 @@ from learnkit.meters import approx_tokens
 HERE = Path(__file__).resolve().parent  # learning/shared/fixtures/llm/generators
 LEARNING = HERE.parents[3]
 FOLDER = LEARNING / "03-unsupervised-learning"
-NOTEBOOK_SOURCE = LEARNING / ".authoring" / "03-unsupervised-learning" / "06_unsupervised_learning_for_ai_engineers.py"
+NOTEBOOK_SOURCE = FOLDER / "06_unsupervised_learning_for_ai_engineers.ipynb"
 OUT = LEARNING / "shared" / "fixtures" / "llm" / "03_intent_naming.jsonl"
 sys.path.insert(0, str(FOLDER / "challenges" / "solutions"))
 
@@ -173,16 +173,12 @@ TAXONOMY_RULES = [
 
 
 def notebook_cells() -> list[str]:
-    text = NOTEBOOK_SOURCE.read_text(encoding="utf-8")
-    cells, current = [], []
-    for line in text.splitlines():
-        if line.startswith("# %%"):
-            cells.append("\n".join(current))
-            current = []
-        else:
-            current.append(line)
-    cells.append("\n".join(current))
-    return cells
+    nb = json.loads(NOTEBOOK_SOURCE.read_text(encoding="utf-8"))
+    return [
+        "".join(c["source"]) if isinstance(c["source"], list) else str(c["source"])
+        for c in nb.get("cells", [])
+        if c.get("cell_type") == "code"
+    ]
 
 
 def check_notebook_copy(tickets: pd.DataFrame, rationales: pd.DataFrame, examples: list[list[str]], names: list[str],

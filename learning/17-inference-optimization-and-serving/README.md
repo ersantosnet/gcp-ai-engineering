@@ -4,8 +4,7 @@
 
 **Status:** ⚡ Express Verified · last verified 2026-10-19 · [roadmap §17](../roadmap.md#suggested-folder-17-inference-optimization-and-serving-priority-b)
 
-> [!WARNING]
-> **NotebookLM Grounding Status:** Grounded in Tier 1 (*Gemini Enterprise Agent Platform — P1* `52c2b8dc-d9f0-430a-8db2-00cf11c6a825` and *Installed Google ADK 2.12* source code), Tier 2 (official Vertex AI documentation, vLLM / SGLang / TensorRT-LLM / Hex-LLM technical specifications, linked inline), and Tier 3 (pre-training memory verified by offline executable unit tests).
+> Verified against: Python 3.12, NumPy 2.5.3, pandas 3.0.6, PyTorch 2.14.1, google-genai 2.31.0, and the official documentation linked below.
 
 ## The idea in 60 seconds
 

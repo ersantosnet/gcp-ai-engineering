@@ -14,7 +14,7 @@ What it contains (all read from the **committed** ``HEAD`` revision, never from 
 
 Each record: ``{"path", "title", "kind", "n_bytes", "sha256", "text"}``.
 
-Secret hygiene (AGENTS.md §4): every text is scanned for credential-like strings (Google API keys, OAuth tokens,
+Secret hygiene: every text is scanned for credential-like strings (Google API keys, OAuth tokens,
 private keys, service-account e-mails, lab project IDs). Matches are replaced by ``<redacted:NAME>`` and counted in
 the manifest; the committed sources are already public, so this is defense in depth.
 

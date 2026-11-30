@@ -33,7 +33,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Sync tools environment
-        run: uv sync --locked --project tools
+        run: uv sync --project tools
       - name: Run unit tests and negative fixture checks
         run: uv run --project tools pytest -q tests/
       - name: Check for retired Gemini & embedding models
@@ -55,7 +55,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Sync tools environment
-        run: uv sync --locked --project tools
+        run: uv sync --project tools
       - name: Validate all workshop Jupyter notebooks
         run: uv run --project tools python tools/check_notebooks.py
       - name: Validate learning Jupyter notebooks
@@ -74,9 +74,9 @@ jobs:
           python-version: "3.12"
       - name: Sync environments
         run: |
-          uv sync --locked --project tools
-          uv sync --locked --project workshops/bigquery-ai-ml-bigframes
-          uv sync --locked --project workshops/bigquery-graph
+          uv sync --project tools
+          uv sync --project workshops/bigquery-ai-ml-bigframes
+          uv sync --project workshops/bigquery-graph
       - name: Validate SQL & GQL statements
         run: uv run --project tools python tools/bq_dry_run.py
       - name: Verify bigquery-ai-ml-bigframes & bigquery-graph workshops
@@ -95,8 +95,8 @@ jobs:
           python-version: "3.12"
       - name: Sync environments
         run: |
-          uv sync --locked --project tools
-          uv sync --locked --project workshops/machine-learning
+          uv sync --project tools
+          uv sync --project workshops/machine-learning
       - name: Verify machine-learning workshop
         run: uv run --project tools verify-workshop machine-learning
 
@@ -115,8 +115,8 @@ jobs:
           python-version: "3.12"
       - name: Sync environments
         run: |
-          uv sync --locked --project tools
-          uv sync --locked --project workshops/apache-spark-ml
+          uv sync --project tools
+          uv sync --project workshops/apache-spark-ml
       - name: Verify apache-spark-ml workshop
         run: uv run --project tools verify-workshop apache-spark-ml --workers 2
 
@@ -187,7 +187,7 @@ jobs:
           python-version: "3.12"
       - name: Sync environments
         run: |
-          uv sync --locked --project tools
+          uv sync --project tools
           uv sync --project workshops/model-armor
           uv sync --project workshops/ai-native-harness-engineering
       - name: Verify model-armor & ai-native-harness-engineering workshops

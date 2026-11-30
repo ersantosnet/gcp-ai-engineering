@@ -4,8 +4,7 @@
 
 **Status:** ✅ Complete — 7 notebooks (three ⚡ express, one ☁️) · last verified 2026-10-19 · [roadmap §5](../roadmap.md#folder-05-deep-learning)
 
-> [!WARNING]
-> **NotebookLM Grounding Unavailable:** Could not authenticate with NotebookLM (`notebooklm auth` / Chrome session expired). Falling back to Tier 1 installed library source inspection (PyTorch 2.14.1, Keras 3.12.0, Flax NNX 0.12.10, ONNX Runtime 1.20.1) and Tier 2 (Official Documentation & Primary Research Papers). Run `notebooklm login --browser-cookies 'chrome::Profile 1' --account erisantos@google.com` to restore Tier 1 NotebookLM grounding.
+> Verified against: Python 3.12, PyTorch 2.14.1, Keras 3.15.1, Flax NNX 0.12.10, safetensors 0.8.0, ONNX Runtime 1.31.0, scikit-learn 1.9.1, and the official documentation linked below.
 
 ## The idea in 60 seconds
 

@@ -11,12 +11,12 @@ This demo implements a **4-Stage Multi-Agent Book & Technical Article Authoring 
 
 | Stage | ADK Agent Name | ADK Class | State Contract (`output_key` & Tools) | Architectural Responsibility |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | [`blueprint_architect_agent`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/ai_writer_agent/agent.py) | `LlmAgent` | `output_key="manuscript_blueprint"` | Designs the structured Chapter/Section Outline, Target Persona, Mermaid Diagram Plan, and Runnable Python Code Plan. |
-| **2** | [`initial_draft_writer_agent`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/ai_writer_agent/agent.py) | `LlmAgent` | `output_key="current_draft"` + `capture_draft_snapshot_callback` | Authors the complete Version 1 (`v1`) manuscript in Markdown with Mermaid diagrams and Python code blocks. |
-| **3** | [`editorial_refinement_loop`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/ai_writer_agent/agent.py) | `LoopAgent` (`max_iterations=3`) | Wraps `editorial_critic_agent` $\rightarrow$ `manuscript_reviser_agent` | Iteratively critiques and upgrades `current_draft` until `overall_score >= 8.8` triggers `exit_loop` (`escalate=True`). |
-| **3a** | [`editorial_critic_agent`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/ai_writer_agent/agent.py) | `LlmAgent` | `tools=[record_editorial_critique, approve_manuscript_and_exit_loop]` | Scores `current_draft` across 4 dimensions and calls `approve_manuscript_and_exit_loop` (`tool_context.actions.escalate = True`) when `overall_score >= 8.8`. |
-| **3b** | [`manuscript_reviser_agent`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/ai_writer_agent/agent.py) | `LlmAgent` | `output_key="current_draft"` | Upgrades `current_draft` (`v1` $\rightarrow$ `v2`) incorporating every actionable fix from `latest_critique`. |
-| **4** | [`publisher_exporter_agent`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/ai_writer_agent/agent.py) | `LlmAgent` | `tools=[export_manuscript_markdown]`, `output_key="published_manuscript"` | Compiles Executive Abstract, Table of Contents, and exports `<slug>.md` + `<slug>_audit.json` to [`output/`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/output/). |
+| **1** | [`blueprint_architect_agent`](ai_writer_agent/agent.py) | `LlmAgent` | `output_key="manuscript_blueprint"` | Designs the structured Chapter/Section Outline, Target Persona, Mermaid Diagram Plan, and Runnable Python Code Plan. |
+| **2** | [`initial_draft_writer_agent`](ai_writer_agent/agent.py) | `LlmAgent` | `output_key="current_draft"` + `capture_draft_snapshot_callback` | Authors the complete Version 1 (`v1`) manuscript in Markdown with Mermaid diagrams and Python code blocks. |
+| **3** | [`editorial_refinement_loop`](ai_writer_agent/agent.py) | `LoopAgent` (`max_iterations=3`) | Wraps `editorial_critic_agent` $\rightarrow$ `manuscript_reviser_agent` | Iteratively critiques and upgrades `current_draft` until `overall_score >= 8.8` triggers `exit_loop` (`escalate=True`). |
+| **3a** | [`editorial_critic_agent`](ai_writer_agent/agent.py) | `LlmAgent` | `tools=[record_editorial_critique, approve_manuscript_and_exit_loop]` | Scores `current_draft` across 4 dimensions and calls `approve_manuscript_and_exit_loop` (`tool_context.actions.escalate = True`) when `overall_score >= 8.8`. |
+| **3b** | [`manuscript_reviser_agent`](ai_writer_agent/agent.py) | `LlmAgent` | `output_key="current_draft"` | Upgrades `current_draft` (`v1` $\rightarrow$ `v2`) incorporating every actionable fix from `latest_critique`. |
+| **4** | [`publisher_exporter_agent`](ai_writer_agent/agent.py) | `LlmAgent` | `tools=[export_manuscript_markdown]`, `output_key="published_manuscript"` | Compiles Executive Abstract, Table of Contents, and exports `<slug>.md` + `<slug>_audit.json` to [`output/`](output/). |
 
 ```mermaid
 flowchart LR
@@ -50,7 +50,7 @@ flowchart LR
 
 ## 📊 4-Dimension Editorial Critique Rubric & Quality Gate
 
-Each iteration of `editorial_critic_agent` evaluates `{current_draft}` via [`record_editorial_critique`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/ai-writer-books-articles/ai_writer_agent/tools.py):
+Each iteration of `editorial_critic_agent` evaluates `{current_draft}` via [`record_editorial_critique`](ai_writer_agent/tools.py):
 
 $$\text{Overall Score} = 0.35 \times \text{Technical Depth} + 0.25 \times \text{Structural Coherence} + 0.20 \times \text{Code and Diagrams} + 0.20 \times \text{Prose Clarity}$$
 

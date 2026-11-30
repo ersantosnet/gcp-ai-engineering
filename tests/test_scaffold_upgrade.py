@@ -158,7 +158,7 @@ def test_scaffold_workshop_tiers_pass_check_notebooks_and_ruff(
         assert 'os.environ["MODEL_ARMOR_LOCATION"] = LOCATION' in nb.cells[2].source
 
     if RUFF_BIN.is_file() and LEARNING_PYPROJECT.is_file():
-        res = subprocess.run(  # noqa: S603
+        res = subprocess.run(  # noqa: S603, RUF100
             [str(RUFF_BIN), "check", "--config", str(LEARNING_PYPROJECT), str(nb_path)],
             capture_output=True,
             text=True,
@@ -392,7 +392,7 @@ def test_adv_upgrade_preserves_user_html_content_table_in_cell1(tmp_path: Path) 
     assert check_notebooks.check_notebook_file(nb_path) == []
 
 
-def test_adv_upgrade_learning_syncs_authoring_py_and_upgrades_legacy_bootstrap(tmp_path: Path) -> None:
+def test_adv_upgrade_learning_upgrades_legacy_bootstrap_without_authoring_source(tmp_path: Path) -> None:
     mod = _load_scaffold_module()
     rel = "learning/01-exploratory-data-analysis/08_sync_test.ipynb"
     nb_path = tmp_path / rel
@@ -413,6 +413,7 @@ def test_adv_upgrade_learning_syncs_authoring_py_and_upgrades_legacy_bootstrap(t
         )
         == 0
     )
+    assert not (tmp_path / "learning" / ".authoring").exists()
 
     nb = nbformat.read(nb_path, as_version=4)
     nb.cells[1].source = nb.cells[1].source + f"\n\n{mod.AUTHOR_MARKDOWN}\n"
@@ -428,18 +429,15 @@ def test_adv_upgrade_learning_syncs_authoring_py_and_upgrades_legacy_bootstrap(t
         "FAST_MODE = learnkit.FAST_MODE\n"
     )
     nbformat.write(nb, nb_path)
-    authoring_py = tmp_path / "learning" / ".authoring" / "01-exploratory-data-analysis" / "08_sync_test.py"
-    authoring_py.write_text("# stale drifted authoring\n", encoding="utf-8")
 
     assert mod.main(["--upgrade-boilerplate", "--verify", "--repo-root", str(tmp_path), "--path", str(nb_path)]) == 0
+    assert not (tmp_path / "learning" / ".authoring").exists()
 
     upgraded = nbformat.read(nb_path, as_version=4)
     assert "setup" in upgraded.cells[2].metadata.get("tags", [])
     assert "/content/_gcp_ai_eng" not in upgraded.cells[2].source
     assert "tempfile.gettempdir()" in upgraded.cells[2].source
     assert "rng = learnkit.setup()" in upgraded.cells[2].source
-    py2nb_mod = mod._load_py2nb_module(REPO_ROOT)
-    assert authoring_py.read_text(encoding="utf-8") == py2nb_mod.notebook_to_py(upgraded)
 
 
 def test_adv_upgrade_untagged_license_cell0_demos_setup_and_workshop_tier_lock(tmp_path: Path) -> None:

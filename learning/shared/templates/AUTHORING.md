@@ -4,29 +4,27 @@ This guide turns the [roadmap](../../roadmap.md) into concrete rules. Every note
 
 ## 1. Workflow (one notebook)
 
-Use the workspace skill [`repo-notebook-creator`](../../../.gemini/skills/repo-notebook-creator/SKILL.md) (`scaffold_notebook.py`) to generate a compliant `.authoring` + `.ipynb` pair with the collapsed Apache-2.0 license header, launch badges, clickable Author LinkedIn attribution, and guarded Colab bootstrap pre-populated:
+Start from [`shared/templates/notebook_template.ipynb`](notebook_template.ipynb) and edit the notebook directly in JupyterLab or VS Code (it already carries the collapsed Apache-2.0 license cell, launch badges, clickable Author LinkedIn attribution, and guarded Colab bootstrap). If you prefer editing a percent-format text draft, round-trip a temporary file **outside** the repository, rebuild the `.ipynb`, and delete the draft:
 
 ```bash
 cd learning
-# 1. Scaffold (or copy shared/templates/notebook_template.py) into .authoring/<folder>/<stem>.py
-uv run python ../.gemini/skills/repo-notebook-creator/scripts/scaffold_notebook.py \
-  --profile learning-express \
-  --path 01-exploratory-data-analysis/01_first_look_and_eda_checklist.ipynb \
-  --title "First look and the EDA checklist" \
-  --groups eda
-# 2. Convert .authoring/*.py to .ipynb inside the folder (after editing body cells)
-uv run python shared/tools/py2nb.py .authoring/01-exploratory-data-analysis/01_first_look_and_eda_checklist.py --outdir 01-exploratory-data-analysis
-# 3. Execute on a fresh kernel and save outputs (FAST_MODE=1, ☁️ notebooks are skipped)
+# 1. Copy shared/templates/notebook_template.ipynb into {folder}/NN_topic.ipynb, or round-trip an external draft:
+uv run python shared/tools/py2nb.py --reverse 01-exploratory-data-analysis/01_first_look_and_eda_checklist.ipynb \
+  -o /tmp/01_first_look_and_eda_checklist.py
+#    ...edit /tmp/01_first_look_and_eda_checklist.py, then convert back and delete the external draft:
+uv run python shared/tools/py2nb.py /tmp/01_first_look_and_eda_checklist.py --outdir 01-exploratory-data-analysis
+rm /tmp/01_first_look_and_eda_checklist.py
+# 2. Execute on a fresh kernel and save outputs (FAST_MODE=1, ☁️ notebooks are skipped)
 uv run python shared/tools/execute_notebooks.py 01-exploratory-data-analysis/01_first_look_and_eda_checklist.ipynb --jobs 1
-# 4. Lint + links (whole folder once all notebooks exist)
+# 3. Lint + links (whole folder once all notebooks exist)
 uv run python shared/tools/lint_notebooks.py 01-exploratory-data-analysis
 uv run python shared/tools/check_links.py 01-exploratory-data-analysis
-# 5. ⚡ notebooks only: prove they run alone from a fresh copy with an empty artifacts cache (Q17)
+# 4. ⚡ notebooks only: prove they run alone from a fresh copy with an empty artifacts cache (Q17)
 uv run python shared/tools/lint_notebooks.py --run-express-isolated 01-exploratory-data-analysis
 ```
 
-* Always edit the `.authoring/**.py` source and regenerate — never hand-edit the `.ipynb` JSON. (`py2nb.py --reverse` recovers a source from a notebook.)
-* Re-run step 3 after every regeneration: committed notebooks carry their outputs.
+* Notebooks in `learning/` are the single source of truth — keep any temporary percent-format drafts outside the repository and delete them once converted.
+* Re-run step 2 after every edit: committed notebooks carry their outputs.
 * The pytest equivalent used by CI: `FAST_MODE=1 uv run --all-groups pytest --nbmake --nbmake-timeout=900 -n 4 --ignore-glob="*scale_on_gcp*" FOLDER`.
 
 ## 2. Percent format
@@ -92,7 +90,7 @@ NN-folder-name/
 └── assets/                   # small images/diagrams only (< 200 KB each)
 ```
 
-## 6. Grounding (rule 02)
+## 6. Grounding
 
 1. **Tier 1 — NotebookLM** (`notebooklm ask "..." -n <id> --json`): use the notebooks listed for the folder's phase in roadmap §9; record each fact you rely on in the README's Grounding block.
 2. **Tier 2 — official documentation** (link it in the 📚 Go deeper table and the README documentation table).

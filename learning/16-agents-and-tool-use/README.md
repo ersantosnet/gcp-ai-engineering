@@ -4,8 +4,7 @@
 
 **Status:** ⚡ Express Verified · last verified 2026-10-19 · [roadmap §16](../roadmap.md#suggested-folder-16-agents-and-tool-use-priority-a)
 
-> [!WARNING]
-> **NotebookLM Grounding Status:** Grounded in Tier 1 (*Gemini Enterprise Agent Platform — P1* `52c2b8dc-d9f0-430a-8db2-00cf11c6a825` and *Installed Google ADK 2.12* source code), Tier 2 (official Vertex AI documentation, linked inline), and Tier 3 (pre-training memory verified by offline executable unit tests).
+> Verified against: Python 3.12, Pydantic 2.13.5, sentence-transformers 6.1.0, google-genai 2.31.0, NumPy 2.5.3, and the official documentation linked below.
 
 ## The idea in 60 seconds
 

@@ -21,9 +21,9 @@ This demo implements and benchmarks the **three canonical Model Routing patterns
 
 | Pattern | Implementation File | Routing Latency | Benchmark Accuracy | How It Works & Trade-Offs |
 | :--- | :--- | :---: | :---: | :--- |
-| **1. Rule-Based** | [`routers/rule_based_router.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-model-routing/routers/rule_based_router.py) | **`< 1 ms`** (`~0.04ms`) | **55.6% (`5/9`)** | Hard-coded `if/else` regex keywords and character-length rules. Ultra-fast, but tricked when a simple classification prompt quotes words like `"Python code"`, or when a deep mathematical proof is under 120 characters. |
-| **2. LLM-Based** | [`routers/llm_based_router.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-model-routing/routers/llm_based_router.py) | **`500 ms+`** (`~730ms`) | **100.0% (`9/9`)** | Invokes a dedicated classifier LLM (`gemini-2.5-flash-lite` with structured JSON schema `LLMRouterClassificationSchema`). Understands nuance and multi-intent prompts, but adds `500ms+` latency and an extra LLM call. |
-| **3. Semantic (Recommended)** | [`routers/semantic_router.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-model-routing/routers/semantic_router.py) | **`~5 ms`** (`~0.42ms` vector match) | **100.0% (`9/9`)** | Pre-embeds 24 synthetic anchor utterances (`EXEMPLAR_UTTERANCES`) into a `(24, 3072)` matrix via **live `gemini-embedding-001`** and matches incoming query vectors via cosine similarity search. Near-instant, scalable, and accurate. |
+| **1. Rule-Based** | [`routers/rule_based_router.py`](routers/rule_based_router.py) | **`< 1 ms`** (`~0.04ms`) | **55.6% (`5/9`)** | Hard-coded `if/else` regex keywords and character-length rules. Ultra-fast, but tricked when a simple classification prompt quotes words like `"Python code"`, or when a deep mathematical proof is under 120 characters. |
+| **2. LLM-Based** | [`routers/llm_based_router.py`](routers/llm_based_router.py) | **`500 ms+`** (`~730ms`) | **100.0% (`9/9`)** | Invokes a dedicated classifier LLM (`gemini-2.5-flash-lite` with structured JSON schema `LLMRouterClassificationSchema`). Understands nuance and multi-intent prompts, but adds `500ms+` latency and an extra LLM call. |
+| **3. Semantic (Recommended)** | [`routers/semantic_router.py`](routers/semantic_router.py) | **`~5 ms`** (`~0.42ms` vector match) | **100.0% (`9/9`)** | Pre-embeds 24 synthetic anchor utterances (`EXEMPLAR_UTTERANCES`) into a `(24, 3072)` matrix via **live `gemini-embedding-001`** and matches incoming query vectors via cosine similarity search. Near-instant, scalable, and accurate. |
 
 ```mermaid
 flowchart LR
@@ -68,7 +68,7 @@ uv run python web_ui.py
 ```
 
 ### 3. Native ADK Web UI (`adk web` with `before_model_callback`)
-Uses `semantic_routing_before_model_callback` in [`adk_router_agent/agent.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-model-routing/adk_router_agent/agent.py) to dynamically override `llm_request.model` on each turn:
+Uses `semantic_routing_before_model_callback` in [`adk_router_agent/agent.py`](adk_router_agent/agent.py) to dynamically override `llm_request.model` on each turn:
 
 ```bash
 cd demos/adk-model-routing

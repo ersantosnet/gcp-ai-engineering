@@ -15,7 +15,7 @@ This demo implements and benchmarks **Implicit Context Caching** (`90%` discount
 | **Setup & Lifecycle** | **Zero API Setup** — place large static content at the start of `instruction` and send similar prefixes close together | Configure `App(context_cache_config=ContextCacheConfig(ttl_seconds=3600, min_tokens=2048))` | Manage explicitly via `client.caches.create()`, `update()`, and `delete()` + ADK `before_model_callback` |
 | **Default Time-To-Live (TTL)** | Up to **24h in-memory** (automatic eviction) | **60 minutes (`3600s`)** (`ttl_seconds=3600`) | **60 minutes (`3600s`)** (`ttl="3600s"`, updatable dynamically) |
 | **When Cache Hits Start** | Consecutive requests sharing an identical leading prefix (`>= 2,048` tokens) | **Turn 2+** of a multi-turn session (Turn 1 records prefix fingerprint) | **Turn 1 immediately** across **all user sessions** sharing `cache.name` |
-| **Implementation File** | [`caching/implicit_cache_runner.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-context-caching/caching/implicit_cache_runner.py) | [`caching/explicit_cache_runner.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-context-caching/caching/explicit_cache_runner.py) | [`caching/explicit_cache_runner.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-context-caching/caching/explicit_cache_runner.py) |
+| **Implementation File** | [`caching/implicit_cache_runner.py`](caching/implicit_cache_runner.py) | [`caching/explicit_cache_runner.py`](caching/explicit_cache_runner.py) | [`caching/explicit_cache_runner.py`](caching/explicit_cache_runner.py) |
 
 ```mermaid
 flowchart LR
@@ -60,7 +60,7 @@ uv run python web_ui.py
 ```
 
 ### 3. Native ADK Web UI (`adk web` with `ContextCacheConfig`)
-Uses [`adk_cache_agent/agent.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-context-caching/adk_cache_agent/agent.py) (`App` configured with `ContextCacheConfig(ttl_seconds=3600, min_tokens=2048)`):
+Uses [`adk_cache_agent/agent.py`](adk_cache_agent/agent.py) (`App` configured with `ContextCacheConfig(ttl_seconds=3600, min_tokens=2048)`):
 
 ```bash
 cd demos/adk-context-caching

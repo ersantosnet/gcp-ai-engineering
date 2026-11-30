@@ -95,7 +95,7 @@ flowchart TD
 
 ### Mode A (`--mode single-engine`, Default — Simplest Deployment)
 - Deploys **1 `ReasoningEngine`** running as `sa-root-router` (which has **0** BigQuery or GCS roles).
-- When `analyst_subagent` executes a tool, [`permissions.py`](file:///usr/local/google/home/erisantos/repos-dev/gcp-ai-engineering/demos/adk-subagent-permissions/subagent_permissions_agent/permissions.py) verifies the caller via ADK's `before_tool_callback` (`enforce_subagent_permissions_callback`) and mints a short-lived `google.auth.impersonated_credentials.Credentials` token for **`sa-analyst-readonly`**.
+- When `analyst_subagent` executes a tool, [`permissions.py`](subagent_permissions_agent/permissions.py) verifies the caller via ADK's `before_tool_callback` (`enforce_subagent_permissions_callback`) and mints a short-lived `google.auth.impersonated_credentials.Credentials` token for **`sa-analyst-readonly`**.
 - When `admin_subagent` executes a write tool, `permissions.py` mints a short-lived token for **`sa-admin-readwrite`**.
 
 ### Mode B (`--mode multi-engine`, Hard Infrastructure & SPIFFE Identity Boundary)

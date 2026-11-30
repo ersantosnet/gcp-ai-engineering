@@ -1,4 +1,4 @@
-# learning/ — local state that must never be committed (AGENTS.md §4).
+# learning/ — local state that must never be committed.
 # Secrets and local configuration (only .env.example is committed)
 .env
 .env.*
@@ -6,7 +6,7 @@
 
 # Datasets, model weights, checkpoints, caches (learnkit points every cache here)
 .cache/
-# Percent-format notebook sources used while authoring (see shared/templates/AUTHORING.md)
+# Retired percent-format authoring directory kept ignored so a stray draft folder is never committed
 .authoring/
 
 # Training runs and experiment trackers

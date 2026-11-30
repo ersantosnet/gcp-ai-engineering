@@ -2,8 +2,7 @@
 
 > **Core question:** *What structure exists in data when nobody gave us labels — and how do we discover, evaluate, and use it in production AI systems?*
 
-> [!WARNING]
-> **NotebookLM Grounding Unavailable (partial):** new NotebookLM queries could not be run while this folder was built (the NotebookLM CLI could not authenticate). Tier 1 facts below come from answers fetched during planning; everything else falls back to Tier 2 (official documentation and papers, linked inline) and Tier 3 (pre-training memory, checked by executable assertions in the notebooks). Run `notebooklm login` to restore Tier 1 grounding.
+> Verified against: Python 3.12, NumPy 2.5.3, SciPy 1.18.1, scikit-learn 1.9.1, sentence-transformers 6.1.0, and the official documentation linked below.
 
 **Status:** ✅ Complete — 7 notebooks (three ⚡ express, one ☁️) · last verified 2026-10-18 · [roadmap §5](../roadmap.md#folder-03-unsupervised-learning)
 

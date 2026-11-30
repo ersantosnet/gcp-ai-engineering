@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  UV_EXCLUDE_NEWER: "2026-11-26T00:00:00Z"
+
 jobs:
   external-links:
     name: Live HTTP Link Verification
@@ -19,6 +22,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Sync tools environment
-        run: uv sync --locked --project tools
+        run: uv sync --project tools
       - name: Check external documentation URLs live
         run: uv run --project tools python tools/check_links.py --online

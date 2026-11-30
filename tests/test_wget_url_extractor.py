@@ -561,5 +561,62 @@ def test_adk_index_md_dedup_and_offline_github_repo_4_partitions(tmp_path: Path)
     assert list(SKILL_DIR.rglob("*.pyc")) == []
 
 
+def test_dedupe_pre_ga_api_preserves_unique_preview_resources(tmp_path: Path) -> None:
+    mod = _load_extractor_module()
+    raw = {
+        "https://docs.cloud.google.com/agent-registry/overview",
+        "https://docs.cloud.google.com/agent-registry/reference/rest/v1/projects.locations.agents/get",
+        "https://docs.cloud.google.com/agent-registry/reference/rest/v1alpha/projects.locations.agents/get",
+        "https://docs.cloud.google.com/agent-registry/reference/rest/v1alpha/projects.locations.skills/create",
+        "https://docs.cloud.google.com/agent-registry/reference/rpc/google.cloud.agentregistry.v1",
+        "https://docs.cloud.google.com/agent-registry/reference/rpc/google.cloud.agentregistry.v1alpha",
+    }
+    deduped = mod.dedupe_pre_ga_api_duplicates(raw)
+    assert "https://docs.cloud.google.com/agent-registry/reference/rest/v1/projects.locations.agents/get" in deduped
+    assert "https://docs.cloud.google.com/agent-registry/reference/rest/v1alpha/projects.locations.agents/get" not in deduped
+    assert "https://docs.cloud.google.com/agent-registry/reference/rest/v1alpha/projects.locations.skills/create" in deduped
+    assert "https://docs.cloud.google.com/agent-registry/reference/rpc/google.cloud.agentregistry.v1alpha" in deduped
+
+    sample_html = tmp_path / "ar_hub.html"
+    sample_html.write_text(
+        """
+        <html><body>
+          <nav class="devsite-book-nav"><ul>
+            <li class="devsite-nav-heading">REST</li>
+            <li><a href="/agent-registry/reference/rest/v1/projects.locations.agents">v1 Agents</a></li>
+            <li><a href="/agent-registry/reference/rest/v1alpha/projects.locations.agents">v1alpha Agents</a></li>
+            <li><a href="/agent-registry/reference/rest/v1alpha/projects.locations.skills">v1alpha Skills</a></li>
+          </ul></nav>
+        </body></html>
+        """,
+        encoding="utf-8",
+    )
+    out_json = tmp_path / "ar_out.json"
+    subprocess.run(  # noqa: S603
+        [
+            sys.executable,
+            str(EXTRACT_SCRIPT),
+            "--url",
+            "https://docs.cloud.google.com/agent-registry/apis",
+            "--devsite-nav-section",
+            "REST",
+            "--hub-only",
+            "--seed-html-file",
+            str(sample_html),
+            "--dedupe-pre-ga-api",
+            "--output",
+            str(out_json),
+        ],
+        check=True,
+    )
+    data = json.loads(out_json.read_text(encoding="utf-8"))
+    assert data["deduped_pre_ga_api"] is True
+    assert "https://docs.cloud.google.com/agent-registry/reference/rest/v1/projects.locations.agents" in data["urls"]
+    assert "https://docs.cloud.google.com/agent-registry/reference/rest/v1alpha/projects.locations.skills" in data["urls"]
+    assert "https://docs.cloud.google.com/agent-registry/reference/rest/v1alpha/projects.locations.agents" not in data["urls"]
+    assert not (EXTRACT_SCRIPT.parent / "__pycache__").exists()
+    assert list(SKILL_DIR.rglob("*.pyc")) == []
+
+
 load_tests = make_unittest_loader(__file__)
 

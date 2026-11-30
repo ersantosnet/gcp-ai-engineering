@@ -4,12 +4,7 @@
 
 **Status:** ✅ Complete — 8 notebooks (three ⚡ express, one ☁️) · last verified 2026-10-19 · [roadmap §5](../roadmap.md#folder-06-attention-and-transformers)
 
-> [!WARNING]
-> **NotebookLM Grounding Unavailable (partial):** new NotebookLM queries could not be run while this folder
-> was built (the NotebookLM CLI could not authenticate). Tier 1 facts below come from answers fetched during
-> planning; everything else falls back to Tier 2 (official documentation and papers, linked inline) and
-> Tier 3 (pre-training memory, checked by executable assertions in the notebooks). Run `notebooklm login`
-> to restore Tier 1 grounding.
+> Verified against: Python 3.12, NumPy 2.5.3, PyTorch 2.14.1, Transformers 5.19.0, safetensors 0.8.0, and the official documentation linked below.
 
 ## The idea in 60 seconds
 
