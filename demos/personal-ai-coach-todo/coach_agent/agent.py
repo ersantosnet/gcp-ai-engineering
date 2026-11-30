@@ -3,9 +3,9 @@
 Grounded in Tier-1 NotebookLM (`Gemini Enterprise Agent Platform — P1`, ID `52c2b8dc-d9f0-430a-8db2-00cf11c6a825`):
 - Hierarchical Multi-Agent System:
   1. `root_agent` (`personal_life_coach_agent`): Primary empathetic life coach & accountability orchestrator.
-  2. `task_errand_triage_specialist` (`AgentTool` on `gemini-2.5-flash-lite`): Fast natural-language task,
+  2. `task_errand_triage_specialist` (`AgentTool` on `gemini-3.5-flash-lite`): Fast natural-language task,
      errand, and recurring maintenance cadence parser.
-  3. `habit_discipline_specialist` (`AgentTool` on `gemini-2.5-flash`): Behavioral habit coach applying
+  3. `habit_discipline_specialist` (`AgentTool` on `gemini-3.8-flash`): Behavioral habit coach applying
      *Atomic Habits* ('Never Miss Twice', habit stacking, 2-minute Minimum Viable Effort downshifts).
 - Long-Term Memory & Context Optimization:
   - Uses `PreloadMemoryTool` + `after_agent_callback` (`extract_coach_memories_after_agent_callback`)
@@ -15,6 +15,7 @@ Grounded in Tier-1 NotebookLM (`Gemini Enterprise Agent Platform — P1`, ID `52
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from google.adk.agents import LlmAgent
@@ -73,12 +74,12 @@ async def extract_coach_memories_after_agent_callback(
   return None
 
 
-# 1. Specialist Sub-Agent: Fast Task, Errand & Maintenance Triage (`gemini-2.5-flash-lite`)
+# 1. Specialist Sub-Agent: Fast Task, Errand & Maintenance Triage (`gemini-3.5-flash-lite`)
 task_errand_triage_specialist = LlmAgent(
     name="task_errand_triage_specialist",
     model=CONFIG.gemini_fast_model,
     description=(
-        "Fast, low-cost specialist on gemini-2.5-flash-lite for parsing natural-language tasks, "
+        "Fast, low-cost specialist on gemini-3.5-flash-lite for parsing natural-language tasks, "
         "batching errands, and checking recurring home/vehicle maintenance schedules."
     ),
     instruction=(
@@ -91,12 +92,12 @@ task_errand_triage_specialist = LlmAgent(
     ],
 )
 
-# 2. Specialist Sub-Agent: Habit & Discipline Coach (`gemini-2.5-flash`)
+# 2. Specialist Sub-Agent: Habit & Discipline Coach (`gemini-3.8-flash`)
 habit_discipline_specialist = LlmAgent(
     name="habit_discipline_specialist",
     model=CONFIG.gemini_coach_model,
     description=(
-        "Behavioral psychology and habit formation specialist on gemini-2.5-flash for gym consistency, "
+        "Behavioral psychology and habit formation specialist on gemini-3.8-flash for gym consistency, "
         "healthy nutrition, clean home routines, 'Never Miss Twice' recovery, and procrastination micro-steps."
     ),
     instruction=(
@@ -249,4 +250,106 @@ def execute_coach_interaction(
       "routing": route_decision.model_dump(),
       "context_cache_enabled": True,
       "events_compaction_interval": 20,
+      "llm_mode": "deterministic",
   }
+
+
+logger = logging.getLogger("stride.coach")
+
+_LIVE_SESSION_SERVICE: Any = None
+_LIVE_RUNNER: Any = None
+_LIVE_SESSION_IDS: dict[str, str] = {}
+
+
+def _get_live_adk_runner() -> tuple[Any, Any]:
+  """Lazily initializes the shared Google ADK Runner, SessionService, and MemoryService."""
+  global _LIVE_SESSION_SERVICE, _LIVE_RUNNER
+  if _LIVE_RUNNER is None:
+    from google.adk.memory import InMemoryMemoryService
+    from google.adk.runners import Runner
+    from google.adk.sessions import InMemorySessionService
+
+    _LIVE_SESSION_SERVICE = InMemorySessionService()
+    _LIVE_RUNNER = Runner(
+        agent=root_agent,
+        app_name=stride_adk_app.name,
+        session_service=_LIVE_SESSION_SERVICE,
+        memory_service=InMemoryMemoryService(),
+    )
+  return _LIVE_SESSION_SERVICE, _LIVE_RUNNER
+
+
+async def execute_live_adk_coach_interaction(
+    owner_user_id: str,
+    user_message: str,
+    today_iso: str = REFERENCE_TODAY,
+) -> dict[str, Any]:
+  """Executes a live multi-turn Vertex AI Google ADK coaching turn with deterministic fallback.
+
+  Routes the prompt via `FINOPS_ROUTER` (`before_model_callback`) against Vertex AI on the
+  configured `GOOGLE_CLOUD_PROJECT`, maintaining per-user ADK session history in memory.
+  If Vertex AI credentials or network access are unavailable, degrades gracefully to
+  `execute_coach_interaction()` instead of failing with HTTP 500.
+  """
+  route_decision = FINOPS_ROUTER.route(user_message)
+  try:
+    from google.genai import types
+
+    session_service, runner = _get_live_adk_runner()
+    session_id = _LIVE_SESSION_IDS.get(owner_user_id)
+    if not session_id:
+      session = await session_service.create_session(
+          app_name=stride_adk_app.name,
+          user_id=owner_user_id,
+          state={
+              "authenticated_user_id": owner_user_id,
+              "today_iso": today_iso,
+          },
+      )
+      session_id = session.id
+      _LIVE_SESSION_IDS[owner_user_id] = session_id
+
+    content = types.Content(
+        role="user", parts=[types.Part(text=user_message)]
+    )
+    reply_chunks: list[str] = []
+    actions_taken: list[str] = []
+
+    async for event in runner.run_async(
+        user_id=owner_user_id,
+        session_id=session_id,
+        new_message=content,
+    ):
+      if event.content and event.content.parts:
+        for part in event.content.parts:
+          fn_call = getattr(part, "function_call", None)
+          if fn_call and getattr(fn_call, "name", None):
+            actions_taken.append(f"Called tool `{fn_call.name}`")
+      if event.is_final_response() and event.content and event.content.parts:
+        for part in event.content.parts:
+          if getattr(part, "text", None):
+            reply_chunks.append(part.text)
+
+    reply_text = "".join(reply_chunks).strip()
+    if not reply_text:
+      raise RuntimeError("Vertex AI ADK Runner returned an empty response.")
+
+    return {
+        "reply": reply_text,
+        "actions_taken": actions_taken,
+        "routing": route_decision.model_dump(),
+        "context_cache_enabled": True,
+        "events_compaction_interval": 20,
+        "llm_mode": "live_vertex_ai",
+    }
+  except Exception as exc:
+    logger.warning(
+        "Live Vertex AI ADK coach turn failed (%s); falling back to deterministic mode.",
+        exc,
+    )
+    fallback = execute_coach_interaction(
+        owner_user_id, user_message, today_iso=today_iso
+    )
+    fallback["llm_mode"] = "deterministic_fallback"
+    fallback["fallback_reason"] = str(exc)
+    return fallback

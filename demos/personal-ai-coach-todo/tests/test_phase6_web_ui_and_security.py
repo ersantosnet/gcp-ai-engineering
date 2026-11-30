@@ -72,7 +72,7 @@ def test_pwa_shell_manifest_service_worker_and_end_to_end_bff_flow() -> None:
       headers=headers,
   )
   assert coach_res.status_code == 200
-  assert coach_res.json()["routing"]["selected_model"] == "gemini-2.5-flash"
+  assert coach_res.json()["routing"]["selected_model"] == "gemini-3.8-flash"
 
   # 4. Public capability share link submission & cron check-in
   share_res = client.post(
@@ -95,8 +95,8 @@ def test_pwa_shell_manifest_service_worker_and_end_to_end_bff_flow() -> None:
 
 def test_cli_dry_run_showcase() -> None:
   summary = run_dry_run_showcase()
-  assert summary["fast_model"] == "gemini-2.5-flash-lite"
-  assert summary["coach_model"] == "gemini-2.5-flash"
+  assert summary["fast_model"] == "gemini-3.5-flash-lite"
+  assert summary["coach_model"] == "gemini-3.8-flash"
   assert summary["collaborative_status"] == "accepted"
 
 
@@ -130,3 +130,32 @@ def test_static_security_and_ui_compliance_scan() -> None:
       assert not matches, (
           f"Forbidden pattern '{pat}' found in {file_path.name}: {matches}"
       )
+
+
+def test_persistent_sqlite_init_is_idempotent(tmp_path: Path) -> None:
+  """Verifies file-backed SQLite seeds once and preserves user mutations across restarts."""
+  from models.schemas import TaskItem
+  from web_ui import init_repository
+
+  db_file = tmp_path / "stride_test.db"
+  repo1 = init_repository(str(db_file))
+  initial_count = len(repo1.list_tasks(DEMO_OWNER_UID))
+  assert initial_count > 0
+
+  repo1.upsert_task(
+      DEMO_OWNER_UID,
+      TaskItem(
+          task_id="task_custom_persisted",
+          user_id=DEMO_OWNER_UID,
+          title="Verify persistent SQLite restart",
+          category="deep_work",
+          priority="p2_important",
+          due_date="2026-10-18",
+      ),
+  )
+
+  # Re-opening the same DB must NOT overwrite or duplicate seeded records
+  repo2 = init_repository(str(db_file))
+  tasks_after_restart = repo2.list_tasks(DEMO_OWNER_UID)
+  assert len(tasks_after_restart) == initial_count + 1
+  assert any(t.task_id == "task_custom_persisted" for t in tasks_after_restart)

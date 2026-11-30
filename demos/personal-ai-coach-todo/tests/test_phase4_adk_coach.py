@@ -43,21 +43,21 @@ def test_adk_app_context_cache_and_compaction_config() -> None:
 
 
 def test_finops_model_router_flash_lite_vs_flash() -> None:
-  # 1. Routine quick capture routes to gemini-2.5-flash-lite ($0.075/1M — 94% savings)
+  # 1. Routine quick capture routes to gemini-3.5-flash-lite ($0.30/1M — 88% savings vs. Pro)
   d_fast = FINOPS_ROUTER.route(
       "Remind me to pick up dry cleaning tomorrow at 12:30 PM"
   )
-  assert d_fast.selected_model == "gemini-2.5-flash-lite"
+  assert d_fast.selected_model == "gemini-3.5-flash-lite"
   assert d_fast.intent_category == "routine_capture_and_checkin"
-  assert d_fast.savings_vs_pro_pct == 94.0
+  assert d_fast.savings_vs_pro_pct == 88.0
 
-  # 2. Procrastination / overwhelm coaching routes to gemini-2.5-flash ($0.150/1M)
+  # 2. Procrastination / overwhelm coaching routes to gemini-3.8-flash ($0.75/1M intro)
   d_coach = FINOPS_ROUTER.route(
       "I keep procrastinating on cleaning the garage and feel overwhelmed. Coach me!"
   )
-  assert d_coach.selected_model == "gemini-2.5-flash"
+  assert d_coach.selected_model == "gemini-3.8-flash"
   assert d_coach.intent_category == "deep_coaching_and_reflection"
-  assert d_coach.savings_vs_pro_pct == 88.0
+  assert d_coach.savings_vs_pro_pct == 70.0
 
 
 def test_xml_prompt_injection_sandboxing() -> None:
@@ -151,5 +151,31 @@ def test_adk_tools_owner_uid_enforcement_and_hitl_confirmation() -> None:
       "I am procrastinating on the garage and feeling overwhelmed",
       today_iso=REFERENCE_TODAY,
   )
-  assert turn_out["routing"]["selected_model"] == "gemini-2.5-flash"
+  assert turn_out["routing"]["selected_model"] == "gemini-3.8-flash"
   assert "Step 1" in turn_out["reply"]
+
+
+@pytest.mark.asyncio
+async def test_live_adk_coach_fallback_on_runner_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  """Verifies live ADK mode degrades cleanly to deterministic mode if Vertex AI fails."""
+  import coach_agent.agent as agent_mod
+
+  repo = SQLiteStrideRepository(":memory:")
+  seed_demo_repository(repo)
+  set_shared_repository(repo)
+
+  def _broken_runner() -> tuple[Any, Any]:
+    raise RuntimeError("Simulated Vertex AI outage")
+
+  monkeypatch.setattr(agent_mod, "_get_live_adk_runner", _broken_runner)
+  out = await agent_mod.execute_live_adk_coach_interaction(
+      DEMO_OWNER_UID,
+      "I am procrastinating on the garage and feeling overwhelmed",
+      today_iso=REFERENCE_TODAY,
+  )
+  assert out["llm_mode"] == "deterministic_fallback"
+  assert "Simulated Vertex AI outage" in out["fallback_reason"]
+  assert out["routing"]["selected_model"] == "gemini-3.8-flash"
+  assert "Step 1" in out["reply"]

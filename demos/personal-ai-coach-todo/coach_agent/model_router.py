@@ -1,9 +1,9 @@
 """FinOps Model Router & Prompt-Injection Guard (`coach_agent/model_router.py`).
 
-Routes incoming user turns across Gemini 2.5 tiers via ADK `before_model_callback`:
-- ~85% Routine Operations (`gemini-2.5-flash-lite`, $0.075 / 1M input tokens):
+Routes incoming user turns across Gemini 3.5 / 3.8 tiers via ADK `before_model_callback`:
+- ~85% Routine Operations (`gemini-3.5-flash-lite`, $0.30 / 1M input tokens):
   Quick task capture, errand tagging, date/RRULE extraction, habit check-offs, maintenance scans, inbox triage.
-- ~15% Deep Coaching (`gemini-2.5-flash`, $0.150 / 1M input tokens):
+- ~15% Deep Coaching (`gemini-3.8-flash`, $0.75 / 1M introductory input tokens):
   Procrastination obstacle coaching, habit-stacking strategy, weekly review synthesis, burnout recovery.
 - Wraps untrusted collaborator task text in `<untrusted_collaborator_proposal>` XML delimiters.
 """
@@ -19,9 +19,9 @@ from pydantic import BaseModel
 
 from backend.config import CONFIG
 
-FLASH_LITE_COST_PER_1M = 0.075
-FLASH_COST_PER_1M = 0.150
-PRO_BASELINE_COST_PER_1M = 1.250
+FLASH_LITE_COST_PER_1M = 0.30
+FLASH_COST_PER_1M = 0.75
+PRO_BASELINE_COST_PER_1M = 2.50
 
 DEEP_COACHING_KEYWORDS = (
     "procrastinat",
@@ -96,11 +96,11 @@ class CoachFinOpsModelRouter:
       )
       return FinOpsRouteDecision(
           selected_model=self.coach_model,
-          tier_label="Gemini 2.5 Flash (Empathetic Life Coach)",
+          tier_label="Gemini 3.8 Flash (Empathetic Life Coach)",
           intent_category="deep_coaching_and_reflection",
           rationale=(
               "Detected behavioral coaching, procrastination breakdown, or weekly reflection intent; "
-              f"routed to {self.coach_model} ($0.150/1M tokens)."
+              f"routed to {self.coach_model} (${FLASH_COST_PER_1M:.2f}/1M tokens)."
           ),
           estimated_input_tokens=est_tokens,
           estimated_cost_usd=cost_usd,
@@ -113,11 +113,11 @@ class CoachFinOpsModelRouter:
     )
     return FinOpsRouteDecision(
         selected_model=self.fast_model,
-        tier_label="Gemini 2.5 Flash-Lite (Ultra-Fast Task & Habit Triage)",
+        tier_label="Gemini 3.5 Flash-Lite (Ultra-Fast Task & Habit Triage)",
         intent_category="routine_capture_and_checkin",
         rationale=(
             "Detected routine task capture, habit check-in, maintenance scan, or inbox triage; "
-            f"routed to {self.fast_model} ($0.075/1M tokens — 94% savings vs. Pro)."
+            f"routed to {self.fast_model} (${FLASH_LITE_COST_PER_1M:.2f}/1M tokens — {savings_pct}% savings vs. Pro)."
         ),
         estimated_input_tokens=est_tokens,
         estimated_cost_usd=cost_usd,
@@ -131,7 +131,7 @@ FINOPS_ROUTER = CoachFinOpsModelRouter()
 def finops_routing_before_model_callback(
     callback_context: CallbackContext, llm_request: LlmRequest
 ) -> LlmResponse | None:
-  """ADK `before_model_callback` dynamically selecting `gemini-2.5-flash-lite` vs `gemini-2.5-flash`."""
+  """ADK `before_model_callback` dynamically selecting `gemini-3.5-flash-lite` vs `gemini-3.8-flash`."""
   user_text = ""
   if llm_request.contents:
     last_content = llm_request.contents[-1]

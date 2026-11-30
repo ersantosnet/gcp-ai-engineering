@@ -21,7 +21,10 @@ from pydantic import BaseModel, Field
 import uvicorn
 
 from backend.config import CONFIG
-from coach_agent.agent import execute_coach_interaction
+from coach_agent.agent import (
+    execute_coach_interaction,
+    execute_live_adk_coach_interaction,
+)
 from coach_agent.tools import get_shared_repository, set_shared_repository
 from data.seed_data import DEMO_OWNER_UID, REFERENCE_TODAY, seed_demo_repository
 from models.schemas import (
@@ -42,6 +45,7 @@ from services.security import (
     HardenedBFFMiddleware,
     SECURITY_MANAGER,
     SessionRecord,
+    is_request_https,
     require_authenticated_session,
 )
 from storage.repository import SQLiteStrideRepository
@@ -49,9 +53,26 @@ from storage.repository import SQLiteStrideRepository
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
+
+def init_repository(db_path: str) -> SQLiteStrideRepository:
+  """Initializes SQLite storage and seeds demo data idempotently when empty."""
+  if db_path == ":memory:":
+    repo = SQLiteStrideRepository(":memory:")
+    seed_demo_repository(repo)
+    return repo
+
+  resolved = Path(db_path)
+  if not resolved.is_absolute():
+    resolved = (BASE_DIR / resolved).resolve()
+  resolved.parent.mkdir(parents=True, exist_ok=True)
+  repo = SQLiteStrideRepository(str(resolved))
+  if not repo.list_users():
+    seed_demo_repository(repo)
+  return repo
+
+
 # Initialize shared repository and domain services
-REPO = SQLiteStrideRepository(":memory:")
-seed_demo_repository(REPO)
+REPO = init_repository(CONFIG.sqlite_db_path)
 set_shared_repository(REPO)
 
 COLLAB_SVC = CollaborationService(REPO)
@@ -141,8 +162,9 @@ def api_create_session(
     raise HTTPException(status_code=404, detail=f"User '{resolved_uid}' not found.")
 
   session = SECURITY_MANAGER.create_session(user.user_id)
-  is_https = request.url.scheme == "https"
-  SECURITY_MANAGER.attach_session_cookie(response, session, is_https=is_https)
+  SECURITY_MANAGER.attach_session_cookie(
+      response, session, is_https=is_request_https(request)
+  )
   return {
       "status": "authenticated",
       "user": user.model_dump(),
@@ -330,10 +352,14 @@ def api_public_share_propose(
 
 
 @app.post("/api/v1/coach/chat")
-def api_coach_chat(
+async def api_coach_chat(
     payload: CoachChatPayload,
     session: SessionRecord = Depends(require_authenticated_session),
 ) -> dict[str, Any]:
+  if CONFIG.enable_live_llm:
+    return await execute_live_adk_coach_interaction(
+        session.user_id, payload.message, today_iso=REFERENCE_TODAY
+    )
   return execute_coach_interaction(
       session.user_id, payload.message, today_iso=REFERENCE_TODAY
   )
@@ -453,7 +479,7 @@ HTML_SHELL = """<!DOCTYPE html>
 
   <dialog id="propose-task-modal" class="stride-modal" aria-labelledby="modal-propose-title">
     <h2 id="modal-propose-title" class="section-title">Propose a Task to Alex's Approval Inbox</h2>
-    <p class="item-notes" style="margin-bottom: 0.9rem;">
+    <p class="item-notes">
       Tasks sent via your Partner/Friend capability link land in Alex's Pending Approval Queue for consent.
     </p>
     <form id="propose-task-form">

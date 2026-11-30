@@ -35,9 +35,27 @@ from starlette.responses import JSONResponse
 from backend.config import CONFIG
 
 SESSION_COOKIE_NAME_HTTPS = "__Host-stride_session"
-SESSION_COOKIE_NAME_LOCAL = "__Host-stride_session"
+SESSION_COOKIE_NAME_LOCAL = "stride_session"
 CSRF_HEADER_NAME = "X-CSRF-Token"
 ALLOWED_HTTP_METHODS = frozenset({"GET", "POST", "OPTIONS"})
+
+
+def is_request_https(request: Request) -> bool:
+  """Detects direct HTTPS or TLS-terminating reverse proxies (`X-Forwarded-Proto: https`)."""
+  if request.url.scheme == "https":
+    return True
+  forwarded_proto = request.headers.get("x-forwarded-proto", "")
+  return forwarded_proto.split(",")[0].strip().lower() == "https"
+
+
+def get_request_session_id(request: Request) -> str | None:
+  """Reads `__Host-stride_session` first, falling back to `stride_session` on non-production HTTP."""
+  host_cookie = request.cookies.get(SESSION_COOKIE_NAME_HTTPS)
+  if host_cookie:
+    return host_cookie
+  if CONFIG.app_env != "production":
+    return request.cookies.get(SESSION_COOKIE_NAME_LOCAL)
+  return None
 
 
 @dataclass
@@ -149,24 +167,31 @@ class SessionAndSecurityManager:
   def attach_session_cookie(
       self, response: Response, session: SessionRecord, is_https: bool = True
   ) -> None:
-    """Sets the hardened `__Host-stride_session` HttpOnly cookie with no Domain attribute."""
+    """Sets `__Host-stride_session` (`Secure`) on HTTPS, or `stride_session` on local plain HTTP."""
+    use_host_cookie = is_https or CONFIG.app_env == "production"
+    cookie_name = (
+        SESSION_COOKIE_NAME_HTTPS
+        if use_host_cookie
+        else SESSION_COOKIE_NAME_LOCAL
+    )
     response.set_cookie(
-        key=SESSION_COOKIE_NAME_HTTPS,
+        key=cookie_name,
         value=session.session_id,
         max_age=self._max_age,
         httponly=True,
-        secure=is_https,
+        secure=use_host_cookie,
         samesite="lax",
         path="/",
     )
 
   def clear_session_cookie(self, response: Response) -> None:
-    response.delete_cookie(
-        key=SESSION_COOKIE_NAME_HTTPS,
-        path="/",
-        httponly=True,
-        samesite="lax",
-    )
+    for cookie_name in (SESSION_COOKIE_NAME_HTTPS, SESSION_COOKIE_NAME_LOCAL):
+      response.delete_cookie(
+          key=cookie_name,
+          path="/",
+          httponly=True,
+          samesite="lax",
+      )
 
 
 SECURITY_MANAGER = SessionAndSecurityManager()
@@ -238,7 +263,7 @@ class HardenedBFFMiddleware(BaseHTTPMiddleware):
       path = request.url.path
       is_exempt = any(path.startswith(p) for p in self._csrf_exempt_prefixes)
       if not is_exempt:
-        session_id = request.cookies.get(SESSION_COOKIE_NAME_HTTPS)
+        session_id = get_request_session_id(request)
         session = self._sec.get_valid_session(session_id)
         if not session:
           return JSONResponse(
@@ -264,7 +289,7 @@ def require_authenticated_session(
     request: Request,
 ) -> SessionRecord:
   """FastAPI dependency returning the verified `SessionRecord` or raising `401 Unauthorized`."""
-  session_id = request.cookies.get(SESSION_COOKIE_NAME_HTTPS)
+  session_id = get_request_session_id(request)
   session = SECURITY_MANAGER.get_valid_session(session_id)
   if not session:
     raise HTTPException(
@@ -279,7 +304,7 @@ def make_session_dependency(
   """Returns a typed FastAPI dependency bound to `security_manager`."""
 
   def _dep(request: Request) -> SessionRecord:
-    session_id = request.cookies.get(SESSION_COOKIE_NAME_HTTPS)
+    session_id = get_request_session_id(request)
     session = security_manager.get_valid_session(session_id)
     if not session:
       raise HTTPException(

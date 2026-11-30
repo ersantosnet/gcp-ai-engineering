@@ -16,9 +16,11 @@ from services.collaboration_service import CollaborationService
 from services.security import (
     CSRF_HEADER_NAME,
     SESSION_COOKIE_NAME_HTTPS,
+    SESSION_COOKIE_NAME_LOCAL,
     HardenedBFFMiddleware,
     SessionAndSecurityManager,
     SessionRecord,
+    is_request_https,
     make_session_dependency,
 )
 from storage.repository import SQLiteStrideRepository
@@ -35,9 +37,13 @@ def _build_test_app() -> tuple[FastAPI, SessionAndSecurityManager, Collaboration
   app.add_middleware(HardenedBFFMiddleware, security_manager=sec)
 
   @app.post("/api/v1/auth/session")
-  def login_demo(user_id: str, response: Response) -> dict[str, str]:
+  def login_demo(
+      user_id: str, request: Request, response: Response
+  ) -> dict[str, str]:
     session = sec.create_session(user_id)
-    sec.attach_session_cookie(response, session, is_https=False)
+    sec.attach_session_cookie(
+        response, session, is_https=is_request_https(request)
+    )
     return {"user_id": session.user_id, "csrf_token": session.csrf_token}
 
   @app.post("/api/v1/auth/logout")
@@ -74,17 +80,29 @@ def test_cookie_flags_csrf_method_allowlist_and_headers() -> None:
   app, _, _, _ = _build_test_app()
   client = TestClient(app)
 
-  # 1. Login and verify hardened cookie + security headers
+  # 1a. Plain HTTP local login sets RFC 6265bis-safe `stride_session` (never `__Host-` without `Secure`)
   res = client.post("/api/v1/auth/session", params={"user_id": DEMO_OWNER_UID})
   assert res.status_code == 200
   csrf_token = res.json()["csrf_token"]
   set_cookie_hdr = res.headers.get("set-cookie", "")
-  assert SESSION_COOKIE_NAME_HTTPS in set_cookie_hdr
+  assert f"{SESSION_COOKIE_NAME_LOCAL}=" in set_cookie_hdr
+  assert "__Host-" not in set_cookie_hdr
   assert "HttpOnly" in set_cookie_hdr
   assert "SameSite=lax" in set_cookie_hdr
   assert res.headers["X-Frame-Options"] == "DENY"
   assert res.headers["X-Content-Type-Options"] == "nosniff"
   assert "frame-ancestors 'none'" in res.headers["Content-Security-Policy"]
+
+  # 1b. HTTPS / proxy login (`X-Forwarded-Proto: https`) sets `__Host-stride_session` WITH `Secure`
+  https_client = TestClient(app, base_url="https://stride.example.com")
+  https_res = https_client.post(
+      "/api/v1/auth/session", params={"user_id": DEMO_OWNER_UID}
+  )
+  assert https_res.status_code == 200
+  https_cookie_hdr = https_res.headers.get("set-cookie", "")
+  assert f"{SESSION_COOKIE_NAME_HTTPS}=" in https_cookie_hdr
+  assert "Secure" in https_cookie_hdr
+  assert "HttpOnly" in https_cookie_hdr
 
   # 2. POST without X-CSRF-Token must fail with 403 Forbidden
   no_csrf_res = client.post("/api/v1/tasks/mutate")

@@ -102,13 +102,17 @@ class AppConfig:
   )
   gemini_fast_model: str = field(
       default_factory=lambda: os.getenv(
-          "GEMINI_FAST_MODEL", "gemini-2.5-flash-lite"
+          "GEMINI_FAST_MODEL", "gemini-3.5-flash-lite"
       ).strip()
   )
   gemini_coach_model: str = field(
       default_factory=lambda: os.getenv(
-          "GEMINI_COACH_MODEL", "gemini-2.5-flash"
+          "GEMINI_COACH_MODEL", "gemini-3.8-flash"
       ).strip()
+  )
+  enable_live_llm: bool = field(
+      default_factory=lambda: os.getenv("ENABLE_LIVE_LLM", "false").lower()
+      in ("1", "true", "yes")
   )
   google_oauth_client_id: str = field(
       default_factory=lambda: os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()

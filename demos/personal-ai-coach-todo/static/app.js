@@ -496,15 +496,26 @@ function wireEventListeners() {
   const quickCaptureBtn = document.getElementById("quick-capture-submit");
   const quickCaptureInput = document.getElementById("quick-capture-input");
   if (quickCaptureBtn && quickCaptureInput) {
-    quickCaptureBtn.addEventListener("click", async () => {
+    const submitQuickCapture = async () => {
       const raw = quickCaptureInput.value.trim();
       if (!raw) {
         return;
       }
-      await apiRequest("/api/v1/tasks/quick-capture", "POST", { text: raw });
-      quickCaptureInput.value = "";
-      showToast(`Captured task: '${raw}'`);
-      await refreshDashboard();
+      try {
+        await apiRequest("/api/v1/tasks/quick-capture", "POST", { text: raw });
+        quickCaptureInput.value = "";
+        showToast(`Captured task: '${raw}'`);
+        await refreshDashboard();
+      } catch (err) {
+        showToast(`Task capture error: ${err.message}`);
+      }
+    };
+    quickCaptureBtn.addEventListener("click", submitQuickCapture);
+    quickCaptureInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        submitQuickCapture();
+      }
     });
   }
 
@@ -538,10 +549,20 @@ function wireEventListeners() {
   const coachSendBtn = document.getElementById("coach-send-btn");
   const coachInput = document.getElementById("coach-chat-input");
   if (coachSendBtn && coachInput) {
-    coachSendBtn.addEventListener("click", () => {
+    const submitCoachInput = () => {
       const val = coachInput.value.trim();
+      if (!val) {
+        return;
+      }
       coachInput.value = "";
       sendCoachPrompt(val);
+    };
+    coachSendBtn.addEventListener("click", submitCoachInput);
+    coachInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        submitCoachInput();
+      }
     });
   }
 
@@ -560,17 +581,21 @@ function wireEventListeners() {
       const desc = document.getElementById("prop-desc").value.trim();
       const due = document.getElementById("prop-due").value.trim() || "2026-10-18";
 
-      await apiRequest("/api/v1/public/share/stride-family-invite-2026/propose", "POST", {
-        sender_name: senderName || "Sam Rivera",
-        sender_email: senderEmail || "sam@example.com",
-        title,
-        description: desc,
-        suggested_due_date: due,
-        urgency: "normal"
-      });
-      proposeModal.close();
-      showToast("Submitted task proposal into Pending Approval Inbox!");
-      await refreshDashboard();
+      try {
+        await apiRequest("/api/v1/public/share/stride-family-invite-2026/propose", "POST", {
+          sender_name: senderName || "Sam Rivera",
+          sender_email: senderEmail || "sam@example.com",
+          title,
+          description: desc,
+          suggested_due_date: due,
+          urgency: "normal"
+        });
+        proposeModal.close();
+        showToast("Submitted task proposal into Pending Approval Inbox!");
+        await refreshDashboard();
+      } catch (err) {
+        showToast(`Proposal error: ${err.message}`);
+      }
     });
   }
 

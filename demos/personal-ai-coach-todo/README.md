@@ -1,7 +1,7 @@
 # 🧭 StrideAI — Personal AI Life Coach, Habit Builder & Collaborative Task Manager (`demos/personal-ai-coach-todo`)
 
 > **Tags:** `#personal-ai-coach` `#habit-discipline` `#collaborative-tasks` `#cost-optimization` `#gcp-free-tier` `#context-caching` `#google-adk`  
-> **Platform:** Google Agent Development Kit (`google-adk`) + Gemini 2.5 Flash-Lite / Flash + Cloud Run (`min-instances=0`) + Cloud Firestore Native Mode  
+> **Platform:** Google Agent Development Kit (`google-adk`) + Gemini 3.5 Flash-Lite / 3.8 Flash + Cloud Run (`min-instances=0`) + Cloud Firestore Native Mode  
 > **Grounding:** Tier 1 NotebookLM **P1** (`52c2b8dc-d9f0-430a-8db2-00cf11c6a825` — *Gemini Enterprise Agent Platform Guides, Runtime, Governance & MCP Reference*)
 
 ---
@@ -25,7 +25,7 @@
    - Partners, family members, or friends can propose tasks via authenticated peer lookup or a **revocable capability invite link** (`/api/v1/public/share/<token>/propose` backed by SHA-256 token hashes, expiration dates, and daily usage caps).
    - Incoming requests land in a `pending` **Approval Inbox** with an automated **Workload Conflict Summary**, never cluttering the owner's active list until they **Accept**, **Accept & Reschedule**, or **Decline Politely** (guarded by ADK HITL confirmation).
 5. **Google ADK Multi-Agent Life Coach & 3-Layer FinOps Optimization:**
-   - **`before_model_callback` Cost Router:** Routes ~85% of routine turns (quick task capture, habit check-ins, maintenance sweeps) to **`gemini-2.5-flash-lite` (`$0.075/1M` tokens — 94% savings)** and reserves **`gemini-2.5-flash` (`$0.150/1M` tokens)** for deep behavioral coaching and obstacle troubleshooting.
+   - **`before_model_callback` Cost Router:** Routes ~85% of routine turns (quick task capture, habit check-ins, maintenance sweeps) to **`gemini-3.5-flash-lite` (`$0.30/1M` tokens — 88% savings vs. Pro)** and reserves **`gemini-3.8-flash` (`$0.75/1M` introductory input tokens)** for deep behavioral coaching and obstacle troubleshooting.
    - **ADK `ContextCacheConfig` & `EventsCompactionConfig`:** Discounts repeated system/coaching instructions by up to **90%** and compacts session events every `20` turns so multi-month life-coaching conversations stay fast and inexpensive.
 
 ---
@@ -47,7 +47,7 @@ flowchart TB
     end
 
     subgraph ADKCore["3. Google ADK Multi-Agent Life Coach & FinOps Core"]
-        ModelRouter["🧭 FinOps before_model_callback + ContextCacheConfig<br/>85% gemini-2.5-flash-lite ($0.075/1M) | 15% gemini-2.5-flash ($0.150/1M)"]
+        ModelRouter["🧭 FinOps before_model_callback + ContextCacheConfig<br/>85% gemini-3.5-flash-lite ($0.30/1M) | 15% gemini-3.8-flash ($0.75/1M)"]
         RootCoach["🧠 personal_life_coach_agent (LlmAgent)<br/>PreloadMemoryTool + EventsCompactionConfig(20) + ToolContext"]
         TriageAgent["⚡ task_errand_triage_specialist<br/>(AgentTool: NL Parsing, RRULE/Cadence)"]
         HabitAgent["🏋️ habit_discipline_specialist<br/>(AgentTool: Streaks, Never Miss Twice, 2-Min MVE)"]
@@ -80,7 +80,7 @@ flowchart TB
 | **Database Persistence** | **Cloud Firestore (Native Mode)** + local **SQLite** parity | **1 GiB storage**, **50,000 reads/day**, **20,000 writes/day** free | **`$0.00`** |
 | **Authentication** | **Identity Platform / Firebase Auth** (Google Sign-In OIDC) | **50,000 Monthly Active Users (MAUs)** free | **`$0.00`** |
 | **Proactive Cron Check-Ins** | **Cloud Scheduler** (`morning`, `midday`, `evening`) | **3 free jobs/mo** per billing account | **`$0.00`** |
-| **AI Coaching Inference** | **Gemini 2.5 Flash-Lite (`85%`) & Flash (`15%`)** + `ContextCacheConfig` | `$0.075/1M` input (`flash-lite`) / `$0.150/1M` (`flash`) + 90% cache discount | **`~$0.08 – $0.40`** |
+| **AI Coaching Inference** | **Gemini 3.5 Flash-Lite (`85%`) & 3.8 Flash (`15%`)** + `ContextCacheConfig` | `$0.30/1M` input (`flash-lite`) / `$0.75/1M` (`3.8-flash` intro) + 90% cache discount | **`~$0.15 – $0.80`** |
 | **Total Monthly Run Rate** | **All Services Combined** | — | **`~$0.08 – $0.40 / mo`** |
 
 ---
@@ -96,7 +96,7 @@ uv run python demo.py --dry-run
 ```
 
 ### 2. Interactive Desktop & Mobile PWA Web UI (`web_ui.py` on `127.0.0.1:8085`)
-Launches the hardened FastAPI BFF & responsive PWA on `http://127.0.0.1:8085` (auto-forwarded by VS Code Remote SSH on Cloudtop):
+Launches the hardened FastAPI BFF & responsive PWA on `http://127.0.0.1:8085` (auto-forwarded by VS Code Remote SSH on Cloudtop). Set `ENABLE_LIVE_LLM=true`, `GOOGLE_CLOUD_PROJECT=<your-project>`, and `SQLITE_DB_PATH=./data/stride_local.db` in `.env` to run live Vertex AI coaching (`gemini-3.5-flash-lite` / `gemini-3.8-flash`) with persistent local storage:
 
 ```bash
 cd demos/personal-ai-coach-todo

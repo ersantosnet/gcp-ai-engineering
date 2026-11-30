@@ -134,6 +134,7 @@ def run_dry_run_showcase() -> dict[str, Any]:
 
 async def run_live_llm_demo() -> None:
   """Runs a live multi-turn ADK `InMemoryRunner` conversation when Vertex AI / Gemini credentials are configured."""
+  from google.adk.memory import InMemoryMemoryService
   from google.adk.runners import Runner
   from google.adk.sessions import InMemorySessionService
   from google.genai import types
@@ -143,6 +144,7 @@ async def run_live_llm_demo() -> None:
       agent=root_agent,
       app_name="stride_personal_ai_coach",
       session_service=session_service,
+      memory_service=InMemoryMemoryService(),
   )
   session = await session_service.create_session(
       app_name="stride_personal_ai_coach",

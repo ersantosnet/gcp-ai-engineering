@@ -1,5 +1,5 @@
 /* StrideAI Service Worker (sw.js) — <100ms Offline App Shell & RFC 8030 Web Push Receiver */
-const CACHE_NAME = "stride-ai-pwa-v1";
+const CACHE_NAME = "stride-ai-pwa-v2";
 const STATIC_ASSETS = [
   "/",
   "/static/styles.css",
@@ -40,12 +40,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      return (
-        cachedResponse ||
-        fetch(event.request).catch(() => caches.match("/"))
-      );
-    })
+    fetch(event.request)
+      .then((networkResponse) => {
+        const clone = networkResponse.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        return networkResponse;
+      })
+      .catch(() => caches.match(event.request).then((res) => res || caches.match("/")))
   );
 });
 
