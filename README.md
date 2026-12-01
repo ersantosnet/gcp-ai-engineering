@@ -48,8 +48,6 @@ gcp-ai-engineering/
 ├── articles/                                # Applied AI Engineering essays & talk companions (articles/README.md)
 │   ├── 01-golden-circle-for-ai/             # "The Golden Circle for AI, by Eri Santos": WHY-first context engineering, AGENTS.md, 30-min talk
 │   └── 02-collaborative-adversarial-planning/ # "Collaborative Adversarial Planning for AI": multi-agent plan review (CAP), ledger, Antigravity recipe, DIY orchestrator
-├── ai-apps/                                 # Full-stack web & mobile PWA applications on Google Cloud (ai-apps/README.md)
-│   └── stride/                              # Stride: goal-execution, habit-consistency & selective-accountability PWA (:8086)
 └── demos/                                       # Production Demos Catalog & Tag Index (demos/README.md)
     ├── personal-ai-coach-todo/                  # [#cost-optimization #serverless-free-tier #pwa #google-adk] StrideAI Life Coach, Habit & Collab To-Do (~$0.08-$0.40/mo)
     ├── adk-model-routing/                       # [#cost-optimization #adk-cost-reduction #latency-optimization] 3 ADK routing patterns (up to 94% savings)
@@ -109,16 +107,6 @@ See the **[Quick Lookup by Operational Goal & Tag Matrix in `demos/README.md`](d
 
 ---
 
-## Full-Stack Applications ([`ai-apps/README.md`](ai-apps/README.md))
-
-Standalone web and mobile PWA applications built for local `uv` development and scale-to-zero Google Cloud Run deployment:
-
-| Application | Path | Stack & Storage | Architecture & Capabilities |
-| :--- | :--- | :--- | :--- |
-| **Stride — Goal Execution, Consistency & Selective Accountability PWA** | [`ai-apps/stride/`](ai-apps/stride/README.md) | FastAPI BFF + Vanilla ES-Module PWA (`127.0.0.1:8086`) + SQLite & Cloud Firestore + Cloud Run | Phone-first **Calm Daylight** PWA with 5-step Objective Architect, multi-stage phases, 5 measure kinds, flexible frequencies with anti-cramming & Today urgency, Checkpoints with 2×2 execution-vs-outcome diagnosis, If-Then obstacle plans & 7-day Recovery Resets, `0`–`100` weighted discipline score, optional Vertex AI plan drafter (`ENABLE_AI_PLANNER=false`), IndexedDB FIFO offline outbox, quiet-hours VAPID Web Push & Sunday digests via OIDC cron, stateless Google Calendar/`.ics` links, and selective per-objective household accountability. |
-
----
-
 ## 3. Quickstart
 
 ### Running the Machine Learning Workshop (`workshops/machine-learning/`)
@@ -132,10 +120,4 @@ workshops/machine-learning/.venv/bin/python \
 ```bash
 # Launch the interactive ADK Web UI (auto-forwarded by VS Code on port 8000)
 uv run --directory workshops/google-adk-basics adk web --host 127.0.0.1 --port 8000
-```
-
-### Running Stride (`ai-apps/stride/`)
-```bash
-# Launch the local FastAPI BFF & Calm Daylight PWA (auto-forwarded by VS Code on port 8086)
-uv run --directory ai-apps/stride python -m stride.main
 ```
