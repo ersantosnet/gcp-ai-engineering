@@ -89,6 +89,249 @@ def _make_spark_5badge_notebook(
     return nb_path
 
 
+def _populate_minimal_bq_ai_workshop(
+    fake_repo: Path,
+    ws_dir: Path,
+    *,
+    urls: list[str],
+    executed_nb: bool = True,
+) -> list[str]:
+    """Create a minimal valid `bigquery-ai-ml-bigframes` tree for unit tests and return tracked rel paths."""
+    ws_dir.mkdir(parents=True, exist_ok=True)
+    (fake_repo / "learning" / "00-math-for-ai").mkdir(parents=True, exist_ok=True)
+    (fake_repo / "learning" / "00-math-for-ai" / "concept_index.md").write_text("# Index\n", encoding="utf-8")
+
+    for hub, count in [("lectures", 9), ("architectures", 10), ("cheatsheets", 7), ("slides", 3)]:
+        hdir = ws_dir / hub
+        hdir.mkdir(parents=True, exist_ok=True)
+        (hdir / "README.md").write_text(f"# {hub.title()} Index\n\nOverview.\n", encoding="utf-8")
+        for i in range(1, count + 1):
+            (hdir / f"{i:02d}_{hub[:-1]}.md").write_text(
+                f"# {hub.title()} {i}\n\nCanonical `gemini-3.8-flash` reference.\n",
+                encoding="utf-8",
+            )
+
+    (ws_dir / "references").mkdir(parents=True, exist_ok=True)
+    ref_lines = ["# Official BigQuery Documentation References\n\n"] + [
+        f"- [Doc {idx}]({u})\n" for idx, u in enumerate(urls, 1)
+    ]
+    (ws_dir / "references" / "README.md").write_text("".join(ref_lines), encoding="utf-8")
+    (ws_dir / "INSTRUCTOR_GUIDE.md").write_text("# Instructor Guide\n\nSchedules and guardrails.\n", encoding="utf-8")
+
+    (ws_dir / "data").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "data" / "bq_ai_docs_urls.json").write_text(
+        json.dumps({"total_unique_urls": len(urls), "urls": urls}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (ws_dir / "README.md").write_text(
+        "# BigQuery AI Workshop\n\n" + "\n".join(f"- [Ref]({u})" for u in urls) + "\n",
+        encoding="utf-8",
+    )
+
+    lesson_idx = 0
+    first_lesson_dir: Path | None = None
+    last_lesson_dir: Path | None = None
+    for mod in range(1, 10):
+        for sub in range(1, 5):
+            lesson_idx += 1
+            ldir = ws_dir / f"0{mod}_module_{mod}" / f"0{mod}.{sub}_lesson_{lesson_idx:02d}"
+            ldir.mkdir(parents=True, exist_ok=True)
+            if first_lesson_dir is None:
+                first_lesson_dir = ldir
+            last_lesson_dir = ldir
+            body_lines = [
+                f"# Lesson 0{mod}.{sub} — BigQuery AI\n",
+                "\n",
+                "## 🧠 Intuition First\n",
+                "\n",
+                "See [Math Concept Index](../../../../learning/00-math-for-ai/concept_index.md).\n",
+                "\n",
+            ] + [
+                f"Concept detail line {ln}: Live-first BigQuery AI SQL and BigFrames.\n"
+                for ln in range(1, 152)
+            ]
+            (ldir / "README.md").write_text("".join(body_lines), encoding="utf-8")
+
+    assert first_lesson_dir is not None and last_lesson_dir is not None
+    nb_rel = first_lesson_dir.relative_to(fake_repo).as_posix() + "/demo.ipynb"
+    _make_spark_5badge_notebook(first_lesson_dir / "demo.ipynb", nb_rel, executed=executed_nb)
+
+    (first_lesson_dir / "demo.py").write_text(
+        'import os\nassert "BQ_AI_LAB_LEDGER_PATH" in os.environ\nprint("demo ok")\n',
+        encoding="utf-8",
+    )
+    (first_lesson_dir / "solution.py").write_text('print("solution ok")\n', encoding="utf-8")
+    (first_lesson_dir / "exercise.py").write_text('raise NotImplementedError("TODO student")\n', encoding="utf-8")
+    (last_lesson_dir / "grade.py").write_text('print("SCORE: 100/100")\n', encoding="utf-8")
+
+    (ws_dir / "bq_ai_lab").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "bq_ai_lab" / "config.py").write_text("DEFAULT_STUDIO_PORT = 8091\n", encoding="utf-8")
+    (ws_dir / "infra").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "infra" / "bootstrap_bigquery_ai.py").write_text("raise SystemExit(99)\n", encoding="utf-8")
+
+    (ws_dir / "studio" / "static").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "studio" / "app.py").write_text(
+        'STUDIO_HOST = "127.0.0.1"\n'
+        'STUDIO_PORT = 8091\n'
+        'def run_server(uvicorn_mod):\n'
+        '    uvicorn_mod.run("studio.app:app", host=STUDIO_HOST, port=STUDIO_PORT)\n',
+        encoding="utf-8",
+    )
+    (ws_dir / "studio" / "preview_fixtures.py").write_text(
+        'class FakeStudioPreview:\n    pass\n',
+        encoding="utf-8",
+    )
+    (ws_dir / "studio" / "static" / "app.js").write_text(
+        'function render(el, msg) { el.textContent = msg; }\n',
+        encoding="utf-8",
+    )
+    (ws_dir / "tests").mkdir(parents=True, exist_ok=True)
+    (ws_dir / "tests" / "test_studio_app.py").write_text(
+        'def test_studio_offline_preview() -> None:\n    assert True\n',
+        encoding="utf-8",
+    )
+
+    return sorted(
+        p.relative_to(fake_repo).as_posix()
+        for p in ws_dir.rglob("*")
+        if p.is_file()
+    )
+
+
+def test_bigquery_ai_ml_bigframes_gate_and_script_runner_verification(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    fake_repo = tmp_path / "repo"
+    ws_dir = fake_repo / "workshops" / "bigquery-ai-ml-bigframes"
+    ws_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["/usr/bin/git", "init", "-q"], cwd=fake_repo, check=True)  # noqa: S603, RUF100
+
+    monkeypatch.setattr(verify_workshop, "REPO_ROOT", fake_repo)
+    monkeypatch.setattr(run_workshop_scripts, "REPO_ROOT", fake_repo)
+    monkeypatch.setattr(check_notebooks, "REPO_ROOT", fake_repo)
+
+    urls = [
+        "https://docs.cloud.google.com/bigquery/docs/generative-ai-overview",
+        "https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/bigqueryml-syntax-ai-generate",
+        "https://docs.cloud.google.com/bigquery/docs/reference/mcp/tools_list/execute_sql_readonly",
+    ]
+    _populate_minimal_bq_ai_workshop(fake_repo, ws_dir, urls=urls, executed_nb=True)
+    first_lesson_dir = ws_dir / "01_module_1" / "01.1_lesson_01"
+    nb_path = first_lesson_dir / "demo.ipynb"
+    nb_rel = nb_path.relative_to(fake_repo).as_posix()
+
+    # 1. Script discovery excludes bq_ai_lab/, infra/, studio/, tests/ and runs live-first (no --dry-run)
+    discovered = run_workshop_scripts.discover_scripts(ws_dir)
+    assert [(p.name, extra, allow_ni) for p, extra, allow_ni in discovered] == [
+        ("demo.py", [], False),
+        ("exercise.py", [], True),
+        ("solution.py", [], False),
+        ("grade.py", [], False),
+    ]
+
+    # 2. Offline default and --live-gcp modes both pass (including isolated BQ_AI_LAB_LEDGER_PATH)
+    assert (
+        verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", strict_docs=True, live_gcp=False)
+        is True
+    )
+    assert (
+        verify_workshop.verify_single_workshop(
+            "bigquery-ai-ml-bigframes", strict_docs=True, live_gcp=True, workers=4
+        )
+        is True
+    )
+
+    # 3. Gate 1: Retired display-name guard is strictly enabled on bigquery-ai-ml-bigframes
+    first_rm = first_lesson_dir / "README.md"
+    orig_rm = first_rm.read_text(encoding="utf-8")
+    first_rm.write_text(orig_rm + "\nUse " + "Gemini 2.5 " + "Pro here.\n", encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    first_rm.write_text(orig_rm, encoding="utf-8")
+
+    # 4. Gate 2: Unexecuted notebook passes offline default, fails --live-gcp
+    _make_spark_5badge_notebook(nb_path, nb_rel, executed=False)
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True, live_gcp=False) is True
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True, live_gcp=True) is False
+    _make_spark_5badge_notebook(nb_path, nb_rel, executed=True)
+
+    # 5. Gate 4 negative checks: hubs, INSTRUCTOR_GUIDE, lesson depth, Intuition First, math guard
+    cs_7 = ws_dir / "cheatsheets" / "07_cheatsheet.md"
+    cs_7_txt = cs_7.read_text(encoding="utf-8")
+    cs_7.unlink()
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    cs_7.write_text(cs_7_txt, encoding="utf-8")
+
+    ig = ws_dir / "INSTRUCTOR_GUIDE.md"
+    ig_txt = ig.read_text(encoding="utf-8")
+    ig.unlink()
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    ig.write_text(ig_txt, encoding="utf-8")
+
+    first_rm.write_text("# Short\n\n## 🧠 Intuition First\n\nOnly 4 lines.\n", encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    first_rm.write_text(orig_rm.replace("## 🧠 Intuition First", "## Overview"), encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    first_rm.write_text(
+        orig_rm.replace(
+            "See [Math Concept Index](../../../../learning/00-math-for-ai/concept_index.md).",
+            "Unlinked formula $k = 60$.",
+        ),
+        encoding="utf-8",
+    )
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    first_rm.write_text(orig_rm, encoding="utf-8")
+
+    # 6. Gate 4 URL coverage: must exist in BOTH references/README.md AND non-references workshop .md files
+    ref_rm = ws_dir / "references" / "README.md"
+    orig_ref = ref_rm.read_text(encoding="utf-8")
+    ref_rm.write_text(f"# Refs\n\n- [Only One]({urls[0]})\n", encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    ref_rm.write_text(orig_ref, encoding="utf-8")
+
+    ws_root_rm = ws_dir / "README.md"
+    orig_ws_root_rm = ws_root_rm.read_text(encoding="utf-8")
+    ws_root_rm.write_text(f"# BigQuery AI Workshop\n\n- [Only One]({urls[0]})\n", encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    ws_root_rm.write_text(orig_ws_root_rm, encoding="utf-8")
+
+    # 7. Gate 4 anti-fake AST on lesson .py and demo.ipynb (while allowing grade.py & studio/preview_fixtures.py)
+    demo_py = first_lesson_dir / "demo.py"
+    orig_demo = demo_py.read_text(encoding="utf-8")
+    for bad_snippet in (
+        "from studio import preview_fixtures\n",
+        "class FakeBqClient:\n    pass\n",
+        "def simulate_gemini():\n    return 'ok'\n",
+        "has_api_key = True\n",
+        "try:\n    pass\nexcept Exception:\n    print('using simulated response')\n",
+    ):
+        demo_py.write_text(bad_snippet, encoding="utf-8")
+        assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    demo_py.write_text(orig_demo, encoding="utf-8")
+
+    # 8. Gate 4 Studio safety: reject 0.0.0.0 bind, /healthz, native dialog, and unsafe DOM sinks
+    app_py = ws_dir / "studio" / "app.py"
+    orig_app_py = app_py.read_text(encoding="utf-8")
+    app_py.write_text(orig_app_py.replace("127.0.0.1", "0.0.0.0"), encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    app_py.write_text(orig_app_py + '\n@app.get("/healthz")\ndef hz():\n    return {}\n', encoding="utf-8")
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    app_py.write_text(orig_app_py, encoding="utf-8")
+
+    app_js = ws_dir / "studio" / "static" / "app.js"
+    orig_js = app_js.read_text(encoding="utf-8")
+    for bad_js in (
+        'function bad() { window.alert("no"); }\n',
+        'function bad(el, x) { el.innerHTML = x; }\n',
+        'function bad(el, x) { el.insertAdjacentHTML("beforeend", x); }\n',
+    ):
+        app_js.write_text(bad_js, encoding="utf-8")
+        assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is False
+    app_js.write_text(orig_js, encoding="utf-8")
+
+    assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is True
+
+
 def test_adv_verify_workshop_unknown_prefix_clean_outputs_strict_docs_and_cli_main(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -794,15 +1037,12 @@ def test_adv_verify_workshop_and_run_workshop_scripts_all_families_and_cli_branc
     # 4. verify_single_workshop across bigquery-ai-ml-bigframes, bigquery-graph, agent-platform-mlops,
     #    ai-native-harness-engineering, model-armor, and google-adk-intermediate
     bq_ws = fake_repo / "workshops" / "bigquery-ai-ml-bigframes"
-    (bq_ws / "data").mkdir(parents=True, exist_ok=True)
-    p1_name = "_".join(("p1", "notebook" + "lm", "urls.json"))
     u_bq = "https://docs.cloud.google.com/bigquery/docs/introduction"
-    (bq_ws / "data" / p1_name).write_text(json.dumps({"urls": [u_bq]}), encoding="utf-8")
-    (bq_ws / "README.md").write_text(f"# BQ\n\n{u_bq}\n", encoding="utf-8")
+    bq_tracked = _populate_minimal_bq_ai_workshop(fake_repo, bq_ws, urls=[u_bq])
     monkeypatch.setattr(
         verify_workshop.subprocess,
         "check_output",
-        lambda *_a, **_kw: "workshops/bigquery-ai-ml-bigframes/README.md\n",
+        lambda *_a, **_kw: "\n".join(bq_tracked) + "\n",
     )
     assert verify_workshop.verify_single_workshop("bigquery-ai-ml-bigframes", skip_scripts=True) is True
 

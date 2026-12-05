@@ -70,6 +70,36 @@ ALL_WORKSHOPS = WORKSHOP_NAMES
 SPARK_LESSON_MOD_RE = re.compile(r"^(?!00)\d{2}[_-]")
 SPARK_LESSON_DIR_RE = re.compile(r"^\d{2}(?:[._-]\d+)?[_-]")
 SPARK_URL_RE = re.compile(r"https://spark\.apache\.org/docs/latest/[^\s\)\]#\"'<>`,;|]+")
+BQ_AI_URL_RE = re.compile(r"https://docs\.cloud\.google\.com/bigquery/docs/[^\s\)\]#\"'<>`,;|]+")
+BQ_AI_HUB_MINIMUMS: tuple[tuple[str, int], ...] = (
+    ("lectures", 9),
+    ("architectures", 10),
+    ("cheatsheets", 7),
+    ("slides", 3),
+)
+BQ_AI_BANNED_CLASS_PREFIXES: tuple[str, ...] = ("Simulated", "Fake", "Mock", "Stub")
+BQ_AI_BANNED_FUNC_PREFIXES: tuple[str, ...] = (
+    "simulate_",
+    "_simulate_",
+    "fake_",
+    "_fake_",
+    "mock_",
+    "_mock_",
+    "stub_",
+    "_stub_",
+)
+BQ_AI_BANNED_IMPORT_PREFIXES: tuple[str, ...] = (
+    "studio.preview_fixtures",
+    "preview_fixtures",
+    "bq_ai_lab.fakes",
+)
+BQ_AI_UNSAFE_DOM_RE = re.compile(
+    r"(?:\.(?:innerHTML|outerHTML)\b|\b(?:document\.write|insertAdjacentHTML|eval)\s*\()"
+)
+BQ_AI_STUDIO_HEALTHZ_RE = re.compile(
+    r"""(?:@(?:[A-Za-z_]\w*)\.(?:get|post|put|delete|patch|route|api_route)\(\s*["']/healthz\b|["']/healthz["'])"""
+)
+_JS_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 SPARK_LESSON_DISPLAY_MATH_BUDGET = 4
 SPARK_LESSON_HEAVY_INLINE_BUDGET = 14
 SPARK_HEAVY_INLINE_MAX_LEN = 27
@@ -2688,6 +2718,393 @@ def run_adk_live_smoke(
     return all_passed, results
 
 
+def _strip_js_block_comments(text: str) -> str:
+    """Replace `/* ... */` block comments with equivalent newlines so line numbers stay exact."""
+    return _JS_BLOCK_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+
+
+def check_bq_ai_lesson_ast(source: str, source_ref: str) -> list[str]:
+    """Anti-fake AST lint for `bigquery-ai-ml-bigframes` lesson scripts and notebook code cells."""
+    errors: list[str] = []
+    try:
+        tree = ast.parse(source, filename=source_ref)
+    except SyntaxError as exc:
+        return [f"{source_ref}: SyntaxError: {exc}"]
+
+    def _is_log_or_print_call(call: ast.Call) -> bool:
+        if isinstance(call.func, ast.Name) and call.func.id == "print":
+            return True
+        if (
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr in {"debug", "info", "warning", "warn", "error", "critical", "exception", "log"}
+        ):
+            if isinstance(call.func.value, ast.Name) and (
+                "log" in call.func.value.id.lower() or call.func.value.id == "logging"
+            ):
+                return True
+            if isinstance(call.func.value, ast.Attribute) and "log" in call.func.value.attr.lower():
+                return True
+        return False
+
+    for node in ast.walk(tree):
+        lineno = getattr(node, "lineno", 1)
+
+        # (a) Forbidden imports (`studio.preview_fixtures`, `preview_fixtures`, `bq_ai_lab.fakes`)
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                name = alias.name
+                if any(name == pref or name.startswith(f"{pref}.") for pref in BQ_AI_BANNED_IMPORT_PREFIXES):
+                    errors.append(
+                        f"{source_ref}:{lineno}: Prohibited fake/preview import '{name}' in lesson code"
+                    )
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if any(mod == pref or mod.startswith(f"{pref}.") for pref in BQ_AI_BANNED_IMPORT_PREFIXES):
+                errors.append(
+                    f"{source_ref}:{lineno}: Prohibited fake/preview import from '{mod}' in lesson code"
+                )
+            elif mod == "studio" and any(a.name == "preview_fixtures" for a in node.names):
+                errors.append(
+                    f"{source_ref}:{lineno}: Prohibited import 'from studio import preview_fixtures' in lesson code"
+                )
+            elif mod == "bq_ai_lab" and any(a.name == "fakes" for a in node.names):
+                errors.append(
+                    f"{source_ref}:{lineno}: Prohibited import 'from bq_ai_lab import fakes' in lesson code"
+                )
+
+        # (b) Fake/Mock/Stub/Simulated classes or helper functions
+        if isinstance(node, ast.ClassDef) and node.name.startswith(BQ_AI_BANNED_CLASS_PREFIXES):
+            errors.append(
+                f"{source_ref}:{lineno}: Prohibited fake/simulated class '{node.name}' in lesson code"
+            )
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.lower().startswith(
+            BQ_AI_BANNED_FUNC_PREFIXES
+        ):
+            errors.append(
+                f"{source_ref}:{lineno}: Prohibited fake/simulated helper function '{node.name}' in lesson code"
+            )
+
+        # (c) has_api_key = True
+        if isinstance(node, ast.Assign):
+            if isinstance(node.value, ast.Constant) and node.value.value is True:
+                for tgt in node.targets:
+                    if (isinstance(tgt, ast.Name) and tgt.id.lower() == "has_api_key") or (
+                        isinstance(tgt, ast.Attribute) and tgt.attr.lower() == "has_api_key"
+                    ):
+                        errors.append(
+                            f"{source_ref}:{lineno}: Prohibited anti-fake pattern 'has_api_key = True'"
+                        )
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.value, ast.Constant)
+            and node.value.value is True
+        ):
+            tgt = node.target
+            if (isinstance(tgt, ast.Name) and tgt.id.lower() == "has_api_key") or (
+                isinstance(tgt, ast.Attribute) and tgt.attr.lower() == "has_api_key"
+            ):
+                errors.append(
+                    f"{source_ref}:{lineno}: Prohibited anti-fake pattern 'has_api_key = True'"
+                )
+
+        # (d) Simulated fallback messages or payloads inside except handlers
+        if isinstance(node, ast.ExceptHandler):
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call) and _is_log_or_print_call(sub):
+                    chunks: list[str] = []
+                    for arg in sub.args:
+                        chunks.extend(_extract_literal_strings(arg))
+                    for kw in sub.keywords:
+                        chunks.extend(_extract_literal_strings(kw.value))
+                    if "simulat" in " ".join(chunks).lower():
+                        sub_line = getattr(sub, "lineno", lineno)
+                        errors.append(
+                            f"{source_ref}:{sub_line}: Prohibited simulated fallback inside except handler"
+                        )
+                elif (
+                    isinstance(
+                        sub,
+                        (ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Yield, ast.YieldFrom),
+                    )
+                    and sub.value is not None
+                ):
+                    chunks = _extract_fallback_strings(sub.value)
+                    if "simulat" in " ".join(chunks).lower():
+                        sub_line = getattr(sub, "lineno", lineno)
+                        errors.append(
+                            f"{source_ref}:{sub_line}: Prohibited simulated fallback inside except handler"
+                        )
+
+    return list(dict.fromkeys(errors))
+
+
+def check_bq_ai_studio_safety(wdir: Path) -> list[str]:
+    """Enforce BigQuery AI Showcase Studio presence, loopback bind, zero /healthz, zero native dialogs, and safe DOM."""
+    errors: list[str] = []
+    studio_dir = wdir / "studio"
+    if not studio_dir.is_dir():
+        return [f"{studio_dir}: Missing required BigQuery AI Showcase Studio directory 'studio/'"]
+    if not (studio_dir / "app.py").is_file():
+        errors.append(f"{studio_dir / 'app.py'}: Missing required Studio FastAPI entrypoint 'studio/app.py'")
+    studio_test = wdir / "tests" / "test_studio_app.py"
+    if not studio_test.is_file():
+        errors.append(f"{studio_test}: Missing required Studio test suite 'tests/test_studio_app.py'")
+
+    scan_exts = {".py", ".html", ".htm", ".js", ".mjs", ".ts", ".jsx", ".tsx", ".css"}
+    frontend_exts = {".html", ".htm", ".js", ".mjs", ".ts", ".jsx", ".tsx"}
+    found_loopback_bind = False
+
+    for fpath in sorted(studio_dir.rglob("*")):
+        if not fpath.is_file() or fpath.suffix.lower() not in scan_exts or _is_excluded_workshop_path(fpath):
+            continue
+        try:
+            text = fpath.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+
+        ext = fpath.suffix.lower()
+        clean_text = text if ext == ".py" else _strip_js_block_comments(
+            _SPARK_HTML_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+        )
+        for lineno, line in enumerate(clean_text.splitlines(), 1):
+            stripped = line.lstrip()
+            if stripped.startswith("//") or (ext == ".py" and stripped.startswith("#")):
+                continue
+            m_dlg = ADK_NATIVE_DIALOG_RE.search(line)
+            if m_dlg is None and ext != ".py":
+                m_dlg = ADK_WEB_SELF_DIALOG_RE.search(line)
+            if m_dlg:
+                errors.append(
+                    f"{fpath}:{lineno}: Prohibited native browser dialog ({m_dlg.group(0)!r}); "
+                    "use inline status banners, toasts, or <dialog>"
+                )
+            if BQ_AI_STUDIO_HEALTHZ_RE.search(line) or CLOUD_RUN_HEALTHZ_GUARD_RE.search(line):
+                errors.append(
+                    f"{fpath}:{lineno}: Prohibited '/healthz' route in studio/; use '/api/health' and '/health'"
+                )
+            if ext in frontend_exts:
+                m_dom = BQ_AI_UNSAFE_DOM_RE.search(line)
+                if m_dom:
+                    errors.append(
+                        f"{fpath}:{lineno}: Prohibited unsafe DOM sink ({m_dom.group(0)!r}); "
+                        "use textContent, createElement, and replaceChildren"
+                    )
+
+        if ext == ".py":
+            try:
+                tree = ast.parse(text, filename=str(fpath))
+            except SyntaxError as exc:
+                errors.append(f"{fpath}: SyntaxError: {exc}")
+                continue
+            for stmt in tree.body:
+                tgt_name: str | None = None
+                val_node: ast.AST | None = None
+                if (
+                    isinstance(stmt, ast.Assign)
+                    and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                ):
+                    tgt_name = stmt.targets[0].id
+                    val_node = stmt.value
+                elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                    tgt_name = stmt.target.id
+                    val_node = stmt.value
+                if tgt_name in {"STUDIO_HOST", "HOST", "BIND_HOST"} and val_node is not None:
+                    h_norm, h_disp = _extract_bind_host_expr(val_node)
+                    if h_norm is not None and not h_disp.endswith("..."):
+                        if h_norm in ADK_SAFE_BIND_HOSTS:
+                            if fpath.name == "app.py":
+                                found_loopback_bind = True
+                        else:
+                            errors.append(
+                                f"{fpath}:{getattr(stmt, 'lineno', 1)}: Prohibited bind host {tgt_name}={h_disp!r}; "
+                                "bind '127.0.0.1' or 'localhost'"
+                            )
+
+            for node, bindings in _collect_calls_with_bindings(tree):
+                lineno = getattr(node, "lineno", 1)
+                kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+                if "host" in kw_map:
+                    h_norm, h_disp = _extract_bind_host_expr(kw_map["host"], bindings=bindings)
+                    if h_norm is not None and not h_disp.endswith("..."):
+                        if h_norm in ADK_SAFE_BIND_HOSTS:
+                            if fpath.name == "app.py":
+                                found_loopback_bind = True
+                        else:
+                            errors.append(
+                                f"{fpath}:{lineno}: Prohibited web server bind host={h_disp!r}; "
+                                "bind '127.0.0.1' or 'localhost'"
+                            )
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "add_argument"
+                    and "default" in kw_map
+                ):
+                    arg_strs = [_extract_ast_str_prefix(a)[0] for a in node.args]
+                    if "--host" in arg_strs:
+                        d_norm, d_disp = _extract_bind_host_expr(kw_map["default"], bindings=bindings)
+                        if (
+                            d_norm is not None
+                            and not d_disp.endswith("...")
+                            and d_norm not in ADK_SAFE_BIND_HOSTS
+                        ):
+                            errors.append(
+                                f"{fpath}:{lineno}: Prohibited '--host' default={d_disp!r}; "
+                                "default to '127.0.0.1'"
+                            )
+
+    if (studio_dir / "app.py").is_file() and not found_loopback_bind:
+        errors.append(
+            f"{studio_dir / 'app.py'}: Must bind explicitly to loopback ('127.0.0.1' or 'localhost')"
+        )
+    return list(dict.fromkeys(errors))
+
+
+def check_bq_ai_workshop_structure(
+    wdir: Path,
+    tracked_paths: Sequence[Path],
+) -> tuple[list[str], int, int]:
+    """Gate 4 structural, hub, lesson, math-intuition, 381-URL, anti-fake AST, and Studio checks."""
+    errors: list[str] = []
+
+    # 1. Reference Hubs (34 hub files + INSTRUCTOR_GUIDE.md = 35)
+    for hub, expected in BQ_AI_HUB_MINIMUMS:
+        hub_dir = wdir / hub
+        if not hub_dir.is_dir():
+            errors.append(f"{hub_dir}: Missing Reference Hub directory '{hub}/'")
+            continue
+        if not (hub_dir / "README.md").is_file():
+            errors.append(f"{hub_dir / 'README.md'}: Missing index README.md in '{hub}/'")
+        non_readme = [p for p in hub_dir.glob("*.md") if p.name != "README.md"]
+        if len(non_readme) < expected:
+            errors.append(
+                f"{hub_dir}: Expected >={expected} non-README Markdown files in '{hub}/', found {len(non_readme)}"
+            )
+    ref_readme = wdir / "references" / "README.md"
+    if not ref_readme.is_file():
+        errors.append(f"{ref_readme}: Missing master documentation index 'references/README.md'")
+    if not (wdir / "INSTRUCTOR_GUIDE.md").is_file():
+        errors.append(f"{wdir / 'INSTRUCTOR_GUIDE.md'}: Missing INSTRUCTOR_GUIDE.md in {wdir.name}")
+
+    # 2. Lesson directories (>= 36), README depth (>= 150 lines), and `## 🧠 Intuition First`
+    lesson_dirs = sorted(
+        d
+        for mod_d in sorted(wdir.iterdir(), key=lambda p: p.name)
+        if mod_d.is_dir() and SPARK_LESSON_MOD_RE.match(mod_d.name)
+        for d in sorted(mod_d.iterdir(), key=lambda p: p.name)
+        if d.is_dir() and SPARK_LESSON_DIR_RE.match(d.name)
+    )
+    if len(lesson_dirs) < 36:
+        errors.append(f"{wdir}: Expected >=36 lesson directories in {wdir.name}, found {len(lesson_dirs)}")
+
+    lesson_readmes: list[Path] = []
+    for ldir in lesson_dirs:
+        rm = ldir / "README.md"
+        if not rm.is_file():
+            errors.append(f"{ldir.relative_to(wdir)}/README.md: Lesson README depth violation (missing)")
+            continue
+        lesson_readmes.append(rm)
+        txt = rm.read_text(encoding="utf-8")
+        line_cnt = len(txt.splitlines())
+        if line_cnt < 150:
+            errors.append(
+                f"{rm.relative_to(wdir)}: Lesson README depth violation ({line_cnt} < 150 lines)"
+            )
+        headings = [h.strip() for h, _ in _extract_h2_sections(txt)]
+        if not any("🧠 Intuition First" in h or h.lower() == "intuition first" for h in headings):
+            errors.append(f"{rm.relative_to(wdir)}: Missing required '## 🧠 Intuition First' section")
+
+    # 3. Math-intuition guard on lesson READMEs
+    errors.extend(
+        _check_lesson_readmes_math_intuition(
+            lesson_readmes,
+            guard_label="BigQuery AI math intuition guard violation",
+        )
+    )
+
+    # 4. 100% Manifest URL coverage (`data/bq_ai_docs_urls.json`) in BOTH references/README.md and workshop .md files
+    manifest_path = wdir / "data" / "bq_ai_docs_urls.json"
+    manifest_url_count = 0
+    if not manifest_path.is_file():
+        errors.append(f"{manifest_path}: Missing BigQuery AI documentation manifest 'data/bq_ai_docs_urls.json'")
+    else:
+        try:
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{manifest_path}: Invalid JSON in documentation manifest: {exc}")
+            payload = {}
+        raw_urls = payload.get("urls") if isinstance(payload, dict) else None
+        if not isinstance(raw_urls, list) or not raw_urls or not all(isinstance(u, str) for u in raw_urls):
+            errors.append(f"{manifest_path}: Manifest must contain a non-empty 'urls' list of strings")
+        else:
+            expected_urls = [u.rstrip(".,;:").rstrip("/") for u in raw_urls]
+            manifest_url_count = len(expected_urls)
+
+            def _extract_bq_urls(paths: Sequence[Path]) -> set[str]:
+                found: set[str] = set()
+                for p in paths:
+                    if not p.is_file():
+                        continue
+                    try:
+                        txt = p.read_text(encoding="utf-8")
+                    except (OSError, UnicodeDecodeError):
+                        continue
+                    for m_url in BQ_AI_URL_RE.findall(txt):
+                        found.add(m_url.rstrip(".,;:").rstrip("/"))
+                return found
+
+            ref_resolved = ref_readme.resolve()
+            md_files = [
+                p
+                for p in tracked_paths
+                if p.suffix == ".md"
+                and not _is_excluded_workshop_path(p)
+                and p.resolve() != ref_resolved
+            ]
+            ws_urls = _extract_bq_urls(md_files)
+            ref_urls = _extract_bq_urls([ref_readme])
+
+            missing_ws = [u for u in expected_urls if u not in ws_urls]
+            if missing_ws:
+                errors.append(
+                    f"{manifest_path}: Missing {len(missing_ws)}/{manifest_url_count} BigQuery docs URL(s) "
+                    f"across non-references workshop .md files: {missing_ws[:5]}"
+                )
+            missing_ref = [u for u in expected_urls if u not in ref_urls]
+            if missing_ref:
+                errors.append(
+                    f"{ref_readme}: Missing {len(missing_ref)}/{manifest_url_count} BigQuery docs URL(s) "
+                    f"in references/README.md: {missing_ref[:5]}"
+                )
+
+    # 5. Anti-fake AST lint across lesson demo.py, exercise.py, solution.py, and demo.ipynb code cells
+    lesson_dir_set = {d.resolve() for d in lesson_dirs}
+    for p in tracked_paths:
+        if _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        if p.resolve().parent not in lesson_dir_set:
+            continue
+        if p.name in {"demo.py", "exercise.py", "solution.py"}:
+            errors.extend(check_bq_ai_lesson_ast(p.read_text(encoding="utf-8"), str(p)))
+        elif p.name == "demo.ipynb":
+            try:
+                nb_obj = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError):
+                continue
+            for idx, cell in enumerate(nb_obj.get("cells", [])):
+                if isinstance(cell, dict) and cell.get("cell_type") == "code":
+                    raw_src_val = cell.get("source", [])
+                    raw_src = "".join(raw_src_val) if isinstance(raw_src_val, list) else str(raw_src_val)
+                    py_src = check_notebooks.strip_ipython_magics(raw_src)
+                    if py_src and py_src.strip():
+                        errors.extend(check_bq_ai_lesson_ast(py_src, f"{p}#cell-{idx}"))
+
+    # 6. Studio safety check
+    errors.extend(check_bq_ai_studio_safety(wdir))
+
+    return errors, len(lesson_dirs), manifest_url_count
+
+
 
 def verify_single_workshop(
     workshop: str,
@@ -2721,12 +3138,13 @@ def verify_single_workshop(
     is_adk_gold = is_adk_gold_standard(wname, force=force_adk_gold_standard)
 
     # 1. Retired model & static governance guards (Personal Copyright, Internal .goog, Project Hygiene, Prose URL Tally)
-    retired = check_retired_models.load_retired_models(include_display_names=is_adk_gold)
+    strict_display_names = is_adk_gold or wname == "bigquery-ai-ml-bigframes"
+    retired = check_retired_models.load_retired_models(include_display_names=strict_display_names)
     retired_hits = 0
     for p in tracked_paths:
         if check_retired_models.is_candidate_file(p):
             for lineno, model_id, line in check_retired_models.scan_file(
-                p, retired, case_insensitive=is_adk_gold
+                p, retired, case_insensitive=strict_display_names
             ):
                 print(f"  [FAIL] Retired model {model_id} in {p}:{lineno}: {line}", file=sys.stderr)
                 retired_hits += 1
@@ -2760,7 +3178,9 @@ def verify_single_workshop(
                 check_notebooks.check_notebook_file(
                     nbp,
                     require_clean_outputs=True,
-                    require_executed_outputs=(live_gcp and wname == "apache-spark-ml"),
+                    require_executed_outputs=(
+                        live_gcp and wname in {"apache-spark-ml", "bigquery-ai-ml-bigframes"}
+                    ),
                 )
             )
         if nb_errors:
@@ -2790,18 +3210,17 @@ def verify_single_workshop(
 
     # 4. Workshop-specific structural & manifest checks
     if wname == "bigquery-ai-ml-bigframes":
-        p1_manifest_name = "_".join(("p1", "notebook" + "lm", "urls.json"))
-        p1_manifest = json.loads((wdir / "data" / p1_manifest_name).read_text(encoding="utf-8"))
-        linked_urls: set[str] = set()
-        for p in tracked_paths:
-            if p.name == "README.md":
-                txt = p.read_text(encoding="utf-8")
-                linked_urls.update(re.findall(r"https://docs\.cloud\.google\.com/bigquery/docs/[^\s\)\]]+", txt))
-        missing = [u for u in p1_manifest["urls"] if u not in linked_urls]
-        if missing:
-            print(f"  [FAIL] Missing {len(missing)} P1 URLs in {wname}", file=sys.stderr)
+        bq_errors, bq_lesson_cnt, bq_url_cnt = check_bq_ai_workshop_structure(wdir, tracked_paths)
+        if bq_errors:
+            for e in bq_errors[:25]:
+                print(f"  [FAIL] {e}", file=sys.stderr)
             return False
-        print(f"[PASS] 4. Verified 100% ({len(p1_manifest['urls'])}/{len(p1_manifest['urls'])}) BigQuery P1 URL coverage.")
+        print(
+            f"[PASS] 4. Verified Reference Hubs (34 files + INSTRUCTOR_GUIDE.md), "
+            f"{bq_lesson_cnt} deep lesson READMEs (>=150 lines + Intuition First), "
+            f"BigQuery AI math intuition guard, 100% ({bq_url_cnt}/{bq_url_cnt}) official URL coverage "
+            "(references/README.md + workshop .md), 0 anti-fake AST violations, and studio/ safety."
+        )
     elif wname == "bigquery-graph":
         g_manifest_name = "_".join(("graph", "notebook" + "lm", "urls.json"))
         g_manifest = json.loads((wdir / "data" / g_manifest_name).read_text(encoding="utf-8"))
@@ -2975,10 +3394,10 @@ def verify_single_workshop(
 
     # 6. Execute workshop scripts
     if not skip_scripts:
-        if wname == "apache-spark-ml" and not live_gcp:
+        if wname in {"apache-spark-ml", "bigquery-ai-ml-bigframes"} and not live_gcp:
             items = run_workshop_scripts.discover_scripts(wdir)
             if not items:
-                print("  [FAIL] Discovered 0 lesson scripts in apache-spark-ml", file=sys.stderr)
+                print(f"  [FAIL] Discovered 0 lesson scripts in {wname}", file=sys.stderr)
                 return False
             for spath, _, _ in items:
                 try:
@@ -2990,14 +3409,24 @@ def verify_single_workshop(
             tests_dir = wdir / "tests"
             if tests_dir.is_dir() and any(tests_dir.rglob("test_*.py")):
                 py_bin = run_workshop_scripts.resolve_workshop_python(wdir)
-                res = subprocess.run(  # noqa: S603, RUF100
-                    [py_bin, "-m", "pytest", "-p", "no:cacheprovider", str(tests_dir), "-q"],
-                    cwd=wdir,
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                    check=False,
-                )
+                test_env = os.environ.copy()
+                test_env["PYTHONDONTWRITEBYTECODE"] = "1"
+                try:
+                    res = subprocess.run(  # noqa: S603, RUF100
+                        [py_bin, "-m", "pytest", "-p", "no:cacheprovider", str(tests_dir), "-q"],
+                        cwd=wdir,
+                        env=test_env,
+                        capture_output=True,
+                        text=True,
+                        timeout=180,
+                        check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    print(
+                        f"  [FAIL] Offline pytest timed out after 180s in {tests_dir}",
+                        file=sys.stderr,
+                    )
+                    return False
                 if res.returncode != 0:
                     print(
                         f"  [FAIL] Offline pytest failed in {tests_dir}:\n{res.stdout}\n{res.stderr}",
@@ -3016,7 +3445,11 @@ def verify_single_workshop(
                 f"[PASS] 6. Executed {len(live_results)} serialized live-GCP ADK smoke script(s) (FAIL=0)."
             )
         else:
-            timeout_sec = 1200 if wname == "apache-spark-ml" else 180
+            timeout_sec = (
+                1200
+                if wname == "apache-spark-ml"
+                else (600 if wname == "bigquery-ai-ml-bigframes" else 180)
+            )
             rep = run_workshop_scripts.run_workshop(wname, workers=workers, timeout_sec=timeout_sec)
             c = rep["counts"]
             if c["FAIL"] > 0 or c["TIMEOUT"] > 0:

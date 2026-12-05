@@ -1,0 +1,22 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Sanitized Terraform Variable Template for workshops/bigquery-ai-ml-bigframes/infra
+# Copy to `terraform.tfvars` (gitignored) and replace `my-project-id` before running `terraform apply`.
+
+project_id                 = "my-project-id"
+region                     = "us-central1"
+bq_location                = "US"
+bq_dataset_id              = "bq_ai_workshop"
+bq_connection_id           = "bq_ai_conn"
+workshop_bucket_name       = ""
+manage_shared_datasets     = true
+create_safety_templates    = true
+dlp_deidentify_template_id = "bq-ai-workshop-dlp-deid"
+model_armor_template_id    = "bq-ai-workshop-ma-guard"
+force_destroy_bucket       = true
+enable_spark_network       = false
+vpc_name                   = "bq-ai-spark-vpc"
+subnet_name                = "bq-ai-spark-us-central1"
+subnet_cidr                = "10.28.0.0/20"
+active_principal_member    = ""

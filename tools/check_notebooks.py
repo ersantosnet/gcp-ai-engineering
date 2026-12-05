@@ -63,7 +63,9 @@ WORKSHOP_EXPECTED_BADGES: dict[str, int] = {
     "ai-native-harness-engineering": 4,
     "machine-learning": 2,
 }
-ALLOW_EXECUTED_OUTPUTS_WORKSHOPS: frozenset[str] = frozenset({"apache-spark-ml"})
+ALLOW_EXECUTED_OUTPUTS_WORKSHOPS: frozenset[str] = frozenset(
+    {"apache-spark-ml", "bigquery-ai-ml-bigframes"}
+)
 
 SKIP_DIR_NAMES = frozenset({
     ".git",

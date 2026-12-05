@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "retrieved_date": "2026-12-04",
+  "default_max_age_days": 90,
+  "bigquery": {
+    "on_demand_per_tib_usd": 6.25,
+    "min_billable_bytes_per_table": 10485760,
+    "notes": "BigQuery on-demand analysis charges $6.25 per TiB scanned with a 10 MiB minimum per referenced table.",
+    "retrieved_date": "2026-12-04",
+    "source_url": "https://cloud.google.com/bigquery/pricing"
+  },
+  "document_ai": {
+    "layout_parser_per_page_usd": 0.01,
+    "idle_holding_fee_usd": 0.0,
+    "notes": "Document AI Layout Parser bills per processed page ($10 per 1,000 pages) with zero idle processor holding fee.",
+    "retrieved_date": "2026-12-04",
+    "source_url": "https://cloud.google.com/document-ai/pricing"
+  },
+  "tabfm": {
+    "model_id": "tabfm-1.1",
+    "token_per_1m_usd": 0.75,
+    "avg_tokens_per_row": 64,
+    "compute_per_1k_rows_usd": 0.02,
+    "max_columns": 128,
+    "max_rows": 80000,
+    "max_classes": 10,
+    "max_ensembling": 32,
+    "notes": "Illustrative reference rate for TabFM 1.1 zero-shot tabular foundation model token + compute inference.",
+    "retrieved_date": "2026-12-04",
+    "source_url": "https://cloud.google.com/bigquery/pricing#bqml"
+  },
+  "timesfm": {
+    "timesfm-3.0": {
+      "per_1k_forecast_points_usd": 0.015,
+      "notes": "Multivariate TimesFM 3.0 zero-shot forecasting reference estimate.",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/bigquery/pricing#bqml"
+    },
+    "timesfm-2.5": {
+      "per_1k_forecast_points_usd": 0.01,
+      "notes": "Univariate TimesFM 2.5 zero-shot forecasting reference estimate.",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/bigquery/pricing#bqml"
+    }
+  },
+  "ranker": {
+    "model_id": "semantic-ranker-default@latest",
+    "per_1k_records_usd": 1.0,
+    "notes": "Discovery Engine / BigQuery AI.RANK semantic reranking reference rate ($1.00 per 1,000 ranked records).",
+    "retrieved_date": "2026-12-04",
+    "source_url": "https://cloud.google.com/generative-ai-app-builder/pricing"
+  },
+  "models": {
+    "gemini-3.8-flash": {
+      "input_per_1m_usd": 0.75,
+      "output_per_1m_usd": 3.75,
+      "notes": "Balanced canonical Gemini 3.8 Flash reference rate (global endpoint).",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gemini-3.5-flash-lite": {
+      "input_per_1m_usd": 0.25,
+      "output_per_1m_usd": 1.5,
+      "notes": "High-throughput low-cost Gemini 3.5 Flash-Lite tier (global endpoint).",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gemini-4-argon": {
+      "input_per_1m_usd": 4.0,
+      "output_per_1m_usd": 20.0,
+      "notes": "Flagship Gemini 4 reasoning tier (global endpoint).",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gemini-3.8-live": {
+      "input_per_1m_usd": 0.75,
+      "output_per_1m_usd": 3.75,
+      "notes": "Regional bidirectional Live API model (us-central1 endpoint).",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gemini-embedding-2": {
+      "input_per_1m_usd": 0.15,
+      "output_per_1m_usd": 0.0,
+      "notes": "Multimodal GA Gemini Embedding 2 model.",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "text-embedding-005": {
+      "input_per_1m_usd": 0.025,
+      "output_per_1m_usd": 0.0,
+      "notes": "Compact English text embedding model.",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "multimodalembedding@001": {
+      "input_per_1m_usd": 0.1,
+      "output_per_1m_usd": 0.0,
+      "notes": "Multimodal image/video/text embedding reference model.",
+      "retrieved_date": "2026-12-04",
+      "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    }
+  }
+}

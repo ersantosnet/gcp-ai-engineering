@@ -112,8 +112,23 @@ def test_upgrade_boilerplate_is_idempotent_across_three_runs_and_preserves_futur
     assert upgraded.cells[3].source.splitlines()[0] == "from __future__ import annotations"
     ast.parse(upgraded.cells[3].source)
     assert upgraded.cells[4].source.splitlines()[0].startswith("%%bigquery")
-    assert all(c.outputs == [] and c.execution_count is None for c in upgraded.cells if c.cell_type == "code")
+    # bigquery-ai-ml-bigframes preserves executed code-cell outputs while keeping Cell 0 clean.
+    assert upgraded.cells[0].outputs == [] and upgraded.cells[0].execution_count is None
+    assert upgraded.cells[3].execution_count == 9
+    assert upgraded.cells[3].outputs and upgraded.cells[3].outputs[0].get("text") == "stale output\n"
+    assert upgraded.cells[4].execution_count == 10
     assert check_notebooks.check_notebook_file(nb_path) == []
+
+    # Clean-output workshops (e.g. bigquery-graph) must still strip executed outputs on upgrade.
+    clean_nb_path = tmp_path / "workshops" / "bigquery-graph" / "01_foundations" / "01_intro.ipynb"
+    clean_nb_path.parent.mkdir(parents=True, exist_ok=True)
+    clean_nb_path.write_text(json.dumps(legacy_nb, indent=2), encoding="utf-8")
+    assert mod.main(["--upgrade-boilerplate", "--repo-root", str(tmp_path), "--path", str(clean_nb_path)]) == 0
+    upgraded_clean = nbformat.read(clean_nb_path, as_version=4)
+    assert all(
+        c.outputs == [] and c.execution_count is None for c in upgraded_clean.cells if c.cell_type == "code"
+    )
+    assert check_notebooks.check_notebook_file(clean_nb_path) == []
 
 
 @pytest.mark.parametrize(

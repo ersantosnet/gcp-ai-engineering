@@ -1,0 +1,417 @@
+<!--
+  Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+  SPDX-License-Identifier: Apache-2.0
+  Licensed under the Apache License, Version 2.0
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BigQuery AI Showcase Studio — Multi-Industry &amp; Multimodal Console</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-block">
+      <div class="brand-kicker">Google Cloud Flagship Workshop Console</div>
+      <h1>BigQuery AI Showcase Studio</h1>
+      <p id="env-subtitle" class="subtitle">Initializing Studio runtime configuration...</p>
+    </div>
+    <div class="header-actions">
+      <span id="mode-badge" class="pill pill-offline">OFFLINE PREVIEW</span>
+      <span id="project-badge" class="pill pill-neutral">project: offline-preview</span>
+      <span id="port-badge" class="pill pill-info">127.0.0.1:8091</span>
+      <button id="open-arch-modal" type="button" class="btn btn-secondary">Runtime &amp; Guardrails</button>
+      <button id="open-reset-modal" type="button" class="btn btn-ghost">Reset Inputs</button>
+    </div>
+  </header>
+
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <main class="studio-shell">
+    <div id="status-banner" class="banner banner-status hidden" role="status" aria-live="polite"></div>
+    <div id="error-banner" class="banner banner-error hidden" role="alert" aria-live="assertive"></div>
+
+    <nav class="tab-bar" role="tablist" aria-label="BigQuery AI Showcase Modules">
+      <button id="tab-btn-1" class="tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="tab-panel-1" data-tab="1">
+        <span class="tab-num">01</span>
+        <span class="tab-label">AI SQL Playground</span>
+        <span class="tab-vertical">Retail</span>
+      </button>
+      <button id="tab-btn-2" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-2" data-tab="2">
+        <span class="tab-num">02</span>
+        <span class="tab-label">Document Explorer</span>
+        <span class="tab-vertical">Insurance &amp; Filings</span>
+      </button>
+      <button id="tab-btn-3" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-3" data-tab="3">
+        <span class="tab-num">03</span>
+        <span class="tab-label">Hybrid Search &amp; AI.RANK</span>
+        <span class="tab-vertical">Capital Markets</span>
+      </button>
+      <button id="tab-btn-4" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-4" data-tab="4">
+        <span class="tab-num">04</span>
+        <span class="tab-label">Foundation ML &amp; Causal</span>
+        <span class="tab-vertical">FinTech &amp; IoT</span>
+      </button>
+      <button id="tab-btn-5" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-5" data-tab="5">
+        <span class="tab-num">05</span>
+        <span class="tab-label">Safety Gates &amp; GraphRAG</span>
+        <span class="tab-vertical">Regulated Banking</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: AI SQL Playground -->
+    <section id="tab-panel-1" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-1">
+      <div class="panel-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>Managed GenAI SQL &amp; Pipe FinOps</h2>
+            <span class="tag">Retail &amp; Global E-Commerce</span>
+          </div>
+          <p class="card-desc">
+            Execute read-only parameterized BigQuery AI operators with single-STRUCT
+            <code>AI.SCORE</code>/<code>AI.IF</code> guardrails, <code>AI.TRANSLATE</code>,
+            and GoogleSQL pipe syntax token budgeting.
+          </p>
+          <form id="form-tab1" class="studio-form">
+            <div class="field-row">
+              <div class="field">
+                <label for="tab1-operation">AI SQL Operation</label>
+                <select id="tab1-operation" name="operation">
+                  <option value="generate">AI.GENERATE — Product Review Synthesis</option>
+                  <option value="classify">AI.CLASSIFY — Issue Taxonomy Triage</option>
+                  <option value="score">AI.SCORE — Single-STRUCT Fit Rubric</option>
+                  <option value="agg">AI.AGG — Category Theme Aggregation</option>
+                  <option value="translate">AI.TRANSLATE — Multilingual Normalization</option>
+                  <option value="pipe_finops">Pipe Syntax |&gt; AI.COUNT_TOKENS FinOps</option>
+                </select>
+              </div>
+              <div class="field field-sm">
+                <label for="tab1-lang">Target Language (BCP-47)</label>
+                <input id="tab1-lang" name="target_language" type="text" value="en" maxlength="10" />
+              </div>
+              <div class="field field-sm">
+                <label for="tab1-limit">Row Limit (1-25)</label>
+                <input id="tab1-limit" name="limit" type="number" min="1" max="25" value="5" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="tab1-prompt">Analytical Instruction</label>
+              <textarea id="tab1-prompt" name="prompt" rows="3" maxlength="2000">Summarize customer sentiment on alpine jacket sizing and waterproof durability.</textarea>
+            </div>
+            <div class="button-row">
+              <button type="submit" class="btn btn-primary">Run AI SQL Query</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Parameterized GoogleSQL &amp; FinOps Telemetry</h2>
+            <span id="tab1-meta-pill" class="tag">Ready</span>
+          </div>
+          <div id="tab1-kpis" class="kpi-strip"></div>
+          <pre id="tab1-sql" class="code-block">Submit a query to inspect parameterized GoogleSQL and cost estimates.</pre>
+        </div>
+
+        <div class="card full-width">
+          <div class="card-header">
+            <h2>Query Results</h2>
+            <span id="tab1-row-count" class="tag">0 rows</span>
+          </div>
+          <div id="tab1-results" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Unstructured & Document Explorer -->
+    <section id="tab-panel-2" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-2">
+      <div class="panel-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>ObjectRef &amp; Document Intelligence</h2>
+            <span class="tag">Insurance, Filings &amp; Media</span>
+          </div>
+          <p class="card-desc">
+            Inspect <code>AI.PARSE_DOCUMENT</code> across <code>raw-docai</code> and
+            <code>layout-v1</code> schemas, then chain layout-aware passages into
+            <code>AI.CHUNK_DOCUMENT</code>. Strictly restricted to allowlisted <code>gs://</code> buckets.
+          </p>
+          <form id="form-tab2" class="studio-form">
+            <div class="field">
+              <label for="tab2-preset">Allowlisted Sample Document</label>
+              <select id="tab2-preset">
+                <option value="gs://cloud-samples-data/documentai/SampleDocuments/BANK_STATEMENT_PROCESSOR/lending_bankstatement.pdf">Tier 2 Public GCS — Lending Bank Statement PDF</option>
+                <option value="gs://my-project-id-bq-ai-workshop/multimodal_samples/pdfs/insurance_claim_auto_001.pdf">Workshop Bucket — Auto Collision Claim PDF</option>
+                <option value="gs://my-project-id-bq-ai-workshop/multimodal_samples/pdfs/sec_10k_acme_q4.pdf">Workshop Bucket — Acme FY2025 Form 10-K PDF</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="tab2-uri">Cloud Storage URI (gs:// allowlist enforced)</label>
+              <input id="tab2-uri" name="gcs_uri" type="text" maxlength="1024" value="gs://cloud-samples-data/documentai/SampleDocuments/BANK_STATEMENT_PROCESSOR/lending_bankstatement.pdf" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="tab2-mode">Parse Schema Mode</label>
+                <select id="tab2-mode" name="parse_mode">
+                  <option value="raw-docai">raw-docai (Required for AI.CHUNK_DOCUMENT)</option>
+                  <option value="layout-v1">layout-v1 (Flat Reading-Order Blocks)</option>
+                </select>
+              </div>
+              <div class="field field-sm">
+                <label for="tab2-chunk-size">Chunk Size (1-2000)</label>
+                <input id="tab2-chunk-size" name="chunk_size" type="number" min="1" max="2000" value="500" />
+              </div>
+            </div>
+            <div class="button-row">
+              <button type="submit" class="btn btn-primary">Parse &amp; Chunk Document</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Schema Compatibility &amp; SQL</h2>
+            <span id="tab2-mode-pill" class="tag">raw-docai</span>
+          </div>
+          <p id="tab2-note" class="callout-note">Select a document and parse mode to inspect compatibility notes.</p>
+          <pre id="tab2-sql" class="code-block">Parameterized ObjectRef + AI.PARSE_DOCUMENT SQL will appear here.</pre>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Extracted Document Blocks</h2>
+            <span id="tab2-blocks-count" class="tag">0 blocks</span>
+          </div>
+          <div id="tab2-blocks" class="card-stack"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Semantic RAG Chunks</h2>
+            <span id="tab2-chunks-count" class="tag">0 chunks</span>
+          </div>
+          <div id="tab2-chunks" class="card-stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Hybrid Search, AI Index & AI.RANK -->
+    <section id="tab-panel-3" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-3">
+      <div class="panel-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>Two-Stage Hybrid Retrieval &amp; AI.RANK</h2>
+            <span class="tag">Capital Markets &amp; Equity Research</span>
+          </div>
+          <p class="card-desc">
+            Retrieve Stage 1 candidates using <code>AI.SEARCH</code> (<code>mode =&gt; 'HYBRID'</code>,
+            <code>'VECTOR'</code>, or <code>'AUTO'</code>) and rerank top passages using positional
+            <code>AI.RANK((SELECT ...), 'body_text', @query)</code> with <code>semantic-ranker-default@latest</code>.
+          </p>
+          <form id="form-tab3" class="studio-form">
+            <div class="field">
+              <label for="tab3-query">Research Query</label>
+              <input id="tab3-query" name="query" type="text" maxlength="500" value="Q4 operating margin drivers and inference unit cost optimization" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="tab3-search-mode">Search Mode</label>
+                <select id="tab3-search-mode" name="search_mode">
+                  <option value="HYBRID">HYBRID (Vector + BM25 RRF)</option>
+                  <option value="VECTOR">VECTOR (Dense Semantic ANN)</option>
+                  <option value="AUTO">AUTO (Managed Planner)</option>
+                </select>
+              </div>
+              <div class="field field-sm">
+                <label for="tab3-topk">Stage 1 top_k (1-50)</label>
+                <input id="tab3-topk" name="top_k" type="number" min="1" max="50" value="20" />
+              </div>
+              <div class="field field-sm">
+                <label for="tab3-topn">AI.RANK top_n (1-10)</label>
+                <input id="tab3-topn" name="rerank_top_n" type="number" min="1" max="10" value="5" />
+              </div>
+            </div>
+            <div class="button-row">
+              <button type="submit" class="btn btn-primary">Run Hybrid Search &amp; Rerank</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Retrieval &amp; Reranking SQL</h2>
+            <span id="tab3-ranker-pill" class="tag">semantic-ranker-default@latest</span>
+          </div>
+          <pre id="tab3-sql" class="code-block">Two-stage AI.SEARCH + AI.RANK SQL will appear here.</pre>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Stage 1 Candidates</h2>
+            <span id="tab3-cand-count" class="tag">0 candidates</span>
+          </div>
+          <div id="tab3-candidates" class="card-stack"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Stage 2 AI.RANK Top Passages</h2>
+            <span id="tab3-rerank-count" class="tag">0 reranked</span>
+          </div>
+          <div id="tab3-reranked" class="card-stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Foundation ML & Causal Lab -->
+    <section id="tab-panel-4" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-4">
+      <div class="panel-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>Foundation ML, TimesFM 3.0 &amp; Causal Inference</h2>
+            <span class="tag">FinTech, Supply Chain &amp; Energy IoT</span>
+          </div>
+          <p class="card-desc">
+            Benchmark zero-shot <code>TabFM 1.1</code> (<code>n_ensembles</code> 1-32) against BQML
+            Boosted Trees, forecast multivariate grid telemetry with <code>TimesFM 3.0</code>, or
+            estimate promotional lift via <code>AI.CAUSAL_EFFECT</code>.
+          </p>
+          <form id="form-tab4" class="studio-form">
+            <div class="field-row">
+              <div class="field">
+                <label for="tab4-scenario">Modeling Scenario</label>
+                <select id="tab4-scenario" name="scenario">
+                  <option value="tabfm_vs_xgb">TabFM 1.1 Zero-Shot vs. BQML XGBoost (FinTech Credit)</option>
+                  <option value="timesfm3_multivariate">TimesFM 3.0 Multivariate Forecast (Energy IoT)</option>
+                  <option value="causal_effect">AI.CAUSAL_EFFECT Intervention Lift (Supply Chain)</option>
+                </select>
+              </div>
+              <div class="field field-sm">
+                <label for="tab4-horizon">Horizon (1-30)</label>
+                <input id="tab4-horizon" name="horizon" type="number" min="1" max="30" value="7" />
+              </div>
+              <div class="field field-sm">
+                <label for="tab4-ensemble">TabFM Ensembling (1-32)</label>
+                <input id="tab4-ensemble" name="ensemble_size" type="number" min="1" max="32" value="8" />
+              </div>
+            </div>
+            <div class="button-row">
+              <button type="submit" class="btn btn-primary">Run Foundation ML Lab</button>
+            </div>
+          </form>
+          <p id="tab4-summary" class="callout-note">Run a scenario to view benchmark metrics and series output.</p>
+          <div id="tab4-kpis" class="kpi-strip"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Visual Series &amp; Executed SQL</h2>
+            <span id="tab4-scenario-pill" class="tag">Ready</span>
+          </div>
+          <div id="tab4-chart" class="chart-box" aria-label="Model output chart"></div>
+          <pre id="tab4-sql" class="code-block">Parameterized AI.PREDICT / AI.FORECAST / AI.CAUSAL_EFFECT SQL will appear here.</pre>
+        </div>
+
+        <div class="card full-width">
+          <div class="card-header">
+            <h2>Output Series Table</h2>
+            <span id="tab4-series-count" class="tag">0 points</span>
+          </div>
+          <div id="tab4-series-table" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: Safety Gates, GraphRAG & Agent Analytics -->
+    <section id="tab-panel-5" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-5">
+      <div class="panel-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>DLP v2 -&gt; Regional Model Armor &amp; GraphRAG</h2>
+            <span class="tag">Regulated Banking &amp; Cross-Industry</span>
+          </div>
+          <p class="card-desc">
+            Enforces mandatory <strong>Cloud DLP v2 de-identification strictly BEFORE Regional Model Armor</strong>
+            screening on the regional REP endpoint with zero floor-setting mutations.
+          </p>
+          <div class="preset-row">
+            <button id="tab5-preset-benign" type="button" class="btn btn-secondary btn-sm">Load Benign + Synthetic PII</button>
+            <button id="tab5-preset-attack" type="button" class="btn btn-secondary btn-sm">Load Injection + Synthetic PII</button>
+          </div>
+          <form id="form-tab5" class="studio-form">
+            <div class="field">
+              <label for="tab5-prompt">Analyst Input</label>
+              <textarea id="tab5-prompt" name="prompt" rows="2" maxlength="2000">Summarize Q4 credit portfolio exposure for Acme Cloud Industries.</textarea>
+            </div>
+            <div class="field">
+              <label for="tab5-tool-output">Tool Output Payload (Synthetic RFC 2606 PII Test)</label>
+              <textarea id="tab5-tool-output" name="tool_output" rows="2" maxlength="4000">Account analyst.001@example.com callback 555-0142 for credit memo 42.</textarea>
+            </div>
+            <label class="checkbox-row">
+              <input id="tab5-graph" type="checkbox" checked />
+              Include GraphRAG Counterparty Exposure Preview
+            </label>
+            <div class="button-row">
+              <button type="submit" class="btn btn-primary">Run Ordered Safety Gate</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Ordered Safety Trace &amp; Redacted Output</h2>
+            <span id="tab5-verdict-pill" class="tag">Ready</span>
+          </div>
+          <div id="tab5-trace" class="trace-steps"></div>
+          <div class="subhead">Redacted Payload Passed to Model Armor</div>
+          <pre id="tab5-redacted" class="code-block">Submit a screening turn to inspect DLP redaction before Model Armor.</pre>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>BigQuery Agent Analytics (agent_events)</h2>
+            <span id="tab5-events-count" class="tag">0 events</span>
+          </div>
+          <div id="tab5-events" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>GraphRAG Entity &amp; Relationship Bridge</h2>
+            <span id="tab5-graph-pill" class="tag">GQL</span>
+          </div>
+          <pre id="tab5-gql" class="code-block">GraphRAG GQL query preview will appear here.</pre>
+          <div id="tab5-graph-edges" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="arch-dialog" class="modal-dialog" aria-labelledby="arch-dialog-title">
+    <h3 id="arch-dialog-title">Studio Runtime &amp; Security Guardrails</h3>
+    <p class="modal-lead">
+      Bound strictly to loopback <code>127.0.0.1:8091</code> with read-only parameterized BigQuery SQL,
+      50 MiB minimum billing floor, strict CSP, and Cloud DLP v2 before Regional Model Armor.
+    </p>
+    <div id="arch-config-body" class="modal-body"></div>
+    <div class="button-row modal-actions">
+      <button id="close-arch-modal" type="button" class="btn btn-primary">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="reset-dialog" class="modal-dialog" aria-labelledby="reset-dialog-title">
+    <h3 id="reset-dialog-title">Reset All Studio Inputs?</h3>
+    <p class="modal-lead">
+      Restore default multi-industry sample payloads across all five tabs and clear rendered tables.
+    </p>
+    <div class="button-row modal-actions">
+      <button id="cancel-reset-modal" type="button" class="btn btn-secondary">Cancel</button>
+      <button id="apply-reset-modal" type="button" class="btn btn-primary">Restore Defaults</button>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

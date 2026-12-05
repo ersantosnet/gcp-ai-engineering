@@ -273,5 +273,5 @@ illustrative.
   between Gemini model tiers in Google ADK: notebook 06's tier router inside a real agent.
 - [`workshops/bigquery-ai-ml-bigframes/`](../../workshops/bigquery-ai-ml-bigframes/) — a full workshop on BigQuery AI,
   BigQuery ML and BigFrames. Its
-  [module 03](../../workshops/bigquery-ai-ml-bigframes/03-bigquery-ml-tabular-and-explainability/) goes further with
-  tabular BigQuery ML and explainability, as in notebook 07.
+  [module 04](../../workshops/bigquery-ai-ml-bigframes/04_bigquery_ml_and_foundation_models/) goes further with
+  tabular BigQuery ML, TabFM, and explainability, as in notebook 07.

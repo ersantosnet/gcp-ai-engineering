@@ -248,9 +248,35 @@ def test_upgrade_boilerplate_workshop_dedupes_author_and_stamps_setup_cell(tmp_p
     upgraded = nbformat.read(nb_path, as_version=4)
     assert len(upgraded.cells) == 4
     assert upgraded.cells[0].metadata.get("tags") == ["license"]
+    assert upgraded.cells[0].execution_count is None
+    assert upgraded.cells[0].outputs == []
     assert upgraded.cells[1].source.count("**Author:**") == 1
     assert "Open in BigQuery Studio" in upgraded.cells[1].source
     assert "setup" in upgraded.cells[2].metadata.get("tags", [])
     assert "tempfile.gettempdir()" in upgraded.cells[2].source
-    assert upgraded.cells[3].execution_count is None
-    assert upgraded.cells[3].outputs == []
+    # bigquery-ai-ml-bigframes preserves executed code-cell outputs (Cell 0 remains clean).
+    assert upgraded.cells[3].execution_count == 7
+    assert upgraded.cells[3].outputs and upgraded.cells[3].outputs[0].get("text") == "42\n"
+
+    # Clean-output workshops (e.g. bigquery-graph) must still strip executed outputs on upgrade.
+    clean_path = tmp_path / "workshops" / "bigquery-graph" / "01-intro" / "demo.ipynb"
+    clean_path.parent.mkdir(parents=True)
+    nbformat.write(nb, clean_path)
+    proc_clean = subprocess.run(
+        [
+            sys.executable,
+            str(SCAFFOLD_SCRIPT),
+            "--upgrade-boilerplate",
+            "--repo-root",
+            str(tmp_path),
+            "--path",
+            str(clean_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_clean.returncode == 0, proc_clean.stdout + proc_clean.stderr
+    upgraded_clean = nbformat.read(clean_path, as_version=4)
+    assert upgraded_clean.cells[3].execution_count is None
+    assert upgraded_clean.cells[3].outputs == []
