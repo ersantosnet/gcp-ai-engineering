@@ -1,0 +1,36 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj
+4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+5 0 obj << /Length 610 >> stream
+BT
+/F1 14 Tf
+50 760 Td
+(SOP-RET-04: Net Realized Margin & Certified Tables) Tj
+/F1 10 Tf
+0 -24 Td
+(Certified source: kc_ai_workshop.retail_fct_orders_certified \(GOLD, is_certified=true\).) Tj
+0 -14 Td
+(Deprecated trap: kc_ai_workshop.tmp_retail_revenue_dump_v2 \(BRONZE_ADHOC, DO NOT QUERY\).) Tj
+0 -14 Td
+(Restricted PII: kc_ai_workshop.thelook_users_copy \(RESTRICTED_PII, block at 0 bytes\).) Tj
+0 -14 Td
+(Formula: SUM\(sale_price - unit_cost\) WHERE status NOT IN \('Cancelled', 'Returned'\).) Tj
+0 -14 Td
+(Review cadence: Quarterly data steward attestation via Knowledge Catalog glossary.) Tj
+0 -14 Td
+ET
+endstream endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+972
+%%EOF

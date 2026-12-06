@@ -1,0 +1,67 @@
+[project]
+name = "knowledge-catalog-conversational-ai-workshop"
+version = "0.1.0"
+description = "Cloud-Native, Live-First Flagship Workshop on Google Cloud Knowledge Catalog, Conversational Analytics, Gemini Enterprise & Google ADK 2.15 Agents"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Eri Santos" }]
+dependencies = [
+    "google-cloud-dataplex>=2.22.0",
+    "google-cloud-geminidataanalytics",
+    "google-cloud-datacatalog-lineage",
+    "google-cloud-bigquery>=3.47.1",
+    "google-cloud-bigquery-storage",
+    "google-cloud-storage",
+    "google-cloud-dlp>=3.40.0",
+    "google-cloud-modelarmor>=0.7.5",
+    "google-cloud-discoveryengine>=0.13.12",
+    "google-cloud-pubsub",
+    "google-genai>=2.34.0",
+    "google-adk[bigquery-analytics,gcp,mcp,toolbox]==2.15.0",
+    "mcp",
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "pydantic>=2.12.0",
+    "pyyaml",
+    "pandas",
+    "numpy",
+    "matplotlib",
+    "nbformat",
+    "nbclient",
+    "ipykernel",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider -p no:nbmake -p no:typeguard"
+markers = [
+    "live: marks tests that connect to live Google Cloud Knowledge Catalog, BigQuery, Conversational Analytics, Vertex AI, DLP, or Model Armor resources",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".cache", ".pytest_cache"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"*.ipynb" = ["E402", "B018"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["infra", "kc_ai_lab", "adk_agents", "studio"]

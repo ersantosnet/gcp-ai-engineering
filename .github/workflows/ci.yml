@@ -215,3 +215,26 @@ jobs:
       - name: Verify gcp-lakehouse-architecture workshop (--strict-docs)
         run: uv run --project tools verify-workshop gcp-lakehouse-architecture --strict-docs
 
+  knowledge-catalog-ai:
+    name: Knowledge Catalog & Conversational AI Workshop
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Job-scoped override (global line 23 stays at 2026-11-26T00:00:00Z):
+      # google-cloud-bigquery==3.47.1 published 2026-12-03T20:37:22Z (whl) / 20:37:24Z (sdist).
+      UV_EXCLUDE_NEWER: "2026-12-03T20:37:25Z"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync environments
+        run: |
+          uv sync --project tools
+          uv sync --project workshops/knowledge-catalog-conversational-ai
+      - name: Verify immutable E2E manifest digest
+        run: sha256sum -c workshops/knowledge-catalog-conversational-ai/tests/e2e/MANIFEST.sha256
+      - name: Validate Knowledge Catalog SQL statements
+        run: uv run --project tools python tools/bq_dry_run.py --workshop knowledge-catalog-conversational-ai
+      - name: Verify knowledge-catalog-conversational-ai workshop (--strict-docs)
+        run: uv run --project tools verify-workshop knowledge-catalog-conversational-ai --strict-docs

@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars and set your real Google Cloud project ID.
+# Never commit terraform.tfvars or *.tfstate files.
+
+project_id   = "your-gcp-project-id"
+region       = "us-central1"
+bq_location  = "US"
+bq_dataset_id = "kc_ai_workshop"
+
+# Optional flags default to false to avoid unexpected charges or license errors.
+enable_alloydb          = false
+enable_cloud_sql        = false
+enable_spanner          = false
+enable_looker_bridge    = false
+enable_vertex_ai_search = false
+enable_budget_alert     = false
+enable_network_pga      = false

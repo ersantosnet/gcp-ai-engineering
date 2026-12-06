@@ -1671,6 +1671,14 @@ def test_jetski_permissions_template_excludes_destructive_git_rm_commands() -> N
         assert not any(forbidden in r for r in allow_rules), f"Found forbidden rule containing {forbidden!r}"
 
 
+def test_knowledge_catalog_conversational_ai_registered_and_structure_guard(tmp_path: Path) -> None:
+    assert "knowledge-catalog-conversational-ai" in verify_workshop.WORKSHOP_NAMES
+    empty_ws = tmp_path / "knowledge-catalog-conversational-ai"
+    empty_ws.mkdir(parents=True, exist_ok=True)
+    errs = verify_workshop.check_kc_ai_workshop_structure(empty_ws, [])
+    assert errs, "Empty knowledge-catalog-conversational-ai tree must fail structure guard"
+
+
 load_tests = make_unittest_loader(__file__)
 
 

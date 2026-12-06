@@ -59,6 +59,7 @@ WORKSHOP_EXPECTED_BADGES: dict[str, int] = {
     "bigquery-graph": 5,
     "apache-spark-ml": 5,
     "gcp-lakehouse-architecture": 5,
+    "knowledge-catalog-conversational-ai": 5,
     "agent-platform-mlops": 4,
     "model-armor": 4,
     "ai-native-harness-engineering": 4,
@@ -69,6 +70,7 @@ ALLOW_EXECUTED_OUTPUTS_WORKSHOPS: frozenset[str] = frozenset(
         "apache-spark-ml",
         "bigquery-ai-ml-bigframes",
         "gcp-lakehouse-architecture",
+        "knowledge-catalog-conversational-ai",
     }
 )
 
@@ -167,6 +169,7 @@ SAFE_PUBLIC_OR_PLACEHOLDER_PROJECTS = frozenset({
     "redacted-project",
     "enterprise-mlops-prod",
     "bigquery-public-data",
+    "dataplex-types",
     "biglake-public-data",
     "lakehouse-public-data",
     "biglake-public-nyc-taxi-iceberg",

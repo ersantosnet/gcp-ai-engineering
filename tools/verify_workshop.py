@@ -59,6 +59,7 @@ WORKSHOP_NAMES = [
     "bigquery-ai-ml-bigframes",
     "bigquery-graph",
     "gcp-lakehouse-architecture",
+    "knowledge-catalog-conversational-ai",
     "machine-learning",
     "model-armor",
     "google-adk-basics",
@@ -86,6 +87,15 @@ LAKEHOUSE_HUB_MINIMUMS: tuple[tuple[str, int], ...] = (
     ("architectures", 11),
     ("cheatsheets", 9),
     ("slides", 4),
+)
+KC_AI_URL_RE = re.compile(
+    r"https://docs\.cloud\.google\.com/knowledge-catalog/[^\s\)\]#\"'<>`,;|]+"
+)
+KC_AI_HUB_MINIMUMS: tuple[tuple[str, int], ...] = (
+    ("lectures", 9),
+    ("architectures", 10),
+    ("cheatsheets", 7),
+    ("slides", 3),
 )
 LAKEHOUSE_EXCLUDED_PRODUCT_RE = re.compile(
     r"(?:\bBigQuery\s+" + "Omni" + r"\b|\bCloud\s+Data\s+" + "Fusion" + r"\b|\bCD" + "AP" + r"\b)",
@@ -3300,6 +3310,137 @@ def check_lakehouse_workshop_structure(
     return errors, len(lesson_dirs), manifest_url_count
 
 
+def check_kc_ai_workshop_structure(
+    wdir: Path,
+    tracked_paths: Sequence[Path],
+) -> tuple[list[str], int, int]:
+    """Gate 4 checks for `knowledge-catalog-conversational-ai`: hubs, lessons, math, manifest, AST, Studio."""
+    errors: list[str] = []
+
+    if (wdir / "kc_ai_lab" / "offline.py").exists():
+        errors.append(f"{wdir / 'kc_ai_lab' / 'offline.py'}: Prohibited fake helper offline.py")
+
+    # 1. Reference Hubs (9 lectures, 10 ADRs, 7 cheatsheets, 3 slides + references/README.md + INSTRUCTOR_GUIDE.md)
+    for hub, expected in KC_AI_HUB_MINIMUMS:
+        hub_dir = wdir / hub
+        if not hub_dir.is_dir():
+            errors.append(f"{hub_dir}: Missing Reference Hub directory '{hub}/'")
+            continue
+        if not (hub_dir / "README.md").is_file():
+            errors.append(f"{hub_dir / 'README.md'}: Missing index README.md in '{hub}/'")
+        non_readme = [p for p in hub_dir.glob("*.md") if p.name != "README.md"]
+        if len(non_readme) < expected:
+            errors.append(
+                f"{hub_dir}: Expected >={expected} non-README Markdown files in '{hub}/', found {len(non_readme)}"
+            )
+    ref_readme = wdir / "references" / "README.md"
+    if not ref_readme.is_file():
+        errors.append(f"{ref_readme}: Missing master documentation index 'references/README.md'")
+    if not (wdir / "INSTRUCTOR_GUIDE.md").is_file():
+        errors.append(f"{wdir / 'INSTRUCTOR_GUIDE.md'}: Missing INSTRUCTOR_GUIDE.md in {wdir.name}")
+
+    # 2. Lesson directories (>= 34), README depth (>= 150 lines), `## 🧠 Intuition First`, >=1 KC doc link
+    lesson_dirs = sorted(
+        d
+        for mod_d in sorted(wdir.iterdir(), key=lambda p: p.name)
+        if mod_d.is_dir() and SPARK_LESSON_MOD_RE.match(mod_d.name)
+        for d in sorted(mod_d.iterdir(), key=lambda p: p.name)
+        if d.is_dir() and SPARK_LESSON_DIR_RE.match(d.name)
+    )
+    if len(lesson_dirs) < 34:
+        errors.append(f"{wdir}: Expected >=34 lesson directories in {wdir.name}, found {len(lesson_dirs)}")
+
+    lesson_readmes: list[Path] = []
+    for ldir in lesson_dirs:
+        rm = ldir / "README.md"
+        if not rm.is_file():
+            errors.append(f"{ldir.relative_to(wdir)}/README.md: Lesson README depth violation (missing)")
+            continue
+        lesson_readmes.append(rm)
+        txt = rm.read_text(encoding="utf-8")
+        line_cnt = len(txt.splitlines())
+        if line_cnt < 150:
+            errors.append(
+                f"{rm.relative_to(wdir)}: Lesson README depth violation ({line_cnt} < 150 lines)"
+            )
+        headings = [h.strip() for h, _ in _extract_h2_sections(txt)]
+        if not any("🧠 Intuition First" in h or h.lower() == "intuition first" for h in headings):
+            errors.append(f"{rm.relative_to(wdir)}: Missing required '## 🧠 Intuition First' section")
+        if KC_AI_URL_RE.search(txt) is None:
+            errors.append(f"{rm.relative_to(wdir)}: Missing official Knowledge Catalog documentation link")
+
+    # 3. Math-intuition guard on lesson READMEs
+    errors.extend(
+        _check_lesson_readmes_math_intuition(
+            lesson_readmes,
+            guard_label="Knowledge Catalog AI math intuition guard violation",
+        )
+    )
+
+    # 4. 100% Manifest URL coverage (`data/kc_ai_docs_urls.json`) in references/README.md
+    manifest_path = wdir / "data" / "kc_ai_docs_urls.json"
+    manifest_url_count = 0
+    if not manifest_path.is_file():
+        errors.append(f"{manifest_path}: Missing tracked manifest 'data/kc_ai_docs_urls.json'")
+    else:
+        try:
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{manifest_path}: Invalid JSON in documentation manifest: {exc}")
+            payload = {}
+        raw_urls = payload.get("urls") if isinstance(payload, dict) else None
+        if not isinstance(raw_urls, list) or not raw_urls or not all(isinstance(u, str) for u in raw_urls):
+            errors.append(f"{manifest_path}: Manifest must contain a non-empty 'urls' list of strings")
+        else:
+            expected_urls = [u.rstrip(".,;:").rstrip("/") for u in raw_urls]
+            manifest_url_count = len(expected_urls)
+            ref_txt = ref_readme.read_text(encoding="utf-8") if ref_readme.is_file() else ""
+            ref_urls = {u.rstrip(".,;:").rstrip("/") for u in KC_AI_URL_RE.findall(ref_txt)}
+            missing_ref = [u for u in expected_urls if u not in ref_urls]
+            if missing_ref:
+                errors.append(
+                    f"{ref_readme}: Missing {len(missing_ref)}/{manifest_url_count} Knowledge Catalog "
+                    f"docs URL(s) in references/README.md: {missing_ref[:5]}"
+                )
+
+    # 5. Anti-fake AST lint across lesson scripts, notebooks, and adk_agents/
+    lesson_dir_set = {d.resolve() for d in lesson_dirs}
+    for p in tracked_paths:
+        if _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        is_lesson_file = p.resolve().parent in lesson_dir_set
+        is_adk_agent_file = "adk_agents" in p.relative_to(wdir).parts
+        if p.suffix == ".py" and (
+            (is_lesson_file and p.name in {"demo.py", "exercise.py", "solution.py"})
+            or is_adk_agent_file
+        ):
+            try:
+                py_text = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            errors.extend(check_bq_ai_lesson_ast(py_text, str(p), lab_package="kc_ai_lab"))
+        elif p.suffix == ".ipynb" and is_lesson_file and p.name == "demo.ipynb":
+            try:
+                nb_obj = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError):
+                continue
+            for idx, cell in enumerate(nb_obj.get("cells", [])):
+                if isinstance(cell, dict) and cell.get("cell_type") == "code":
+                    raw_src_val = cell.get("source", [])
+                    raw_src = "".join(raw_src_val) if isinstance(raw_src_val, list) else str(raw_src_val)
+                    py_src = check_notebooks.strip_ipython_magics(raw_src)
+                    if py_src and py_src.strip():
+                        errors.extend(
+                            check_bq_ai_lesson_ast(py_src, f"{p}#cell-{idx}", lab_package="kc_ai_lab")
+                        )
+
+    # 6. Studio safety check (loopback bind, zero /healthz, zero unsafe DOM, zero native dialogs)
+    errors.extend(check_bq_ai_studio_safety(wdir))
+
+    return errors, len(lesson_dirs), manifest_url_count
+
+
+
 def verify_single_workshop(
     workshop: str,
     skip_scripts: bool = False,
@@ -3335,6 +3476,7 @@ def verify_single_workshop(
     strict_display_names = is_adk_gold or wname in {
         "bigquery-ai-ml-bigframes",
         "gcp-lakehouse-architecture",
+        "knowledge-catalog-conversational-ai",
     }
     retired = check_retired_models.load_retired_models(include_display_names=strict_display_names)
     retired_hits = 0
@@ -3382,7 +3524,8 @@ def verify_single_workshop(
                             "apache-spark-ml",
                             "bigquery-ai-ml-bigframes",
                             "gcp-lakehouse-architecture",
-                                            }
+                            "knowledge-catalog-conversational-ai",
+                        }
                     ),
                 )
             )
@@ -3436,6 +3579,19 @@ def verify_single_workshop(
             f"Lakehouse math intuition guard, 100% ({lh_url_cnt}/{lh_url_cnt}) official URL coverage "
             "(references/README.md + workshop .md), 0 excluded-product mentions, "
             "0 anti-fake / local[*] AST violations, and studio/ safety."
+        )
+    elif wname == "knowledge-catalog-conversational-ai":
+        kc_errors, kc_lesson_cnt, kc_url_cnt = check_kc_ai_workshop_structure(wdir, tracked_paths)
+        if kc_errors:
+            for e in kc_errors[:25]:
+                print(f"  [FAIL] {e}", file=sys.stderr)
+            return False
+        print(
+            f"[PASS] 4. Verified Reference Hubs (9 lectures, 10 ADRs, 7 cheatsheets, 3 slides + "
+            f"references/README.md + INSTRUCTOR_GUIDE.md), {kc_lesson_cnt} deep lesson READMEs "
+            f"(>=150 lines + Intuition First), Knowledge Catalog AI math intuition guard, "
+            f"100% ({kc_url_cnt}/{kc_url_cnt}) official URL coverage in references/README.md, "
+            "0 anti-fake AST violations, and studio/ safety."
         )
     elif wname == "bigquery-graph":
         g_manifest_name = "_".join(("graph", "notebook" + "lm", "urls.json"))
@@ -3614,7 +3770,8 @@ def verify_single_workshop(
             "apache-spark-ml",
             "bigquery-ai-ml-bigframes",
             "gcp-lakehouse-architecture",
-            } and not live_gcp:
+            "knowledge-catalog-conversational-ai",
+        } and not live_gcp:
             items = run_workshop_scripts.discover_scripts(wdir)
             if not items:
                 print(f"  [FAIL] Discovered 0 lesson scripts in {wname}", file=sys.stderr)
@@ -3674,7 +3831,8 @@ def verify_single_workshop(
                     in {
                         "bigquery-ai-ml-bigframes",
                         "gcp-lakehouse-architecture",
-                                    }
+                        "knowledge-catalog-conversational-ai",
+                    }
                     else 180
                 )
             )
@@ -3741,7 +3899,7 @@ def verify_single_workshop(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify one or all workshops in gcp-ai-engineering.")
     parser.add_argument("workshop", nargs="?", default="all", help="Workshop directory name or 'all'")
-    parser.add_argument("--all", dest="all_workshops", action="store_true", help="Verify all 12 workshops")
+    parser.add_argument("--all", dest="all_workshops", action="store_true", help="Verify all 13 workshops")
     parser.add_argument("--skip-scripts", action="store_true", help="Skip executing Python scripts")
     parser.add_argument("--strict-docs", action="store_true", help="Enforce strict Markdown and relative link checks")
     parser.add_argument("--live-gcp", action="store_true", help="Execute live GCP scripts for cloud-native workshops")

@@ -1,0 +1,20 @@
+{
+  "connector_type": "snowflake_horizon",
+  "transport": "bigquery_data_transfer_service",
+  "status": "blueprint_dry_run",
+  "display_name": "Snowflake Horizon -> Knowledge Catalog Metadata & Semantic Views Sync",
+  "schedule": "every 6 hours",
+  "target_entry_group": "projects/${PROJECT_ID}/locations/us-central1/entryGroups/snowflake-horizon-federated",
+  "source_config": {
+    "account_identifier": "${SNOWFLAKE_ACCOUNT}",
+    "auth_mode": "key_pair_secret_manager",
+    "include_databases": ["ANALYTICS_PROD"],
+    "include_semantic_views": true,
+    "harvest_object_tags": true,
+    "harvest_access_history_lineage": true
+  },
+  "aspect_mapping": {
+    "horizon.tag.DATA_CLASS": "kc-data-sensitivity.classification",
+    "horizon.semantic_view.verified_queries": "kc-ai-readiness.verified_query_count"
+  }
+}

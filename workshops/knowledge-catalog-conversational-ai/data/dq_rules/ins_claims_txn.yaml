@@ -1,0 +1,22 @@
+samplingPercent: 100.0
+catalogPublishingEnabled: true
+rules:
+  - name: paid-loss-complete
+    description: Fails intentionally on synthetic ins_claims_txn NULL rows to trigger AI trust gate.
+    column: paid_loss_usd
+    dimension: COMPLETENESS
+    threshold: 0.99
+    nonNullExpectation: {}
+  - name: claims-partition-freshness
+    description: Fails intentionally when loss_date trails CURRENT_DATE() by more than 14 days.
+    dimension: FRESHNESS
+    sqlAssertion:
+      sqlStatement: "SELECT 1 FROM (SELECT MAX(loss_date) AS max_dt FROM ${data()}) WHERE max_dt < DATE_SUB(CURRENT_DATE(), INTERVAL 14 DAY)"
+  - name: subrogation-non-negative
+    description: Subrogation recoveries cannot be negative.
+    column: subrogation_usd
+    dimension: VALIDITY
+    threshold: 1.0
+    rangeExpectation:
+      minValue: "0"
+      strictMinEnabled: false

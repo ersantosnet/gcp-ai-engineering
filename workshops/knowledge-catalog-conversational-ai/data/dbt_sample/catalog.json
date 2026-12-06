@@ -1,0 +1,18 @@
+{
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/catalog/v1.json",
+    "dbt_version": "1.9.0"
+  },
+  "nodes": {
+    "model.kc_ai_retail_fintech.retail_fct_orders_certified": {
+      "metadata": {"type": "BASE TABLE", "schema": "kc_ai_workshop", "name": "retail_fct_orders_certified"},
+      "columns": {
+        "order_id": {"type": "INT64", "index": 1, "name": "order_id"},
+        "gross_margin_usd": {"type": "FLOAT64", "index": 12, "name": "gross_margin_usd"},
+        "net_amount": {"type": "FLOAT64", "index": 13, "name": "net_amount"},
+        "status": {"type": "STRING", "index": 7, "name": "status"}
+      },
+      "stats": {"num_rows": {"id": "num_rows", "value": 500}}
+    }
+  }
+}

@@ -76,6 +76,9 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
         and "/spark_ml_lab/" not in f
         and "/bq_ai_lab/" not in f
         and "/lakehouse_lab/" not in f
+        and "/kc_ai_lab/" not in f
+        and "/adk_agents/" not in f
+        and "/skills/" not in f
         and "/infra/" not in f
         and "/shared_harness_lab/" not in f
         and "/harness_pack/" not in f
@@ -108,6 +111,7 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
             "apache-spark-ml",
             "bigquery-ai-ml-bigframes",
             "gcp-lakehouse-architecture",
+            "knowledge-catalog-conversational-ai",
         }:
             if name in {"demo.py", "solution.py", "grade.py"}:
                 items.append((p, [], False))
@@ -177,6 +181,7 @@ def run_one(
     is_spark_cloud_ws = "apache-spark-ml" in script_path.parts
     is_bq_ai_ws = "bigquery-ai-ml-bigframes" in script_path.parts
     is_lakehouse_ws = "gcp-lakehouse-architecture" in script_path.parts
+    is_kc_ai_ws = "knowledge-catalog-conversational-ai" in script_path.parts
     is_adk_ws = any(part.startswith("google-adk-") for part in script_path.parts)
     tmp_ledger_path: Path | None = None
     if is_spark_cloud_ws:
@@ -207,6 +212,14 @@ def run_one(
             ) as tmp_f:
                 tmp_ledger_path = Path(tmp_f.name)
             env["LAKEHOUSE_LAB_LEDGER_PATH"] = str(tmp_ledger_path)
+        elif is_kc_ai_ws and "KC_AI_LAB_LEDGER_PATH" not in os.environ:
+            with tempfile.NamedTemporaryFile(
+                prefix="kc_ai_script_ledger_",
+                suffix=".json",
+                delete=False,
+            ) as tmp_f:
+                tmp_ledger_path = Path(tmp_f.name)
+            env["KC_AI_LAB_LEDGER_PATH"] = str(tmp_ledger_path)
         elif is_adk_ws and "ADK_LAB_LEDGER_PATH" not in os.environ:
             with tempfile.NamedTemporaryFile(
                 prefix="adk_lab_script_ledger_",
@@ -284,6 +297,7 @@ def run_workshop(workshop_name: str, workers: int = 4, timeout_sec: int = 180) -
         "apache-spark-ml",
         "bigquery-ai-ml-bigframes",
         "gcp-lakehouse-architecture",
+        "knowledge-catalog-conversational-ai",
     }:
         workers = min(workers, 2)
 

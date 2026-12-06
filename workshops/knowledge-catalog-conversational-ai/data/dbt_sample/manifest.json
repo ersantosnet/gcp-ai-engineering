@@ -1,0 +1,80 @@
+{
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+    "dbt_version": "1.9.0",
+    "project_name": "kc_ai_retail_fintech",
+    "adapter_type": "bigquery"
+  },
+  "nodes": {
+    "model.kc_ai_retail_fintech.retail_fct_orders_certified": {
+      "resource_type": "model",
+      "name": "retail_fct_orders_certified",
+      "schema": "kc_ai_workshop",
+      "alias": "retail_fct_orders_certified",
+      "description": "GOLD certified retail orders fact table pre-joined with product unit costs. Excludes Cancelled/Returned in margin metrics.",
+      "tags": ["gold", "certified", "retail"],
+      "meta": {
+        "owner": "retail-analytics",
+        "tier": "GOLD",
+        "is_certified": true,
+        "refresh_cadence": "DAILY"
+      },
+      "depends_on": {
+        "nodes": [
+          "source.kc_ai_retail_fintech.raw.thelook_orders_copy",
+          "source.kc_ai_retail_fintech.raw.thelook_products_copy"
+        ]
+      },
+      "columns": {
+        "order_id": {"name": "order_id", "description": "Primary key order identifier.", "data_type": "INT64"},
+        "gross_margin_usd": {"name": "gross_margin_usd", "description": "(sale_price - unit_cost) * quantity.", "data_type": "FLOAT64"},
+        "net_amount": {"name": "net_amount", "description": "sale_price * quantity.", "data_type": "FLOAT64"},
+        "status": {"name": "status", "description": "Complete, Processing, Cancelled, or Returned.", "data_type": "STRING"}
+      }
+    },
+    "model.kc_ai_retail_fintech.fintech_loan_ledger": {
+      "resource_type": "model",
+      "name": "fintech_loan_ledger",
+      "schema": "kc_ai_workshop",
+      "alias": "fintech_loan_ledger",
+      "description": "Certified consumer and commercial loan ledger with legacy delinquency buckets and basis-point rates.",
+      "tags": ["gold", "certified", "fintech"],
+      "meta": {
+        "owner": "credit-risk",
+        "tier": "GOLD",
+        "is_certified": true,
+        "refresh_cadence": "DAILY"
+      },
+      "depends_on": {"nodes": []},
+      "columns": {
+        "loan_id": {"name": "loan_id", "description": "Unique loan ID.", "data_type": "STRING"},
+        "dpd_bkt_cd": {"name": "dpd_bkt_cd", "description": "Delinquency bucket B0..B4.", "data_type": "STRING"},
+        "int_accr_bp": {"name": "int_accr_bp", "description": "Accrued interest rate in basis points (/10000.0).", "data_type": "INT64"},
+        "woff_flg": {"name": "woff_flg", "description": "Charge-off flag (1=charged off, 0=active).", "data_type": "INT64"}
+      }
+    }
+  },
+  "sources": {
+    "source.kc_ai_retail_fintech.raw.thelook_orders_copy": {
+      "resource_type": "source",
+      "name": "thelook_orders_copy",
+      "schema": "kc_ai_workshop",
+      "description": "Raw operational retail orders slice."
+    },
+    "source.kc_ai_retail_fintech.raw.thelook_products_copy": {
+      "resource_type": "source",
+      "name": "thelook_products_copy",
+      "schema": "kc_ai_workshop",
+      "description": "Certified product master dimension."
+    }
+  },
+  "metrics": {
+    "metric.kc_ai_retail_fintech.net_realized_margin": {
+      "name": "net_realized_margin",
+      "label": "Net Realized Margin",
+      "type": "simple",
+      "description": "Sum of gross_margin_usd excluding Cancelled and Returned orders.",
+      "filter": "status NOT IN ('Cancelled', 'Returned')"
+    }
+  }
+}

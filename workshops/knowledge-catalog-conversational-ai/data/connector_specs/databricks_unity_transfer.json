@@ -1,0 +1,21 @@
+{
+  "connector_type": "databricks_unity_catalog",
+  "transport": "bigquery_data_transfer_service",
+  "status": "blueprint_dry_run",
+  "display_name": "Databricks Unity Catalog -> Knowledge Catalog Metadata Sync",
+  "schedule": "every 6 hours",
+  "target_entry_group": "projects/${PROJECT_ID}/locations/us-central1/entryGroups/databricks-unity-federated",
+  "source_config": {
+    "workspace_url": "${DATABRICKS_HOST}",
+    "auth_mode": "oauth_m2m_secret_manager",
+    "include_catalogs": ["enterprise_gold"],
+    "include_schemas": ["retail_curated", "risk_curated"],
+    "harvest_comments": true,
+    "harvest_tags": true,
+    "harvest_table_lineage": true
+  },
+  "aspect_mapping": {
+    "unity.table_properties.tier": "official-data-product-spec.tier",
+    "unity.tags.sensitivity": "kc-data-sensitivity.classification"
+  }
+}

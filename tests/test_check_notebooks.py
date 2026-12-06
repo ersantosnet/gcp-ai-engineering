@@ -70,6 +70,7 @@ def _write_valid_nb(
         ("workshops/bigquery-graph/01_gql/lab.ipynb", True, True),
         ("workshops/apache-spark-ml/01_connect/01.1_arch/lab.ipynb", True, True),
         ("workshops/gcp-lakehouse-architecture/01_lakehouse/01.1_arch/demo.ipynb", True, True),
+        ("workshops/knowledge-catalog-conversational-ai/01_catalog/01.1_core/demo.ipynb", True, True),
         ("workshops/model-armor/01_templates/lab.ipynb", True, False),
         ("workshops/ai-native-harness-engineering/01_arch/lab.ipynb", True, False),
         ("workshops/machine-learning/01_pipelines/lab.ipynb", False, False),
@@ -1423,6 +1424,33 @@ def test_gcp_lakehouse_architecture_5_badge_and_preserved_outputs(tmp_path: Path
     nb_four = _write_valid_nb(tmp_path / rel, rel, cloud=True, bq=False)
     assert any(
         "Expected 5 launch badges for workshop 'gcp-lakehouse-architecture', got 4" in e
+        for e in check_notebooks.check_notebook_file(nb_four)
+    )
+
+    nb_five = _write_valid_nb(tmp_path / rel, rel, cloud=True, bq=True)
+    assert check_notebooks.check_notebook_file(nb_five, require_clean_outputs=True) == []
+    assert any(
+        "Expected executed outputs in code cell 3" in e
+        for e in check_notebooks.check_notebook_file(
+            nb_five, require_clean_outputs=True, require_executed_outputs=True
+        )
+    )
+
+    raw = json.loads(nb_five.read_text(encoding="utf-8"))
+    raw["cells"][3]["execution_count"] = 1
+    raw["cells"][3]["outputs"] = [{"output_type": "stream", "name": "stdout", "text": ["Project: my-project-id\n"]}]
+    nb_five.write_text(json.dumps(raw), encoding="utf-8")
+    assert check_notebooks.check_notebook_file(nb_five, require_clean_outputs=True, require_executed_outputs=True) == []
+
+
+def test_knowledge_catalog_conversational_ai_5_badge_and_preserved_outputs(tmp_path: Path) -> None:
+    rel = "workshops/knowledge-catalog-conversational-ai/01_catalog/01.1_core/demo.ipynb"
+    assert check_notebooks.WORKSHOP_EXPECTED_BADGES["knowledge-catalog-conversational-ai"] == 5
+    assert "knowledge-catalog-conversational-ai" in check_notebooks.ALLOW_EXECUTED_OUTPUTS_WORKSHOPS
+
+    nb_four = _write_valid_nb(tmp_path / rel, rel, cloud=True, bq=False)
+    assert any(
+        "Expected 5 launch badges for workshop 'knowledge-catalog-conversational-ai', got 4" in e
         for e in check_notebooks.check_notebook_file(nb_four)
     )
 

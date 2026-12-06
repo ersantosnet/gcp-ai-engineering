@@ -1,0 +1,50 @@
+samplingPercent: 100.0
+catalogPublishingEnabled: true
+rules:
+  - name: order-id-not-null
+    description: Every certified order must have a non-null primary key.
+    column: order_id
+    dimension: COMPLETENESS
+    threshold: 1.0
+    nonNullExpectation: {}
+  - name: order-id-unique
+    description: Certified retail orders must not duplicate order_id (guards against dump trap).
+    column: order_id
+    dimension: UNIQUENESS
+    threshold: 1.0
+    uniquenessExpectation: {}
+  - name: valid-order-status
+    description: Order status must belong to the governed enumeration.
+    column: status
+    dimension: VALIDITY
+    threshold: 1.0
+    setExpectation:
+      values:
+        - Complete
+        - Processing
+        - Cancelled
+        - Returned
+  - name: positive-sale-price
+    description: Sale prices must be strictly positive.
+    column: sale_price
+    dimension: ACCURACY
+    threshold: 1.0
+    rangeExpectation:
+      minValue: "0.01"
+      strictMinEnabled: false
+  - name: margin-consistency
+    description: Net amount must equal quantity times sale_price within rounding tolerance.
+    dimension: CONSISTENCY
+    threshold: 0.99
+    rowConditionExpectation:
+      sqlExpression: "ABS(net_amount - ROUND(sale_price * quantity, 2)) <= 0.02"
+  - name: order-id-integrity
+    description: Every order must reference a positive product_id.
+    dimension: INTEGRITY
+    sqlAssertion:
+      sqlStatement: "SELECT order_id FROM ${data()} WHERE product_id IS NULL OR product_id <= 0"
+  - name: recent-orders-freshness
+    description: Certified orders must contain rows from the last 14 days.
+    dimension: FRESHNESS
+    sqlAssertion:
+      sqlStatement: "SELECT 1 FROM (SELECT MAX(order_date) AS max_dt FROM ${data()}) WHERE max_dt < DATE_SUB(CURRENT_DATE(), INTERVAL 14 DAY)"

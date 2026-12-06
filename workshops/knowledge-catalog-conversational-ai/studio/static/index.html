@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Knowledge Catalog &amp; Conversational AI Showcase Studio</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Knowledge Catalog &amp; Conversational AI Studio</h1>
+      <p class="subtitle">Governed Context Fabric &middot; BigQuery Conversational Analytics &middot; ADK 2.15 Safety Gate</p>
+    </div>
+    <div class="badge-group">
+      <span id="mode-badge" class="mode-badge" data-mode="offline">OFFLINE PREVIEW</span>
+      <button id="open-reset-dialog" type="button" class="btn-secondary">Reset Session</button>
+    </div>
+  </header>
+
+  <div id="status-banner" class="status-banner" role="status" aria-live="polite" hidden></div>
+  <div id="error-banner" class="error-banner" role="alert" aria-live="assertive" hidden></div>
+
+  <main class="container">
+    <nav class="tabs" role="tablist" aria-label="Showcase Studio Views">
+      <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="panel-1" id="tab-1" data-tab="1">1. Catalog &amp; lookup_context</button>
+      <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-2" id="tab-2" data-tab="2">2. OKF v0.2 Workbench</button>
+      <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-3" id="tab-3" data-tab="3">3. Auto DQ &amp; Lineage</button>
+      <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-4" id="tab-4" data-tab="4">4. 4-Tier Ablation &amp; FinOps</button>
+      <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-5" id="tab-5" data-tab="5">5. Guarded Agent Chat</button>
+    </nav>
+
+    <section id="panel-1" class="tab-panel" role="tabpanel" aria-labelledby="tab-1">
+      <h2>Catalog Search &amp; <code>lookup_context</code> Inspector</h2>
+      <form id="form-tab1" class="controls">
+        <input id="t1-query" type="text" value="retail margin" aria-label="Search query">
+        <select id="t1-format" aria-label="Context format">
+          <option value="yaml" selected>YAML</option>
+          <option value="xml">XML</option>
+          <option value="json">JSON</option>
+        </select>
+        <input id="t1-budget" type="number" value="2400" min="200" max="16000" aria-label="Context budget chars">
+        <button type="submit" class="btn-primary">Search &amp; Compress</button>
+      </form>
+      <pre id="out-tab1" class="output-box">Run a catalog query to inspect token compression.</pre>
+    </section>
+
+    <section id="panel-2" class="tab-panel" role="tabpanel" aria-labelledby="tab-2" hidden>
+      <h2>Context Sets &amp; OKF v0.2 Progressive-Disclosure Workbench</h2>
+      <form id="form-tab2" class="controls">
+        <input id="t2-uri" type="text" value="gs://kc-ai-workshop-signals/okf_context_set/agents.md" aria-label="Allowlisted GCS URI">
+        <input id="t2-budget" type="number" value="2400" min="200" max="16000" aria-label="OKF budget chars">
+        <button type="submit" class="btn-primary">Load OKF Bundle</button>
+      </form>
+      <pre id="out-tab2" class="output-box">Load the OKF v0.2 bundle to view trust signals and pending changeRequests.</pre>
+    </section>
+
+    <section id="panel-3" class="tab-panel" role="tabpanel" aria-labelledby="tab-3" hidden>
+      <h2>Auto DQ 7-Dimension Scorecard &amp; PII Lineage Blast Radius</h2>
+      <button id="btn-tab3" type="button" class="btn-primary">Refresh Health &amp; Lineage</button>
+      <pre id="out-tab3" class="output-box">Click refresh to load scorecards and column-level lineage edges.</pre>
+    </section>
+
+    <section id="panel-4" class="tab-panel" role="tabpanel" aria-labelledby="tab-4" hidden>
+      <h2>4-Tier A/B Grounding Ablation &amp; FinOps Telemetry</h2>
+      <button id="btn-tab4" type="button" class="btn-primary">Compute Bootstrap CIs &amp; Costs</button>
+      <pre id="out-tab4" class="output-box">Click compute to view paired bootstrap 95% confidence intervals and billableTokenUsage.</pre>
+    </section>
+
+    <section id="panel-5" class="tab-panel" role="tabpanel" aria-labelledby="tab-5" hidden>
+      <h2>Governed Data Agent &amp; 3-Layer Safety Gate</h2>
+      <form id="form-tab5" class="controls">
+        <input id="t5-prompt" type="text" value="What is our Net Realized Margin by region?" aria-label="User prompt">
+        <select id="t5-table" aria-label="Target table">
+          <option value="kc_ai_workshop.retail_fct_orders_certified">retail_fct_orders_certified (GOLD)</option>
+          <option value="kc_ai_workshop.tmp_retail_revenue_dump_v2">tmp_retail_revenue_dump_v2 (TRAP)</option>
+          <option value="kc_ai_workshop.ins_claims_txn">ins_claims_txn (STALE DQ)</option>
+          <option value="kc_ai_workshop.thelook_users_copy">thelook_users_copy (RESTRICTED_PII)</option>
+          <option value="kc_ai_workshop.INFORMATION_SCHEMA.TABLES">INFORMATION_SCHEMA.TABLES (BLOCKED)</option>
+        </select>
+        <button type="submit" class="btn-primary">Screen &amp; Execute</button>
+      </form>
+      <pre id="out-tab5" class="output-box">Submit a prompt to trace Metadata Gate (0 B) -&gt; Cloud DLP v2 -&gt; Regional Model Armor REP.</pre>
+    </section>
+  </main>
+
+  <dialog id="reset-dialog" class="modal-dialog" aria-labelledby="reset-dialog-title">
+    <h3 id="reset-dialog-title">Reset Studio Outputs?</h3>
+    <p>This clears displayed panels in the browser without modifying Google Cloud resources.</p>
+    <div class="dialog-actions">
+      <button id="cancel-reset" type="button" class="btn-secondary">Cancel</button>
+      <button id="confirm-reset" type="button" class="btn-primary">Clear Panels</button>
+    </div>
+  </dialog>
+
+  <footer class="footer">
+    <small>Copyright 2026 Eri Santos &middot; Apache-2.0 &middot; Modes: LIVE GCP / OFFLINE PREVIEW</small>
+  </footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>

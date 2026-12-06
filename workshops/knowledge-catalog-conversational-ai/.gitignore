@@ -1,0 +1,27 @@
+# Python & uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+uv.lock
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local secrets & runtime state
+.env
+.env.local
+.kc_ai_lab_state.json
+.kc_ai_lab_state.json.lock
+.adk/
+
+# Terraform state & cache
+infra/.terraform/
+infra/.terraform.lock.hcl
+infra/*.tfstate
+infra/*.tfstate.*
+infra/terraform.tfvars
+infra/*.tfplan

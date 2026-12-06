@@ -136,6 +136,7 @@ def test_upgrade_boilerplate_is_idempotent_across_three_runs_and_preserves_futur
     [
         ("workshop-gcp", "workshops/bigquery-graph/01_gql/lab.ipynb", 5, 'LOCATION = "US"'),
         ("workshop-gcp", "workshops/gcp-lakehouse-architecture/01_lakehouse/01.1_arch/demo.ipynb", 5, 'LOCATION = "us-central1"'),
+        ("workshop-gcp", "workshops/knowledge-catalog-conversational-ai/01_catalog/01.1_core/demo.ipynb", 5, 'LOCATION = "global"'),
         ("workshop-gcp", "workshops/ai-native-harness-engineering/01_arch/lab.ipynb", 4, 'LOCATION = "global"'),
         ("workshop-gcp", "workshops/model-armor/01_templates/lab.ipynb", 4, 'LOCATION = "us-central1"'),
         ("workshop-local", "workshops/machine-learning/01_pipelines/lab.ipynb", 2, "SEED = 42"),
