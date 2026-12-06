@@ -196,3 +196,22 @@ jobs:
           uv run --project tools verify-workshop ai-native-harness-engineering --strict-docs
       - name: Verify all AI-Native Harness Engineering contracts and skills
         run: workshops/ai-native-harness-engineering/.venv/bin/python workshops/ai-native-harness-engineering/data/verify_all_harness_lessons.py
+
+  gcp-lakehouse-architecture:
+    name: Google Cloud Lakehouse Architecture Workshop (JVM-Free)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: astral-sh/setup-uv@e58605a97ab6d3fb4baa0c4a8f1f41a25b7d549d # v5.3.1
+        with:
+          python-version: "3.12"
+      - name: Sync environments
+        run: |
+          uv sync --project tools
+          uv sync --project workshops/gcp-lakehouse-architecture
+      - name: Validate Lakehouse SQL statements
+        run: uv run --project tools python tools/bq_dry_run.py --workshop gcp-lakehouse-architecture
+      - name: Verify gcp-lakehouse-architecture workshop (--strict-docs)
+        run: uv run --project tools verify-workshop gcp-lakehouse-architecture --strict-docs
+

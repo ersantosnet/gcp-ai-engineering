@@ -1,0 +1,70 @@
+{
+  "as_of": "2026-11-26",
+  "region_basis": "us-central1 / US",
+  "currency": "USD",
+  "note": "Illustrative public reference list-price snapshot for deterministic workshop architecture modeling; verify current pricing at https://cloud.google.com/pricing before production budgeting.",
+  "default_max_age_days": 180,
+  "bigquery": {
+    "source_url": "https://cloud.google.com/bigquery/pricing",
+    "logical_active_per_gib_month": 0.02,
+    "logical_long_term_per_gib_month": 0.01,
+    "physical_active_per_gib_month": 0.04,
+    "physical_long_term_per_gib_month": 0.02,
+    "on_demand_per_tib": 6.25,
+    "edition_standard_slot_hour": 0.04,
+    "edition_enterprise_slot_hour": 0.06,
+    "edition_enterprise_plus_slot_hour": 0.10,
+    "min_billable_bytes_per_table": 10485760
+  },
+  "gcs": {
+    "source_url": "https://cloud.google.com/storage/pricing",
+    "standard_per_gib_month": 0.02,
+    "nearline_per_gib_month": 0.01,
+    "coldline_per_gib_month": 0.004,
+    "archive_per_gib_month": 0.0012,
+    "rapid_cache_per_gib_month": 0.045,
+    "rapid_cache_ingest_per_gib": 0.01
+  },
+  "network": {
+    "source_url": "https://cloud.google.com/vpc/network-pricing",
+    "cross_cloud_egress_internet_per_gib": 0.09,
+    "cross_cloud_egress_cci_per_gib": 0.02,
+    "inter_region_replication_per_gib": 0.02
+  },
+  "compute": {
+    "source_url": "https://cloud.google.com/dataproc-serverless/pricing",
+    "spark_dcu_hour": 0.06,
+    "spark_shuffle_gib_month": 0.04,
+    "dataflow_vcpu_hour": 0.056,
+    "dataflow_secu_hour": 0.018,
+    "composer3_env_baseline_month": 320.0,
+    "iceberg_compaction_per_gb": 0.0015
+  },
+  "security_and_ai": {
+    "source_url": "https://cloud.google.com/vertex-ai/generative-ai/pricing",
+    "dlp_deidentify_per_gb": 1.0,
+    "model_armor_per_1m_tokens": 0.1,
+    "models": {
+      "gemini-3.8-flash": {
+        "input_per_1m_tokens": 0.3,
+        "output_per_1m_tokens": 2.5
+      },
+      "gemini-3.5-flash-lite": {
+        "input_per_1m_tokens": 0.1,
+        "output_per_1m_tokens": 0.4
+      },
+      "gemini-4-argon": {
+        "input_per_1m_tokens": 1.25,
+        "output_per_1m_tokens": 10.0
+      },
+      "gemini-3.8-live": {
+        "input_per_1m_tokens": 0.5,
+        "output_per_1m_tokens": 2.0
+      },
+      "gemini-embedding-2": {
+        "input_per_1m_tokens": 0.02,
+        "output_per_1m_tokens": 0.0
+      }
+    }
+  }
+}

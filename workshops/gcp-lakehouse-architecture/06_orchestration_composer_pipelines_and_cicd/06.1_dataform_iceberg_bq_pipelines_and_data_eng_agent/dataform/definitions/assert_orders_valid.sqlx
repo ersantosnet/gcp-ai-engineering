@@ -1,0 +1,51 @@
+-- Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+-- SPDX-License-Identifier: Apache-2.0
+--
+-- Manual Dataform SQLX assertion enforcing Silver business invariants before Gold promotion.
+-- In Dataform, an assertion FAILS if it returns 1 or more rows and automatically publishes its
+-- result to the Knowledge Catalog data quality scorecard.
+--
+-- BREAK-IT #10 NOTE:
+-- By default, assertion failures in Dataform are NON-BLOCKING for downstream tables that only
+-- call ref("silver_orders"). To halt Gold writes whenever this check or silver_orders's built-in
+-- config assertions fail, downstream models MUST set:
+--   dependOnDependencyAssertions: true
+-- and list explicit manual assertions in `dependencies: ["assert_orders_valid"]`
+-- (see gold_daily_revenue.sqlx).
+
+config {
+  type: "assertion",
+  schema: dataform.projectConfig.defaultAssertionSchema,
+  name: "assert_orders_valid",
+  description: "Fails when Silver orders violate revenue bounds, status domain, item counts, or timestamp freshness.",
+  tags: ["silver", "quality_gate", "blocking_assertion"],
+  dependOnDependencyAssertions: true
+}
+
+SELECT
+  order_id,
+  customer_id,
+  status,
+  total_usd,
+  item_count,
+  order_date,
+  CASE
+    WHEN order_id IS NULL OR LENGTH(TRIM(order_id)) = 0 THEN 'MISSING_ORDER_ID'
+    WHEN total_usd IS NULL OR total_usd < 0 THEN 'NEGATIVE_OR_NULL_REVENUE'
+    WHEN total_usd > 1000000 THEN 'OUTLIER_REVENUE_EXCEEDS_CAP'
+    WHEN status NOT IN ('PENDING', 'COMPLETED', 'SHIPPED', 'REFUNDED') THEN 'INVALID_STATUS'
+    WHEN item_count IS NULL OR item_count < 1 THEN 'INVALID_ITEM_COUNT'
+    WHEN order_date > DATE_ADD(CURRENT_DATE('UTC'), INTERVAL 1 DAY) THEN 'FUTURE_ORDER_DATE'
+    ELSE 'UNKNOWN_VIOLATION'
+  END AS failure_reason
+FROM ${ref("silver_orders")}
+WHERE
+  order_id IS NULL
+  OR LENGTH(TRIM(order_id)) = 0
+  OR total_usd IS NULL
+  OR total_usd < 0
+  OR total_usd > 1000000
+  OR status NOT IN ('PENDING', 'COMPLETED', 'SHIPPED', 'REFUNDED')
+  OR item_count IS NULL
+  OR item_count < 1
+  OR order_date > DATE_ADD(CURRENT_DATE('UTC'), INTERVAL 1 DAY)

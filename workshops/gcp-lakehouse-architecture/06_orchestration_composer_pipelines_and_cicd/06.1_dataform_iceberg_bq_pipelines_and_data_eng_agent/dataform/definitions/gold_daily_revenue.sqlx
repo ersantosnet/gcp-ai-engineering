@@ -1,0 +1,38 @@
+-- Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+-- SPDX-License-Identifier: Apache-2.0
+--
+-- Gold serving revenue summary gated by BOTH built-in dependency assertions
+-- (`dependOnDependencyAssertions: true`) and the explicit manual SQLX assertion
+-- (`dependencies: ["assert_orders_valid"]`). Remediation for Break-It #10.
+
+config {
+  type: "table",
+  schema: dataform.projectConfig.vars.goldDataset,
+  name: "gold_daily_revenue",
+  description: "Gold daily revenue by region and channel; blocked automatically when Silver assertions fail.",
+  tags: ["gold", "medallion", "daily"],
+  dependOnDependencyAssertions: true,
+  dependencies: ["assert_orders_valid"],
+  bigquery: {
+    partitionBy: "order_date",
+    clusterBy: ["region", "channel"],
+    labels: {
+      medallion_tier: "gold",
+      orchestrator: "dataform",
+      quality_gated: "true"
+    }
+  }
+}
+
+SELECT
+  order_date,
+  region,
+  channel,
+  COUNT(DISTINCT order_id) AS order_count,
+  COUNT(DISTINCT customer_id) AS active_customers,
+  ROUND(SUM(CASE WHEN status IN ('COMPLETED', 'SHIPPED') THEN total_usd ELSE 0 END), 2) AS net_revenue_usd,
+  ROUND(SUM(CASE WHEN status = 'REFUNDED' THEN total_usd ELSE 0 END), 2) AS refunded_usd,
+  SUM(item_count) AS total_items,
+  CURRENT_TIMESTAMP() AS published_at_ts
+FROM ${ref("silver_orders")}
+GROUP BY order_date, region, channel

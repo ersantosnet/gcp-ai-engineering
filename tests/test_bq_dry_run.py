@@ -1134,4 +1134,335 @@ def test_dry_run_fails_hard_on_400_undeclared_function_table_mismatch_and_signat
     assert "HTTP 400" in errs_sig[0]
 
 
+# ---------------------------------------------------------------------------
+# 8. Lakehouse 4-part P.C.N.T, ROW ACCESS POLICY, GRANT/REVOKE & catalog/region
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("stmt", "expected_ids"),
+    [
+        (
+            "CREATE TABLE my_proj.cat.ns.tbl (id INT64)",
+            {"my_proj.cat.ns.tbl", "my_proj:cat.ns.tbl", "cat.ns.tbl"},
+        ),
+        (
+            "CREATE OR REPLACE TABLE `my-proj.cat.ns.tbl` AS SELECT 1 AS id",
+            {"my-proj.cat.ns.tbl", "my-proj:cat.ns.tbl", "cat.ns.tbl"},
+        ),
+        (
+            "CREATE TABLE IF NOT EXISTS `my-proj`.`cat`.`ns`.`tbl` (id INT64)",
+            {"my-proj.cat.ns.tbl", "my-proj:cat.ns.tbl", "cat.ns.tbl"},
+        ),
+        (
+            "CREATE TABLE `my-proj`.cat.ns.tbl AS SELECT 1 AS id",
+            {"my-proj.cat.ns.tbl", "my-proj:cat.ns.tbl", "cat.ns.tbl"},
+        ),
+        (
+            "CREATE EXTERNAL TABLE `other-proj.cat.ns.tbl` OPTIONS (format = 'ICEBERG')",
+            {"other-proj.cat.ns.tbl", "other-proj:cat.ns.tbl"},
+        ),
+    ],
+)
+def test_extract_four_part_pcnt_identifiers(stmt: str, expected_ids: set[str]) -> None:
+    proj = "my_proj" if "my_proj" in stmt else "my-proj"
+    kind, ids = bq_dry_run._extract_created_object_kind_and_identifiers(
+        stmt,
+        project=proj,
+        dataset="lakehouse_workshop",
+    )
+    assert kind == "TABLE"
+    assert ids == expected_ids
+
+
+@pytest.mark.parametrize(
+    "stmt",
+    [
+        "CREATE TABLE a.b.c.d.e AS SELECT 1",
+        "CREATE TABLE ab.cd.ef.gh.ij AS SELECT 1",
+        "CREATE TABLE `a`.`b`.`c`.`d`.`e` AS SELECT 1",
+        "CREATE TABLE `a.b.c.d.e` AS SELECT 1",
+    ],
+)
+def test_extract_five_part_identifier_returns_empty(stmt: str) -> None:
+    assert bq_dry_run._extract_created_object_kind_and_identifiers(
+        stmt,
+        project="a",
+        dataset="b",
+    ) == (None, set())
+
+
+def test_dry_run_skips_404_for_four_part_table_namespace_catalog_and_rls_policy(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def _handler(query: str, _cfg: Any, _loc: str | None) -> Any:
+        if query.startswith("CREATE TABLE `my-proj.cat.ns.orders`"):
+            raise FakeNotFound("404 Not found: Namespace my-proj.cat.ns was not found in us-central1")
+        if query.startswith("SELECT * FROM `my-proj.cat.ns.orders`"):
+            raise FakeNotFound("404 Not found: Table my-proj:cat.ns.orders was not found in us-central1")
+        if query.startswith("DROP ROW ACCESS POLICY region_us"):
+            raise FakeNotFound("404 Not found: Row access policy region_us was not found")
+        return types.SimpleNamespace(total_bytes_processed=0)
+
+    client = RecordingBQClient(handler=_handler)
+    stmts = [
+        "CREATE SCHEMA IF NOT EXISTS `my-proj.cat.ns`",
+        "CREATE TABLE `my-proj.cat.ns.orders` (id INT64, region STRING)",
+        "SELECT * FROM `my-proj.cat.ns.orders`",
+        "CREATE OR REPLACE ROW ACCESS POLICY region_us ON `my-proj.cat.ns.orders` GRANT TO ('group:us@example.com') FILTER USING (region = 'US')",
+        "DROP ROW ACCESS POLICY region_us ON `my-proj.cat.ns.orders`",
+    ]
+    errors = bq_dry_run.dry_run_sql_statements(
+        stmts,
+        project="my-proj",
+        location="us-central1",
+        dataset="lakehouse_workshop",
+        client=client,
+        label="pcnt.sql",
+    )
+    assert errors == []
+    assert capsys.readouterr().out.count("SKIP (DDL dependency):") == 3
+
+    # Verify unrelated 4-part table and cross-project 4-part table still fail hard
+    def _unrelated_handler(query: str, _cfg: Any, _loc: str | None) -> Any:
+        if "other_tbl" in query:
+            raise FakeNotFound("404 Not found: Table my-proj:cat.ns.other_tbl was not found")
+        if "other-proj" in query:
+            raise FakeNotFound("404 Not found: Table other-proj:cat.ns.orders was not found")
+        return types.SimpleNamespace(total_bytes_processed=0)
+
+    errs_unrelated = bq_dry_run.dry_run_sql_statements(
+        [
+            "CREATE TABLE `my-proj.cat.ns.orders` (id INT64)",
+            "SELECT * FROM `my-proj.cat.ns.other_tbl`",
+            "SELECT * FROM `other-proj.cat.ns.orders`",
+        ],
+        project="my-proj",
+        location="us-central1",
+        client=RecordingBQClient(handler=_unrelated_handler),
+        label="pcnt_fail.sql",
+    )
+    assert len(errs_unrelated) == 2
+    assert all("HTTP 404" in e for e in errs_unrelated)
+
+    # Verify Catalog resource noun matches in _BQ_404_RESOURCE_RE
+    assert bq_dry_run._matches_created_object(
+        "404 Not found: Catalog my-proj.cat was not found",
+        {"my-proj.cat"},
+    )
+
+
+def test_row_access_policy_extraction_and_validation() -> None:
+    valid_policies = [
+        (
+            "CREATE ROW ACCESS POLICY p_us ON `my-proj.cat.ns.orders` "
+            "GRANT TO ('group:us@example.com') FILTER USING (region = 'US');",
+            "p_us",
+        ),
+        (
+            "CREATE OR REPLACE ROW ACCESS POLICY IF NOT EXISTS `p_emea` ON `my-proj.ds.orders` "
+            "FILTER USING (region = 'EMEA');",
+            "p_emea",
+        ),
+    ]
+    for sql, expected_name in valid_policies:
+        assert bq_dry_run.validate_sql_text(sql, "rls.sql") == []
+        kind, ids = bq_dry_run._extract_created_object_kind_and_identifiers(
+            sql,
+            project="my-proj",
+            dataset="ds",
+        )
+        assert kind == "ROW ACCESS POLICY"
+        assert ids == {expected_name}
+
+    invalid_policies = [
+        "CREATE ROW ACCESS POLICY p_no_on FILTER USING (region = 'US');",
+        "CREATE OR REPLACE ROW ACCESS POLICY p_no_filter ON `my-proj.ds.orders` GRANT TO ('user:a@example.com');",
+        "CREATE ROW ACCESS POLICY p_spoof 'ON my_tbl FILTER USING (TRUE)';",
+        "CREATE ROW ACCESS POLICY p_reversed FILTER USING (TRUE) ON `my-proj.ds.orders`;",
+    ]
+    for sql in invalid_policies:
+        errs = bq_dry_run.validate_sql_text(sql, "bad_rls.sql")
+        assert any("Invalid CREATE ROW ACCESS POLICY statement" in e for e in errs), (
+            f"Expected RLS error for: {sql}, got {errs!r}"
+        )
+
+
+def test_grant_and_revoke_validation_positive_and_negative() -> None:
+    valid_dcl = """
+    GRANT `roles/bigquery.dataViewer`
+      ON TABLE `${PROJECT_ID}.${LAKEHOUSE_CATALOG}.medallion.gold_orders`
+      TO "group:analysts@example.com";
+    GRANT `roles/bigquery.dataViewer`, `roles/bigquery.metadataViewer`
+      ON SCHEMA `${PROJECT_ID}.${BQ_DATASET}`
+      TO "user:alice@example.com";
+    REVOKE `roles/bigquery.dataViewer`
+      ON TABLE `${PROJECT_ID}.${LAKEHOUSE_CATALOG}.medallion.gold_orders`
+      FROM "group:contractors@example.com";
+    REVOKE ALL PRIVILEGES
+      ON EXTERNAL TABLE `${PROJECT_ID}.${BQ_DATASET}.ext_events`
+      FROM "user:bob@example.com";
+    """
+    assert bq_dry_run.validate_sql_text(valid_dcl, "dcl.sql") == []
+
+    bad_grants = [
+        "GRANT `roles/bigquery.dataViewer` TO 'user:a@example.com';",
+        "GRANT `roles/bigquery.dataViewer` ON TABLE `p.d.t`;",
+        "GRANT 'roles/bigquery.dataViewer ON TABLE t TO user:a@example.com';",
+        "GRANT `roles/bigquery.dataViewer` TO 'user:a@example.com' ON TABLE `p.d.t`;",
+    ]
+    for sql in bad_grants:
+        errs = bq_dry_run.validate_sql_text(sql, "bad_grant.sql")
+        assert any("Invalid GRANT statement" in e for e in errs), f"Missed: {sql}"
+
+    bad_revokes = [
+        "REVOKE `roles/bigquery.dataViewer` FROM 'user:a@example.com';",
+        "REVOKE `roles/bigquery.dataViewer` ON SCHEMA `p.d`;",
+        "REVOKE 'roles/bigquery.dataViewer ON SCHEMA p.d FROM user:a@example.com';",
+        "REVOKE `roles/bigquery.dataViewer` FROM 'user:a@example.com' ON SCHEMA `p.d`;",
+    ]
+    for sql in bad_revokes:
+        errs = bq_dry_run.validate_sql_text(sql, "bad_revoke.sql")
+        assert any("Invalid REVOKE statement" in e for e in errs), f"Missed: {sql}"
+
+
+def test_render_sql_placeholders_and_cli_catalog_and_region(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tmpl = (
+        "SELECT * FROM `${PROJECT_ID}.${LAKEHOUSE_CATALOG}.medallion.orders` "
+        "WHERE reg = '${BQ_REGION}' AND alt_cat = '<LAKEHOUSE_CATALOG>' AND alt_reg = '<BQ_REGION>';"
+    )
+    rendered_fallback = bq_dry_run.render_sql_placeholders(tmpl, project="acme-dev", location="EU")
+    assert "`acme-dev.lakehouse_catalog.medallion.orders`" in rendered_fallback
+    assert "reg = 'EU'" in rendered_fallback
+    assert "alt_cat = 'lakehouse_catalog'" in rendered_fallback
+    assert "alt_reg = 'EU'" in rendered_fallback
+
+    rendered_explicit = bq_dry_run.render_sql_placeholders(
+        tmpl,
+        project="acme-prod",
+        location="US",
+        catalog="prod_iceberg_cat",
+        region="us-central1",
+    )
+    assert "`acme-prod.prod_iceberg_cat.medallion.orders`" in rendered_explicit
+    assert "reg = 'us-central1'" in rendered_explicit
+    assert "alt_cat = 'prod_iceberg_cat'" in rendered_explicit
+    assert "alt_reg = 'us-central1'" in rendered_explicit
+
+    # Verify CLI --catalog and --region thread into dry_run_sql_statements
+    sql_file = tmp_path / "lakehouse.sql"
+    sql_file.write_text(tmpl + "\n", encoding="utf-8")
+    clients: list[RecordingBQClient] = []
+
+    def _factory(_proj: str | None) -> RecordingBQClient:
+        c = RecordingBQClient()
+        clients.append(c)
+        return c
+
+    _install_fake_bigquery_module(monkeypatch, _factory)
+    rc = bq_dry_run.main(
+        [
+            "--project",
+            "acme-prod",
+            "--location",
+            "us-central1",
+            "--catalog",
+            "cli_catalog",
+            "--region",
+            "us-central1",
+            str(sql_file),
+        ]
+    )
+    assert rc == 0
+    assert len(clients) == 1
+    assert "`acme-prod.cli_catalog.medallion.orders`" in clients[0].calls[0]["query"]
+    assert "reg = 'us-central1'" in clients[0].calls[0]["query"]
+
+
+def test_render_sql_placeholders_and_cli_iceberg_namespace(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tmpl = (
+        "SELECT * FROM `${PROJECT_ID}.${LAKEHOUSE_CATALOG}.${ICEBERG_NAMESPACE}.orders` "
+        "WHERE ns = '<ICEBERG_NAMESPACE>';"
+    )
+    rendered_default = bq_dry_run.render_sql_placeholders(tmpl, project="acme-dev")
+    assert "`acme-dev.lakehouse_catalog.medallion.orders`" in rendered_default
+    assert "ns = 'medallion'" in rendered_default
+    assert "${ICEBERG_NAMESPACE}" not in rendered_default
+    assert "<ICEBERG_NAMESPACE>" not in rendered_default
+
+    rendered_custom = bq_dry_run.render_sql_placeholders(
+        tmpl,
+        project="acme-prod",
+        catalog="prod_cat",
+        iceberg_namespace="gold_ns",
+    )
+    assert "`acme-prod.prod_cat.gold_ns.orders`" in rendered_custom
+    assert "ns = 'gold_ns'" in rendered_custom
+
+    sql_file = tmp_path / "iceberg_ns.sql"
+    sql_file.write_text(tmpl + "\n", encoding="utf-8")
+    clients: list[RecordingBQClient] = []
+
+    def _factory(_proj: str | None) -> RecordingBQClient:
+        c = RecordingBQClient()
+        clients.append(c)
+        return c
+
+    _install_fake_bigquery_module(monkeypatch, _factory)
+    rc = bq_dry_run.main(
+        [
+            "--project",
+            "acme-prod",
+            "--location",
+            "us-central1",
+            "--catalog",
+            "cli_cat",
+            "--iceberg-namespace",
+            "silver_ns",
+            str(sql_file),
+        ]
+    )
+    assert rc == 0
+    assert len(clients) == 1
+    assert "`acme-prod.cli_cat.silver_ns.orders`" in clients[0].calls[0]["query"]
+    assert "ns = 'silver_ns'" in clients[0].calls[0]["query"]
+
+
+def test_ddl_identifier_edge_cases_and_parenthesized_rls() -> None:
+    for invalid_stmt in (
+        "CREATE TABLE a.b.c.d.1tbl AS SELECT 1",
+        "CREATE TABLE `a..b.c` AS SELECT 1",
+        "CREATE TABLE `a.b.c.d.` AS SELECT 1",
+        "CREATE TABLE `.a.b` AS SELECT 1",
+        "CREATE TABLE my-proj.cat.ns.tbl AS SELECT 1",
+        "CREATE TABLE `my-proj:cat:ns.tbl` AS SELECT 1",
+        "CREATE TABLE `my-proj.cat:ns.tbl` AS SELECT 1",
+        "CREATE TABLE `my-proj:a.b.c.d` AS SELECT 1",
+    ):
+        assert bq_dry_run._extract_created_object_kind_and_identifiers(
+            invalid_stmt,
+            project="my-proj",
+            dataset="ds",
+        ) == (None, set()), f"Should reject malformed identifier: {invalid_stmt}"
+
+    # Legacy single project colon normalizes cleanly without fabricating double-colon identifiers
+    kind, ids = bq_dry_run._extract_created_object_kind_and_identifiers(
+        "CREATE TABLE `my-proj:cat.ns.tbl` AS SELECT 1",
+        project="my-proj",
+        dataset="ds",
+    )
+    assert kind == "TABLE"
+    assert ids == {"my-proj.cat.ns.tbl", "my-proj:cat.ns.tbl", "cat.ns.tbl"}
+
+    # Parenthesized invalid CREATE ROW ACCESS POLICY is caught by structural guard
+    errs = bq_dry_run.validate_sql_text("(CREATE ROW ACCESS POLICY p);", "paren_rls.sql")
+    assert any("Invalid CREATE ROW ACCESS POLICY statement" in e for e in errs)
+
+
 load_tests = make_unittest_loader(__file__)

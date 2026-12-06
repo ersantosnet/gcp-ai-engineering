@@ -1,0 +1,211 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Lesson 06.4 (LIVE-OPT-IN): Event-Driven Serverless Lakehouse Workflow.
+# Triggered by Eventarc for:
+#   (A) Cloud Storage `google.cloud.storage.object.v1.finalized` events
+#   (B) Knowledge Catalog Metadata Change Feed (`projects.locations.metadataFeeds`) Pub/Sub events
+#
+# BREAK-IT #11 REMEDIATION:
+#   1. Enforces strict input prefix filter `bronze/incoming/` and rejects `silver/curated/`,
+#      `gold/`, and `_ledger/` prefixes so Silver writes NEVER re-trigger this workflow.
+#   2. Checks and writes a generation-keyed idempotency ledger (`bucket/object#generation`)
+#      before launching the Cloud Run Job micro-ETL container (handles at-least-once delivery).
+#   3. For signature-only Metadata Change Feed notifications (10-min activation, unordered,
+#      at-least-once), hydrates the full entry via `entries.get` with `x-goog-user-project`.
+
+main:
+  params: [event]
+  steps:
+    - init_config:
+        assign:
+          - project_id: '${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}'
+          - region: "us-central1"
+          - allowed_input_prefix: "bronze/incoming/"
+          - output_silver_prefix: "silver/curated/"
+          - blocked_prefixes:
+              - "silver/"
+              - "gold/"
+              - "_ledger/"
+          - idempotency_dataset: "lakehouse_workshop"
+          - idempotency_table: "event_idempotency_ledger"
+          - cloud_run_job_name: "lakehouse-micro-etl-job"
+          - max_bytes_billed: "104857600"
+          - event_type: '${default(map.get(event, "type"), "unknown")}'
+
+    - route_event_source:
+        switch:
+          - condition: '${event_type == "google.cloud.storage.object.v1.finalized"}'
+            next: parse_gcs_event
+          - condition: '${event_type == "google.cloud.pubsub.topic.v1.messagePublished"}'
+            next: handle_metadata_change_feed
+        next: ignore_unsupported_event
+
+    - parse_gcs_event:
+        assign:
+          - bucket: '${event.data.bucket}'
+          - object_name: '${event.data.name}'
+          - generation: '${string(event.data.generation)}'
+          - idempotency_key: '${bucket + "/" + object_name + "#" + generation}'
+
+    - enforce_prefix_recursion_guard:
+        switch:
+          - condition: '${not text.match_regex(object_name, "^bronze/incoming/.+\\.(parquet|jsonl|csv)$")}'
+            next: skip_non_bronze_prefix
+          - condition: '${text.match_regex(object_name, "^(silver/|gold/|_ledger/)")}'
+            next: skip_non_bronze_prefix
+        next: check_idempotency_ledger
+
+    - check_idempotency_ledger:
+        call: googleapis.bigquery.v2.jobs.query
+        args:
+          projectId: '${project_id}'
+          body:
+            useLegacySql: false
+            location: '${region}'
+            maximumBytesBilled: '${max_bytes_billed}'
+            parameterMode: "NAMED"
+            query: '${"SELECT COUNT(1) AS seen_count FROM `" + project_id + "." + idempotency_dataset + "." + idempotency_table + "` WHERE idempotency_key = @idem_key"}'
+            queryParameters:
+              - name: "idem_key"
+                parameterType:
+                  type: "STRING"
+                parameterValue:
+                  value: '${idempotency_key}'
+        result: ledger_lookup
+
+    - skip_if_already_processed:
+        switch:
+          - condition: '${int(ledger_lookup.rows[0].f[0].v) > 0}'
+            next: return_duplicate_skipped
+        next: record_idempotency_claim
+
+    - record_idempotency_claim:
+        call: googleapis.bigquery.v2.jobs.query
+        args:
+          projectId: '${project_id}'
+          body:
+            useLegacySql: false
+            location: '${region}'
+            maximumBytesBilled: '${max_bytes_billed}'
+            parameterMode: "NAMED"
+            query: '${"INSERT INTO `" + project_id + "." + idempotency_dataset + "." + idempotency_table + "` (idempotency_key, bucket, object_name, generation, status, recorded_at) VALUES (@idem_key, @bucket, @obj_name, @gen, ''CLAIMED'', CURRENT_TIMESTAMP())"}'
+            queryParameters:
+              - name: "idem_key"
+                parameterType: {type: "STRING"}
+                parameterValue: {value: '${idempotency_key}'}
+              - name: "bucket"
+                parameterType: {type: "STRING"}
+                parameterValue: {value: '${bucket}'}
+              - name: "obj_name"
+                parameterType: {type: "STRING"}
+                parameterValue: {value: '${object_name}'}
+              - name: "gen"
+                parameterType: {type: "STRING"}
+                parameterValue: {value: '${generation}'}
+        result: claim_result
+
+    - launch_cloud_run_micro_etl:
+        try:
+          call: googleapis.run.v2.projects.locations.jobs.run
+          args:
+            name: '${"projects/" + project_id + "/locations/" + region + "/jobs/" + cloud_run_job_name}'
+            body:
+              overrides:
+                containerOverrides:
+                  - env:
+                      - name: "SOURCE_GCS_URI"
+                        value: '${"gs://" + bucket + "/" + object_name}'
+                      - name: "TARGET_GCS_PREFIX"
+                        value: '${"gs://" + bucket + "/" + output_silver_prefix}'
+                      - name: "IDEMPOTENCY_KEY"
+                        value: '${idempotency_key}'
+                      - name: "GOOGLE_CLOUD_REGION"
+                        value: '${region}'
+          result: job_execution
+        retry:
+          predicate: '${http.default_retry_predicate}'
+          max_retries: 3
+          backoff:
+            initial_delay: 2
+            max_delay: 30
+            multiplier: 2
+        except:
+          as: err
+          steps:
+            - log_job_failure:
+                call: sys.log
+                args:
+                  severity: "ERROR"
+                  text: '${"Cloud Run Job failed for " + idempotency_key + ": " + json.encode_to_string(err)}'
+            - raise_job_failure:
+                raise: '${err}'
+
+    - return_gcs_success:
+        return:
+          status: "DISPATCHED"
+          idempotency_key: '${idempotency_key}'
+          source_prefix: '${allowed_input_prefix}'
+          target_prefix: '${output_silver_prefix}'
+          execution: '${job_execution.name}'
+
+    - handle_metadata_change_feed:
+        steps:
+          - decode_signature_payload:
+              assign:
+                - raw_msg: '${text.decode(base64.decode(event.data.message.data))}'
+                - feed_payload: '${json.decode(raw_msg)}'
+                - entry_name: '${feed_payload.entryName}'
+                - change_type: '${default(map.get(feed_payload, "changeType"), "UPDATE")}'
+                - feed_idem_key: '${"mcf:" + event.data.message.messageId}'
+          - reject_delete_hydration:
+              switch:
+                - condition: '${change_type == "DELETE"}'
+                  return:
+                    status: "DELETED_NOTED"
+                    entry_name: '${entry_name}'
+                    idempotency_key: '${feed_idem_key}'
+          - hydrate_entry_via_entries_get:
+              call: http.get
+              args:
+                url: '${"https://dataplex.googleapis.com/v1/" + entry_name + "?view=FULL"}'
+                auth:
+                  type: "OAuth2"
+                headers:
+                  x-goog-user-project: '${project_id}'
+              result: hydrated_entry
+          - return_mcf_hydrated:
+              return:
+                status: "HYDRATED"
+                idempotency_key: '${feed_idem_key}'
+                entry_name: '${entry_name}'
+                change_type: '${change_type}'
+                http_status: '${hydrated_entry.code}'
+
+    - skip_non_bronze_prefix:
+        return:
+          status: "SKIPPED_PREFIX_GUARD"
+          object_name: '${object_name}'
+          required_prefix: '${allowed_input_prefix}'
+
+    - return_duplicate_skipped:
+        return:
+          status: "SKIPPED_DUPLICATE_IDEMPOTENT"
+          idempotency_key: '${idempotency_key}'
+
+    - ignore_unsupported_event:
+        return:
+          status: "IGNORED_EVENT_TYPE"
+          event_type: '${event_type}'

@@ -135,6 +135,7 @@ def test_upgrade_boilerplate_is_idempotent_across_three_runs_and_preserves_futur
     ("profile", "rel_path", "expected_badges", "expected_loc"),
     [
         ("workshop-gcp", "workshops/bigquery-graph/01_gql/lab.ipynb", 5, 'LOCATION = "US"'),
+        ("workshop-gcp", "workshops/gcp-lakehouse-architecture/01_lakehouse/01.1_arch/demo.ipynb", 5, 'LOCATION = "us-central1"'),
         ("workshop-gcp", "workshops/ai-native-harness-engineering/01_arch/lab.ipynb", 4, 'LOCATION = "global"'),
         ("workshop-gcp", "workshops/model-armor/01_templates/lab.ipynb", 4, 'LOCATION = "us-central1"'),
         ("workshop-local", "workshops/machine-learning/01_pipelines/lab.ipynb", 2, "SEED = 42"),
@@ -171,6 +172,9 @@ def test_scaffold_workshop_tiers_pass_check_notebooks_and_ruff(
         assert "PROJECT_ID" not in nb.cells[2].source
     if "model-armor" in rel_path:
         assert 'os.environ["MODEL_ARMOR_LOCATION"] = LOCATION' in nb.cells[2].source
+    if "gcp-lakehouse-architecture" in rel_path:
+        assert 'os.environ["BQ_LOCATION"] = BQ_LOCATION' in nb.cells[2].source
+        assert 'PUBLIC_LAKEHOUSE_LOCATION = "US"' in nb.cells[2].source
 
     if RUFF_BIN.is_file() and LEARNING_PYPROJECT.is_file():
         res = subprocess.run(  # noqa: S603, RUF100
@@ -582,6 +586,86 @@ def test_adv_standalone_learning_bootstrap_fallback_duplicate_cell_ids_and_cli_g
     ):
         with pytest.raises(SystemExit):
             mod.main(bad_argv)
+
+
+def test_lakehouse_boilerplate_upgrade_preserves_outputs_and_regional_env(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    mod = _load_scaffold_module()
+    ws_dir = tmp_path / "workshops" / "gcp-lakehouse-architecture"
+    lesson_dir = ws_dir / "01_foundations" / "01.1_archetypes"
+    lesson_dir.mkdir(parents=True)
+    (ws_dir / "pyproject.toml").write_text('[project]\nname = "lh"\ndependencies = []\n', encoding="utf-8")
+
+    nb_path = lesson_dir / "demo.ipynb"
+    assert (
+        mod.main(
+            [
+                "--profile",
+                "workshop-gcp",
+                "--repo-root",
+                str(tmp_path),
+                "--path",
+                str(nb_path),
+                "--title",
+                "01.1 — Lakehouse Archetypes",
+            ]
+        )
+        == 0
+    )
+
+    raw = json.loads(nb_path.read_text(encoding="utf-8"))
+    raw["cells"][0]["outputs"] = [{"output_type": "stream", "name": "stdout", "text": ["dirty\n"]}]
+    raw["cells"][0]["execution_count"] = 99
+    raw["cells"][4]["outputs"] = [{"output_type": "stream", "name": "stdout", "text": ["keep_lh\n"]}]
+    raw["cells"][4]["execution_count"] = 2
+    nb_path.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+
+    snaps: list[bytes] = []
+    for _ in range(2):
+        assert mod.main(["--upgrade-boilerplate", "--repo-root", str(tmp_path), "--path", str(nb_path)]) == 0
+        snaps.append(nb_path.read_bytes())
+    assert snaps[0] == snaps[1]
+
+    upgraded = nbformat.read(nb_path, as_version=4)
+    assert upgraded.cells[0].outputs == [] and upgraded.cells[0].execution_count is None
+    assert upgraded.cells[1].source.count("<a href=") == 5
+    assert "Open in BigQuery Studio" in upgraded.cells[1].source
+    assert upgraded.cells[4].execution_count == 2
+    assert upgraded.cells[4].outputs and upgraded.cells[4].outputs[0].get("text") == "keep_lh\n"
+    assert check_notebooks.check_notebook_file(nb_path) == []
+
+    monkeypatch.chdir(lesson_dir)
+    for key in (
+        "GCP_AI_ENG_REPO_ROOT",
+        "GOOGLE_CLOUD_PROJECT",
+        "GCP_PROJECT_ID",
+        "CLOUDSDK_CORE_PROJECT",
+        "GOOGLE_CLOUD_LOCATION",
+        "GOOGLE_CLOUD_REGION",
+        "BQ_LOCATION",
+        "PUBLIC_LAKEHOUSE_LOCATION",
+        "VERTEX_PRODUCT",
+        "DL_ANACONDA_HOME",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delitem(sys.modules, "google.colab", raising=False)
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "global")
+
+    setup_src = upgraded.cells[2].source
+    ns_default, _ = _exec_setup_code(setup_src)
+    assert ns_default["LOCATION"] == "global"
+    assert os.environ["GOOGLE_CLOUD_LOCATION"] == "global"
+    assert os.environ["GOOGLE_CLOUD_REGION"] == "us-central1"
+    assert os.environ["BQ_LOCATION"] == "us-central1"
+    assert os.environ["PUBLIC_LAKEHOUSE_LOCATION"] == "US"
+
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "global")
+    monkeypatch.setenv("GOOGLE_CLOUD_REGION", "us-east4")
+    _exec_setup_code(setup_src)
+    assert os.environ["GOOGLE_CLOUD_LOCATION"] == "global"
+    assert os.environ["GOOGLE_CLOUD_REGION"] == "us-east4"
 
 
 load_tests = make_unittest_loader(__file__)

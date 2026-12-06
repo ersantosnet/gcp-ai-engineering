@@ -58,6 +58,7 @@ WORKSHOP_NAMES = [
     "apache-spark-ml",
     "bigquery-ai-ml-bigframes",
     "bigquery-graph",
+    "gcp-lakehouse-architecture",
     "machine-learning",
     "model-armor",
     "google-adk-basics",
@@ -76,6 +77,19 @@ BQ_AI_HUB_MINIMUMS: tuple[tuple[str, int], ...] = (
     ("architectures", 10),
     ("cheatsheets", 7),
     ("slides", 3),
+)
+LAKEHOUSE_URL_RE = re.compile(
+    r"https://docs\.cloud\.google\.com/lakehouse/docs(?:/[^\s\)\]#\"'<>`,;|]*)?"
+)
+LAKEHOUSE_HUB_MINIMUMS: tuple[tuple[str, int], ...] = (
+    ("lectures", 10),
+    ("architectures", 11),
+    ("cheatsheets", 9),
+    ("slides", 4),
+)
+LAKEHOUSE_EXCLUDED_PRODUCT_RE = re.compile(
+    r"(?:\bBigQuery\s+" + "Omni" + r"\b|\bCloud\s+Data\s+" + "Fusion" + r"\b|\bCD" + "AP" + r"\b)",
+    re.IGNORECASE,
 )
 BQ_AI_BANNED_CLASS_PREFIXES: tuple[str, ...] = ("Simulated", "Fake", "Mock", "Stub")
 BQ_AI_BANNED_FUNC_PREFIXES: tuple[str, ...] = (
@@ -2723,13 +2737,24 @@ def _strip_js_block_comments(text: str) -> str:
     return _JS_BLOCK_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
 
 
-def check_bq_ai_lesson_ast(source: str, source_ref: str) -> list[str]:
-    """Anti-fake AST lint for `bigquery-ai-ml-bigframes` lesson scripts and notebook code cells."""
+def check_bq_ai_lesson_ast(
+    source: str,
+    source_ref: str,
+    *,
+    lab_package: str = "bq_ai_lab",
+) -> list[str]:
+    """Anti-fake AST lint for cloud-native lesson scripts and notebook code cells."""
     errors: list[str] = []
     try:
         tree = ast.parse(source, filename=source_ref)
     except SyntaxError as exc:
         return [f"{source_ref}: SyntaxError: {exc}"]
+
+    banned_import_prefixes = (
+        BQ_AI_BANNED_IMPORT_PREFIXES
+        if lab_package == "bq_ai_lab"
+        else ("studio.preview_fixtures", "preview_fixtures", f"{lab_package}.fakes")
+    )
 
     def _is_log_or_print_call(call: ast.Call) -> bool:
         if isinstance(call.func, ast.Name) and call.func.id == "print":
@@ -2749,17 +2774,17 @@ def check_bq_ai_lesson_ast(source: str, source_ref: str) -> list[str]:
     for node in ast.walk(tree):
         lineno = getattr(node, "lineno", 1)
 
-        # (a) Forbidden imports (`studio.preview_fixtures`, `preview_fixtures`, `bq_ai_lab.fakes`)
+        # (a) Forbidden imports (`studio.preview_fixtures`, `preview_fixtures`, `{lab_package}.fakes`)
         if isinstance(node, ast.Import):
             for alias in node.names:
                 name = alias.name
-                if any(name == pref or name.startswith(f"{pref}.") for pref in BQ_AI_BANNED_IMPORT_PREFIXES):
+                if any(name == pref or name.startswith(f"{pref}.") for pref in banned_import_prefixes):
                     errors.append(
                         f"{source_ref}:{lineno}: Prohibited fake/preview import '{name}' in lesson code"
                     )
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
-            if any(mod == pref or mod.startswith(f"{pref}.") for pref in BQ_AI_BANNED_IMPORT_PREFIXES):
+            if any(mod == pref or mod.startswith(f"{pref}.") for pref in banned_import_prefixes):
                 errors.append(
                     f"{source_ref}:{lineno}: Prohibited fake/preview import from '{mod}' in lesson code"
                 )
@@ -2767,9 +2792,9 @@ def check_bq_ai_lesson_ast(source: str, source_ref: str) -> list[str]:
                 errors.append(
                     f"{source_ref}:{lineno}: Prohibited import 'from studio import preview_fixtures' in lesson code"
                 )
-            elif mod == "bq_ai_lab" and any(a.name == "fakes" for a in node.names):
+            elif mod == lab_package and any(a.name == "fakes" for a in node.names):
                 errors.append(
-                    f"{source_ref}:{lineno}: Prohibited import 'from bq_ai_lab import fakes' in lesson code"
+                    f"{source_ref}:{lineno}: Prohibited import 'from {lab_package} import fakes' in lesson code"
                 )
 
         # (b) Fake/Mock/Stub/Simulated classes or helper functions
@@ -3105,6 +3130,175 @@ def check_bq_ai_workshop_structure(
     return errors, len(lesson_dirs), manifest_url_count
 
 
+def check_lakehouse_workshop_structure(
+    wdir: Path,
+    tracked_paths: Sequence[Path],
+) -> tuple[list[str], int, int]:
+    """Gate 4 structural, hub, lesson, math-intuition, 91-URL, excluded-product, AST, and Studio checks."""
+    errors: list[str] = []
+
+    # 1. Reference Hubs (34 files + references/README.md + INSTRUCTOR_GUIDE.md)
+    for hub, expected in LAKEHOUSE_HUB_MINIMUMS:
+        hub_dir = wdir / hub
+        if not hub_dir.is_dir():
+            errors.append(f"{hub_dir}: Missing Reference Hub directory '{hub}/'")
+            continue
+        if not (hub_dir / "README.md").is_file():
+            errors.append(f"{hub_dir / 'README.md'}: Missing index README.md in '{hub}/'")
+        non_readme = [p for p in hub_dir.glob("*.md") if p.name != "README.md"]
+        if len(non_readme) < expected:
+            errors.append(
+                f"{hub_dir}: Expected >={expected} non-README Markdown files in '{hub}/', found {len(non_readme)}"
+            )
+    ref_readme = wdir / "references" / "README.md"
+    if not ref_readme.is_file():
+        errors.append(f"{ref_readme}: Missing master documentation index 'references/README.md'")
+    if not (wdir / "INSTRUCTOR_GUIDE.md").is_file():
+        errors.append(f"{wdir / 'INSTRUCTOR_GUIDE.md'}: Missing INSTRUCTOR_GUIDE.md in {wdir.name}")
+
+    # 2. Lesson directories (>= 40), README depth (>= 150 lines), and `## 🧠 Intuition First`
+    lesson_dirs = sorted(
+        d
+        for mod_d in sorted(wdir.iterdir(), key=lambda p: p.name)
+        if mod_d.is_dir() and SPARK_LESSON_MOD_RE.match(mod_d.name)
+        for d in sorted(mod_d.iterdir(), key=lambda p: p.name)
+        if d.is_dir() and SPARK_LESSON_DIR_RE.match(d.name)
+    )
+    if len(lesson_dirs) < 40:
+        errors.append(f"{wdir}: Expected >=40 lesson directories in {wdir.name}, found {len(lesson_dirs)}")
+
+    lesson_readmes: list[Path] = []
+    for ldir in lesson_dirs:
+        rm = ldir / "README.md"
+        if not rm.is_file():
+            errors.append(f"{ldir.relative_to(wdir)}/README.md: Lesson README depth violation (missing)")
+            continue
+        lesson_readmes.append(rm)
+        txt = rm.read_text(encoding="utf-8")
+        line_cnt = len(txt.splitlines())
+        if line_cnt < 150:
+            errors.append(
+                f"{rm.relative_to(wdir)}: Lesson README depth violation ({line_cnt} < 150 lines)"
+            )
+        headings = [h.strip() for h, _ in _extract_h2_sections(txt)]
+        if not any("🧠 Intuition First" in h or h.lower() == "intuition first" for h in headings):
+            errors.append(f"{rm.relative_to(wdir)}: Missing required '## 🧠 Intuition First' section")
+
+    # 3. Math-intuition guard on lesson READMEs
+    errors.extend(
+        _check_lesson_readmes_math_intuition(
+            lesson_readmes,
+            guard_label="Lakehouse math intuition guard violation",
+        )
+    )
+
+    # 4. 100% Manifest URL coverage (`data/lakehouse_docs_urls.json`) in BOTH references/README.md and non-references .md
+    manifest_path = wdir / "data" / "lakehouse_docs_urls.json"
+    manifest_url_count = 0
+    if not manifest_path.is_file():
+        errors.append(f"{manifest_path}: Missing Lakehouse documentation manifest 'data/lakehouse_docs_urls.json'")
+    else:
+        try:
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{manifest_path}: Invalid JSON in documentation manifest: {exc}")
+            payload = {}
+        raw_urls = payload.get("urls") if isinstance(payload, dict) else None
+        if not isinstance(raw_urls, list) or not raw_urls or not all(isinstance(u, str) for u in raw_urls):
+            errors.append(f"{manifest_path}: Manifest must contain a non-empty 'urls' list of strings")
+        else:
+            expected_urls = [u.rstrip(".,;:").rstrip("/") for u in raw_urls]
+            manifest_url_count = len(expected_urls)
+
+            def _extract_lakehouse_urls(paths: Sequence[Path]) -> set[str]:
+                found: set[str] = set()
+                for p in paths:
+                    if not p.is_file():
+                        continue
+                    try:
+                        txt = p.read_text(encoding="utf-8")
+                    except (OSError, UnicodeDecodeError):
+                        continue
+                    for m_url in LAKEHOUSE_URL_RE.findall(txt):
+                        found.add(m_url.rstrip(".,;:").rstrip("/"))
+                return found
+
+            ref_resolved = ref_readme.resolve()
+            md_files = [
+                p
+                for p in tracked_paths
+                if p.suffix == ".md"
+                and not _is_excluded_workshop_path(p)
+                and p.resolve() != ref_resolved
+            ]
+            ws_urls = _extract_lakehouse_urls(md_files)
+            ref_urls = _extract_lakehouse_urls([ref_readme])
+
+            missing_ws = [u for u in expected_urls if u not in ws_urls]
+            if missing_ws:
+                errors.append(
+                    f"{manifest_path}: Missing {len(missing_ws)}/{manifest_url_count} Lakehouse docs URL(s) "
+                    f"across non-references workshop .md files: {missing_ws[:5]}"
+                )
+            missing_ref = [u for u in expected_urls if u not in ref_urls]
+            if missing_ref:
+                errors.append(
+                    f"{ref_readme}: Missing {len(missing_ref)}/{manifest_url_count} Lakehouse docs URL(s) "
+                    f"in references/README.md: {missing_ref[:5]}"
+                )
+
+    # 5. Excluded-product guard across tracked UTF-8 files
+    for p in tracked_paths:
+        if _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        try:
+            txt = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for lineno, line in enumerate(txt.splitlines(), 1):
+            m_excl = LAKEHOUSE_EXCLUDED_PRODUCT_RE.search(line)
+            if m_excl:
+                errors.append(
+                    f"{p}:{lineno}: Lakehouse excluded-product violation ({m_excl.group(0)!r})"
+                )
+
+    # 6. Anti-fake AST lint across lesson files + cloud-native Spark AST lint (zero local[*])
+    lesson_dir_set = {d.resolve() for d in lesson_dirs}
+    for p in tracked_paths:
+        if _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        rel_posix = p.as_posix()
+        is_lesson_file = p.resolve().parent in lesson_dir_set
+        if p.suffix == ".py":
+            try:
+                py_text = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if is_lesson_file and p.name in {"demo.py", "exercise.py", "solution.py"}:
+                errors.extend(check_bq_ai_lesson_ast(py_text, str(p), lab_package="lakehouse_lab"))
+            if "/tests/" not in rel_posix:
+                errors.extend(check_spark_cloud_native_ast(py_text, str(p)))
+        elif p.suffix == ".ipynb":
+            try:
+                nb_obj = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError):
+                continue
+            for idx, cell in enumerate(nb_obj.get("cells", [])):
+                if isinstance(cell, dict) and cell.get("cell_type") == "code":
+                    raw_src_val = cell.get("source", [])
+                    raw_src = "".join(raw_src_val) if isinstance(raw_src_val, list) else str(raw_src_val)
+                    py_src = check_notebooks.strip_ipython_magics(raw_src)
+                    if py_src and py_src.strip():
+                        cell_ref = f"{p}#cell-{idx}"
+                        if is_lesson_file and p.name == "demo.ipynb":
+                            errors.extend(check_bq_ai_lesson_ast(py_src, cell_ref, lab_package="lakehouse_lab"))
+                        errors.extend(check_spark_cloud_native_ast(py_src, cell_ref))
+
+    # 7. Studio safety check (reused verbatim from BigQuery AI Showcase Studio)
+    errors.extend(check_bq_ai_studio_safety(wdir))
+
+    return errors, len(lesson_dirs), manifest_url_count
+
 
 def verify_single_workshop(
     workshop: str,
@@ -3138,7 +3332,10 @@ def verify_single_workshop(
     is_adk_gold = is_adk_gold_standard(wname, force=force_adk_gold_standard)
 
     # 1. Retired model & static governance guards (Personal Copyright, Internal .goog, Project Hygiene, Prose URL Tally)
-    strict_display_names = is_adk_gold or wname == "bigquery-ai-ml-bigframes"
+    strict_display_names = is_adk_gold or wname in {
+        "bigquery-ai-ml-bigframes",
+        "gcp-lakehouse-architecture",
+    }
     retired = check_retired_models.load_retired_models(include_display_names=strict_display_names)
     retired_hits = 0
     for p in tracked_paths:
@@ -3179,7 +3376,13 @@ def verify_single_workshop(
                     nbp,
                     require_clean_outputs=True,
                     require_executed_outputs=(
-                        live_gcp and wname in {"apache-spark-ml", "bigquery-ai-ml-bigframes"}
+                        live_gcp
+                        and wname
+                        in {
+                            "apache-spark-ml",
+                            "bigquery-ai-ml-bigframes",
+                            "gcp-lakehouse-architecture",
+                                            }
                     ),
                 )
             )
@@ -3220,6 +3423,19 @@ def verify_single_workshop(
             f"{bq_lesson_cnt} deep lesson READMEs (>=150 lines + Intuition First), "
             f"BigQuery AI math intuition guard, 100% ({bq_url_cnt}/{bq_url_cnt}) official URL coverage "
             "(references/README.md + workshop .md), 0 anti-fake AST violations, and studio/ safety."
+        )
+    elif wname == "gcp-lakehouse-architecture":
+        lh_errors, lh_lesson_cnt, lh_url_cnt = check_lakehouse_workshop_structure(wdir, tracked_paths)
+        if lh_errors:
+            for e in lh_errors[:25]:
+                print(f"  [FAIL] {e}", file=sys.stderr)
+            return False
+        print(
+            f"[PASS] 4. Verified Reference Hubs (34 files + references/README.md + INSTRUCTOR_GUIDE.md), "
+            f"{lh_lesson_cnt} deep lesson READMEs (>=150 lines + Intuition First), "
+            f"Lakehouse math intuition guard, 100% ({lh_url_cnt}/{lh_url_cnt}) official URL coverage "
+            "(references/README.md + workshop .md), 0 excluded-product mentions, "
+            "0 anti-fake / local[*] AST violations, and studio/ safety."
         )
     elif wname == "bigquery-graph":
         g_manifest_name = "_".join(("graph", "notebook" + "lm", "urls.json"))
@@ -3394,7 +3610,11 @@ def verify_single_workshop(
 
     # 6. Execute workshop scripts
     if not skip_scripts:
-        if wname in {"apache-spark-ml", "bigquery-ai-ml-bigframes"} and not live_gcp:
+        if wname in {
+            "apache-spark-ml",
+            "bigquery-ai-ml-bigframes",
+            "gcp-lakehouse-architecture",
+            } and not live_gcp:
             items = run_workshop_scripts.discover_scripts(wdir)
             if not items:
                 print(f"  [FAIL] Discovered 0 lesson scripts in {wname}", file=sys.stderr)
@@ -3448,7 +3668,15 @@ def verify_single_workshop(
             timeout_sec = (
                 1200
                 if wname == "apache-spark-ml"
-                else (600 if wname == "bigquery-ai-ml-bigframes" else 180)
+                else (
+                    600
+                    if wname
+                    in {
+                        "bigquery-ai-ml-bigframes",
+                        "gcp-lakehouse-architecture",
+                                    }
+                    else 180
+                )
             )
             rep = run_workshop_scripts.run_workshop(wname, workers=workers, timeout_sec=timeout_sec)
             c = rep["counts"]
@@ -3513,7 +3741,7 @@ def verify_single_workshop(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify one or all workshops in gcp-ai-engineering.")
     parser.add_argument("workshop", nargs="?", default="all", help="Workshop directory name or 'all'")
-    parser.add_argument("--all", dest="all_workshops", action="store_true", help="Verify all 11 workshops")
+    parser.add_argument("--all", dest="all_workshops", action="store_true", help="Verify all 12 workshops")
     parser.add_argument("--skip-scripts", action="store_true", help="Skip executing Python scripts")
     parser.add_argument("--strict-docs", action="store_true", help="Enforce strict Markdown and relative link checks")
     parser.add_argument("--live-gcp", action="store_true", help="Execute live GCP scripts for cloud-native workshops")

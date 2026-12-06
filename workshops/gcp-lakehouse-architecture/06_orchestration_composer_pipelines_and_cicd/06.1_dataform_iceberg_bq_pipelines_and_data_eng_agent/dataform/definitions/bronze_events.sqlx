@@ -1,0 +1,14 @@
+-- Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+-- SPDX-License-Identifier: Apache-2.0
+--
+-- External source declaration for Bronze raw retail order events landed in us-central1.
+-- Declaring upstream Bronze tables lets Dataform resolve ref("orders_raw") in the DAG
+-- and publish end-to-end lineage to Knowledge Catalog without overwriting raw landing data.
+
+config {
+  type: "declaration",
+  database: dataform.projectConfig.defaultProject,
+  schema: dataform.projectConfig.vars.bronzeDataset,
+  name: "orders_raw",
+  description: "Synthetic Bronze raw retail order events partitioned by DATE(order_ts) in us-central1."
+}

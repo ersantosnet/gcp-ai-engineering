@@ -58,13 +58,18 @@ WORKSHOP_EXPECTED_BADGES: dict[str, int] = {
     "bigquery-ai-ml-bigframes": 5,
     "bigquery-graph": 5,
     "apache-spark-ml": 5,
+    "gcp-lakehouse-architecture": 5,
     "agent-platform-mlops": 4,
     "model-armor": 4,
     "ai-native-harness-engineering": 4,
     "machine-learning": 2,
 }
 ALLOW_EXECUTED_OUTPUTS_WORKSHOPS: frozenset[str] = frozenset(
-    {"apache-spark-ml", "bigquery-ai-ml-bigframes"}
+    {
+        "apache-spark-ml",
+        "bigquery-ai-ml-bigframes",
+        "gcp-lakehouse-architecture",
+    }
 )
 
 SKIP_DIR_NAMES = frozenset({
@@ -1514,6 +1519,14 @@ def _scan_projected_pass(
             if _has_internal_mask_tail(txt, s, proj_end, esc_bounds, reset_bounds):
                 continue
             concat_seams.add(proj_end)
+            if (
+                txt[p_start : p_start + 14].upper() == "PROJECT_NUMBER"
+                and (
+                    p_start + 14 == len(txt)
+                    or not (txt[p_start + 14].isalnum() or txt[p_start + 14] in "-_")
+                )
+            ):
+                continue
             if proj_id.lower() not in SAFE_PUBLIC_OR_PLACEHOLDER_PROJECTS and "***" not in proj_id:
                 errors.append(
                     f"{nb_path}: Unmasked GCP resource project 'projects/{proj_id}' in {target_desc}"

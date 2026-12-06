@@ -1,0 +1,65 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Lesson 05.2 [LIVE-OPT-IN] — Pub/Sub Zero-Compute BigQuery->Iceberg Subscription & SMT Spec.
+# Note: Pub/Sub exposes three export subscription types (`bigquery_config`, `bigtable_config`,
+# `cloud_storage_config`) — there is NO separate `iceberg_config`. Point `bigquery_config`
+# directly at a BigQuery Managed Apache Iceberg table (`table_format = 'ICEBERG'`).
+
+topic:
+  name: "projects/${PROJECT_ID}/topics/lakehouse-orders-cdc"
+  message_retention_duration: "604800s" # 7 days default (valid range: 10m to 31d)
+  supported_import_sources:
+    - "aws-kinesis"
+    - "amazon-msk"
+    - "azure-event-hub"
+    - "confluent-cloud"
+    - "cloud-storage"
+
+subscription:
+  name: "projects/${PROJECT_ID}/subscriptions/lakehouse-orders-to-bq-iceberg"
+  topic: "projects/${PROJECT_ID}/topics/lakehouse-orders-cdc"
+  ack_deadline_seconds: 60
+  export_region: "us-central1"
+  bigquery_config:
+    table: "${PROJECT_ID}.${BQ_DATASET}.managed_iceberg_orders_cdc"
+    use_topic_schema: false
+    use_table_schema: true # Mutually exclusive with use_topic_schema; supports JSON + _CHANGE_TYPE CDC
+    write_metadata: true
+    drop_unknown_fields: true
+    service_account_email: "pubsub-iceberg-writer@${PROJECT_ID}.iam.gserviceaccount.com"
+  dead_letter_policy:
+    dead_letter_topic: "projects/${PROJECT_ID}/topics/lakehouse-orders-cdc-dlq"
+    max_delivery_attempts: 5
+  message_transforms:
+    # Limit: max 5 SMTs per topic or subscription; JS UDF <= 20 KB code and <= 500 ms runtime.
+    - disabled: false
+      javascript_udf:
+        function_name: "normalizeOrderCdc"
+        code_file: "pubsub_smt_enrich.js"
+        max_execution_ms: 500
+    # Limit: max 1 AI Inference SMT per topic or subscription; <= 60s timeout; <= 10 MB payload;
+    # for export subscriptions, endpoint region MUST match destination BigQuery table region.
+    # Routing note: canonical `gemini-3.8-flash` uses the `global` endpoint
+    # (`resolve_model_location("gemini-3.8-flash") == "global"`), so regional Pub/Sub export
+    # subscriptions MUST point `endpoint` at a same-region deployed (or regionally eligible)
+    # Vertex AI endpoint rather than a regional `publishers/google/models/gemini-3.8-flash` path.
+    - disabled: false
+      ai_inference:
+        endpoint: "projects/${PROJECT_ID}/locations/us-central1/endpoints/${VERTEX_ENDPOINT_ID}"
+        endpoint_region: "us-central1"
+        canonical_model_reference: "gemini-3.8-flash"
+        canonical_model_location: "global"
+        timeout_seconds: 30
+        service_account_email: "pubsub-ai-smt@${PROJECT_ID}.iam.gserviceaccount.com"
+        unstructured_inference:
+          parameters:
+            temperature: 0.0
+            max_output_tokens: 128
+
+gcs_subscription_contrast:
+  supported_formats:
+    - "text"
+    - "avro"
+  supports_parquet_directly: false
+  recommendation: "Use bigquery_config targeting a BigQuery Managed Apache Iceberg table for zero-compute Parquet in GCS."

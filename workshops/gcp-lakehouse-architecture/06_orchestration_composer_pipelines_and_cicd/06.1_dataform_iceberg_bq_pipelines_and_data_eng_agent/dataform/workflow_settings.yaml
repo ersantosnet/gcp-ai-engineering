@@ -1,0 +1,39 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Dataform Core 3.0 configuration (replaces legacy dataform.json).
+# Override defaultProject and defaultIcebergConfig.bucketName per environment
+# via Dataform release compilationOverrides (dev / qa / prod).
+
+dataformCoreVersion: 3.0.16
+defaultProject: my-project-id
+defaultLocation: us-central1
+defaultDataset: lakehouse_silver
+defaultAssertionDataset: lakehouse_assertions
+preserveGovernanceControls: true
+
+defaultIcebergConfig:
+  bucketName: my-project-id-lakehouse-ws
+  tableFolderRoot: silver
+  tableFolderSubpath: dataform_iceberg
+
+vars:
+  env: dev
+  bronzeDataset: lakehouse_bronze
+  goldDataset: lakehouse_gold
+  lakehouseCatalog: lakehouse_catalog
+  icebergNamespace: medallion
+  bqConnection: us-central1.lakehouse_conn
+  incrementalLookbackDays: "3"

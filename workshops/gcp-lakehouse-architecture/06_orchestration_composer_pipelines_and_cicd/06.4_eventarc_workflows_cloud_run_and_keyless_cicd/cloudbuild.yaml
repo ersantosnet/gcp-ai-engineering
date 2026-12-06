@@ -1,0 +1,173 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Lesson 06.4 (LIVE-OPT-IN): Keyless Lakehouse CI/CD with Cloud Build, WIF,
+# Artifact Registry, SLSA Level 3 Provenance & Binary Authorization.
+#
+# SUPPLY-CHAIN SCOPE NOTE (CRITICAL):
+#   Binary Authorization deploy-time attestation and Continuous Validation apply
+#   STRICTLY to container runtimes: Cloud Run Jobs, GKE worker pools, and the
+#   Lakehouse Architecture Studio container (as well as Cloud Service Mesh and
+#   Google Distributed Cloud). They do NOT enforce deploy-time admission directly
+#   on Managed Service for Apache Spark, Dataflow, or Cloud Composer managed
+#   runtimes outside GKE/Cloud Run.
+#
+# AUTHENTICATION NOTE:
+#   External CI triggers (for example GitHub Actions OIDC) exchange short-lived
+#   tokens via Workload Identity Federation (`_WIF_PROVIDER`) to impersonate
+#   `lakehouse-cicd-sa@${PROJECT_ID}.iam.gserviceaccount.com`. Zero long-lived
+#   service account JSON keys exist anywhere in this pipeline.
+
+serviceAccount: "projects/${PROJECT_ID}/serviceAccounts/lakehouse-cicd-sa@${PROJECT_ID}.iam.gserviceaccount.com"
+
+substitutions:
+  _REGION: "us-central1"
+  _AR_REPO: "lakehouse-containers"
+  _MICRO_ETL_IMAGE: "lakehouse-micro-etl-job"
+  _STUDIO_IMAGE: "lakehouse-studio"
+  _GKE_WORKER_IMAGE: "lakehouse-gke-worker"
+  _CLOUD_RUN_JOB: "lakehouse-micro-etl-job"
+  _RUNTIME_SA: "lakehouse-micro-etl-sa"
+  _ATTESTOR_ID: "lakehouse-slsa-attestor"
+  _KMS_KEYRING: "lakehouse-cicd-keyring"
+  _KMS_KEY: "binauthz-signing-key"
+  _KMS_KEY_VERSION: "1"
+  _WIF_PROVIDER: "projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/github-oidc-pool/providers/github-provider"
+  _AUTH_MODE: "workload-identity-federation"
+  _BINARY_AUTH_POLICY: "projects/${PROJECT_ID}/platforms/cloudRun/policies/default"
+  _BINARY_AUTH_ELIGIBLE_TARGETS: "cloud-run-jobs,gke-workers,studio-containers"
+  _WORKER_POOL: "projects/${PROJECT_ID}/locations/us-central1/workerPools/lakehouse-private-pool"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  requestedVerifyOption: VERIFIED
+  machineType: "E2_HIGHCPU_8"
+  dynamicSubstitutions: true
+  pool:
+    name: "${_WORKER_POOL}"
+
+steps:
+  - id: "verify-keyless-wif-and-orchestration-contracts"
+    name: "python:3.12-slim"
+    entrypoint: "python3"
+    args:
+      - "-c"
+      - >-
+        import os, pathlib, sys;
+        assert os.environ.get("AUTH_MODE") == "workload-identity-federation";
+        assert "workloadIdentityPools" in os.environ.get("WIF_PROVIDER", "");
+        print("Verified keyless WIF authentication mode and repository workspace:", pathlib.Path.cwd())
+    env:
+      - "AUTH_MODE=${_AUTH_MODE}"
+      - "WIF_PROVIDER=${_WIF_PROVIDER}"
+      - "PYTHONDONTWRITEBYTECODE=1"
+
+  - id: "validate-dataform-and-pipeline-yaml"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
+    args:
+      - "-ceu"
+      - |
+        echo "Validating Dataform Core 3.0 settings and Orchestration Pipelines YAML in ${_REGION}"
+        test -f workshops/gcp-lakehouse-architecture/06_orchestration_composer_pipelines_and_cicd/06.1_dataform_iceberg_bq_pipelines_and_data_eng_agent/dataform/workflow_settings.yaml
+        test -f workshops/gcp-lakehouse-architecture/06_orchestration_composer_pipelines_and_cicd/06.3_orchestration_pipelines_yaml_dbt_and_hybrid_handoff/pipeline.yaml
+        test -f workshops/gcp-lakehouse-architecture/06_orchestration_composer_pipelines_and_cicd/06.4_eventarc_workflows_cloud_run_and_keyless_cicd/workflow.yaml
+
+  - id: "build-cloud-run-micro-etl-image"
+    name: "gcr.io/cloud-builders/docker"
+    args:
+      - "build"
+      - "--tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_MICRO_ETL_IMAGE}:${SHORT_SHA}"
+      - "--label=org.opencontainers.image.revision=${COMMIT_SHA}"
+      - "--label=lakehouse.binary_auth_target=cloud-run-jobs"
+      - "."
+
+  - id: "push-micro-etl-image-and-record-digest"
+    name: "gcr.io/cloud-builders/docker"
+    entrypoint: "bash"
+    args:
+      - "-ceu"
+      - |
+        IMAGE_REF="${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_MICRO_ETL_IMAGE}:${SHORT_SHA}"
+        docker push "$${IMAGE_REF}"
+        DIGEST="$$(docker inspect --format='{{index .RepoDigests 0}}' "$${IMAGE_REF}")"
+        echo -n "$${DIGEST}" > /workspace/micro_etl_digest.txt
+        echo "Pushed immutable digest: $${DIGEST}"
+
+  - id: "scan-artifact-registry-vulnerabilities"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
+    args:
+      - "-ceu"
+      - |
+        DIGEST="$$(cat /workspace/micro_etl_digest.txt)"
+        gcloud artifacts docker images describe "$${DIGEST}" \
+          --project="${PROJECT_ID}" \
+          --show-package-vulnerability \
+          --format="value(package_vulnerability_summary.not_fixed_vulnerability_count)"
+
+  - id: "attest-binary-authorization-cloud-run-gke-studio"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
+    args:
+      - "-ceu"
+      - |
+        # Scoped strictly to Cloud Run Jobs, GKE workers, and Studio container images.
+        # Managed Spark, Dataflow, and Cloud Composer runtimes outside GKE are out of scope.
+        DIGEST="$$(cat /workspace/micro_etl_digest.txt)"
+        gcloud container binauthz attestations sign-and-create \
+          --project="${PROJECT_ID}" \
+          --artifact-url="$${DIGEST}" \
+          --attestor="${_ATTESTOR_ID}" \
+          --attestor-project="${PROJECT_ID}" \
+          --keyversion-project="${PROJECT_ID}" \
+          --keyversion-location="${_REGION}" \
+          --keyversion-keyring="${_KMS_KEYRING}" \
+          --keyversion-key="${_KMS_KEY}" \
+          --keyversion="${_KMS_KEY_VERSION}"
+
+  - id: "deploy-cloud-run-job-with-binary-auth"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "bash"
+    args:
+      - "-ceu"
+      - |
+        DIGEST="$$(cat /workspace/micro_etl_digest.txt)"
+        gcloud run jobs deploy "${_CLOUD_RUN_JOB}" \
+          --project="${PROJECT_ID}" \
+          --region="${_REGION}" \
+          --image="$${DIGEST}" \
+          --service-account="${_RUNTIME_SA}@${PROJECT_ID}.iam.gserviceaccount.com" \
+          --binary-authorization="default" \
+          --set-env-vars="GOOGLE_CLOUD_REGION=${_REGION},BQ_LOCATION=${_REGION}" \
+          --max-retries=2 \
+          --task-timeout="15m"
+
+  - id: "deploy-eventarc-workflow"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: "gcloud"
+    args:
+      - "workflows"
+      - "deploy"
+      - "lakehouse-event-router"
+      - "--project=${PROJECT_ID}"
+      - "--location=${_REGION}"
+      - "--source=workshops/gcp-lakehouse-architecture/06_orchestration_composer_pipelines_and_cicd/06.4_eventarc_workflows_cloud_run_and_keyless_cicd/workflow.yaml"
+      - "--service-account=${_RUNTIME_SA}@${PROJECT_ID}.iam.gserviceaccount.com"
+
+images:
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_MICRO_ETL_IMAGE}:${SHORT_SHA}"
+
+timeout: "1200s"

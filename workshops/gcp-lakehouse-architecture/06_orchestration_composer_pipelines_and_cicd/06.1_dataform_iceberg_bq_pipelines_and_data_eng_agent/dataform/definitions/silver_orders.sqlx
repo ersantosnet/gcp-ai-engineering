@@ -1,0 +1,78 @@
+-- Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+-- SPDX-License-Identifier: Apache-2.0
+--
+-- Incremental Silver Apache Iceberg table managed by BigQuery and authored in Dataform Core 3.0.
+-- Uses uniqueKey MERGE semantics, updatePartitionFilter partition pruning, schema evolution via
+-- onSchemaChange, and built-in config assertions published to the Knowledge Catalog scorecard.
+
+config {
+  type: "incremental",
+  schema: dataform.projectConfig.defaultSchema,
+  name: "silver_orders",
+  description: "Deduplicated, schema-validated Silver retail orders persisted in Apache Iceberg (us-central1).",
+  tags: ["silver", "medallion", "iceberg", "daily"],
+  uniqueKey: ["order_id"],
+  protected: false,
+  onSchemaChange: "EXTEND",
+  bigquery: {
+    // BigQuery-managed Apache Iceberg uses clusterBy for block pruning (no native partitionBy).
+    clusterBy: ["order_date", "region", "status"],
+    updatePartitionFilter: "order_date >= DATE_SUB(CURRENT_DATE('UTC'), INTERVAL 3 DAY)",
+    iceberg: {
+      fileFormat: "PARQUET",
+      connection: `${dataform.projectConfig.defaultProject}.${dataform.projectConfig.vars.bqConnection}`,
+      bucketName: dataform.projectConfig.defaultIcebergConfig.bucketName,
+      tableFolderRoot: dataform.projectConfig.defaultIcebergConfig.tableFolderRoot,
+      tableFolderSubpath: "silver_orders"
+    },
+    labels: {
+      medallion_tier: "silver",
+      orchestrator: "dataform"
+    }
+  },
+  assertions: {
+    uniqueKey: ["order_id"],
+    nonNull: ["order_id", "customer_id", "region", "status", "total_usd", "order_date"],
+    rowConditions: [
+      "total_usd >= 0",
+      "status IN ('PENDING', 'COMPLETED', 'SHIPPED', 'REFUNDED')"
+    ]
+  }
+}
+
+WITH source_slice AS (
+  SELECT
+    TRIM(order_id) AS order_id,
+    TRIM(customer_id) AS customer_id,
+    LOWER(TRIM(region)) AS region,
+    LOWER(TRIM(channel)) AS channel,
+    UPPER(TRIM(status)) AS status,
+    CAST(total_usd AS FLOAT64) AS total_usd,
+    order_ts,
+    DATE(order_ts, 'UTC') AS order_date,
+    JSON_VALUE(payload_json, '$.promo') AS promo_code,
+    SAFE_CAST(JSON_VALUE(payload_json, '$.items') AS INT64) AS item_count
+  FROM ${ref("orders_raw")}
+  WHERE order_id IS NOT NULL
+  ${when(
+    incremental(),
+    `AND DATE(order_ts, 'UTC') >= DATE_SUB(CURRENT_DATE('UTC'), INTERVAL ${dataform.projectConfig.vars.incrementalLookbackDays} DAY)`
+  )}
+)
+SELECT
+  order_id,
+  customer_id,
+  region,
+  channel,
+  status,
+  total_usd,
+  order_ts,
+  order_date,
+  COALESCE(promo_code, 'NONE') AS promo_code,
+  COALESCE(item_count, 1) AS item_count,
+  CURRENT_TIMESTAMP() AS curated_at_ts
+FROM source_slice
+QUALIFY ROW_NUMBER() OVER (
+  PARTITION BY order_id
+  ORDER BY order_ts DESC
+) = 1

@@ -92,6 +92,19 @@ def test_skill_frontmatter_and_progressive_disclosure_constraints():
                 "View on GitHub",
             ),
         ),
+        (
+            "workshop-gcp",
+            "workshops/gcp-lakehouse-architecture/01_foundations/01.1_intro/demo.ipynb",
+            "google-cloud-bigquery,pyiceberg",
+            True,
+            (
+                "Open in Colab",
+                "Open in Colab Enterprise",
+                "Open in Vertex AI Workbench",
+                "Open in BigQuery Studio",
+                "View on GitHub",
+            ),
+        ),
     ],
 )
 def test_scaffold_notebook_all_five_profiles(tmp_path, profile, rel_path, groups_or_pkgs, bq_studio, expected_badges):

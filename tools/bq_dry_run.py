@@ -77,17 +77,29 @@ VALID_START_KEYWORDS = {
     "FROM",
     "TABLE",
     "MATCH",
+    "GRANT",
+    "REVOKE",
 }
 
 _DDL_CREATE_RE = re.compile(
     r"^\s*CREATE\s+"
     r"(?:OR\s+REPLACE\s+)?"
     r"(?P<modifiers>(?:(?:TEMP|TEMPORARY|EXTERNAL|MATERIALIZED|SNAPSHOT|PUBLIC|PRIVATE)\s+)*)"
-    r"(?P<kind>TABLE\s+FUNCTION|AGGREGATE\s+FUNCTION|VECTOR\s+INDEX|AI\s+INDEX|SEARCH\s+INDEX|PROPERTY\s+GRAPH|TABLE|VIEW|MODEL|FUNCTION|PROCEDURE|SCHEMA)\s+"
+    r"(?P<kind>ROW\s+ACCESS\s+POLICY|TABLE\s+FUNCTION|AGGREGATE\s+FUNCTION|VECTOR\s+INDEX|AI\s+INDEX|SEARCH\s+INDEX|PROPERTY\s+GRAPH|TABLE|VIEW|MODEL|FUNCTION|PROCEDURE|SCHEMA)\s+"
     r"(?:IF\s+NOT\s+EXISTS\s+)?"
-    r"(?P<name>(?:`[^`]+`|[A-Za-z_][A-Za-z0-9_]*)(?:\s*\.\s*(?:`[^`]+`|[A-Za-z_][A-Za-z0-9_]*)){0,2})",
+    r"(?P<name>(?:`[^`]+`|[A-Za-z_][A-Za-z0-9_]*)(?:\s*\.\s*(?:`[^`]+`|[A-Za-z_][A-Za-z0-9_]*)){0,3})"
+    r"(?!\s*\.\s*(?:`|[A-Za-z0-9_])|[A-Za-z0-9_-])",
     flags=re.IGNORECASE,
 )
+
+_CREATE_ROW_ACCESS_POLICY_RE = re.compile(
+    r"^(?:\s*\()*\s*CREATE\s+(?:OR\s+REPLACE\s+)?ROW\s+ACCESS\s+POLICY\b",
+    flags=re.IGNORECASE,
+)
+_SQL_ON_RE = re.compile(r"\bON\b", flags=re.IGNORECASE)
+_SQL_TO_RE = re.compile(r"\bTO\b", flags=re.IGNORECASE)
+_SQL_FROM_RE = re.compile(r"\bFROM\b", flags=re.IGNORECASE)
+_SQL_FILTER_USING_RE = re.compile(r"\bFILTER\s+USING\s*\(", flags=re.IGNORECASE)
 
 _DEFAULT_CONN_RE = re.compile(
     r"\bconnection_id\s*=>\s*(?:[rR])?(?:'''\s*DEFAULT\s*'''|\"\"\"\s*DEFAULT\s*\"\"\"|'\s*DEFAULT\s*'|\"\s*DEFAULT\s*\")",
@@ -97,7 +109,7 @@ _GQL_WHERE_EXISTS_RE = re.compile(r"\bWHERE\s+EXISTS\s*\{", flags=re.IGNORECASE)
 _NAMED_ARG_PREFIX_RE = re.compile(r"\s*[A-Za-z_][A-Za-z0-9_]*\s*=>")
 _LEADING_SQL_KEYWORD_RE = re.compile(r"^(?:\s*\()*\s*([A-Za-z_]+)")
 _BQ_404_RESOURCE_RE = re.compile(
-    r"\b(?:table|view|model|routine|function|procedure|dataset|schema|index|graph)"
+    r"\b(?:row\s+access\s+policy|table|view|model|routine|function|procedure|dataset|schema|catalog|namespace|index|graph)"
     r"(?:\s+not\s+found\s*:\s*|:?\s+)"
     r"(?P<raw>(?:`[^`]+`|'[^']+'|\"[^\"]+\"|[A-Za-z0-9_-]+)"
     r"(?:(?:\s*\.\s*|:)(?:`[^`]+`|'[^']+'|\"[^\"]+\"|[A-Za-z0-9_-]+))*)",
@@ -488,6 +500,49 @@ def _has_invalid_two_arg_ai_call(cleaned_sql: str) -> bool:
     return False
 
 
+def _mask_sql_literals(cleaned_stmt: str) -> str:
+    """Replace single/double/triple-quoted literals and backtick identifiers with spaces in O(N) time."""
+    out: list[str] = []
+    quote_mode: str | None = None
+    i = 0
+    n = len(cleaned_stmt)
+    while i < n:
+        ch = cleaned_stmt[i]
+        if quote_mode is not None:
+            if ch == "\\":
+                i += 2
+                continue
+            if len(quote_mode) == 3:
+                if cleaned_stmt.startswith(quote_mode, i):
+                    quote_mode = None
+                    i += 3
+                    continue
+            elif ch == quote_mode:
+                quote_mode = None
+                i += 1
+                continue
+            i += 1
+            continue
+        if cleaned_stmt.startswith("'''", i):
+            quote_mode = "'''"
+            out.append(" ")
+            i += 3
+            continue
+        if cleaned_stmt.startswith('"""', i):
+            quote_mode = '"""'
+            out.append(" ")
+            i += 3
+            continue
+        if ch in ("'", '"', "`"):
+            quote_mode = ch
+            out.append(" ")
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def validate_sql_text(sql_text: str, label: str = "<sql>") -> list[str]:
     """Validate GoogleSQL / BQML / GQL statements and return a list of error strings (empty if valid)."""
     errors: list[str] = []
@@ -525,6 +580,27 @@ def validate_sql_text(sql_text: str, label: str = "<sql>") -> list[str]:
             kw = first_token_match.group(1).upper()
             if kw not in VALID_START_KEYWORDS:
                 errors.append(f"{stmt_label}: Unexpected leading keyword `{kw}` in: {stmt[:60]!r}")
+            elif kw == "GRANT":
+                masked = _mask_sql_literals(stmt)
+                on_match = _SQL_ON_RE.search(masked)
+                if on_match is None or _SQL_TO_RE.search(masked, on_match.end()) is None:
+                    errors.append(
+                        f"{stmt_label}: Invalid GRANT statement: expected ON <resource> TO <grantees>"
+                    )
+            elif kw == "REVOKE":
+                masked = _mask_sql_literals(stmt)
+                on_match = _SQL_ON_RE.search(masked)
+                if on_match is None or _SQL_FROM_RE.search(masked, on_match.end()) is None:
+                    errors.append(
+                        f"{stmt_label}: Invalid REVOKE statement: expected ON <resource> FROM <grantees>"
+                    )
+            elif kw == "CREATE" and _CREATE_ROW_ACCESS_POLICY_RE.match(stmt):
+                masked = _mask_sql_literals(stmt)
+                on_match = _SQL_ON_RE.search(masked)
+                if on_match is None or _SQL_FILTER_USING_RE.search(masked, on_match.end()) is None:
+                    errors.append(
+                        f"{stmt_label}: Invalid CREATE ROW ACCESS POLICY statement: expected ON <table> and FILTER USING (...)"
+                    )
 
     return errors
 
@@ -547,18 +623,28 @@ def render_sql_placeholders(
     dataset: str = "bq_ai_workshop",
     connection: str = "bq_ai_conn",
     bucket: str | None = None,
+    catalog: str = "lakehouse_catalog",
+    region: str | None = None,
+    iceberg_namespace: str = "medallion",
 ) -> str:
     """Substitute workshop SQL template placeholders prior to live BigQuery dry-run."""
     resolved_bucket = bucket if bucket else f"{project}-bq-ai-workshop"
+    resolved_region = region if region else location
     replacements = (
         ("${PROJECT_ID}", project),
         ("<PROJECT_ID>", project),
         ("${BQ_LOCATION}", location),
         ("<BQ_LOCATION>", location),
+        ("${BQ_REGION}", resolved_region),
+        ("<BQ_REGION>", resolved_region),
         ("${BQ_DATASET}", dataset),
         ("<BQ_DATASET>", dataset),
         ("${BQ_CONNECTION}", connection),
         ("<BQ_CONNECTION>", connection),
+        ("${LAKEHOUSE_CATALOG}", catalog),
+        ("<LAKEHOUSE_CATALOG>", catalog),
+        ("${ICEBERG_NAMESPACE}", iceberg_namespace),
+        ("<ICEBERG_NAMESPACE>", iceberg_namespace),
         ("${GCS_BUCKET}", resolved_bucket),
         ("<GCS_BUCKET>", resolved_bucket),
     )
@@ -583,15 +669,29 @@ def _extract_created_object_kind_and_identifiers(
     modifiers = " ".join(match.group("modifiers").upper().split())
     kind = " ".join(match.group("kind").upper().split())
     raw_name = match.group("name").replace("`", "")
-    parts = [part.strip().lower() for part in raw_name.split(".") if part.strip()]
-    if not parts:
+    parts = [part.strip().lower() for part in raw_name.split(".")]
+    if not parts or any(not part for part in parts):
+        return None, set()
+    if any(":" in part for part in parts):
+        if raw_name.count(":") != 1 or ":" not in parts[0]:
+            return None, set()
+        proj_part, second_part = (seg.strip() for seg in parts[0].split(":", 1))
+        if not proj_part or not second_part:
+            return None, set()
+        parts = [proj_part, second_part, *parts[1:]]
+    if len(parts) > 4:
         return None, set()
 
     proj_lower = project.lower()
     ds_lower = dataset.lower()
     identifiers: set[str] = set()
 
-    if len(parts) == 3:
+    if len(parts) == 4:
+        p, c, n, t = parts
+        identifiers.update({f"{p}.{c}.{n}.{t}", f"{p}:{c}.{n}.{t}"})
+        if p == proj_lower:
+            identifiers.add(f"{c}.{n}.{t}")
+    elif len(parts) == 3:
         p, d, o = parts
         identifiers.update({f"{p}.{d}.{o}", f"{p}:{d}.{o}"})
         if p == proj_lower:
@@ -603,6 +703,8 @@ def _extract_created_object_kind_and_identifiers(
         o = parts[0]
         if kind == "SCHEMA":
             identifiers.update({o, f"{proj_lower}.{o}", f"{proj_lower}:{o}"})
+        elif kind == "ROW ACCESS POLICY":
+            identifiers.add(o)
         elif "TEMP" in modifiers or "TEMPORARY" in modifiers or "INDEX" in kind:
             identifiers.add(o)
         else:
@@ -696,6 +798,9 @@ def dry_run_sql_statements(
     dataset: str = "bq_ai_workshop",
     connection: str = "bq_ai_conn",
     bucket: str | None = None,
+    catalog: str = "lakehouse_catalog",
+    region: str | None = None,
+    iceberg_namespace: str = "medallion",
     client: Any | None = None,
     label: str = "<sql>",
 ) -> list[str]:
@@ -751,6 +856,9 @@ def dry_run_sql_statements(
             dataset=dataset,
             connection=connection,
             bucket=bucket,
+            catalog=catalog,
+            region=region,
+            iceberg_namespace=iceberg_namespace,
         )
         try:
             bq_client.query(rendered, job_config=job_config, location=location)
@@ -826,6 +934,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Optional GCS bucket substituted for ${GCS_BUCKET} (default: <project>-bq-ai-workshop)",
     )
+    parser.add_argument(
+        "--catalog",
+        type=str,
+        default="lakehouse_catalog",
+        help="Default Lakehouse catalog substituted for ${LAKEHOUSE_CATALOG} (default: lakehouse_catalog)",
+    )
+    parser.add_argument(
+        "--region",
+        type=str,
+        default=None,
+        help="Optional BigQuery regional location substituted for ${BQ_REGION} (default: --location)",
+    )
+    parser.add_argument(
+        "--iceberg-namespace",
+        type=str,
+        default="medallion",
+        help="Default Iceberg namespace substituted for ${ICEBERG_NAMESPACE} (default: medallion)",
+    )
     args = parser.parse_args(argv)
 
     sql_files = _discover_sql_files(args.workshop, args.files)
@@ -865,6 +991,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 dataset=args.dataset,
                 connection=args.connection,
                 bucket=args.bucket,
+                catalog=args.catalog,
+                region=args.region,
+                iceberg_namespace=args.iceberg_namespace,
                 client=bq_client,
                 label=str(fpath),
             )

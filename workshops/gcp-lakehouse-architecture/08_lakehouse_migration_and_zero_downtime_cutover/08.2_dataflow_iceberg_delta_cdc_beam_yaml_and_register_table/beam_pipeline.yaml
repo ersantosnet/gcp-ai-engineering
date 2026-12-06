@@ -1,0 +1,104 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Lesson 08.2 [LIVE-OPT-IN] — Apache Beam YAML Batch Migration Blueprint (Dataflow Job Builder).
+# Demonstrates BOTH Parquet onboarding branches documented in Lakehouse Job Builder blueprints:
+#   Branch A (GCS-native, zero-copy): CreateGlobalInput -> IcebergAddFiles (in-place registration,
+#             zero Parquet file movement or re-encoding) -> WriteToJson (error log).
+#   Branch B (Cross-cloud S3 staging): CreateGlobalInput -> CopyFilesToGCS (stages remote objects
+#             into co-located us-central1 GCS) -> IcebergAddFiles -> WriteToJson (error log).
+#
+# Deploy command (requires opt-in Dataflow API + staging bucket in us-central1; remove Branch B
+# when all Parquet files already reside in Cloud Storage):
+#   gcloud dataflow yaml run lakehouse-parquet-import-08-2 \
+#     --region=us-central1 \
+#     --yaml-pipeline-file=beam_pipeline.yaml
+#
+# Security & runtime standards:
+# - Batch mode only (`streaming: false`); IcebergAddFiles supports batch pipelines only.
+# - Uses GoogleAuthManager (never static 1-hour Authorization: Bearer tokens).
+# - Passes caller billing header (`header.x-goog-user-project`) and credential vending delegation.
+# - Targets the single-region Lakehouse Iceberg REST endpoint in `us-central1`.
+
+options:
+  streaming: false
+  region: us-central1
+  worker_machine_type: n2-standard-4
+  autoscaling_algorithm: THROUGHPUT_BASED
+  use_public_ips: false
+
+pipeline:
+  transforms:
+    # --- Branch A: Zero-copy in-place registration of existing GCS Parquet files ---
+    - name: ListGcsParquetFiles
+      type: CreateGlobalInput
+      config:
+        reshuffle: true
+        elements:
+          - "gs://${GCS_BUCKET}/staging/legacy_parquet/orders/dt=2026-06-*/*.parquet"
+
+    - name: RegisterGcsParquetInPlace
+      type: IcebergAddFiles
+      input: ListGcsParquetFiles
+      config:
+        table: "medallion.silver_migrated_orders"
+        catalog_name: "lakehouse_catalog"
+        catalog_properties:
+          type: "rest"
+          uri: "https://biglake.us-central1.rep.googleapis.com/iceberg/v1/restcatalog"
+          warehouse: "gs://${GCS_BUCKET}"
+          header.x-goog-user-project: "${PROJECT_ID}"
+          header.X-Iceberg-Access-Delegation: "vended-credentials"
+          rest.auth.type: "org.apache.iceberg.gcp.auth.GoogleAuthManager"
+          rest-metrics-reporting-enabled: "false"
+          io-impl: "org.apache.iceberg.gcp.gcs.GCSFileIO"
+        error_handling:
+          output: "failed_files"
+
+    - name: WriteInPlaceRegistrationErrors
+      type: WriteToJson
+      input: RegisterGcsParquetInPlace.failed_files
+      config:
+        path: "gs://${GCS_BUCKET}/migration_logs/08_2_in_place_errors/failed_files.json"
+
+    # --- Branch B: Copy remote Amazon S3 Parquet into us-central1 GCS first, then register ---
+    - name: ListRemoteS3ParquetFiles
+      type: CreateGlobalInput
+      config:
+        reshuffle: true
+        elements:
+          - "s3://${SOURCE_S3_BUCKET}/legacy_parquet/orders/dt=2026-06-*/*.parquet"
+
+    - name: StageRemoteParquetToGcs
+      type: CopyFilesToGCS
+      input: ListRemoteS3ParquetFiles
+      config:
+        gcs_file_path: "gs://${GCS_BUCKET}/staging/s3_copied/orders/"
+        source_options:
+          provider: "S3Options"
+          aws_region: "us-east-1"
+          credentials_secret: "projects/${PROJECT_ID}/locations/us-central1/secrets/lakehouse-s3-migration-creds/versions/latest"
+
+    - name: RegisterStagedParquetInIceberg
+      type: IcebergAddFiles
+      input: StageRemoteParquetToGcs
+      config:
+        table: "medallion.silver_migrated_orders_s3"
+        catalog_name: "lakehouse_catalog"
+        catalog_properties:
+          type: "rest"
+          uri: "https://biglake.us-central1.rep.googleapis.com/iceberg/v1/restcatalog"
+          warehouse: "gs://${GCS_BUCKET}"
+          header.x-goog-user-project: "${PROJECT_ID}"
+          header.X-Iceberg-Access-Delegation: "vended-credentials"
+          rest.auth.type: "org.apache.iceberg.gcp.auth.GoogleAuthManager"
+          rest-metrics-reporting-enabled: "false"
+          io-impl: "org.apache.iceberg.gcp.gcs.GCSFileIO"
+        error_handling:
+          output: "failed_files"
+
+    - name: WriteStagedRegistrationErrors
+      type: WriteToJson
+      input: RegisterStagedParquetInIceberg.failed_files
+      config:
+        path: "gs://${GCS_BUCKET}/migration_logs/08_2_staged_errors/failed_files.json"

@@ -1,0 +1,97 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Lesson 05.2 [LIVE-OPT-IN] — Apache Beam YAML Streaming Kafka -> Lakehouse Iceberg REST Pipeline.
+# Deploy command (requires opt-in Managed Kafka cluster + VPC/PGA in us-central1):
+#   gcloud dataflow yaml run lakehouse-kafka-iceberg-05-2 \
+#     --region=us-central1 \
+#     --yaml-pipeline-file=beam_pipeline.yaml
+#
+# Tuned from Beam 2.75.0 1 GBps benchmarks (Break-It #9b remediation):
+# - distribution_mode: hash + autosharding: false + partition_fields: ["bucket(id, 64)"]
+# - Keeps average Parquet files around ~800 KB instead of 39-100 KB dynamic shards.
+# - Uses GoogleAuthManager (never static 1-hour Bearer tokens) and caller billing header.
+
+options:
+  streaming: true
+  region: us-central1
+  enable_streaming_engine: true
+  autoscaling_algorithm: THROUGHPUT_BASED
+  worker_machine_type: e2-standard-4
+
+pipeline:
+  transforms:
+    - name: ReadKafkaEvents
+      type: ReadFromKafka
+      config:
+        bootstrap_servers: "bootstrap.lakehouse-kafka.us-central1.managedkafka.${PROJECT_ID}.cloud.goog:9092"
+        topic: "lakehouse.orders.events.v1"
+        format: JSON
+        schema: |
+          {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string"},
+              "customer_id": {"type": "string"},
+              "region": {"type": "string"},
+              "channel": {"type": "string"},
+              "status": {"type": "string"},
+              "amount_usd": {"type": "number"},
+              "event_ts": {"type": "string"}
+            },
+            "required": ["id", "customer_id", "region", "amount_usd", "event_ts"]
+          }
+        auto_offset_reset_config: earliest
+        consumer_config:
+          security.protocol: SASL_SSL
+          sasl.mechanism: OAUTHBEARER
+          sasl.login.callback.handler.class: com.google.cloud.hosted.kafka.auth.GcpLoginCallbackHandler
+          sasl.jaas.config: "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;"
+          group.id: "dataflow-iceberg-05-2"
+
+    - name: DropInvalidRecords
+      type: Filter
+      input: ReadKafkaEvents
+      config:
+        language: sql
+        keep: "id IS NOT NULL AND customer_id IS NOT NULL AND amount_usd >= 0"
+
+    - name: NormalizeOrderEvent
+      type: MapToFields
+      input: DropInvalidRecords
+      config:
+        language: sql
+        fields:
+          id: "TRIM(id)"
+          customer_id: "TRIM(customer_id)"
+          region: "LOWER(TRIM(region))"
+          channel: "COALESCE(LOWER(TRIM(channel)), 'unknown')"
+          status: "COALESCE(UPPER(TRIM(status)), 'PENDING')"
+          amount_usd: "CAST(amount_usd AS DOUBLE)"
+          event_ts: "event_ts"
+
+    - name: WriteLakehouseIceberg
+      type: WriteToIceberg
+      input: NormalizeOrderEvent
+      config:
+        table: "medallion.bronze_stream_orders"
+        catalog_name: "lakehouse_catalog"
+        mode: "append"
+        triggering_frequency_seconds: 60
+        distribution_mode: "hash"
+        autosharding: false
+        partition_fields:
+          - "bucket(id, 64)"
+        catalog_properties:
+          type: "rest"
+          uri: "https://biglake.us-central1.rep.googleapis.com/iceberg/v1/restcatalog"
+          warehouse: "gs://${GCS_BUCKET}"
+          header.x-goog-user-project: "${PROJECT_ID}"
+          header.X-Iceberg-Access-Delegation: "vended-credentials"
+          rest.auth.type: "org.apache.iceberg.gcp.auth.GoogleAuthManager"
+          rest-metrics-reporting-enabled: "false"
+          io-impl: "org.apache.iceberg.gcp.gcs.GCSFileIO"
+        table_properties:
+          format-version: "2"
+          write.format.default: "parquet"
+          write.parquet.compression-codec: "zstd"

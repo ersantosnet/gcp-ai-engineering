@@ -1,0 +1,32 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Copy this file to `terraform.tfvars` (gitignored) and replace placeholder values.
+
+project_id                = "my-project-id"
+region                    = "us-central1"
+bq_location               = "us-central1"
+bq_dataset_id             = "lakehouse_workshop"
+bq_connection_id          = "lakehouse_conn"
+bq_storage_billing_model  = "LOGICAL"
+lakehouse_catalog_id      = "lakehouse_catalog"
+lakehouse_catalog_type    = "CATALOG_TYPE_BIGLAKE"
+lakehouse_credential_mode = "CREDENTIAL_MODE_VENDED_CREDENTIALS"
+iceberg_namespace         = "medallion"
+
+# Optional override (defaults to "<project_id>-lakehouse-ws")
+lakehouse_bucket_name = ""
+
+# Safety templates (DLP v2 created in Terraform; Regional Model Armor via bootstrap_lakehouse.py)
+create_safety_templates    = true
+dlp_deidentify_template_id = "lakehouse-workshop-dlp-deid"
+model_armor_template_id    = "lakehouse-workshop-ma-guard"
+
+# Optional: grant developer roles to your active user identity
+# active_principal_member = "user:architect@example.com"
+
+# Four default-off opt-in modules (keep false for zero idle networking/orchestration spend)
+enable_spark_network          = false
+enable_org_hierarchy          = false
+enable_composer3              = false
+enable_cross_cloud_federation = false

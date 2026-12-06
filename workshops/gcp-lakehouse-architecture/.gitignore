@@ -1,0 +1,52 @@
+# Local environment & credentials (never commit active .env or keys)
+.env
+.env.*
+!.env.example
+*service_account*.json
+*sa*.json
+*credentials*.json
+*.key
+*.pem
+
+# Virtual environments, Python caches & local lockfile
+.venv/
+uv.lock
+__pycache__/
+*.pyc
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+
+# Lakehouse Lab resource ledger, ADK session state & generated sample artifacts
+.lakehouse_lab_state.json
+.lakehouse_lab_state.json*
+**/.lakehouse_lab_state.json
+**/.lakehouse_lab_state.json*
+.adk/
+**/.adk/
+*.sqlite3
+data/generated/
+
+# Dataform local npm installs (if run locally)
+**/node_modules/
+
+# Terraform local provider cache, lockfiles, state & active tfvars
+infra/.terraform/
+.terraform
+.terraform/
+.terraform/**
+**/.terraform
+**/.terraform/
+**/.terraform/**
+.terraform.lock.hcl
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+!**/terraform.tfvars.example
