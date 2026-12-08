@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import make_unittest_loader
+from tools import verify_workshop
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GIT_BIN = shutil.which("git") or "/usr/bin/git"
@@ -197,6 +198,19 @@ def test_rule_c_no_account_identity_or_overlay_leaks() -> None:
 def test_rule_d_no_learning_workstation_paths_or_grounding_banners() -> None:
     _require_git_checkout(REPO_ROOT)
     assert find_learning_workstation_or_banner_violations(REPO_ROOT) == []
+
+
+def test_rule_e_no_private_keys_or_service_account_keys() -> None:
+    tracked_rel_paths = _require_git_checkout(REPO_ROOT)
+    violations: list[str] = []
+    for rel in tracked_rel_paths:
+        path = REPO_ROOT / rel
+        if not path.is_file():
+            continue
+        violations.extend(
+            verify_workshop.find_credential_content_violations(path, repo_root=REPO_ROOT)
+        )
+    assert violations == []
 
 
 load_tests = make_unittest_loader(__file__)

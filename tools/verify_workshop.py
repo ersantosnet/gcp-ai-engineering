@@ -831,6 +831,167 @@ PROSE_URL_TALLY_GUARD_RE = re.compile(
     r"|\b\d+[*`]*\s+official\s+URLs?\b"
     r")"
 )
+RULE_E_PEM_ALLOWLIST: frozenset[str] = frozenset(
+    {"workshops/gcp-lakehouse-architecture/tests/test_security_redteam.py"}
+)
+RULE_E_PEM_PRIVATE_KEY_RE = re.compile(
+    "-----" + r"BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY" + "-----"
+)
+RULE_E_SA_TYPE_RE = re.compile(r'\\?"type\\?"\s*:\s*\\?"service_account\\?"')
+RULE_E_SA_PRIVATE_KEY_RE = re.compile(r'\\?"private_key(?:_id)?\\?"\s*:')
+IGNORED_DATA_PRUNE_DIRS: frozenset[str] = frozenset(
+    {"__pycache__", ".pytest_cache", ".ruff_cache", ".ipynb_checkpoints"}
+)
+IGNORED_DATA_NOISE_FILES: frozenset[str] = frozenset({".DS_Store", "Thumbs.db"})
+IGNORED_DATA_NOISE_SUFFIXES: tuple[str, ...] = (".pyc", ".pyo")
+
+
+def _contains_service_account_key_obj(root: object) -> bool:
+    stack: list[object] = [root]
+    while stack:
+        obj = stack.pop()
+        if isinstance(obj, dict):
+            if obj.get("type") == "service_account" and (
+                "private_key" in obj or "private_key_id" in obj
+            ):
+                return True
+            stack.extend(obj.values())
+        elif isinstance(obj, list):
+            stack.extend(obj)
+    return False
+
+
+def find_credential_content_violations(
+    path: Path,
+    *,
+    repo_root: Path = REPO_ROOT,
+    text: str | None = None,
+) -> list[str]:
+    """Detect PEM private-key headers and GCP service-account key payloads in UTF-8 files."""
+    try:
+        rel_posix = path.resolve().relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        rel_posix = path.as_posix()
+
+    if text is None:
+        if not path.is_file():
+            return []
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return []
+
+    violations: list[str] = []
+    if rel_posix not in RULE_E_PEM_ALLOWLIST and RULE_E_PEM_PRIVATE_KEY_RE.search(text):
+        violations.append(
+            f"{rel_posix}: Rule E credential guard violation (PEM private-key header detected)"
+        )
+
+    sa_detected = False
+    if path.suffix.lower() == ".json":
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            parsed = None
+        if parsed is not None and _contains_service_account_key_obj(parsed):
+            sa_detected = True
+
+    if not sa_detected and RULE_E_SA_TYPE_RE.search(text) and RULE_E_SA_PRIVATE_KEY_RE.search(text):
+        sa_detected = True
+
+    if sa_detected:
+        violations.append(
+            f"{rel_posix}: Rule E credential guard violation "
+            "(GCP service-account key payload detected)"
+        )
+
+    return violations
+
+
+def check_workshop_ignored_data_fixtures(
+    wdir: Path,
+    repo_root: Path = REPO_ROOT,
+) -> list[str]:
+    """Flag files under workshops/<slug>/data/ silently ignored by root .gitignore."""
+    if not (repo_root / ".git").exists():
+        return []
+    data_dir = wdir / "data"
+    if not data_dir.is_dir() or data_dir.is_symlink():
+        return []
+
+    candidate_rel_paths: list[str] = []
+    repo_root_resolved = repo_root.resolve()
+    for dirpath, dirnames, filenames in os.walk(data_dir, followlinks=False):
+        current_dir = Path(dirpath)
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in IGNORED_DATA_PRUNE_DIRS and not (current_dir / d).is_symlink()
+        )
+        for filename in sorted(filenames):
+            if filename in IGNORED_DATA_NOISE_FILES or filename.endswith(IGNORED_DATA_NOISE_SUFFIXES):
+                continue
+            entry = current_dir / filename
+            if entry.is_symlink():
+                continue
+            try:
+                rel_posix = entry.relative_to(repo_root).as_posix()
+            except ValueError:
+                try:
+                    rel_posix = entry.resolve().relative_to(repo_root_resolved).as_posix()
+                except ValueError:
+                    continue
+            candidate_rel_paths.append(rel_posix)
+
+    if not candidate_rel_paths:
+        return []
+
+    stdin_payload = ("\0".join(candidate_rel_paths) + "\0").encode("utf-8")
+    proc = subprocess.run(  # noqa: S603, RUF100
+        [GIT_BIN, "check-ignore", "-v", "-z", "--stdin"],
+        input=stdin_payload,
+        cwd=repo_root,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode == 1:
+        return []
+    if proc.returncode not in (0, 1):
+        stderr_msg = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(
+            f"git check-ignore failed (exit {proc.returncode}) in {repo_root}: {stderr_msg}"
+        )
+
+    raw_out = proc.stdout.decode("utf-8", errors="replace")
+    parts = raw_out.split("\0")
+    if parts and parts[-1] == "":
+        parts.pop()
+    if len(parts) % 4 != 0:
+        raise RuntimeError(
+            f"Unexpected git check-ignore -v -z output ({len(parts)} fields) in {repo_root}"
+        )
+
+    errors: list[str] = []
+    for idx in range(0, len(parts), 4):
+        source, linenum, pattern, pathname = parts[idx : idx + 4]
+        if source != ".gitignore" or pattern.startswith("!"):
+            continue
+        abs_path = repo_root / pathname
+        cred_violations = find_credential_content_violations(abs_path, repo_root=repo_root)
+        if cred_violations:
+            errors.append(
+                f"{pathname}: CRITICAL SECURITY — root .gitignore:{linenum} ({pattern!r}) "
+                f"matched a file containing credential material ({'; '.join(cred_violations)}). "
+                "Delete/remove this file from data/ immediately; NEVER track it or run `git add -f`."
+            )
+        else:
+            errors.append(
+                f"{pathname}: root .gitignore:{linenum} ({pattern!r}) ignores a file inside "
+                "workshop data/. Remove local generated artifacts, add a scoped rule in the "
+                "workshop's local .gitignore, or tighten an overly broad root .gitignore glob "
+                "(NEVER run `git add -f` on secrets or credentials)."
+            )
+    return errors
 
 
 def _is_excluded_workshop_path(path: Path) -> bool:
@@ -854,7 +1015,7 @@ def check_workshop_static_guards(
     *,
     strict_runtime_hygiene: bool = True,
 ) -> list[str]:
-    """Enforce Personal Copyright, Internal Corporate Marker, Project Hygiene, Dockerfile, and Prose URL Tally guards."""
+    """Enforce Personal Copyright, Internal Corporate Marker, Project Hygiene, Dockerfile, Credential, and Prose URL Tally guards."""
     errors: list[str] = []
     for p in tracked_paths:
         if _is_excluded_workshop_path(p) or not p.is_file():
@@ -863,6 +1024,7 @@ def check_workshop_static_guards(
             txt = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        errors.extend(find_credential_content_violations(p, repo_root=REPO_ROOT, text=txt))
         is_md = p.suffix == ".md"
         is_df = _is_dockerfile(p)
         check_cr_healthz = strict_runtime_hygiene and p.suffix in {".py", ".md", ".json", ".yaml", ".yml"}
@@ -3503,9 +3665,15 @@ def verify_single_workshop(
         for e in guard_errors[:20]:
             print(f"  [FAIL] {e}", file=sys.stderr)
         return False
+    ignored_data_errors = check_workshop_ignored_data_fixtures(wdir, REPO_ROOT)
+    if ignored_data_errors:
+        for e in ignored_data_errors[:20]:
+            print(f"  [FAIL] {e}", file=sys.stderr)
+        return False
     print(
         f"[PASS] 1. Zero retired Gemini/embedding model IDs, Google LLC copyright headers, "
-        f"internal .goog markers, or prose URL tallies across {len(tracked_paths)} tracked files."
+        f"internal .goog markers, prose URL tallies, credential leaks, or root-ignored data/ fixtures "
+        f"across {len(tracked_paths)} tracked files."
     )
 
     # 2. Notebooks check (if any .ipynb files exist)

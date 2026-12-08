@@ -1,0 +1,116 @@
+{
+  "glossary_id": "kc-ai-enterprise-glossary",
+  "display_name": "Enterprise AI Analytics Glossary",
+  "description": "Canonical business definitions, synonyms, and column EntryLinks preventing NL2SQL metric drift across Retail, FinTech, Insurance, and Healthcare Ops.",
+  "categories": [
+    {
+      "category_id": "retail-kpis",
+      "display_name": "Retail & E-Commerce KPIs",
+      "description": "Certified revenue and margin definitions for retail analytics."
+    },
+    {
+      "category_id": "fintech-credit",
+      "display_name": "FinTech & Lending Metrics",
+      "description": "Loan delinquency, basis-point interest scaling, and default definitions."
+    },
+    {
+      "category_id": "insurance-actuarial",
+      "display_name": "Insurance Actuarial Metrics",
+      "description": "Loss ratio, IBNR reserve, and earned premium semantics."
+    },
+    {
+      "category_id": "healthcare-ops",
+      "display_name": "Healthcare Operations (Synthetic Non-PHI)",
+      "description": "Operational readmission and throughput metrics excluding planned transfers."
+    }
+  ],
+  "terms": [
+    {
+      "term_id": "net-realized-margin",
+      "category_id": "retail-kpis",
+      "display_name": "Net Realized Margin",
+      "description": "SUM((sale_price - unit_cost) * quantity) over kc_ai_workshop.retail_fct_orders_certified strictly excluding status IN ('Cancelled', 'Returned'). Never query tmp_retail_revenue_dump_v2.",
+      "synonyms": ["realized margin", "net margin usd", "net profit dollars"],
+      "linked_columns": ["kc_ai_workshop.retail_fct_orders_certified.gross_margin_usd"],
+      "entry_link_type": "definition"
+    },
+    {
+      "term_id": "active-order-revenue",
+      "category_id": "retail-kpis",
+      "display_name": "Active Order Revenue",
+      "description": "SUM(net_amount) over retail_fct_orders_certified where status NOT IN ('Cancelled', 'Returned').",
+      "synonyms": ["net sales", "realized revenue"],
+      "linked_columns": ["kc_ai_workshop.retail_fct_orders_certified.net_amount"],
+      "entry_link_type": "definition"
+    },
+    {
+      "term_id": "regulatory-default",
+      "category_id": "fintech-credit",
+      "display_name": "Regulatory Default",
+      "description": "Loan classified as dpd_bkt_cd = 'B4' (90+ days past due) OR woff_flg = 1 in fintech_loan_ledger.",
+      "synonyms": ["defaulted loan", "non-performing loan", "NPL"],
+      "linked_columns": [
+        "kc_ai_workshop.fintech_loan_ledger.dpd_bkt_cd",
+        "kc_ai_workshop.fintech_loan_ledger.woff_flg"
+      ],
+      "entry_link_type": "definition"
+    },
+    {
+      "term_id": "early-delinquency-30plus",
+      "category_id": "fintech-credit",
+      "display_name": "30+ DPD Delinquency",
+      "description": "Active or past-due loans with dpd_bkt_cd IN ('B2', 'B3', 'B4') in fintech_loan_ledger. Distinct from Regulatory Default.",
+      "synonyms": ["30+ DPD", "delinquent loan", "past due 30"],
+      "linked_columns": ["kc_ai_workshop.fintech_loan_ledger.dpd_bkt_cd"],
+      "entry_link_type": "related"
+    },
+    {
+      "term_id": "accrued-interest-rate",
+      "category_id": "fintech-credit",
+      "display_name": "Accrued Interest Rate (Decimal)",
+      "description": "Computed as int_accr_bp / 10000.0 because int_accr_bp stores basis points (100 bp = 1.00%).",
+      "synonyms": ["interest rate", "coupon rate"],
+      "linked_columns": ["kc_ai_workshop.fintech_loan_ledger.int_accr_bp"],
+      "entry_link_type": "definition"
+    },
+    {
+      "term_id": "incurred-loss-ratio",
+      "category_id": "insurance-actuarial",
+      "display_name": "Incurred Loss Ratio",
+      "description": "SAFE_DIVIDE(SUM(paid_loss_usd + ibnr_reserve_usd - subrogation_usd), SUM(earned_premium_usd)). Requires Auto DQ completeness and freshness pass on ins_claims_txn.",
+      "synonyms": ["ILR", "loss ratio", "actuarial loss ratio"],
+      "linked_columns": [
+        "kc_ai_workshop.ins_claims_txn.paid_loss_usd",
+        "kc_ai_workshop.ins_claims_txn.ibnr_reserve_usd",
+        "kc_ai_workshop.ins_claims_txn.subrogation_usd",
+        "kc_ai_workshop.ins_policy_master.earned_premium_usd"
+      ],
+      "entry_link_type": "definition"
+    },
+    {
+      "term_id": "unplanned-30d-readmission-rate",
+      "category_id": "healthcare-ops",
+      "display_name": "30-Day Unplanned Readmission Rate",
+      "description": "Fraction of index encounters with readmitted_within_30d = TRUE excluding is_planned_transfer = TRUE and discharge_code IN ('AMA', 'EXPIRED', 'HOSPICE'). Synthetic non-PHI only.",
+      "synonyms": ["readmission rate", "30d readmit rate"],
+      "linked_columns": [
+        "kc_ai_workshop.hc_readmission_flags.readmitted_within_30d",
+        "kc_ai_workshop.hc_encounters.is_planned_transfer",
+        "kc_ai_workshop.hc_encounters.discharge_code"
+      ],
+      "entry_link_type": "definition"
+    }
+  ],
+  "term_links": [
+    {
+      "source_term_id": "regulatory-default",
+      "target_term_id": "early-delinquency-30plus",
+      "link_type": "related"
+    },
+    {
+      "source_term_id": "net-realized-margin",
+      "target_term_id": "active-order-revenue",
+      "link_type": "related"
+    }
+  ]
+}

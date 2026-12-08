@@ -1,0 +1,17 @@
+{
+  "connector_type": "sap_business_data_cloud",
+  "metadata_format": "CSN",
+  "data_access_pattern": "biglake_delta_sharing_zero_copy",
+  "auth_mode": "workload_identity_federation",
+  "status": "preview_blueprint_dry_run",
+  "display_name": "SAP BDC CSN Metadata & Zero-Copy Delta Sharing Bridge",
+  "target_entry_group": "projects/${PROJECT_ID}/locations/us-central1/entryGroups/sap-bdc-csn",
+  "source_config": {
+    "tenant_url": "${SAP_BDC_TENANT_URL}",
+    "ord_document_path": "/open-resource-discovery/v1/documents/data-products",
+    "csn_packages": ["sap.s4.finance.gl", "sap.s4.supplychain.orders"],
+    "delta_sharing_profile_secret": "projects/${PROJECT_ID}/secrets/sap-bdc-delta-share/versions/latest",
+    "bidirectional_lineage": true
+  },
+  "wif_pool_note": "Use Workload Identity Federation without exporting static service account JSON keys."
+}

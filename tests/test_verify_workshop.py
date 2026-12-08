@@ -1679,6 +1679,232 @@ def test_knowledge_catalog_conversational_ai_registered_and_structure_guard(tmp_
     assert errs, "Empty knowledge-catalog-conversational-ai tree must fail structure guard"
 
 
+def test_root_gitignore_service_account_patterns_and_benign_json() -> None:
+    if not (REAL_REPO_ROOT / ".git").exists():
+        pytest.skip("Repository .git metadata not present in archive export")
+
+    positive_paths = [
+        "sa.json",
+        "SA.JSON",
+        "workshops/demo/data/sa.json",
+        "prod-sa.json",
+        "prod_sa.json",
+        "prod.sa.json",
+        "prod-sa.JSON",
+        "prod-SA.json",
+        "sa-key.json",
+        "sa_key.json",
+        "sa.key.json",
+        "sa-prod.json",
+        "sa_prod.json",
+        "sa1.json",
+        "SA-prod.JSON",
+        "prod_sa-2026.json",
+        "gcp-sa2.json",
+        "my-sa-key.json",
+        "mysa-key.json",
+        "mysa_key.json",
+        "mysa.key.json",
+        "sakey.json",
+        "my-sakey.json",
+        "SAKEY.JSON",
+        "mysa-cred.json",
+        "mysa_cred.json",
+        "mysa.cred.json",
+        "sacreds.json",
+        "my-sacreds.json",
+        "SACREDS.JSON",
+        "serviceaccount.json",
+        "SERVICEACCOUNT.JSON",
+        "service_account.json",
+        "service-account.json",
+        "service.account.json",
+        "Service_Account.json",
+        "Service-Account.json",
+        "SERVICE_ACCOUNT.json",
+        "SERVICE-ACCOUNT.json",
+        "SERVICE-ACCOUNT-key.json",
+        "SERVICE-ACCOUNT.JSON",
+        "credentials.json",
+        "application_default_credentials.json",
+        "client_secrets.json",
+    ]
+    benign_paths = [
+        "workshops/knowledge-catalog-conversational-ai/data/glossary_seed.json",
+        "workshops/knowledge-catalog-conversational-ai/data/connector_specs/sap_bdc_csn_delta_sharing.json",
+        "sample_data.json",
+        "usage_stats.json",
+        "sales_report.json",
+        "messages.json",
+        "sacred_text.json",
+        "rsa_public.json",
+        "transaction.json",
+        "dataset_info.json",
+        "550e8400-e29b-41d4-a716-446655440000.json",
+        "snapshot-202612081530.json",
+    ]
+    assert len(set(positive_paths)) == 44
+    assert len(set(benign_paths)) == 12
+
+    pos_res = subprocess.run(  # noqa: S603, RUF100
+        [verify_workshop.GIT_BIN, "check-ignore", "--no-index", "--stdin"],
+        input="\n".join(positive_paths) + "\n",
+        cwd=REAL_REPO_ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert pos_res.returncode == 0, f"stderr={pos_res.stderr}"
+    ignored_pos = {line.strip() for line in pos_res.stdout.splitlines() if line.strip()}
+    missing_pos = sorted(set(positive_paths) - ignored_pos)
+    assert missing_pos == [], f"Expected all 44 credential filenames ignored; missed: {missing_pos}"
+
+    neg_res = subprocess.run(  # noqa: S603, RUF100
+        [verify_workshop.GIT_BIN, "check-ignore", "--no-index", "--stdin"],
+        input="\n".join(benign_paths) + "\n",
+        cwd=REAL_REPO_ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    ignored_neg = [line.strip() for line in neg_res.stdout.splitlines() if line.strip()]
+    assert neg_res.returncode == 1 and ignored_neg == [], (
+        f"Benign JSON filenames were unexpectedly ignored: {ignored_neg}"
+    )
+
+
+def test_check_workshop_ignored_data_fixtures_root_vs_local(tmp_path: Path) -> None:
+    # Non-git directory returns [] cleanly
+    plain_repo = tmp_path / "archive_export"
+    plain_ws = plain_repo / "workshops" / "demo"
+    (plain_ws / "data").mkdir(parents=True)
+    (plain_ws / "data" / "sa.json").write_text("{}\n", encoding="utf-8")
+    assert verify_workshop.check_workshop_ignored_data_fixtures(plain_ws, plain_repo) == []
+
+    # Synthetic git repo
+    repo = tmp_path / "git_repo"
+    ws = repo / "workshops" / "demo"
+    (ws / "data" / "generated").mkdir(parents=True)
+    (ws / "data" / "__pycache__").mkdir(parents=True)
+    subprocess.run([verify_workshop.GIT_BIN, "init", "-q"], cwd=repo, check=True)  # noqa: S603, RUF100
+
+    (repo / ".gitignore").write_text(
+        "__pycache__/\n*.pyc\n.DS_Store\n*.ignored.json\n[sS][aA].[jJ][sS][oO][nN]\n",
+        encoding="utf-8",
+    )
+    (ws / ".gitignore").write_text("data/generated/\n", encoding="utf-8")
+
+    # Workshop-local .gitignore rule + OS/bytecode noise must pass
+    (ws / "data" / "generated" / "out.csv").write_text("col\n1\n", encoding="utf-8")
+    (ws / "data" / "__pycache__" / "cache.pyc").write_bytes(b"\x00\x01")
+    (ws / "data" / "stray.pyc").write_bytes(b"\x00\x01")
+    (ws / "data" / ".DS_Store").write_bytes(b"\x00")
+    assert verify_workshop.check_workshop_ignored_data_fixtures(ws, repo) == []
+
+    # Root-ignored benign fixture triggers safe accidental-ignore error
+    benign_ignored = ws / "data" / "seed.ignored.json"
+    benign_ignored.write_text('{"fixture": "benign"}\n', encoding="utf-8")
+    benign_errs = verify_workshop.check_workshop_ignored_data_fixtures(ws, repo)
+    assert len(benign_errs) == 1
+    assert "CRITICAL SECURITY" not in benign_errs[0]
+    assert "root .gitignore" in benign_errs[0]
+    assert "git add -f" in benign_errs[0]
+    benign_ignored.unlink()
+
+    # Root-ignored synthetic SA-key JSON triggers critical SECURITY delete-only error
+    sa_type_key = "ty" + "pe"
+    sa_type_val = "service" + "_account"
+    sa_pkid_key = "private" + "_key_id"
+    sa_file = ws / "data" / "sa.json"
+    sa_file.write_text(
+        json.dumps({sa_type_key: sa_type_val, sa_pkid_key: "synthetic-key-id-0001"}) + "\n",
+        encoding="utf-8",
+    )
+    sec_errs = verify_workshop.check_workshop_ignored_data_fixtures(ws, repo)
+    assert len(sec_errs) == 1
+    assert "CRITICAL SECURITY" in sec_errs[0]
+    assert "Delete/remove" in sec_errs[0]
+    assert "NEVER" in sec_errs[0]
+
+
+def test_find_credential_content_violations_json_ipynb_and_pem(tmp_path: Path) -> None:
+    sa_type_key = "ty" + "pe"
+    sa_type_val = "service" + "_account"
+    sa_pk_key = "private" + "_key"
+    sa_pkid_key = "private" + "_key_id"
+    pem_header = "-----" + "BEGIN RSA PRIVATE KEY" + "-----"
+    pem_generic = "-----" + "BEGIN PRIVATE KEY" + "-----"
+
+    # 1. Synthetic .json SA key payload (top-level and nested)
+    sa_json = tmp_path / "arbitrary_name.json"
+    sa_json.write_text(
+        json.dumps({"nested": [{sa_type_key: sa_type_val, sa_pkid_key: "abc123"}]}) + "\n",
+        encoding="utf-8",
+    )
+    json_errs = verify_workshop.find_credential_content_violations(sa_json, repo_root=tmp_path)
+    assert len(json_errs) == 1
+    assert "service-account" in json_errs[0]
+
+    # 2. Synthetic .ipynb containing JSON-escaped SA key in cell output
+    nb_path = tmp_path / "leaked_output.ipynb"
+    leaked_line = json.dumps({sa_type_key: sa_type_val, sa_pk_key: "synthetic-redacted-body"})
+    nb_doc = {
+        "cells": [
+            {
+                "cell_type": "code",
+                "source": ["print('check')\n"],
+                "outputs": [{"output_type": "stream", "name": "stdout", "text": [leaked_line + "\n"]}],
+            }
+        ],
+        "metadata": {},
+        "nbformat": 4,
+        "nbformat_minor": 5,
+    }
+    nb_path.write_text(json.dumps(nb_doc, indent=1) + "\n", encoding="utf-8")
+    assert r"\"service_account\"" in nb_path.read_text(encoding="utf-8")
+    nb_errs = verify_workshop.find_credential_content_violations(nb_path, repo_root=tmp_path)
+    assert len(nb_errs) == 1
+    assert "service-account" in nb_errs[0]
+
+    # 3. Dynamically constructed PEM header in .py and .md
+    py_file = tmp_path / "snippet.py"
+    py_file.write_text(f'KEY_BLOCK = "{pem_header}\\n..."\n', encoding="utf-8")
+    md_file = tmp_path / "notes.md"
+    md_file.write_text(f"# Notes\n\n```\n{pem_generic}\n```\n", encoding="utf-8")
+    assert verify_workshop.find_credential_content_violations(py_file, repo_root=tmp_path)
+    assert verify_workshop.find_credential_content_violations(md_file, repo_root=tmp_path)
+
+    # 4. RULE_E_PEM_ALLOWLIST allows PEM header only, NEVER SA key payload
+    allowlisted = (
+        tmp_path / "workshops" / "gcp-lakehouse-architecture" / "tests" / "test_security_redteam.py"
+    )
+    allowlisted.parent.mkdir(parents=True)
+    allowlisted.write_text(f'pem = "{pem_generic}" * 10\n', encoding="utf-8")
+    assert verify_workshop.find_credential_content_violations(allowlisted, repo_root=tmp_path) == []
+
+    allowlisted.write_text(
+        f'pem = "{pem_generic}"\nblob = {json.dumps(leaked_line)}\n',
+        encoding="utf-8",
+    )
+    allow_errs = verify_workshop.find_credential_content_violations(allowlisted, repo_root=tmp_path)
+    assert len(allow_errs) == 1
+    assert "service-account" in allow_errs[0]
+
+    # 5. Real workshop fixtures pass cleanly
+    for rel_fixture in (
+        "workshops/knowledge-catalog-conversational-ai/data/glossary_seed.json",
+        "workshops/knowledge-catalog-conversational-ai/data/connector_specs/sap_bdc_csn_delta_sharing.json",
+    ):
+        fixture_path = REAL_REPO_ROOT / rel_fixture
+        assert fixture_path.is_file(), f"Missing expected fixture: {fixture_path}"
+        assert (
+            verify_workshop.find_credential_content_violations(
+                fixture_path, repo_root=REAL_REPO_ROOT
+            )
+            == []
+        )
+
+
 load_tests = make_unittest_loader(__file__)
 
 
