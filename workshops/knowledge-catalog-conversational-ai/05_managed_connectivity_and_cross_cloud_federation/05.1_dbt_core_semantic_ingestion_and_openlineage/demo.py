@@ -22,7 +22,7 @@ import json
 import sys
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -295,7 +295,7 @@ def build_openlineage_run_events(
     event_time: str | None = None,
 ) -> list[dict[str, Any]]:
     """Build one OpenLineage v1 `COMPLETE` `RunEvent` per dbt model with upstream dependencies."""
-    ts = event_time or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ts = event_time or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: UP017
     model_by_id = {str(m["unique_id"]): m for m in merged_models}
     events: list[dict[str, Any]] = []
 

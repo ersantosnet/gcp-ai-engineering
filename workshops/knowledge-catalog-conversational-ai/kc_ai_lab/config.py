@@ -268,7 +268,12 @@ def load_config(
             return active_env[key].strip()
         return dotenv_vals.get(key, default).strip()
 
-    project_id = _get("GOOGLE_CLOUD_PROJECT") or _get("GCP_PROJECT_ID") or _get("GCLOUD_PROJECT")
+    project_id = (
+        _get("GOOGLE_CLOUD_PROJECT")
+        or _get("GCP_PROJECT_ID")
+        or _get("GCLOUD_PROJECT")
+        or _get("CLOUDSDK_CORE_PROJECT")
+    )
     max_bytes = _parse_int_env(
         _get("KC_AI_MAX_BYTES_BILLED") or None,
         DEFAULT_MAX_BYTES_BILLED,

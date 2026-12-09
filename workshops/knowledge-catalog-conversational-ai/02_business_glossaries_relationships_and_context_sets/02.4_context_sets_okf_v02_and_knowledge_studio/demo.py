@@ -59,7 +59,7 @@ def audit_bundle_staleness(
     as_of: datetime.date | None = None,
 ) -> dict[str, list[str]]:
     """Classify loaded OKF v0.2 documents into `fresh` vs `stale` using `stale_after`."""
-    today = as_of if as_of is not None else datetime.datetime.now(datetime.UTC).date()
+    today = as_of if as_of is not None else datetime.datetime.now(datetime.timezone.utc).date()  # noqa: UP017
     fresh: list[str] = []
     stale: list[str] = []
     for doc in bundle.get("documents", []):

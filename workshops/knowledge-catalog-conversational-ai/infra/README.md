@@ -15,11 +15,11 @@ Org-Policy-compliant Terraform configuration and Python lifecycle CLIs for **Kno
 
 ## BigQuery Studio / Colab Enterprise Networking
 
-When uploading and running workshop `.ipynb` notebooks in **BigQuery Studio** or **Colab Enterprise**, select the Terraform-provisioned Private Google Access network in the **Choose networking configuration** dialog:
+When uploading and running standalone workshop `.ipynb` notebooks in **BigQuery Studio** or **Colab Enterprise**, configure networking **before uploading notebooks** and select the Terraform-provisioned Private Google Access network in the **Choose networking configuration** dialog:
 
-1. Select VPC **`kc-ai-pga-vpc`** and subnet **`kc-ai-pga-subnet`** (in `var.region`, default `us-central1`).
-2. Leave **Enable public internet access** unchecked on projects enforcing `constraints/compute.vmExternalIpAccess` so runtimes launch with private IPs only and reach Google Cloud APIs (`*.googleapis.com`) privately over Private Google Access (\$0/month idle).
-3. **Opt-in Cloud NAT for GitHub / PyPI (`enable_network_pga = true`):** Private Google Access reaches Google APIs only, not public `github.com` or `pypi.org`. If a standalone cloud notebook on a `vmExternalIpAccess`-restricted project needs outbound egress for Cell 2 `git clone` / `pip install`, set `enable_network_pga = true` in `terraform.tfvars` during the workshop session to provision Cloud Router (`kc-ai-pga-router-<region>`) and subnet-scoped Cloud NAT (`kc-ai-pga-nat-<region>`, `LIST_OF_SUBNETWORKS` -> `kc-ai-pga-subnet`, `ERRORS_ONLY` logging; approximately ~\$0.044/hr), then run `terraform destroy` afterward. For production workloads, pair Cloud NAT with **Secure Web Proxy** or **Cloud NGFW** domain allowlists (`pypi.org`, `github.com`) and **VPC Service Controls**, and enable `enable_vpc_flow_logs = true` if VPC flow telemetry is required.
+1. **Enable Opt-In Cloud NAT Before Uploading Notebooks (`vmExternalIpAccess` Projects):** On projects enforcing `constraints/compute.vmExternalIpAccess`, set **`enable_network_pga = true`** in `infra/terraform.tfvars` and run `terraform -chdir=infra apply` (or `terraform apply` from `infra/`) **before uploading notebooks**. Private Google Access reaches Google Cloud APIs (`*.googleapis.com`) only, whereas standalone cloud notebooks run Cell 2 `git sparse-checkout` against the public GitHub repository (`kc_ai_lab/` + lesson files) and **`28/35` (`80.0%`)** of workshop notebooks import extra workshop SDKs from PyPI. Setting `enable_network_pga = true` provisions Cloud Router (`kc-ai-pga-router-<region>`) and subnet-scoped Cloud NAT (`kc-ai-pga-nat-<region>`, `LIST_OF_SUBNETWORKS` -> `kc-ai-pga-subnet`, `ERRORS_ONLY` logging) at approximately ~\$0.044/hr while running with **zero external VM IPs** (\$0 after `terraform destroy`). `enable_network_pga` remains `default = false` in `infra/variables.tf` so default runs incur zero hourly NAT charges.
+2. **Select the Private Subnet in the Runtime Dialog:** Choose VPC **`kc-ai-pga-vpc`** and subnet **`kc-ai-pga-subnet`** (in `var.region`, default `us-central1`), and leave **Enable public internet access** unchecked so runtimes launch with private IPs only (zero external VM IPs). Google Cloud API traffic (`*.googleapis.com`) traverses Private Google Access directly (\$0/month idle), and GitHub/PyPI egress uses the subnet-scoped Cloud NAT when `enable_network_pga = true`.
+3. **Production Egress Hardening:** For production workloads, pair Cloud NAT with **Secure Web Proxy** or **Cloud NGFW** domain allowlists (`pypi.org`, `github.com`) and **VPC Service Controls**, and enable `enable_vpc_flow_logs = true` if VPC flow telemetry is required.
 4. **Shared VPC / Pre-Existing Corporate Networks:** Set `create_notebook_network = false` (with `enable_network_pga = false`) if your organization already supplies a Shared VPC subnet; Terraform skips VPC/subnet creation and exports empty guarded network outputs cleanly.
 5. **Non-Org Personal Project `default` VPC Hygiene:** On personal projects without `constraints/compute.skipDefaultNetworkCreation`, enabling `compute.googleapis.com` may auto-create GCP's legacy `default` VPC with permissive `0.0.0.0/0` SSH/RDP firewall rules. `kc-ai-pga-vpc` stays isolated (`auto_create_subnetworks = false`), and you can inspect or remove any unused `default` VPC rules with `gcloud compute firewall-rules list --filter="network:default"` and `gcloud compute networks delete default` once unused.
 
@@ -29,6 +29,8 @@ When uploading and running workshop `.ipynb` notebooks in **BigQuery Studio** or
 # 1. Provision base infrastructure
 cp terraform.tfvars.example terraform.tfvars
 # Edit terraform.tfvars and set project_id = "<your-project-id>"
+# For BigQuery Studio / Colab Enterprise on vmExternalIpAccess projects,
+# also set enable_network_pga = true before applying and uploading notebooks (~$0.044/hr Cloud NAT; $0 after destroy)
 terraform init
 terraform apply
 

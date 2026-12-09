@@ -23,7 +23,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
 
 WORKSHOP_ROOT = Path(__file__).resolve().parents[2]
 if str(WORKSHOP_ROOT) not in sys.path:
@@ -55,8 +55,11 @@ from kc_ai_lab.config import MIN_BYTES_BILLED, KcAiConfig, load_config  # noqa: 
 from kc_ai_lab.safety import screen_text_dlp_then_model_armor  # noqa: E402
 from kc_ai_lab.teardown import teardown_owner  # noqa: E402
 
+P = ParamSpec("P")
+R = TypeVar("R")
 
-def wrap_tool_with_audit[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
+
+def wrap_tool_with_audit(fn: Callable[P, R]) -> Callable[P, R]:  # noqa: UP047
     """Attach lightweight audit metadata while preserving exact ADK `FunctionTool` schema."""
 
     @functools.wraps(fn)

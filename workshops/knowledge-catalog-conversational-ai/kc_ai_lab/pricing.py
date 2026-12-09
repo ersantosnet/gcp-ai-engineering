@@ -44,7 +44,7 @@ def check_pricing_staleness(
 ) -> str | None:
     """Return a staleness warning string when `pricing.json` exceeds `max_age_days`, else None."""
     retrieved = datetime.date.fromisoformat(str(pricing_data["retrieved_date"]))
-    today = as_of if as_of is not None else datetime.datetime.now(datetime.UTC).date()
+    today = as_of if as_of is not None else datetime.datetime.now(datetime.timezone.utc).date()  # noqa: UP017
     age_days = (today - retrieved).days
     if age_days > max_age_days:
         return (

@@ -70,6 +70,8 @@ uv run python infra/teardown_knowledge_catalog.py --dry-run
 # 4. Provision base Org-Policy Terraform & seed the 4-vertical dataset
 cp infra/terraform.tfvars.example infra/terraform.tfvars
 # Edit infra/terraform.tfvars and set project_id = "<your-project-id>"
+# For BigQuery Studio / Colab Enterprise on vmExternalIpAccess projects,
+# also set enable_network_pga = true before applying and uploading notebooks (~$0.044/hr Cloud NAT; $0 after destroy)
 terraform -chdir=infra init
 terraform -chdir=infra apply
 uv run python infra/bootstrap_knowledge_catalog.py
@@ -81,7 +83,7 @@ uv run python -m studio.app
 uv run adk web --host 127.0.0.1 --port 8000 adk_agents
 ```
 
-> **Start Here:** Open [00_setup_and_knowledge_catalog_compass.ipynb](00_setup_and_knowledge_catalog_compass.ipynb) to validate ADC credentials, 3-plane location routing (`global` / `us-central1` / `US`), and Data Catalog `2026-06-01` deprecation details (BigQuery policy tags exempt). When running notebooks in **BigQuery Studio** or **Colab Enterprise**, select the Terraform-provisioned **`kc-ai-pga-vpc`** / **`kc-ai-pga-subnet`** Private Google Access network (leave public internet access unchecked under `vmExternalIpAccess`; see [infra/README.md](infra/README.md) for opt-in `enable_network_pga = true` Cloud NAT egress to GitHub/PyPI).
+> **Start Here:** Open [00_setup_and_knowledge_catalog_compass.ipynb](00_setup_and_knowledge_catalog_compass.ipynb) to validate ADC credentials, 3-plane location routing (`global` / `us-central1` / `US`), and Data Catalog `2026-06-01` deprecation details (BigQuery policy tags exempt). When running uploaded notebooks in **BigQuery Studio** or **Colab Enterprise** on `vmExternalIpAccess`-restricted projects, set **`enable_network_pga = true`** in `infra/terraform.tfvars` and run `terraform -chdir=infra apply` **before uploading notebooks**, then select **`kc-ai-pga-vpc`** / **`kc-ai-pga-subnet`** with **Enable public internet access** unchecked so Cell 2 can clone the public repository from GitHub and install PyPI packages (`28/35` SDK-using notebooks; ~\$0.044/hr subnet-scoped Cloud NAT with zero external VM IPs, \$0 after `terraform destroy`; `enable_network_pga` stays `default = false` in `infra/variables.tf` — see [infra/README.md](infra/README.md)).
 
 ## Curriculum Map
 

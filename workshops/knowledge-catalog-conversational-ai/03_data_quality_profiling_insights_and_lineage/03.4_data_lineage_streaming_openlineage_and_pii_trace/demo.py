@@ -21,7 +21,7 @@ import json
 import sys
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -117,7 +117,7 @@ def build_openlineage_run_event(
     run_id: str | None = None,
 ) -> dict[str, Any]:
     """Construct a zero-PII OpenLineage v1 COMPLETE RunEvent for `stg_pii_leak_demo`."""
-    now_iso = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")  # noqa: UP017
     event: dict[str, Any] = {
         "eventType": "COMPLETE",
         "eventTime": now_iso,
