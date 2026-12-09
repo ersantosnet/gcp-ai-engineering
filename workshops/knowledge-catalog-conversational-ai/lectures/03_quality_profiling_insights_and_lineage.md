@@ -445,7 +445,7 @@ Every event is bounded by a **`5 MB` (`5,242,880` bytes) hard API payload cap**.
 ```python
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from google.cloud import datacatalog_lineage_v1 as lineage_v1
 from google.protobuf import struct_pb2
@@ -457,8 +457,8 @@ def build_openlineage_event(project_id: str, dataset: str) -> dict:
     """Build a compact OpenLineage v1 COMPLETE RunEvent under the 5 MB cap."""
     return {
         "eventType": "COMPLETE",
-        "eventTime": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-        "producer": "https://github.com/erisantos/gcp-ai-engineering/kc-ai-workshop",
+        "eventTime": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "producer": "https://github.com/ersantosnet/gcp-ai-engineering/kc-ai-workshop",
         "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",
         "run": {"runId": str(uuid.uuid4())},
         "job": {"namespace": f"kc-ai://{project_id}", "name": "build_retail_fct_orders"},

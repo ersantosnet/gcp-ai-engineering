@@ -25,26 +25,142 @@ When uploading and running standalone workshop `.ipynb` notebooks in **BigQuery 
 
 ## Quickstart
 
+Run all commands below from the workshop root (`workshops/knowledge-catalog-conversational-ai/`):
+
 ```bash
-# 1. Provision base infrastructure
-cp terraform.tfvars.example terraform.tfvars
-# Edit terraform.tfvars and set project_id = "<your-project-id>"
+# 1. Authenticate Application Default Credentials and set the quota project
+# Add --no-launch-browser when running over SSH / Cloudtop
+gcloud auth application-default login
+gcloud auth application-default set-quota-project <your-project-id>
+
+# 2. Provision base infrastructure
+cp infra/terraform.tfvars.example infra/terraform.tfvars
+# Edit infra/terraform.tfvars and set project_id = "<your-project-id>"
 # For BigQuery Studio / Colab Enterprise on vmExternalIpAccess projects,
 # also set enable_network_pga = true before applying and uploading notebooks (~$0.044/hr Cloud NAT; $0 after destroy)
-terraform init
-terraform apply
+terraform -chdir=infra init
+terraform -chdir=infra apply
+terraform -chdir=infra output
 
-# 2. Preview bootstrap & teardown safely offline
+# 3. Preview bootstrap & teardown safely offline
 uv run python infra/bootstrap_knowledge_catalog.py --dry-run
 uv run python infra/teardown_knowledge_catalog.py --dry-run
 
-# 3. Live seed (4-vertical mesh, GCS SOPs, BigLake ObjectTable, Regional Model Armor template)
+# 4. Live seed (4-vertical mesh, GCS SOPs, BigLake ObjectTable, Regional Model Armor template)
 uv run python infra/bootstrap_knowledge_catalog.py
 
-# 4. Deterministic reverse teardown
+# 5. Deterministic reverse teardown
 uv run python infra/teardown_knowledge_catalog.py --all
-terraform destroy
+terraform -chdir=infra destroy
 ```
+
+> [!NOTE]
+> Updating your local clone with `git pull --ff-only` does not refresh notebooks already uploaded to BigQuery Studio. Re-upload or re-import updated `.ipynb` files into BigQuery Studio after pulling changes.
+
+## Terraform Variables
+
+All 27 variables in `infra/variables.tf` are listed below with their types, defaults, and validation rules.
+
+| Variable | Type | Default | Purpose & Validation |
+| :--- | :--- | :--- | :--- |
+| `project_id` | `string` | *(required)* | Target Google Cloud project ID; rejects `"your-gcp-project-id"` and enforces `^[a-z][a-z0-9-]{4,28}[a-z0-9]$`. |
+| `region` | `string` | `"us-central1"` | Regional location for the GCS bucket, Cloud DLP v2 template, and notebook networking. |
+| `bq_location` | `string` | `"US"` | BigQuery multi-region or regional location for the `kc_ai_workshop` dataset. |
+| `bq_dataset_id` | `string` | `"kc_ai_workshop"` | Project-owned BigQuery dataset holding the 4-vertical synthetic data mesh (7-day table TTL). |
+| `bq_connection_id` | `string` | `"kc_ai_conn"` | BigQuery Cloud Resource connection ID for BigLake Object Tables and Vertex AI. |
+| `workshop_bucket_name` | `string` | `""` | Optional GCS bucket name override; defaults to `<project_id>-kc-ai-workshop`. |
+| `force_destroy_bucket` | `bool` | `true` | Allows `terraform destroy` to delete synthetic objects in the workshop GCS bucket. |
+| `pubsub_topic_id` | `string` | `"kc-ai-metadata-feeds"` | Pub/Sub topic receiving Knowledge Catalog `metadataFeeds` signature-only notifications. |
+| `dlp_deidentify_template_id` | `string` | `"kc-ai-workshop-dlp-deid"` | AIP-122 lowercase hyphenated ID for the regional Cloud DLP v2 de-identification template. |
+| `create_safety_templates` | `bool` | `true` | Provisions the regional Cloud DLP v2 de-identification template (Model Armor uses the Python SDK). |
+| `manage_shared_datasets` | `bool` | `true` | Manages the `kc_ai_workshop` BigQuery dataset in Terraform state. |
+| `active_principal_member` | `string` | `""` | Optional IAM member (e.g., `user:you@example.com`) granted least-privilege workshop roles plus subnet-scoped `roles/compute.networkUser`. |
+| `billing_account_id` | `string` | `""` | Optional Cloud Billing account ID used only when `enable_budget_alert = true`. |
+| `monthly_budget_usd` | `number` | `50` | Optional monthly budget alert threshold in USD when `enable_budget_alert = true`. |
+| `create_notebook_network` | `bool` | `true` | Provisions a \$0/month Private Google Access VPC and subnet by default for BigQuery Studio and Colab Enterprise. |
+| `vpc_name` | `string` | `"kc-ai-pga-vpc"` | VPC name created when `create_notebook_network = true` or `enable_network_pga = true`. |
+| `subnet_name` | `string` | `"kc-ai-pga-subnet"` | Private Google Access subnet name created when `create_notebook_network = true` or `enable_network_pga = true`. |
+| `subnet_cidr` | `string` | `"10.42.0.0/24"` | RFC 1918 private IPv4 CIDR (`/16` to `/28`) for the Private Google Access notebook subnet; validated at `plan` time. |
+| `labels` | `map(string)` | `{workshop = "knowledge-catalog-conversational-ai", managed_by = "terraform"}` | Resource labels applied across workshop infrastructure for FinOps attribution. |
+| `enable_alloydb` | `bool` | `false` | Opt-in toggle to enable `alloydb.googleapis.com` (QueryData / dual-AlloyDB labs). |
+| `enable_cloud_sql` | `bool` | `false` | Opt-in toggle to enable `sqladmin.googleapis.com` (QueryData PostgreSQL/MySQL labs). |
+| `enable_spanner` | `bool` | `false` | Opt-in toggle to enable `spanner.googleapis.com` (QueryData GoogleSQL labs). |
+| `enable_looker_bridge` | `bool` | `false` | Opt-in toggle to enable `looker.googleapis.com` (requires separate Looker Core license). |
+| `enable_vertex_ai_search` | `bool` | `false` | Opt-in toggle to enable `dialogflow.googleapis.com` for optional Vertex AI Search / Discovery Engine flows. |
+| `enable_budget_alert` | `bool` | `false` | Opt-in toggle to enable `billingbudgets.googleapis.com` and provision a Cloud Billing budget alert (requires `billing_account_id`). |
+| `enable_vpc_flow_logs` | `bool` | `false` | Opt-in toggle to enable VPC Flow Logs on `kc-ai-pga-subnet` (off by default to avoid idle log ingestion charges). |
+| `enable_network_pga` | `bool` | `false` | Opt-in toggle to provision Cloud Router and subnet-scoped Cloud NAT (~\$0.044/hr) for private outbound GitHub/PyPI egress without VM external IPs. |
+
+## Terraform Outputs
+
+Run `terraform -chdir=infra output` after `apply` to inspect all 10 exported values from `infra/outputs.tf`.
+
+| Output | Description |
+| :--- | :--- |
+| `workshop_bucket_name` | Org-Policy-compliant GCS bucket holding synthetic SOPs and metadata job artifacts. |
+| `bq_dataset_id` | Project-owned BigQuery dataset ID (7-day default table TTL). |
+| `bq_connection_id` | BigQuery Cloud Resource connection name for BigLake Object Tables. |
+| `bq_connection_service_account` | Google-managed service account attached to the BigQuery Cloud Resource connection. |
+| `metadata_feeds_topic_id` | Pub/Sub topic ID for Knowledge Catalog `metadataFeeds` notifications. |
+| `dlp_deidentify_template_name` | Regional Cloud DLP v2 de-identification template resource name (empty when `create_safety_templates = false`). |
+| `notebook_vpc_name` | Private Google Access VPC name for BigQuery Studio / Colab Enterprise runtimes (empty when networking is disabled). |
+| `notebook_subnet_name` | Private Google Access subnet name for BigQuery Studio / Colab Enterprise runtimes (empty when networking is disabled). |
+| `notebook_subnet_id` | Resource ID of the Private Google Access notebook subnet (empty when networking is disabled). |
+| `cloud_nat_enabled` | Boolean indicating whether opt-in Cloud Router and subnet-scoped Cloud NAT are provisioned on the notebook subnet. |
+
+## Lifecycle CLI Flags
+
+Both Python lifecycle CLIs run from the workshop root via `uv run python infra/<script>.py` and support offline dry-run inspection.
+
+| Script | Flag | Default | Behavior |
+| :--- | :--- | :--- | :--- |
+| `infra/bootstrap_knowledge_catalog.py` | `--dry-run` | `false` | Validates configuration and prints planned actions without invoking GCP APIs. |
+| `infra/bootstrap_knowledge_catalog.py` | `--skip-object-table` | `false` | Skips GCS SOP upload and BigLake Object Table creation (useful for fast BigQuery mesh re-seeding). |
+| `infra/teardown_knowledge_catalog.py` | `--owner <tag>` | `infra_bootstrap` | Tears down active ledger resources created by a single owner tag. |
+| `infra/teardown_knowledge_catalog.py` | `--all` | `false` | Tears down active resources across all owner tags recorded in `.kc_ai_lab_state.json`. |
+| `infra/teardown_knowledge_catalog.py` | `--dry-run` | `false` | Lists tracked resources in reverse-dependency order without calling GCP delete APIs. |
+
+## Enabled Google Cloud APIs
+
+Every `google_project_service` resource in `infra/main.tf` sets `disable_on_destroy = false`, so `terraform -chdir=infra destroy` never disables shared project APIs.
+
+<details>
+<summary>View all 21 core APIs and 6 optional opt-in APIs</summary>
+
+### Core Workshop APIs (21)
+
+- `dataplex.googleapis.com`
+- `datalineage.googleapis.com`
+- `geminidataanalytics.googleapis.com`
+- `cloudaicompanion.googleapis.com`
+- `bigquery.googleapis.com`
+- `bigquerystorage.googleapis.com`
+- `bigqueryconnection.googleapis.com`
+- `bigqueryunified.googleapis.com`
+- `biglake.googleapis.com`
+- `dataform.googleapis.com`
+- `compute.googleapis.com`
+- `storage.googleapis.com`
+- `aiplatform.googleapis.com`
+- `dlp.googleapis.com`
+- `modelarmor.googleapis.com`
+- `pubsub.googleapis.com`
+- `discoveryengine.googleapis.com`
+- `agentregistry.googleapis.com`
+- `serviceusage.googleapis.com`
+- `iam.googleapis.com`
+- `cloudresourcemanager.googleapis.com`
+
+### Optional Opt-In APIs (6, all disabled by default)
+
+- `alloydb.googleapis.com` (`enable_alloydb = true`)
+- `sqladmin.googleapis.com` (`enable_cloud_sql = true`)
+- `spanner.googleapis.com` (`enable_spanner = true`)
+- `looker.googleapis.com` (`enable_looker_bridge = true`)
+- `dialogflow.googleapis.com` (`enable_vertex_ai_search = true`)
+- `billingbudgets.googleapis.com` (`enable_budget_alert = true`)
+
+</details>
 
 ## License
 

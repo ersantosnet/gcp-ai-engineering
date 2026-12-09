@@ -67,7 +67,11 @@ uv run pytest -q
 uv run python infra/bootstrap_knowledge_catalog.py --dry-run
 uv run python infra/teardown_knowledge_catalog.py --dry-run
 
-# 4. Provision base Org-Policy Terraform & seed the 4-vertical dataset
+# 4. Authenticate Application Default Credentials, provision Terraform, and seed the mesh
+# Add --no-launch-browser when running over SSH / Cloudtop
+gcloud auth application-default login
+gcloud auth application-default set-quota-project <your-project-id>
+
 cp infra/terraform.tfvars.example infra/terraform.tfvars
 # Edit infra/terraform.tfvars and set project_id = "<your-project-id>"
 # For BigQuery Studio / Colab Enterprise on vmExternalIpAccess projects,
@@ -83,7 +87,25 @@ uv run python -m studio.app
 uv run adk web --host 127.0.0.1 --port 8000 adk_agents
 ```
 
-> **Start Here:** Open [00_setup_and_knowledge_catalog_compass.ipynb](00_setup_and_knowledge_catalog_compass.ipynb) to validate ADC credentials, 3-plane location routing (`global` / `us-central1` / `US`), and Data Catalog `2026-06-01` deprecation details (BigQuery policy tags exempt). When running uploaded notebooks in **BigQuery Studio** or **Colab Enterprise** on `vmExternalIpAccess`-restricted projects, set **`enable_network_pga = true`** in `infra/terraform.tfvars` and run `terraform -chdir=infra apply` **before uploading notebooks**, then select **`kc-ai-pga-vpc`** / **`kc-ai-pga-subnet`** with **Enable public internet access** unchecked so Cell 2 can clone the public repository from GitHub and install PyPI packages (`28/35` SDK-using notebooks; ~\$0.044/hr subnet-scoped Cloud NAT with zero external VM IPs, \$0 after `terraform destroy`; `enable_network_pga` stays `default = false` in `infra/variables.tf` — see [infra/README.md](infra/README.md)).
+> **Start Here:** Open [00_setup_and_knowledge_catalog_compass.ipynb](00_setup_and_knowledge_catalog_compass.ipynb) to validate ADC credentials, 3-plane location routing (`global` / `us-central1` / `US`), and Data Catalog `2026-06-01` deprecation details (BigQuery policy tags exempt). When running uploaded notebooks in **BigQuery Studio** or **Colab Enterprise** on `vmExternalIpAccess`-restricted projects, set **`enable_network_pga = true`** in `infra/terraform.tfvars` and run `terraform -chdir=infra apply` **before uploading notebooks**, then select **`kc-ai-pga-vpc`** / **`kc-ai-pga-subnet`** with **Enable public internet access** unchecked so Cell 2 can clone the public repository from GitHub and install PyPI packages (`28/35` SDK-using notebooks; ~\$0.044/hr subnet-scoped Cloud NAT with zero external VM IPs, \$0 after `terraform destroy`; `enable_network_pga` stays `default = false` in `infra/variables.tf` — see [infra/README.md](infra/README.md)). After pulling repository updates (`git pull --ff-only`), re-upload or re-import updated `.ipynb` files into BigQuery Studio so cloud copies receive notebook changes.
+
+## Notebook Parameters & Runtime Overrides
+
+The table below lists the notebook `# @param` input, project-ID fallbacks, and process-environment overrides beyond the 29 active keys in [`.env.example`](.env.example).
+
+| Parameter | Source | Default | Purpose |
+| :--- | :--- | :--- | :--- |
+| `PROJECT_ID` | Notebook Cell 2 `# @param` | `""` | Sets the active project ID for a standalone cloud notebook session before `.env` or `os.environ` lookup. |
+| `GCP_PROJECT_ID`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT` | `.env` or `os.environ` | `""` | Ordered fallback project-ID keys checked when `GOOGLE_CLOUD_PROJECT` is unset. |
+| `KC_AI_REFRESH_CHECKOUT` | `os.environ` only | `"0"` | Set to `"1"` before running Cell 2 to force `git pull --ff-only` in cached `/tmp/_gcp_ai_eng` cloud checkouts. |
+| `GCP_AI_ENG_REPO_ROOT` | `os.environ` only | `""` | Overrides the local repository root detected by notebook Cell 2 bootstrap. |
+| `KC_AI_LAB_LEDGER_PATH` | `os.environ` only | `.kc_ai_lab_state.json` | Relocates the `fcntl.flock`-synchronized resource ledger for parallel or read-only runs. |
+| `DOTENV_PATH` | `os.environ` only | `.env` | Overrides the `.env` file path read by `kc_ai_lab.config.load_dotenv_file()`. |
+| `KC_AI_STUDIO_PORT` | `os.environ` or `.env` (`studio/app.py` reads `os.environ` directly) | `8092` | Loopback port for Showcase Studio; export in the shell when running `uv run python -m studio.app`. |
+| `KC_AI_STUDIO_OFFLINE` | `os.environ` only | `"0"` | Set to `"1"` to force Showcase Studio into visibly badged `OFFLINE PREVIEW` mode. |
+
+- **Project-ID resolution order differs between notebooks and `load_config()`:** Notebook Cell 2 checks `PROJECT_ID` (`# @param`) -> `.env` (`GOOGLE_CLOUD_PROJECT`, `GCP_PROJECT_ID`, `GCLOUD_PROJECT`, `CLOUDSDK_CORE_PROJECT`) -> `os.environ` (same four keys) -> *(remote runtimes only)* `google.colab.userdata` (`GOOGLE_CLOUD_PROJECT`, `GCP_PROJECT_ID`) -> `google.auth.default()`. By contrast, `kc_ai_lab.config.load_config()` checks `os.environ` **before** `.env` across the same four keys (honoring `DOTENV_PATH`), and `load_dotenv_file()` returns a dict without mutating `os.environ` — so `os.environ`-only keys must be exported in the shell or set via `os.environ[...]`.
+- **Infrastructure & platform variables:** See [infra/README.md](infra/README.md) for all 27 Terraform variables, 10 outputs, 21 core + 6 optional APIs, and lifecycle CLI flags. Cloud runtime detection also inspects read-only platform variables (`VERTEX_PRODUCT`, `COLAB_ENTERPRISE`, `BIGQUERY_STUDIO`, `DL_ANACONDA_HOME`, `COLAB_RELEASE_TAG`, `COLAB_GPU`).
 
 ## Curriculum Map
 

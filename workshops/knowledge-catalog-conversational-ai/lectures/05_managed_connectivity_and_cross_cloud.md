@@ -98,7 +98,7 @@ Notice how the extractor below maps dbt `meta` keys onto our canonical `official
 ```python
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -199,7 +199,7 @@ def extract_dbt_to_catalog_and_lineage(
         if inputs:
             event = {
                 "eventType": "COMPLETE",
-                "eventTime": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                "eventTime": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                 "producer": f"dbt-core/{manifest['metadata'].get('dbt_version', '1.9.0')}",
                 "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",
                 "run": {"runId": str(uuid.uuid4())},

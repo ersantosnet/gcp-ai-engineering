@@ -55,7 +55,7 @@ flowchart LR
 4. **Live-First, Zero-Fake Lessons:** `kc_ai_lab/` deliberately excludes any `offline.py` simulator. Every lesson supports `--print-plan`/`--dry-run` for zero-cost offline validation and runs live against GCP APIs by default. Studio's `preview_fixtures.py` is strictly isolated for the visibly badged `OFFLINE PREVIEW` UI.
 5. **Defense-in-Depth Provisioning Split:** Layer 1 Metadata Gate (`0 B`) -> Layer 2 Cloud DLP v2 (`kc-ai-workshop-dlp-deid` in Terraform) -> Layer 3 Regional Model Armor REP (`kc-ai-workshop-ma-guard` in Python SDK `bootstrap_knowledge_catalog.py`, tracked in `fcntl.flock`-synchronized `.kc_ai_lab_state.json`; global floor settings untouched).
 6. **Zero-Content Telemetry:** `.env.example` sets `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false` and `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=NO_CONTENT`.
-7. **Org-Policy Compliance:** Both Terraform providers set `user_project_override = true` and `billing_project = var.project_id`; shared APIs set `disable_on_destroy = false`; GCS enforces UBLA + `public_access_prevention = "enforced"`; zero static service account JSON keys; all 7 optional costly flags default to `false`.
+7. **Org-Policy Compliance:** Both Terraform providers set `user_project_override = true` and `billing_project = var.project_id`; shared APIs set `disable_on_destroy = false`; GCS enforces UBLA + `public_access_prevention = "enforced"`; zero static service account JSON keys; `create_notebook_network = true` provisions a \$0/month Private Google Access VPC/subnet (`kc-ai-pga-vpc` / `kc-ai-pga-subnet`) with opt-in subnet-scoped Cloud NAT (`enable_network_pga = false`); all 8 optional costly flags default to `false`.
 
 ## Boundary with Companion Workshops
 

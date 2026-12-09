@@ -127,8 +127,8 @@ Work through the four functions in dependency order, running `grade.py --offline
 After running optional live-GCP exercises across Modules 01–09, verify your project has zero orphaned workshop resources:
 
 1. Run `uv run python infra/teardown_knowledge_catalog.py --dry-run` to preview reverse-dependency deletion order (`conversation → data_agent → metadata_feed → data_product → ... → pubsub_subscription`).
-2. Run `uv run python infra/teardown_knowledge_catalog.py` and confirm `remaining_active: 0` in stdout.
-3. Destroy Terraform-managed baseline resources (GCS bucket, BigQuery dataset, Cloud DLP template `kc-ai-workshop-dlp-deid`) via `terraform -chdir=infra destroy` when you finish the entire workshop; note that `disable_on_destroy = false` preserves enabled Google Cloud APIs cleanly.
+2. Run `uv run python infra/teardown_knowledge_catalog.py --all` and confirm `remaining_active: 0` in stdout.
+3. Destroy Terraform-managed baseline resources (GCS bucket, BigQuery dataset, Pub/Sub topic, BigQuery Cloud Resource connection, Cloud DLP template `kc-ai-workshop-dlp-deid`, `kc-ai-pga-vpc` / `kc-ai-pga-subnet`, and optional Cloud Router / Cloud NAT) via `terraform -chdir=infra destroy` when you finish the entire workshop; note that `disable_on_destroy = false` preserves enabled Google Cloud APIs cleanly.
 
 ## 💥 Break-It & Production Guardrails
 
@@ -138,7 +138,7 @@ After running optional live-GCP exercises across Modules 01–09, verify your pr
 | **Reversed safety screening** | Call `ma_client` before `dlp_client` in `screen_capstone_turn` | R3 fails: `NonceDlpSpy` detects `ma_seq < dlp_seq` and raw email leak | Route every prompt and response through `screen_text_dlp_then_model_armor` |
 | **Hardcoded `allowed: True`** | Return `{"allowed": True}` without calling DLP or Model Armor | R3 fails: missing `dlp_v2` / `model_armor_rep` spy calls and `MATCH_FOUND` bypass | Fail closed on `MATCH_FOUND`, `PARTIAL`, or client exceptions |
 | **Writable Data Agent toolset** | Set `enable_data_agent_modification=True` | R4 fails: `_tool_settings.enable_data_agent_modification` is not `False` | Lock analyst agents to `enable_data_agent_modification=False` and separate admin CI roles |
-| **Leaked workshop resources** | Skip `teardown_owner` after live runs | `remaining_active > 0` in `.kc_ai_lab_state.json` | Wrap live provisioning in `try ... finally: teardown_owner(...)` and run `infra/teardown_knowledge_catalog.py` |
+| **Leaked workshop resources** | Skip `teardown_owner` after live runs | `remaining_active > 0` in `.kc_ai_lab_state.json` | Wrap live provisioning in `try ... finally: teardown_owner(...)` and run `infra/teardown_knowledge_catalog.py --all` |
 | **Non-loopback Studio bind** | Attempt to configure `studio_host="0.0.0.0"` | `KcAiConfig.__post_init__` raises `ValueError` | Bind strictly to `127.0.0.1:8092` on Cloudtop; use authenticated Cloud Run / IAP in prod |
 
 ## Key Takeaways

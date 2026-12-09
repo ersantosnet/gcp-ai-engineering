@@ -721,3 +721,85 @@ def test_cells2_pip_security_specifiers_and_invalidate_caches(
     assert "google-genai>=2.34.0" not in pkg_specs
     assert "google-adk[bigquery-analytics,gcp,mcp,toolbox]==2.15.0" not in pkg_specs
     assert invalidate_calls >= 1, "Expected importlib.invalidate_caches() on pip success"
+
+
+def test_documentation_terraform_and_runtime_params_synced() -> None:
+    """Guard against drift across Terraform vars/outputs/APIs, CLI flags, env vars, and docs."""
+    infra_dir = WORKSHOP_ROOT / "infra"
+    main_tf = (infra_dir / "main.tf").read_text(encoding="utf-8")
+    vars_tf = (infra_dir / "variables.tf").read_text(encoding="utf-8")
+    outputs_tf = (infra_dir / "outputs.tf").read_text(encoding="utf-8")
+
+    infra_readme = (infra_dir / "README.md").read_text(encoding="utf-8")
+    root_readme = (WORKSHOP_ROOT / "README.md").read_text(encoding="utf-8")
+    env_example = (WORKSHOP_ROOT / ".env.example").read_text(encoding="utf-8")
+    instructor_guide = (WORKSHOP_ROOT / "INSTRUCTOR_GUIDE.md").read_text(encoding="utf-8")
+
+    # 1. Every Terraform variable (27) and output (10) is documented in infra/README.md
+    tf_vars = re.findall(r'^variable\s+"([^"]+)"\s*\{', vars_tf, re.MULTILINE)
+    assert len(tf_vars) == 27, f"Expected 27 Terraform variables, found {len(tf_vars)}"
+    missing_vars = [v for v in tf_vars if f"`{v}`" not in infra_readme]
+    assert not missing_vars, f"Terraform variables undocumented in infra/README.md: {missing_vars}"
+
+    tf_outputs = re.findall(r'^output\s+"([^"]+)"\s*\{', outputs_tf, re.MULTILINE)
+    assert len(tf_outputs) == 10, f"Expected 10 Terraform outputs, found {len(tf_outputs)}"
+    missing_outputs = [o for o in tf_outputs if f"`{o}`" not in infra_readme]
+    assert not missing_outputs, (
+        f"Terraform outputs undocumented in infra/README.md: {missing_outputs}"
+    )
+
+    # 2. Every core API (21) and optional API (6) in infra/main.tf is documented in infra/README.md
+    core_match = re.search(r"core_workshop_apis\s*=\s*toset\(\[(.*?)\]\)", main_tf, re.DOTALL)
+    assert core_match is not None, "Missing local.core_workshop_apis in infra/main.tf"
+    core_apis = re.findall(r'"([a-z0-9.-]+\.googleapis\.com)"', core_match.group(1))
+    assert len(core_apis) == 21, f"Expected 21 core APIs, found {len(core_apis)}"
+    missing_core_apis = [api for api in core_apis if f"`{api}`" not in infra_readme]
+    assert not missing_core_apis, (
+        f"Core APIs undocumented in infra/README.md: {missing_core_apis}"
+    )
+
+    opt_match = re.search(r"optional_apis\s*=\s*setunion\((.*?)\n\s*\)", main_tf, re.DOTALL)
+    assert opt_match is not None, "Missing local.optional_apis in infra/main.tf"
+    optional_apis = re.findall(r'"([a-z0-9.-]+\.googleapis\.com)"', opt_match.group(1))
+    assert len(optional_apis) == 6, f"Expected 6 optional APIs, found {len(optional_apis)}"
+    missing_opt_apis = [api for api in optional_apis if f"`{api}`" not in infra_readme]
+    assert not missing_opt_apis, (
+        f"Optional APIs undocumented in infra/README.md: {missing_opt_apis}"
+    )
+
+    # 3. Lifecycle CLI flags are documented in infra/README.md
+    for flag in ("--dry-run", "--skip-object-table", "--owner", "--all"):
+        assert flag in infra_readme, f"Lifecycle CLI flag {flag!r} missing from infra/README.md"
+
+    # 4. All 8 extra user-settable env vars appear in both README.md and .env.example
+    extra_env_vars = (
+        "GCP_PROJECT_ID",
+        "GCLOUD_PROJECT",
+        "CLOUDSDK_CORE_PROJECT",
+        "KC_AI_REFRESH_CHECKOUT",
+        "GCP_AI_ENG_REPO_ROOT",
+        "KC_AI_LAB_LEDGER_PATH",
+        "DOTENV_PATH",
+        "KC_AI_STUDIO_OFFLINE",
+    )
+    for key in extra_env_vars:
+        assert key in root_readme, f"Env var {key!r} missing from README.md"
+        assert key in env_example, f"Env var {key!r} missing from .env.example"
+
+    # 5. Zero stale "seven optional" or "7 optional" toggle counts across workshop Markdown
+    stale_toggle_re = re.compile(r"\b(?:seven|7)\s+optional\b", re.IGNORECASE)
+    stale_hits: list[str] = []
+    for md_path in _iter_workshop_files(".md"):
+        text = md_path.read_text(encoding="utf-8")
+        if stale_toggle_re.search(text):
+            stale_hits.append(md_path.relative_to(WORKSHOP_ROOT).as_posix())
+    assert not stale_hits, f"Stale 7-optional toggle count found in: {stale_hits}"
+
+    # 6. INSTRUCTOR_GUIDE.md does not contain the broken bare sha256sum command
+    assert "sha256sum -c tests/e2e/MANIFEST.sha256" not in instructor_guide, (
+        "INSTRUCTOR_GUIDE.md still contains broken bare sha256sum -c tests/e2e/MANIFEST.sha256"
+    )
+    assert (
+        "workshops/knowledge-catalog-conversational-ai/tests/e2e/MANIFEST.sha256"
+        in instructor_guide
+    )

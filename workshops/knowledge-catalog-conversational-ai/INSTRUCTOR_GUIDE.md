@@ -5,16 +5,18 @@ This guide provides timing, room logistics, facilitation scripts, live-GCP cost 
 ## Target Audience & Prerequisites
 
 - **Primary roles:** Data engineers, analytics engineers, data stewards, AI/ML engineers, and platform architects designing governed text-to-SQL, Conversational Analytics, Gemini Enterprise, or Google ADK agents on Google Cloud.
-- **Technical prerequisites:** Working familiarity with GoogleSQL, Python 3.12 (`uv`), basic IAM concepts, and Jupyter notebooks (local VS Code, Colab, Colab Enterprise, Vertex AI Workbench, or BigQuery Studio).
+- **Technical prerequisites:** Working familiarity with GoogleSQL, Python 3.12+ locally (`uv`, `requires-python = ">=3.12"`), basic IAM concepts, and Jupyter notebooks (local VS Code, Colab, Colab Enterprise, Vertex AI Workbench, or BigQuery Studio; standalone cloud notebook code in `cells[2]`, `kc_ai_lab/`, `demo.py`, and `09.3/solution.py` is verified compatible with Python `3.10–3.12`).
 - **No prior Dataplex experience required:** Module 01 builds the Universal Catalog metamodel from first principles and maps legacy Data Catalog terminology (`2026-06-01` deprecation; BigQuery policy tags exempt).
 
 ## Pre-Workshop Environment Checklist (T-48 Hours)
 
 1. Verify one sandbox Google Cloud project per learner or team (`GOOGLE_CLOUD_PROJECT`) with billing enabled.
-2. Confirm caller IAM roles: `roles/dataplex.admin`, `roles/datalineage.editor`, `roles/bigquery.admin`, `roles/storage.objectAdmin`, `roles/aiplatform.user`, `roles/dlp.user`, `roles/modelarmor.admin`, `roles/pubsub.editor`, and `roles/serviceusage.serviceUsageAdmin` (for initial API enablement).
-3. Remind learners to refresh Application Default Credentials (`gcloud auth application-default login` and `gcloud auth application-default set-quota-project <project-id>`) on the morning of delivery to avoid Argolis/Workspace `invalid_rapt` mid-lab interruptions.
-4. Keep all seven optional costly or licensed Terraform toggles at their default `false` value (`enable_alloydb`, `enable_cloud_sql`, `enable_spanner`, `enable_looker_bridge`, `enable_vertex_ai_search`, `enable_budget_alert`, `enable_network_pga`) unless running a dedicated extension track.
-5. Run base Terraform once (`terraform -chdir=infra init && terraform -chdir=infra apply`) followed by `uv run python infra/bootstrap_knowledge_catalog.py`.
+2. Confirm IAM roles split cleanly between **learners** and the **one-time Terraform deployer**:
+   - **Learner / runtime roles:** `roles/dataplex.admin`, `roles/datalineage.editor`, `roles/bigquery.admin`, `roles/storage.objectAdmin`, `roles/aiplatform.user`, `roles/dlp.user`, `roles/modelarmor.admin`, `roles/pubsub.editor`, plus strictly subnet-scoped `roles/compute.networkUser` on `kc-ai-pga-subnet` (granted automatically when `active_principal_member` is set).
+   - **One-time Terraform deployer roles:** `roles/serviceusage.serviceUsageAdmin` (API enablement), `roles/compute.networkAdmin` (VPC, subnet, Cloud Router, and optional Cloud NAT), `roles/compute.securityAdmin` (for `compute.subnetworks.setIamPolicy` when `active_principal_member` is set), and project/Pub/Sub topic `setIamPolicy` permissions (for `google_project_iam_member` and `google_pubsub_topic_iam_member` bindings in `infra/main.tf`).
+3. Remind learners to refresh Application Default Credentials (`gcloud auth application-default login` — add `--no-launch-browser` over SSH — and `gcloud auth application-default set-quota-project <project-id>`) on the morning of delivery to avoid Argolis/Workspace `invalid_rapt` mid-lab interruptions.
+4. Keep `create_notebook_network = true` (default) to provision the \$0/month Private Google Access VPC (`kc-ai-pga-vpc`) and subnet (`kc-ai-pga-subnet`), and keep all eight optional costly or licensed Terraform toggles at their default `false` value (`enable_alloydb`, `enable_cloud_sql`, `enable_spanner`, `enable_looker_bridge`, `enable_vertex_ai_search`, `enable_budget_alert`, `enable_vpc_flow_logs`, `enable_network_pga`) unless running a dedicated extension track — except for **BigQuery Studio / Colab Enterprise cohorts on `vmExternalIpAccess` projects**, where you must set `enable_network_pga = true` before applying Terraform and uploading notebooks.
+5. Copy `infra/terraform.tfvars.example` to `infra/terraform.tfvars`, set `project_id = "<your-project-id>"` (and `enable_network_pga = true` if running cloud notebooks under `vmExternalIpAccess`), then run base Terraform once (`terraform -chdir=infra init && terraform -chdir=infra apply`) followed by `uv run python infra/bootstrap_knowledge_catalog.py`.
 6. Confirm the safety provisioning split before Module 08:
    - **Cloud DLP v2** (`kc-ai-workshop-dlp-deid`) is managed in Terraform (`infra/main.tf`).
    - **Regional Model Armor** (`kc-ai-workshop-ma-guard`) is created via the Python SDK (`modelarmor.<region>.rep.googleapis.com`) inside `infra/bootstrap_knowledge_catalog.py` and tracked in `.kc_ai_lab_state.json`.
@@ -124,17 +126,21 @@ Review this table on screen during setup; location mismatches are the single mos
 
 ## Cost Estimate & Budget Controls
 
-- **Typical live learner spend (full 2-day run):** `< \$5 USD` when keeping all optional Terraform flags `false`, tables `<= 500` rows, `maximum_bytes_billed = 104_857_600` (`100 MiB`), and `--limit 5` on live ablation sweeps.
+- **Typical live learner spend (full 2-day run):** < \$5 USD when keeping all eight optional Terraform flags `false`, tables `<= 500` rows, `maximum_bytes_billed = 104_857_600` (`100 MiB`), and `--limit 5` on live ablation sweeps. Enabling opt-in Cloud NAT (`enable_network_pga = true`) for BigQuery Studio / Colab Enterprise cohorts adds approximately ~\$0.044/hr while provisioned (\$0 after `terraform -chdir=infra destroy`).
 - **Minimum BigQuery billing floor:** Remember BigQuery charges a `10 MiB` minimum per referenced table (`maximum_bytes_billed >= 50 MiB` avoids spurious cap rejections while preventing accidental multi-TiB scans).
 - **Mandatory post-class teardown:**
   1. `uv run python infra/teardown_knowledge_catalog.py --all` -> verify `remaining_active: 0`.
-  2. `terraform -chdir=infra destroy` -> removes dataset, bucket, Pub/Sub topic, connection, and DLP template while leaving shared project APIs enabled (`disable_on_destroy = false`).
+  2. `terraform -chdir=infra destroy` -> removes dataset, bucket, Pub/Sub topic, connection, DLP template, `kc-ai-pga-vpc`, `kc-ai-pga-subnet`, and optional Cloud Router / Cloud NAT while leaving shared project APIs enabled (`disable_on_destroy = false`).
 
 ## Troubleshooting Playbook
 
 | Symptom | Likely Cause | Resolution |
 | :--- | :--- | :--- |
-| `invalid_rapt` / `RefreshError` | Expired Workspace/Argolis RAPT session | Run `gcloud auth application-default login` and re-run `verify_gcp_preflight()` |
+| `invalid_rapt` / `RefreshError` | Expired Workspace/Argolis RAPT session | Run `gcloud auth application-default login` (add `--no-launch-browser` over SSH) and re-run `verify_gcp_preflight()` |
+| Terraform `plan`/`apply` rejects `project_id = "your-gcp-project-id"` | Placeholder value left in `infra/terraform.tfvars` | Edit `infra/terraform.tfvars` to a real 6–30 character lowercase Google Cloud project ID matching `^[a-z][a-z0-9-]{4,28}[a-z0-9]$` |
+| BigQuery Studio `Enable core features` / `Choose networking configuration` popup | First notebook upload on a project or private-IP Org Policy | Ensure Terraform enabled `bigqueryunified.googleapis.com`, `dataform.googleapis.com`, and `compute.googleapis.com`; select `kc-ai-pga-vpc` / `kc-ai-pga-subnet` and leave **Enable public internet access** unchecked |
+| Cell 2 `git clone` timeout, `ModuleNotFoundError`, or Cell 6 `<not installed ...>` rows | `enable_network_pga = false` on a `vmExternalIpAccess` project (PGA reaches `*.googleapis.com` only, blocking GitHub/PyPI) | Set `enable_network_pga = true` in `infra/terraform.tfvars`, run `terraform -chdir=infra apply`, verify `cloud_nat_enabled = true`, and re-run Cell 2 |
+| Stale workshop files in `/tmp/_gcp_ai_eng` after repository updates | Cell 2 cache hit skips `git pull` on subsequent runs | Set `os.environ["KC_AI_REFRESH_CHECKOUT"] = "1"` before re-running Cell 2, and re-upload or re-import updated `.ipynb` files into BigQuery Studio |
 | `404` on `@bigquery` entry right after DDL | Async Universal Catalog ingestion lag | Re-run via `wait_for_bigquery_entry()` with exponential backoff |
 | `400` on `schema-join` `EntryLink` | Missing mandatory aspect or extra custom aspect | Pass **only** `dataplex-types.global.schema-join` with non-empty `data.joins` |
 | `403` / `USER_PROJECT_DENIED` on DLP or Dataplex | Missing quota project on user ADC | Set `user_project_override = true` in Terraform and pass `quota_project_id` in `ClientOptions` |
@@ -178,8 +184,8 @@ Learners open the same `.ipynb` files across five runtimes. Share this table dur
 | Runtime | Auth Model | Best For | Key Operational Caveat |
 | :--- | :--- | :--- | :--- |
 | **Local VS Code + `uv`** | User ADC (`gcloud auth application-default login`) | Full workshop incl. `adk web`, Terraform, `studio/` `:8092`, and `pytest` | Refresh ADC before class if org enforces Argolis/Workspace RAPT |
-| **BigQuery Studio** | End-user IAM session | SQL stewards running Modules `01`–`06` inside Google Cloud Console | Cell 2 runs sparse-checkout into `/tmp/_gcp_ai_eng` on first launch |
-| **Colab Enterprise** | Attached runtime service account / end-user EUC | Regulated enterprises with VPC-SC and locked laptops | Grant workshop IAM roles to the runtime principal; verify `COLAB_ENTERPRISE` env |
+| **BigQuery Studio** | End-user IAM session | SQL stewards running Modules `01`–`06` inside Google Cloud Console | Select `kc-ai-pga-vpc` / `kc-ai-pga-subnet` with **Enable public internet access** unchecked; set `enable_network_pga = true` under `vmExternalIpAccess` before upload so Cell 2 sparse-checkout into `/tmp/_gcp_ai_eng` and PyPI installs succeed |
+| **Colab Enterprise** | Attached runtime service account / end-user EUC | Regulated enterprises with VPC-SC and locked laptops | Grant workshop IAM roles + subnet-scoped `roles/compute.networkUser`; select `kc-ai-pga-vpc` / `kc-ai-pga-subnet` (unchecked public internet; `enable_network_pga = true` under `vmExternalIpAccess`); verify `VERTEX_PRODUCT=COLAB_ENTERPRISE` (or `COLAB_ENTERPRISE`) |
 | **Vertex AI Workbench** | Instance SA or user ADC | Data scientists combining notebooks with local CLI exercises | Enable Private Google Access when external IPs are blocked by Org Policy |
 | **Google Colab** | Interactive `google.colab.auth` | Quick zero-install exploration on public sandbox projects | Ephemeral VM; avoid storing `.env` or long-lived state in `/content` |
 
@@ -219,7 +225,7 @@ Run these four commands before learners join the room:
 uv run pytest -q
 uv run python infra/bootstrap_knowledge_catalog.py --dry-run
 uv run python infra/teardown_knowledge_catalog.py --dry-run
-sha256sum -c tests/e2e/MANIFEST.sha256
+(cd ../.. && sha256sum -c workshops/knowledge-catalog-conversational-ai/tests/e2e/MANIFEST.sha256)
 ```
 
 ## License

@@ -22,3 +22,12 @@ enable_vpc_flow_logs    = false
 # private-IP notebook runtime (under constraints/compute.vmExternalIpAccess) needs
 # outbound GitHub/PyPI egress for standalone Cell 2 bootstrap.
 enable_network_pga      = false
+
+# Optional operator overrides (uncomment as needed; see infra/README.md for all 27 variables)
+# vpc_name                = "kc-ai-pga-vpc"
+# subnet_name             = "kc-ai-pga-subnet"
+# subnet_cidr             = "10.42.0.0/24"
+# workshop_bucket_name    = ""
+# active_principal_member = "user:you@example.com"
+# billing_account_id      = ""
+# monthly_budget_usd      = 50
