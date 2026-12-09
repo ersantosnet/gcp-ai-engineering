@@ -42,3 +42,23 @@ output "dlp_deidentify_template_name" {
   description = "Regional Cloud DLP v2 de-identification template resource name."
   value       = var.create_safety_templates ? google_data_loss_prevention_deidentify_template.kc_ai_dlp[0].name : ""
 }
+
+output "notebook_vpc_name" {
+  description = "Private Google Access VPC name for BigQuery Studio / Colab Enterprise runtimes (empty when networking is disabled)."
+  value       = length(google_compute_network.pga_vpc) > 0 ? google_compute_network.pga_vpc[0].name : ""
+}
+
+output "notebook_subnet_name" {
+  description = "Private Google Access subnet name for BigQuery Studio / Colab Enterprise runtimes (empty when networking is disabled)."
+  value       = length(google_compute_subnetwork.pga_subnet) > 0 ? google_compute_subnetwork.pga_subnet[0].name : ""
+}
+
+output "notebook_subnet_id" {
+  description = "Resource ID of the Private Google Access notebook subnet (empty when networking is disabled)."
+  value       = length(google_compute_subnetwork.pga_subnet) > 0 ? google_compute_subnetwork.pga_subnet[0].id : ""
+}
+
+output "cloud_nat_enabled" {
+  description = "Whether opt-in Cloud Router and subnet-scoped Cloud NAT are provisioned on the notebook subnet."
+  value       = length(google_compute_router_nat.pga_nat) > 0
+}

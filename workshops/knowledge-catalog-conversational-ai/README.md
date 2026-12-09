@@ -69,6 +69,7 @@ uv run python infra/teardown_knowledge_catalog.py --dry-run
 
 # 4. Provision base Org-Policy Terraform & seed the 4-vertical dataset
 cp infra/terraform.tfvars.example infra/terraform.tfvars
+# Edit infra/terraform.tfvars and set project_id = "<your-project-id>"
 terraform -chdir=infra init
 terraform -chdir=infra apply
 uv run python infra/bootstrap_knowledge_catalog.py
@@ -80,7 +81,7 @@ uv run python -m studio.app
 uv run adk web --host 127.0.0.1 --port 8000 adk_agents
 ```
 
-> **Start Here:** Open [00_setup_and_knowledge_catalog_compass.ipynb](00_setup_and_knowledge_catalog_compass.ipynb) to validate ADC credentials, 3-plane location routing (`global` / `us-central1` / `US`), and Data Catalog `2026-06-01` deprecation details (BigQuery policy tags exempt).
+> **Start Here:** Open [00_setup_and_knowledge_catalog_compass.ipynb](00_setup_and_knowledge_catalog_compass.ipynb) to validate ADC credentials, 3-plane location routing (`global` / `us-central1` / `US`), and Data Catalog `2026-06-01` deprecation details (BigQuery policy tags exempt). When running notebooks in **BigQuery Studio** or **Colab Enterprise**, select the Terraform-provisioned **`kc-ai-pga-vpc`** / **`kc-ai-pga-subnet`** Private Google Access network (leave public internet access unchecked under `vmExternalIpAccess`; see [infra/README.md](infra/README.md) for opt-in `enable_network_pga = true` Cloud NAT egress to GitHub/PyPI).
 
 ## Curriculum Map
 
@@ -113,7 +114,7 @@ uv run adk web --host 127.0.0.1 --port 8000 adk_agents
 | [slides/](slides/README.md) | 3 Marp slide decks covering Day 1 foundations, cross-cloud/CA/Gemini Enterprise, and ADK/capstone |
 | [references/](references/README.md) | Curated official public Google Cloud documentation index |
 | [INSTRUCTOR_GUIDE.md](INSTRUCTOR_GUIDE.md) | Delivery formats, pacing, module teaching notes, troubleshooting, and grading rubric |
-| [infra/](infra/README.md) | Org-Policy Terraform (7 optional costly flags defaulting to `false`) + bootstrap/teardown CLIs |
+| [infra/](infra/README.md) | Org-Policy Terraform (default Private Google Access notebook VPC + optional costly flags defaulting to `false`) + bootstrap/teardown CLIs |
 | [studio/](studio/README.md) | 5-tab FastAPI Showcase Studio (`127.0.0.1:8092`, badged `LIVE GCP` / `OFFLINE PREVIEW`) |
 | `adk_agents/` | 5 identifier-safe ADK `2.15.0` packages (`discovery_agent`, `enrichment_agent`, `conversational_analyst`, `guarded_analyst`, `capstone_workflow`) |
 | `skills/` | 2 portable Agent Skills (`knowledge-catalog-governance`, `data-context-verifier`) |

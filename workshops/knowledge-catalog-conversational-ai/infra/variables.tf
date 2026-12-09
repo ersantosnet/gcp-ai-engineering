@@ -16,6 +16,14 @@
 variable "project_id" {
   type        = string
   description = "Target Google Cloud project ID used for resource deployment and quota billing."
+
+  validation {
+    condition = (
+      var.project_id != "your-gcp-project-id" &&
+      can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.project_id))
+    )
+    error_message = "Set project_id in terraform.tfvars to a real Google Cloud project ID (6-30 lowercase letters, digits, or hyphens; must not be the placeholder \"your-gcp-project-id\")."
+  }
 }
 
 variable "region" {
@@ -96,22 +104,37 @@ variable "monthly_budget_usd" {
   description = "Optional monthly budget alert amount in USD when enable_budget_alert = true."
 }
 
+variable "create_notebook_network" {
+  type        = bool
+  default     = true
+  description = "Provision a $0/month Private Google Access VPC and subnet by default for BigQuery Studio and Colab Enterprise notebooks."
+}
+
 variable "vpc_name" {
   type        = string
   default     = "kc-ai-pga-vpc"
-  description = "VPC name created only when enable_network_pga = true."
+  description = "VPC name created when create_notebook_network = true or enable_network_pga = true."
 }
 
 variable "subnet_name" {
   type        = string
   default     = "kc-ai-pga-subnet"
-  description = "Private Google Access subnet name created only when enable_network_pga = true."
+  description = "Private Google Access subnet name created when create_notebook_network = true or enable_network_pga = true."
 }
 
 variable "subnet_cidr" {
   type        = string
   default     = "10.42.0.0/24"
-  description = "RFC 1918 CIDR range for the optional Private Google Access subnet."
+  description = "RFC 1918 private IPv4 CIDR range (/16 to /28) for the Private Google Access notebook subnet."
+
+  validation {
+    condition = (
+      can(cidrnetmask(var.subnet_cidr)) &&
+      can(regex("^(?:10\\.|172\\.(?:1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)", var.subnet_cidr)) &&
+      can(regex("/(?:1[6-9]|2[0-8])$", var.subnet_cidr))
+    )
+    error_message = "subnet_cidr must be a valid RFC 1918 private IPv4 CIDR (10.0.0.0/8, 172.16.0.0/12, or 192.168.0.0/16) with a prefix length between /16 and /28."
+  }
 }
 
 variable "labels" {
@@ -163,8 +186,14 @@ variable "enable_budget_alert" {
   description = "Opt-in toggle to provision a Cloud Billing budget alert (requires billing_account_id)."
 }
 
+variable "enable_vpc_flow_logs" {
+  type        = bool
+  default     = false
+  description = "Opt-in toggle to enable VPC Flow Logs on the Private Google Access subnet (off by default to avoid idle log ingestion charges)."
+}
+
 variable "enable_network_pga" {
   type        = bool
   default     = false
-  description = "Opt-in toggle to provision a Private Google Access VPC and Cloud NAT."
+  description = "Opt-in toggle to provision Cloud Router and subnet-scoped Cloud NAT on the Private Google Access VPC for private outbound internet egress (GitHub/PyPI) without VM external IPs."
 }

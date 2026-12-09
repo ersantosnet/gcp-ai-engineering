@@ -1,10 +1,14 @@
 # Copy to terraform.tfvars and set your real Google Cloud project ID.
 # Never commit terraform.tfvars or *.tfstate files.
 
-project_id   = "your-gcp-project-id"
-region       = "us-central1"
-bq_location  = "US"
+project_id    = "your-gcp-project-id"
+region        = "us-central1"
+bq_location   = "US"
 bq_dataset_id = "kc_ai_workshop"
+
+# Zero-cost Private Google Access VPC & subnet for BigQuery Studio / Colab Enterprise.
+# Set to false if your organization provides a pre-existing Shared VPC subnet.
+create_notebook_network = true
 
 # Optional flags default to false to avoid unexpected charges or license errors.
 enable_alloydb          = false
@@ -13,4 +17,8 @@ enable_spanner          = false
 enable_looker_bridge    = false
 enable_vertex_ai_search = false
 enable_budget_alert     = false
+enable_vpc_flow_logs    = false
+# Set enable_network_pga = true to add Cloud Router + Cloud NAT (~$0.044/hr) when a
+# private-IP notebook runtime (under constraints/compute.vmExternalIpAccess) needs
+# outbound GitHub/PyPI egress for standalone Cell 2 bootstrap.
 enable_network_pga      = false

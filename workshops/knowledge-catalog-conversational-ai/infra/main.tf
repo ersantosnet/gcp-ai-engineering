@@ -24,7 +24,10 @@ locals {
     "bigquery.googleapis.com",
     "bigquerystorage.googleapis.com",
     "bigqueryconnection.googleapis.com",
+    "bigqueryunified.googleapis.com",
     "biglake.googleapis.com",
+    "dataform.googleapis.com",
+    "compute.googleapis.com",
     "storage.googleapis.com",
     "aiplatform.googleapis.com",
     "dlp.googleapis.com",
@@ -44,10 +47,10 @@ locals {
     var.enable_looker_bridge ? toset(["looker.googleapis.com"]) : toset([]),
     var.enable_vertex_ai_search ? toset(["dialogflow.googleapis.com"]) : toset([]),
     var.enable_budget_alert ? toset(["billingbudgets.googleapis.com"]) : toset([]),
-    var.enable_network_pga ? toset(["compute.googleapis.com"]) : toset([]),
   )
 
-  workshop_apis = setunion(local.core_workshop_apis, local.optional_apis)
+  workshop_apis              = setunion(local.core_workshop_apis, local.optional_apis)
+  provision_notebook_network = var.create_notebook_network || var.enable_network_pga
 
   kc_ai_connection_roles = toset([
     "roles/storage.objectViewer",
@@ -258,16 +261,16 @@ resource "google_data_loss_prevention_deidentify_template" "kc_ai_dlp" {
 #   and never modify project-wide floor settings.
 
 # ------------------------------------------------------------------------------
-# 6. Optional Private Google Access VPC & Budget Alert (Disabled by Default)
+# 6. Private Google Access Notebook VPC, Opt-In Cloud NAT & Budget Alert
 # ------------------------------------------------------------------------------
 
 resource "google_compute_network" "pga_vpc" {
-  count                   = var.enable_network_pga ? 1 : 0
+  count                   = local.provision_notebook_network ? 1 : 0
   project                 = var.project_id
   name                    = var.vpc_name
   auto_create_subnetworks = false
   routing_mode            = "REGIONAL"
-  description             = "Opt-in Private Google Access VPC compatible with restricted Org Policies."
+  description             = "Private Google Access VPC ($0/mo idle) compatible with restricted Org Policies for BigQuery Studio and Colab Enterprise runtimes."
 
   depends_on = [
     google_project_service.workshop_apis["compute.googleapis.com"],
@@ -275,13 +278,64 @@ resource "google_compute_network" "pga_vpc" {
 }
 
 resource "google_compute_subnetwork" "pga_subnet" {
-  count                    = var.enable_network_pga ? 1 : 0
+  count                    = local.provision_notebook_network ? 1 : 0
   project                  = var.project_id
   name                     = var.subnet_name
   ip_cidr_range            = var.subnet_cidr
   region                   = var.region
   network                  = google_compute_network.pga_vpc[0].id
   private_ip_google_access = true
+
+  dynamic "log_config" {
+    for_each = var.enable_vpc_flow_logs ? [1] : []
+    content {
+      aggregation_interval = "INTERVAL_5_SEC"
+      flow_sampling        = 0.5
+      metadata             = "INCLUDE_ALL_METADATA"
+    }
+  }
+}
+
+resource "google_compute_subnetwork_iam_member" "active_principal_network_user" {
+  count      = var.active_principal_member != "" && local.provision_notebook_network ? 1 : 0
+  project    = var.project_id
+  region     = var.region
+  subnetwork = google_compute_subnetwork.pga_subnet[0].name
+  role       = "roles/compute.networkUser"
+  member     = var.active_principal_member
+
+  depends_on = [
+    google_project_service.workshop_apis["iam.googleapis.com"],
+    google_compute_subnetwork.pga_subnet,
+  ]
+}
+
+resource "google_compute_router" "pga_router" {
+  count   = var.enable_network_pga ? 1 : 0
+  project = var.project_id
+  name    = "kc-ai-pga-router-${var.region}"
+  region  = var.region
+  network = google_compute_network.pga_vpc[0].id
+}
+
+resource "google_compute_router_nat" "pga_nat" {
+  count                              = var.enable_network_pga ? 1 : 0
+  project                            = var.project_id
+  name                               = "kc-ai-pga-nat-${var.region}"
+  router                             = google_compute_router.pga_router[0].name
+  region                             = var.region
+  nat_ip_allocate_option             = "AUTO_ONLY"
+  source_subnetwork_ip_ranges_to_nat = "LIST_OF_SUBNETWORKS"
+
+  subnetwork {
+    name                    = google_compute_subnetwork.pga_subnet[0].id
+    source_ip_ranges_to_nat = ["ALL_IP_RANGES"]
+  }
+
+  log_config {
+    enable = true
+    filter = "ERRORS_ONLY"
+  }
 }
 
 resource "google_billing_budget" "workshop_budget" {
