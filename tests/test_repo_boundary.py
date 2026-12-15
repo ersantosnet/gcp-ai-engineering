@@ -44,6 +44,7 @@ HARNESS_DIR_PREFIXES = (
     "docs/url-manifests/",
 )
 HARNESS_ROOT_FILES = frozenset({"AGENTS.md", "GEMINI.md", "CLAUDE.md"})
+HUB_POINTER_FILENAME = ".notebooklm-hub.json"
 
 AUTHORING_TOKEN = ".authoring" + "/"
 AUTHORING_DIR_PREFIX = "learning/" + AUTHORING_TOKEN
@@ -180,6 +181,16 @@ def find_learning_workstation_or_banner_violations(repo_root: Path = REPO_ROOT) 
     return violations
 
 
+def find_hub_pointer_violations(repo_root: Path = REPO_ROOT) -> list[str]:
+    violations: list[str] = []
+    for rel in _tracked_files(repo_root):
+        if Path(rel).name == HUB_POINTER_FILENAME:
+            violations.append(
+                f"{rel}: tracked or unexcluded {HUB_POINTER_FILENAME} pointer is forbidden in public repo"
+            )
+    return violations
+
+
 def test_rule_a_learning_authoring_retired() -> None:
     _require_git_checkout(REPO_ROOT)
     assert find_authoring_retirement_violations(REPO_ROOT) == []
@@ -211,6 +222,11 @@ def test_rule_e_no_private_keys_or_service_account_keys() -> None:
             verify_workshop.find_credential_content_violations(path, repo_root=REPO_ROOT)
         )
     assert violations == []
+
+
+def test_rule_f_no_tracked_notebooklm_hub_pointer() -> None:
+    _require_git_checkout(REPO_ROOT)
+    assert find_hub_pointer_violations(REPO_ROOT) == []
 
 
 load_tests = make_unittest_loader(__file__)
