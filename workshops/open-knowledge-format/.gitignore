@@ -1,0 +1,38 @@
+# Python & uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+uv.lock
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local secrets & runtime state
+.env
+.env.*
+!.env.example
+.okf_lab_state.json
+.okf_lab_state.json*
+.adk/
+*.sqlite3
+*.db-journal
+
+# Ephemeral OKF receipts, staging & generated HTML viewers
+receipts/
+*.receipt.json
+viz.html
+**/viz.html
+.staging/
+
+# Terraform state & cache
+infra/.terraform/
+infra/.terraform.lock.hcl
+infra/*.tfstate
+infra/*.tfstate.*
+infra/*.tfvars
+!infra/terraform.tfvars.example
+infra/*.tfplan

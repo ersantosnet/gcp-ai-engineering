@@ -1,0 +1,10 @@
+# Tool-managed Knowledge Catalog Context Set manifest (READ-ONLY — never hand-edit).
+# Managed by scoped `@google-cloud/kcmd` (Preview Path B, OKF v0.2).
+okf_version: "0.2"
+type: context-set
+id: okf-retail-context-set
+title: Acme Retail Knowledge Catalog Context Set
+managed_by: "@google-cloud/kcmd"
+location: us-central1
+entry_group_type: context-set
+read_only: true

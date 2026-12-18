@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import io
 import ipaddress
 import json
@@ -62,6 +63,7 @@ WORKSHOP_NAMES = [
     "knowledge-catalog-conversational-ai",
     "machine-learning",
     "model-armor",
+    "open-knowledge-format",
     "google-adk-basics",
     "google-adk-intermediate",
     "google-adk-advanced",
@@ -96,6 +98,32 @@ KC_AI_HUB_MINIMUMS: tuple[tuple[str, int], ...] = (
     ("architectures", 10),
     ("cheatsheets", 7),
     ("slides", 3),
+)
+OKF_DOC_URL_RE = re.compile(
+    r"https://(?:okf\.md(?:/[^\s\)\]#\"'<>`,;|]*)?|github\.com/open-knowledge-format/open-knowledge-format(?:/[^\s\)\]#\"'<>`,;|]*)?)"
+)
+OKF_KC_DOC_URL_RE = re.compile(
+    r"https://docs\.cloud\.google\.com/knowledge-catalog(?:/[^\s\)\]#\"'<>`,;|]*)?"
+)
+OKF_HUB_MINIMUMS: tuple[tuple[str, int], ...] = (
+    ("lectures", 7),
+    ("architectures", 8),
+    ("cheatsheets", 6),
+    ("slides", 3),
+)
+OKF_UNPINNED_NPX_RE = re.compile(
+    r"(?:^|[;&|]\s*|[!`\"'\s])npx\s+(?:(?:--yes|-y)\s+)*(?![^\s;|&\"'`]+@\d+\.\d+\.\d+)[^\s;|&\"'`]+"
+)
+OKF_CURL_PIPE_SH_RE = re.compile(
+    r"\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b",
+    re.IGNORECASE,
+)
+OKF_NODE_CLI_BINS: frozenset[str] = frozenset({"npx", "npm", "node", "bun", "kcmd"})
+OKF_SHELL_BINS: frozenset[str] = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh"})
+OKF_SHELL_NODE_CLI_RE = re.compile(
+    r"(?:^|[;&|]\s*|(?:[^\s;|&\"']*/)?env(?:\s+[A-Za-z_][A-Za-z0-9_]*=[^\s;|&]+|\s+-[A-Za-z]+)*\s+)"
+    r"(?:[^\s;|&\"']*/)?(?:npx|npm|node|bun|kcmd)\b",
+    re.IGNORECASE,
 )
 LAKEHOUSE_EXCLUDED_PRODUCT_RE = re.compile(
     r"(?:\bBigQuery\s+" + "Omni" + r"\b|\bCloud\s+Data\s+" + "Fusion" + r"\b|\bCD" + "AP" + r"\b)",
@@ -3602,6 +3630,513 @@ def check_kc_ai_workshop_structure(
     return errors, len(lesson_dirs), manifest_url_count
 
 
+def _scan_okf_shell_command_text(
+    cmd_text: str,
+    source_ref: str,
+    lineno: int,
+    *,
+    context_label: str,
+) -> list[str]:
+    """Check a shell command line or `sh -c` payload for unpinned npx, curl|sh, or Node/kcmd binaries."""
+    errors: list[str] = []
+    if OKF_UNPINNED_NPX_RE.search(cmd_text):
+        errors.append(
+            f"{source_ref}:{lineno}: Prohibited unpinned 'npx' invocation in {context_label}"
+        )
+    if OKF_CURL_PIPE_SH_RE.search(cmd_text):
+        errors.append(
+            f"{source_ref}:{lineno}: Prohibited remote script piped directly into shell in {context_label}"
+        )
+    if OKF_SHELL_NODE_CLI_RE.search(cmd_text):
+        errors.append(
+            f"{source_ref}:{lineno}: Prohibited auto-executed Node/kcmd CLI command in {context_label}"
+        )
+    return errors
+
+
+def _extract_hcl_variable_block(tf_text: str, var_name: str) -> str | None:
+    """Return the brace-balanced body of `variable "<var_name>" { ... }`, or None if absent."""
+    match = re.search(rf"""(?m)^\s*variable\s+["']{re.escape(var_name)}["']\s*\{{""", tf_text)
+    if match is None:
+        return None
+    brace_start = match.end() - 1
+    depth = 0
+    in_str = False
+    escaped = False
+    for idx in range(brace_start, len(tf_text)):
+        ch = tf_text[idx]
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return tf_text[brace_start + 1 : idx]
+    return None
+
+
+def _check_okf_executable_cli_safety(
+    raw_source: str,
+    source_ref: str,
+    *,
+    is_shell: bool = False,
+    py_source: str | None = None,
+) -> list[str]:
+    """Scan non-test executable code (`.py`, `.sh`, `.ipynb` code cells) for unpinned npx, curl|sh, or Node subprocesses."""
+    errors: list[str] = []
+    is_ipynb_cell = py_source is not None
+    in_shell_cell_magic = False
+
+    for lineno, line in enumerate(raw_source.splitlines(), 1):
+        stripped = line.lstrip()
+        if lineno == 1 and is_ipynb_cell and re.match(r"^%%(?:bash|sh|script\s+(?:bash|sh))\b", stripped):
+            in_shell_cell_magic = True
+            continue
+        if stripped.startswith("#"):
+            continue
+        if is_shell or in_shell_cell_magic:
+            errors.extend(
+                _scan_okf_shell_command_text(
+                    stripped,
+                    source_ref,
+                    lineno,
+                    context_label="shell script" if is_shell else "notebook shell cell",
+                )
+            )
+            continue
+        if is_ipynb_cell and stripped.startswith("!"):
+            shell_cmd = stripped.lstrip("!").lstrip()
+            errors.extend(
+                _scan_okf_shell_command_text(
+                    shell_cmd,
+                    source_ref,
+                    lineno,
+                    context_label="notebook '!' shell escape",
+                )
+            )
+            continue
+        if OKF_UNPINNED_NPX_RE.search(line):
+            errors.append(
+                f"{source_ref}:{lineno}: Prohibited unpinned 'npx' invocation in executable code"
+            )
+        if OKF_CURL_PIPE_SH_RE.search(line):
+            errors.append(
+                f"{source_ref}:{lineno}: Prohibited remote script piped directly into shell"
+            )
+
+    if is_shell or in_shell_cell_magic:
+        return list(dict.fromkeys(errors))
+
+    code_src = raw_source if py_source is None else py_source
+    if not code_src.strip():
+        return list(dict.fromkeys(errors))
+    try:
+        tree = ast.parse(code_src, filename=source_ref)
+    except SyntaxError:
+        return list(dict.fromkeys(errors))
+
+    subproc_mods = {"subprocess"}
+    os_mods = {"os"}
+    subproc_direct: set[str] = set()
+    os_direct: set[str] = set()
+    subproc_fns = {"run", "Popen", "call", "check_call", "check_output"}
+    os_fns = {"system", "popen"}
+    async_fns = {"create_subprocess_exec", "create_subprocess_shell"}
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                if alias.name == "subprocess":
+                    subproc_mods.add(bound)
+                elif alias.name == "os":
+                    os_mods.add(bound)
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                if mod == "subprocess" and alias.name in subproc_fns:
+                    subproc_direct.add(bound)
+                elif mod == "os" and alias.name in os_fns:
+                    os_direct.add(bound)
+                elif mod == "asyncio" and alias.name in async_fns:
+                    subproc_direct.add(bound)
+
+    def _extract_cmd_info(expr: ast.AST | None) -> tuple[str | None, list[str]]:
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+            raw_cmd = expr.value.strip()
+            return raw_cmd, raw_cmd.split()
+        if isinstance(expr, (ast.List, ast.Tuple)) and expr.elts:
+            toks: list[str] = []
+            for elt in expr.elts:
+                if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                    toks.append(elt.value.strip())
+            return None, toks
+        return None, []
+
+    def _unwrap_env_index(toks: list[str], start: int = 0) -> int:
+        idx = start
+        while idx < len(toks):
+            base = os.path.basename(toks[idx]).lower()
+            if base == "env":
+                idx += 1
+                while idx < len(toks) and (
+                    toks[idx].startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[idx])
+                ):
+                    idx += 1
+                continue
+            break
+        return idx
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        is_exec_call = False
+        if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+            if (node.func.value.id in subproc_mods and node.func.attr in subproc_fns) or (
+                node.func.value.id in os_mods and node.func.attr in os_fns
+            ) or node.func.attr in async_fns:
+                is_exec_call = True
+        elif isinstance(node.func, ast.Name) and node.func.id in (subproc_direct | os_direct):
+            is_exec_call = True
+        if not is_exec_call:
+            continue
+
+        cmd_expr: ast.AST | None = node.args[0] if node.args else None
+        if cmd_expr is None:
+            for kw in node.keywords:
+                if kw.arg == "args":
+                    cmd_expr = kw.value
+                    break
+        raw_cmd_str, tokens = _extract_cmd_info(cmd_expr)
+        lineno = getattr(node, "lineno", 1)
+        if raw_cmd_str is not None:
+            errors.extend(
+                _scan_okf_shell_command_text(
+                    raw_cmd_str,
+                    source_ref,
+                    lineno,
+                    context_label="subprocess command string",
+                )
+            )
+            continue
+        if not tokens:
+            continue
+
+        head_idx = _unwrap_env_index(tokens, 0)
+        head = os.path.basename(tokens[head_idx]).lower() if head_idx < len(tokens) else ""
+        if head in OKF_NODE_CLI_BINS or any(
+            os.path.basename(t).lower() in OKF_NODE_CLI_BINS
+            for idx, t in enumerate(tokens)
+            if idx == 0
+            or tokens[idx - 1] in {"&&", "||", ";", "|"}
+            or os.path.basename(tokens[idx - 1]).lower() == "env"
+        ):
+            errors.append(
+                f"{source_ref}:{lineno}: Prohibited auto-executed Node/kcmd subprocess call ({tokens[head_idx if head_idx < len(tokens) else 0]!r})"
+            )
+        if head in OKF_SHELL_BINS:
+            for idx in range(head_idx + 1, len(tokens) - 1):
+                flag = tokens[idx]
+                if flag == "-c" or (flag.startswith("-") and not flag.startswith("--") and "c" in flag[1:]):
+                    errors.extend(
+                        _scan_okf_shell_command_text(
+                            tokens[idx + 1],
+                            source_ref,
+                            lineno,
+                            context_label=f"'{head} {flag}' subprocess payload",
+                        )
+                    )
+                    break
+
+    return list(dict.fromkeys(errors))
+
+
+def check_open_knowledge_format_workshop(
+    wdir: Path,
+    tracked_paths: Sequence[Path],
+) -> tuple[list[str], int, int]:
+    """Gate 4 checks for `open-knowledge-format`: server-free boundaries, hubs, lessons, manifests, AST, IaC, E2E digest."""
+    errors: list[str] = []
+
+    # 1. Workshop-local .gitignore must exist and cover local run artifacts
+    local_gitignore = wdir / ".gitignore"
+    if not local_gitignore.is_file():
+        errors.append(f"{local_gitignore}: Missing workshop-local '.gitignore'")
+    else:
+        gi_text = local_gitignore.read_text(encoding="utf-8")
+        for required_pattern in (".okf_lab_state.json", "receipts/", "*.receipt.json", "viz.html", ".staging/"):
+            if required_pattern not in gi_text:
+                errors.append(
+                    f"{local_gitignore}: Missing required local-artifact ignore pattern {required_pattern!r}"
+                )
+
+    # 2. Server-free & zero-fake runtime package invariants
+    for forbidden_rel in (
+        Path("okf_lab") / "offline.py",
+        Path("okf_lab") / "fakes.py",
+        Path("mcp_server"),
+        Path("studio"),
+    ):
+        forbidden_path = wdir / forbidden_rel
+        if forbidden_path.exists():
+            errors.append(f"{forbidden_path}: Prohibited server/fake artifact '{forbidden_rel.as_posix()}'")
+
+    pyproject_path = wdir / "pyproject.toml"
+    if not pyproject_path.is_file():
+        errors.append(f"{pyproject_path}: Missing pyproject.toml in {wdir.name}")
+    else:
+        pyproj_txt = pyproject_path.read_text(encoding="utf-8")
+        for banned_dep in ("fastapi", "uvicorn", "fastmcp"):
+            if re.search(rf"""["']{banned_dep}\b""", pyproj_txt, re.IGNORECASE):
+                errors.append(
+                    f"{pyproject_path}: Prohibited local-server dependency {banned_dep!r} in server-free workshop"
+                )
+
+    # 3. Reference Hubs (7 lectures, 8 architectures, 6 cheatsheets, 3 slides + references/README.md + INSTRUCTOR_GUIDE.md)
+    for hub, expected in OKF_HUB_MINIMUMS:
+        hub_dir = wdir / hub
+        if not hub_dir.is_dir():
+            errors.append(f"{hub_dir}: Missing Reference Hub directory '{hub}/'")
+            continue
+        if not (hub_dir / "README.md").is_file():
+            errors.append(f"{hub_dir / 'README.md'}: Missing index README.md in '{hub}/'")
+        non_readme = [p for p in hub_dir.glob("*.md") if p.name != "README.md"]
+        if len(non_readme) < expected:
+            errors.append(
+                f"{hub_dir}: Expected >={expected} non-README Markdown files in '{hub}/', found {len(non_readme)}"
+            )
+    ref_readme = wdir / "references" / "README.md"
+    if not ref_readme.is_file():
+        errors.append(f"{ref_readme}: Missing master documentation index 'references/README.md'")
+    if not (wdir / "INSTRUCTOR_GUIDE.md").is_file():
+        errors.append(f"{wdir / 'INSTRUCTOR_GUIDE.md'}: Missing INSTRUCTOR_GUIDE.md in {wdir.name}")
+
+    # 4. Lesson directories (>= 28), README depth (>= 150 lines), `## 🧠 Intuition First`, >=1 official OKF/KC link
+    lesson_dirs = sorted(
+        d
+        for mod_d in sorted(wdir.iterdir(), key=lambda p: p.name)
+        if mod_d.is_dir() and SPARK_LESSON_MOD_RE.match(mod_d.name)
+        for d in sorted(mod_d.iterdir(), key=lambda p: p.name)
+        if d.is_dir() and SPARK_LESSON_DIR_RE.match(d.name)
+    )
+    if len(lesson_dirs) < 28:
+        errors.append(f"{wdir}: Expected >=28 lesson directories in {wdir.name}, found {len(lesson_dirs)}")
+
+    lesson_readmes: list[Path] = []
+    for ldir in lesson_dirs:
+        rm = ldir / "README.md"
+        if not rm.is_file():
+            errors.append(f"{ldir.relative_to(wdir)}/README.md: Lesson README depth violation (missing)")
+            continue
+        lesson_readmes.append(rm)
+        txt = rm.read_text(encoding="utf-8")
+        line_cnt = len(txt.splitlines())
+        if line_cnt < 150:
+            errors.append(
+                f"{rm.relative_to(wdir)}: Lesson README depth violation ({line_cnt} < 150 lines)"
+            )
+        headings = [h.strip() for h, _ in _extract_h2_sections(txt)]
+        if not any("🧠 Intuition First" in h or h.lower() == "intuition first" for h in headings):
+            errors.append(f"{rm.relative_to(wdir)}: Missing required '## 🧠 Intuition First' section")
+        if OKF_DOC_URL_RE.search(txt) is None and OKF_KC_DOC_URL_RE.search(txt) is None:
+            errors.append(
+                f"{rm.relative_to(wdir)}: Missing official OKF or Knowledge Catalog documentation link"
+            )
+
+    # 5. Math-intuition guard on lesson READMEs
+    errors.extend(
+        _check_lesson_readmes_math_intuition(
+            lesson_readmes,
+            guard_label="OKF math intuition guard violation",
+        )
+    )
+
+    # 6. 100% Manifest URL coverage for BOTH data/okf_docs_urls.json (130) & data/kc_okf_docs_urls.json (77)
+    ref_txt = ref_readme.read_text(encoding="utf-8") if ref_readme.is_file() else ""
+    ref_okf_urls = {u.rstrip(".,;:").rstrip("/") for u in OKF_DOC_URL_RE.findall(ref_txt)}
+    ref_kc_urls = {u.rstrip(".,;:").rstrip("/") for u in OKF_KC_DOC_URL_RE.findall(ref_txt)}
+    manifest_url_count = 0
+
+    for manifest_name, label, found_ref_urls in (
+        ("okf_docs_urls.json", "OKF docs", ref_okf_urls),
+        ("kc_okf_docs_urls.json", "Knowledge Catalog OKF docs", ref_kc_urls),
+    ):
+        manifest_path = wdir / "data" / manifest_name
+        if not manifest_path.is_file():
+            errors.append(f"{manifest_path}: Missing tracked manifest 'data/{manifest_name}'")
+            continue
+        try:
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{manifest_path}: Invalid JSON in documentation manifest: {exc}")
+            continue
+        raw_urls = payload.get("urls") if isinstance(payload, dict) else None
+        if not isinstance(raw_urls, list) or not raw_urls or not all(isinstance(u, str) for u in raw_urls):
+            errors.append(f"{manifest_path}: Manifest must contain a non-empty 'urls' list of strings")
+            continue
+        expected_urls = [u.rstrip(".,;:").rstrip("/") for u in raw_urls]
+        manifest_url_count += len(expected_urls)
+        missing_ref = [u for u in expected_urls if u not in found_ref_urls]
+        if missing_ref:
+            errors.append(
+                f"{ref_readme}: Missing {len(missing_ref)}/{len(expected_urls)} {label} URL(s) "
+                f"in references/README.md: {missing_ref[:5]}"
+            )
+
+    # 7. Anti-fake AST lint (lessons & adk_agents/) + scoped executable CLI safety (non-test .py/.sh/.ipynb)
+    lesson_dir_set = {d.resolve() for d in lesson_dirs}
+    for p in tracked_paths:
+        if _is_excluded_workshop_path(p) or not p.is_file():
+            continue
+        try:
+            rel_parts = p.relative_to(wdir).parts
+        except ValueError:
+            rel_parts = p.parts
+        if "tests" in rel_parts:
+            continue
+
+        is_lesson_file = p.resolve().parent in lesson_dir_set
+        is_adk_agent_file = "adk_agents" in rel_parts
+        if p.suffix == ".py":
+            try:
+                py_text = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if (is_lesson_file and p.name in {"demo.py", "exercise.py", "solution.py"}) or is_adk_agent_file:
+                errors.extend(check_bq_ai_lesson_ast(py_text, str(p), lab_package="okf_lab"))
+            errors.extend(_check_okf_executable_cli_safety(py_text, str(p), is_shell=False))
+        elif p.suffix == ".sh":
+            try:
+                sh_text = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            errors.extend(_check_okf_executable_cli_safety(sh_text, str(p), is_shell=True))
+        elif p.suffix == ".ipynb":
+            try:
+                nb_obj = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, ValueError):
+                continue
+            for idx, cell in enumerate(nb_obj.get("cells", [])):
+                if isinstance(cell, dict) and cell.get("cell_type") == "code":
+                    raw_src_val = cell.get("source", [])
+                    raw_src = "".join(raw_src_val) if isinstance(raw_src_val, list) else str(raw_src_val)
+                    py_src = check_notebooks.strip_ipython_magics(raw_src)
+                    cell_ref = f"{p}#cell-{idx}"
+                    if is_lesson_file and p.name == "demo.ipynb" and py_src and py_src.strip():
+                        errors.extend(check_bq_ai_lesson_ast(py_src, cell_ref, lab_package="okf_lab"))
+                    errors.extend(
+                        _check_okf_executable_cli_safety(
+                            raw_src,
+                            cell_ref,
+                            is_shell=False,
+                            py_source=py_src,
+                        )
+                    )
+
+    # 8. Static Terraform invariants in infra/*.tf (dynamically assembled banned IAM tokens)
+    infra_dir = wdir / "infra"
+    tf_files = sorted(infra_dir.glob("*.tf")) if infra_dir.is_dir() else []
+    if not tf_files:
+        errors.append(f"{infra_dir}: Missing Terraform configuration files ('infra/*.tf')")
+    else:
+        combined_tf = "\n".join(p.read_text(encoding="utf-8") for p in tf_files)
+        if "10.44.0.0/24" not in combined_tf:
+            errors.append(
+                f"{infra_dir}: Missing required disjoint subnet CIDR '10.44.0.0/24' in infra/*.tf"
+            )
+        variables_tf = infra_dir / "variables.tf"
+        if not variables_tf.is_file():
+            errors.append(f"{variables_tf}: Missing required Terraform variables file 'infra/variables.tf'")
+        else:
+            vars_tf_text = variables_tf.read_text(encoding="utf-8")
+            for default_false_var in (
+                "force_destroy_bucket",
+                "enable_vpc_flow_logs",
+                "enable_budget_alert",
+            ):
+                var_body = _extract_hcl_variable_block(vars_tf_text, default_false_var)
+                if var_body is None:
+                    errors.append(
+                        f"{variables_tf}: Missing required variable block {default_false_var!r}"
+                    )
+                elif re.search(r"(?m)^\s*default\s*=\s*false\b", var_body) is None:
+                    errors.append(
+                        f"{variables_tf}: Variable {default_false_var!r} must explicitly set 'default = false'"
+                    )
+        banned_tf_tokens: tuple[str, ...] = (
+            "google_service_account_key",
+            "roles/" + "owner",
+            "roles/" + "editor",
+            "roles/compute." + "networkAdmin",
+            "roles/dataplex." + "entryGroupOwner",
+            "roles/dataplex." + "entryOwner",
+            "all" + "Users",
+            "all" + "AuthenticatedUsers",
+        )
+        for tf_path in tf_files:
+            tf_text = tf_path.read_text(encoding="utf-8")
+            for tok in banned_tf_tokens:
+                if re.search(rf"(?<![A-Za-z0-9._/-]){re.escape(tok)}(?![A-Za-z0-9._/-])", tf_text):
+                    errors.append(
+                        f"{tf_path}: Prohibited Terraform resource or IAM binding ({tok!r})"
+                    )
+
+    # 9. Immutable E2E manifest digest verification (tests/e2e/MANIFEST.sha256 -> tests/e2e/test_okf_e2e.py)
+    manifest_sha = wdir / "tests" / "e2e" / "MANIFEST.sha256"
+    e2e_file = wdir / "tests" / "e2e" / "test_okf_e2e.py"
+    if not manifest_sha.is_file():
+        errors.append(f"{manifest_sha}: Missing immutable E2E digest manifest 'tests/e2e/MANIFEST.sha256'")
+    elif not e2e_file.is_file():
+        errors.append(f"{e2e_file}: Missing immutable E2E test file 'tests/e2e/test_okf_e2e.py'")
+    else:
+        manifest_lines = [
+            ln.strip()
+            for ln in manifest_sha.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        if not manifest_lines:
+            errors.append(f"{manifest_sha}: Immutable E2E digest manifest is empty")
+        else:
+            verified_e2e_target = False
+            e2e_resolved = e2e_file.resolve()
+            for ln in manifest_lines:
+                parts = ln.split(None, 1)
+                if len(parts) != 2:
+                    errors.append(f"{manifest_sha}: Malformed sha256sum line: {ln!r}")
+                    continue
+                expected_hex, rel_target_str = parts[0].lower(), parts[1].lstrip("*").strip()
+                candidate = wdir.parent.parent / rel_target_str
+                if not candidate.is_file():
+                    candidate = wdir / rel_target_str
+                if not candidate.is_file():
+                    errors.append(f"{manifest_sha}: Digest target does not exist: {rel_target_str!r}")
+                    continue
+                actual_hex = hashlib.sha256(candidate.read_bytes()).hexdigest().lower()
+                if actual_hex != expected_hex:
+                    errors.append(
+                        f"{manifest_sha}: SHA-256 mismatch for {rel_target_str!r} "
+                        f"(expected {expected_hex[:12]}..., got {actual_hex[:12]}...)"
+                    )
+                if candidate.resolve() == e2e_resolved:
+                    verified_e2e_target = True
+            if not verified_e2e_target:
+                errors.append(
+                    f"{manifest_sha}: Manifest must cover 'tests/e2e/test_okf_e2e.py'"
+                )
+
+    return errors, len(lesson_dirs), manifest_url_count
+
+
 
 def verify_single_workshop(
     workshop: str,
@@ -3639,6 +4174,7 @@ def verify_single_workshop(
         "bigquery-ai-ml-bigframes",
         "gcp-lakehouse-architecture",
         "knowledge-catalog-conversational-ai",
+        "open-knowledge-format",
     }
     retired = check_retired_models.load_retired_models(include_display_names=strict_display_names)
     retired_hits = 0
@@ -3693,6 +4229,7 @@ def verify_single_workshop(
                             "bigquery-ai-ml-bigframes",
                             "gcp-lakehouse-architecture",
                             "knowledge-catalog-conversational-ai",
+                            "open-knowledge-format",
                         }
                     ),
                 )
@@ -3760,6 +4297,19 @@ def verify_single_workshop(
             f"(>=150 lines + Intuition First), Knowledge Catalog AI math intuition guard, "
             f"100% ({kc_url_cnt}/{kc_url_cnt}) official URL coverage in references/README.md, "
             "0 anti-fake AST violations, and studio/ safety."
+        )
+    elif wname == "open-knowledge-format":
+        okf_errors, okf_lesson_cnt, okf_url_cnt = check_open_knowledge_format_workshop(wdir, tracked_paths)
+        if okf_errors:
+            for e in okf_errors[:25]:
+                print(f"  [FAIL] {e}", file=sys.stderr)
+            return False
+        print(
+            f"[PASS] 4. Verified server-free boundaries, local .gitignore, Reference Hubs "
+            f"(7 lectures, 8 ADRs, 6 cheatsheets, 3 slides + references/README.md + INSTRUCTOR_GUIDE.md), "
+            f"{okf_lesson_cnt} deep lesson READMEs (>=150 lines + Intuition First), OKF math intuition guard, "
+            f"100% ({okf_url_cnt}/{okf_url_cnt}) tracked manifest URL coverage in references/README.md, "
+            "0 anti-fake AST or CLI-safety violations, Terraform invariants, and E2E MANIFEST.sha256."
         )
     elif wname == "bigquery-graph":
         g_manifest_name = "_".join(("graph", "notebook" + "lm", "urls.json"))
@@ -3982,6 +4532,57 @@ def verify_single_workshop(
                 f"[PASS] 6. Offline-verified {len(items)} cloud scripts (AST/bytecode) and offline pytest suite "
                 "(pass --live-gcp for live GCP execution)."
             )
+        elif wname == "open-knowledge-format" and not live_gcp:
+            tests_dir = wdir / "tests"
+            if not (tests_dir.is_dir() and any(tests_dir.rglob("test_*.py"))):
+                print(f"  [FAIL] Missing offline pytest suite under {tests_dir}", file=sys.stderr)
+                return False
+            py_bin = run_workshop_scripts.resolve_workshop_python(wdir)
+            test_env = os.environ.copy()
+            test_env["PYTHONDONTWRITEBYTECODE"] = "1"
+            try:
+                res = subprocess.run(  # noqa: S603, RUF100
+                    [py_bin, "-m", "pytest", "-p", "no:cacheprovider", str(tests_dir), "-q"],
+                    cwd=wdir,
+                    env=test_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                print(f"  [FAIL] Offline pytest timed out after 180s in {tests_dir}", file=sys.stderr)
+                return False
+            if res.returncode != 0:
+                print(
+                    f"  [FAIL] Offline pytest failed in {tests_dir}:\n{res.stdout}\n{res.stderr}",
+                    file=sys.stderr,
+                )
+                return False
+
+            rep = run_workshop_scripts.run_workshop(
+                "open-knowledge-format",
+                workers=min(workers, 4),
+                timeout_sec=180,
+            )
+            c = rep["counts"]
+            if c["FAIL"] > 0 or c["TIMEOUT"] > 0:
+                for r in rep["results"]:
+                    if r["status"] in {"FAIL", "TIMEOUT"}:
+                        print(f"  [FAIL] {r['script']}:\n{r['output_tail']}", file=sys.stderr)
+                return False
+            if c["EXERCISE_STUB"] != 28 or c["PASS"] < 57:
+                print(
+                    f"  [FAIL] Unexpected open-knowledge-format script counts: "
+                    f"PASS={c['PASS']} (expected >=57), EXERCISE_STUB={c['EXERCISE_STUB']} (expected 28), "
+                    f"FAIL={c['FAIL']}, TIMEOUT={c['TIMEOUT']}",
+                    file=sys.stderr,
+                )
+                return False
+            print(
+                f"[PASS] 6. Offline pytest suite passed and executed {rep['total_scripts']} scripts "
+                f"(PASS={c['PASS']}, EXERCISE_STUB={c['EXERCISE_STUB']}, FAIL=0, TIMEOUT=0)."
+            )
         elif wname.startswith("google-adk-") and live_gcp:
             live_ok, live_results = run_adk_live_smoke(wname, wdir, timeout_sec=600)
             if not live_ok:
@@ -4000,6 +4601,7 @@ def verify_single_workshop(
                         "bigquery-ai-ml-bigframes",
                         "gcp-lakehouse-architecture",
                         "knowledge-catalog-conversational-ai",
+                        "open-knowledge-format",
                     }
                     else 180
                 )
@@ -4067,7 +4669,7 @@ def verify_single_workshop(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify one or all workshops in gcp-ai-engineering.")
     parser.add_argument("workshop", nargs="?", default="all", help="Workshop directory name or 'all'")
-    parser.add_argument("--all", dest="all_workshops", action="store_true", help="Verify all 13 workshops")
+    parser.add_argument("--all", dest="all_workshops", action="store_true", help="Verify all 14 workshops")
     parser.add_argument("--skip-scripts", action="store_true", help="Skip executing Python scripts")
     parser.add_argument("--strict-docs", action="store_true", help="Enforce strict Markdown and relative link checks")
     parser.add_argument("--live-gcp", action="store_true", help="Execute live GCP scripts for cloud-native workshops")

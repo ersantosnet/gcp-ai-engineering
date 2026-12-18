@@ -77,6 +77,7 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
         and "/bq_ai_lab/" not in f
         and "/lakehouse_lab/" not in f
         and "/kc_ai_lab/" not in f
+        and "/okf_lab/" not in f
         and "/adk_agents/" not in f
         and "/skills/" not in f
         and "/infra/" not in f
@@ -115,6 +116,13 @@ def discover_scripts(workshop_dir: Path) -> list[tuple[Path, list[str], bool]]:
         }:
             if name in {"demo.py", "solution.py", "grade.py"}:
                 items.append((p, [], False))
+            elif name == "exercise.py":
+                items.append((p, [], True))
+        elif wname == "open-knowledge-format":
+            if name in {"demo.py", "solution.py"}:
+                items.append((p, ["--dry-run"], False))
+            elif name == "grade.py":
+                items.append((p, ["--offline"], False))
             elif name == "exercise.py":
                 items.append((p, [], True))
         elif wname == "machine-learning":
@@ -182,6 +190,7 @@ def run_one(
     is_bq_ai_ws = "bigquery-ai-ml-bigframes" in script_path.parts
     is_lakehouse_ws = "gcp-lakehouse-architecture" in script_path.parts
     is_kc_ai_ws = "knowledge-catalog-conversational-ai" in script_path.parts
+    is_okf_ws = "open-knowledge-format" in script_path.parts
     is_adk_ws = any(part.startswith("google-adk-") for part in script_path.parts)
     tmp_ledger_path: Path | None = None
     if is_spark_cloud_ws:
@@ -220,6 +229,16 @@ def run_one(
             ) as tmp_f:
                 tmp_ledger_path = Path(tmp_f.name)
             env["KC_AI_LAB_LEDGER_PATH"] = str(tmp_ledger_path)
+        elif is_okf_ws:
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            if "OKF_LAB_LEDGER_PATH" not in os.environ:
+                with tempfile.NamedTemporaryFile(
+                    prefix="okf_lab_script_ledger_",
+                    suffix=".json",
+                    delete=False,
+                ) as tmp_f:
+                    tmp_ledger_path = Path(tmp_f.name)
+                env["OKF_LAB_LEDGER_PATH"] = str(tmp_ledger_path)
         elif is_adk_ws and "ADK_LAB_LEDGER_PATH" not in os.environ:
             with tempfile.NamedTemporaryFile(
                 prefix="adk_lab_script_ledger_",

@@ -1,0 +1,14 @@
+# Knowledge Catalog Context Set entry link declarations (OKF v0.2)
+links:
+  - source: documents/concepts/gross-margin.md
+    target: assets/orders.md
+    relation: definition
+    description: Gross Margin metric relies on completed order revenue from okf_workshop.orders.
+  - source: learnings/cogs_left_join_trap.md
+    target: documents/concepts/gross-margin.md
+    relation: relates-to
+    description: Operational learning warning against dropping LEFT JOIN COGS tables.
+  - source: learnings/cogs_left_join_trap.md
+    target: assets/orders.md
+    relation: relates-to
+    description: Join key cardinality note on okf_workshop.orders.order_id.

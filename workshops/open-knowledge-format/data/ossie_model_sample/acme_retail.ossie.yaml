@@ -1,0 +1,83 @@
+# Copyright 2026 Eri Santos (https://www.linkedin.com/in/eri-santos-mba-pmp-71a24b14/)
+# SPDX-License-Identifier: Apache-2.0
+# Synthetic Apache Ossie (incubating) 0.1.1 semantic model fixture for Workshop #14.
+ossie_version: "0.1.1"
+name: acme_retail_finance
+description: Synthetic retail semantic model defining completed-order revenue and four-component COGS gross margin metrics.
+default_time_dimension: order_date
+
+datasets:
+  - name: orders
+    source: okf_workshop.orders
+    primary_key: order_id
+    filter: "order_status = 'COMPLETED'"
+    fields:
+      - name: order_id
+        data_type: string
+      - name: order_date
+        data_type: date
+      - name: channel
+        data_type: string
+      - name: region
+        data_type: string
+      - name: net_revenue
+        data_type: number
+  - name: order_cogs
+    source: okf_workshop.order_cogs_summary
+    primary_key: order_id
+    fields:
+      - name: order_id
+        data_type: string
+      - name: product_cost
+        data_type: number
+      - name: fulfillment_cost
+        data_type: number
+      - name: shipping_cost
+        data_type: number
+      - name: payment_fee
+        data_type: number
+
+relationships:
+  - name: orders_to_cogs
+    from_dataset: orders
+    to_dataset: order_cogs
+    join_type: left_outer
+    on: "orders.order_id = order_cogs.order_id"
+
+dimensions:
+  - name: order_date
+    dataset: orders
+    expression: order_date
+    data_type: date
+    granularities:
+      - day
+      - week
+      - month
+      - quarter
+      - year
+  - name: channel
+    dataset: orders
+    expression: channel
+    data_type: string
+  - name: region
+    dataset: orders
+    expression: region
+    data_type: string
+
+metrics:
+  - name: net_revenue
+    description: Completed-order net merchandise revenue excluding sales tax.
+    expression: "SUM(orders.net_revenue)"
+    data_type: number
+  - name: total_cogs
+    description: Sum of product, fulfillment, shipping, and payment COGS components.
+    expression: "SUM(order_cogs.product_cost + COALESCE(order_cogs.fulfillment_cost, 0) + COALESCE(order_cogs.shipping_cost, 0) + COALESCE(order_cogs.payment_fee, 0))"
+    data_type: number
+  - name: gross_margin
+    description: Certified retail gross margin subtracting all four COGS components from net revenue.
+    expression: "SUM(orders.net_revenue) - SUM(order_cogs.product_cost + COALESCE(order_cogs.fulfillment_cost, 0) + COALESCE(order_cogs.shipping_cost, 0) + COALESCE(order_cogs.payment_fee, 0))"
+    data_type: number
+  - name: gross_margin_pct
+    description: Ratio of certified four-component COGS gross margin to completed net revenue.
+    expression: "SAFE_DIVIDE(gross_margin, net_revenue)"
+    data_type: number

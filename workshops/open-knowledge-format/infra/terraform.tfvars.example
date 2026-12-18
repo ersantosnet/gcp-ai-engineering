@@ -1,0 +1,31 @@
+# Copy to terraform.tfvars and set your real Google Cloud project ID.
+# Never commit terraform.tfvars or *.tfstate files.
+
+project_id     = "your-gcp-project-id"
+region         = "us-central1"
+bq_location    = "US"
+bq_dataset_id  = "okf_workshop"
+entry_group_id = "okf-retail-v03"
+aspect_type_id = "okf-concept-v03"
+
+# Zero-cost Private Google Access VPC & subnet (disjoint CIDR 10.44.0.0/24).
+# Set to false if your organization provides a pre-existing Shared VPC subnet.
+create_notebook_network = true
+
+# Safety and optional cost-bearing flags ALL default to false.
+force_destroy_bucket = false
+enable_budget_alert  = false
+enable_vpc_flow_logs = false
+# Set enable_network_pga = true to add Cloud Router + Cloud NAT (~$0.044/hr) when a
+# private-IP notebook runtime (under constraints/compute.vmExternalIpAccess) needs
+# outbound GitHub/PyPI egress for standalone Cell 2 bootstrap.
+enable_network_pga   = false
+
+# Optional operator overrides (uncomment as needed; see infra/README.md for all variables)
+# vpc_name                = "okf-pga-vpc"
+# subnet_name             = "okf-pga-subnet"
+# subnet_cidr             = "10.44.0.0/24"
+# workshop_bucket_name    = ""
+# active_principal_member = "user:you@example.com"
+# billing_account_id      = ""
+# monthly_budget_usd      = 50

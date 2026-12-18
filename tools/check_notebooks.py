@@ -60,6 +60,7 @@ WORKSHOP_EXPECTED_BADGES: dict[str, int] = {
     "apache-spark-ml": 5,
     "gcp-lakehouse-architecture": 5,
     "knowledge-catalog-conversational-ai": 5,
+    "open-knowledge-format": 5,
     "agent-platform-mlops": 4,
     "model-armor": 4,
     "ai-native-harness-engineering": 4,
@@ -71,6 +72,7 @@ ALLOW_EXECUTED_OUTPUTS_WORKSHOPS: frozenset[str] = frozenset(
         "bigquery-ai-ml-bigframes",
         "gcp-lakehouse-architecture",
         "knowledge-catalog-conversational-ai",
+        "open-knowledge-format",
     }
 )
 
